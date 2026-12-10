@@ -337,6 +337,7 @@ pub ddon_client::deps::Reference::key: ddon_client::deps::ResourceKey
 pub ddon_client::deps::Reference::need: ddon_client::deps::Need
 pub const ddon_client::deps::EFFECT_FILE: &str
 pub const ddon_client::deps::LANGUAGE_SHORT_NAMES: [&str; 22]
+pub const ddon_client::deps::MODE_DEFAULT: u32
 pub const ddon_client::deps::OM_PARAM: &str
 pub const ddon_client::deps::PLATFORM_NAMES: [&str; 7]
 pub fn ddon_client::deps::language_path(&str, &str) -> alloc::string::String
@@ -346,6 +347,7 @@ pub fn ddon_client::deps::platform_name(ddon_schema_api::Layout) -> &'static str
 pub fn ddon_client::deps::platform_path(&str, &str) -> alloc::string::String
 pub fn ddon_client::deps::record_references(&ddon_client::deps::ResourceKey, i64, &ddon_client::deps::Reading<'_>) -> core::result::Result<core::option::Option<alloc::vec::Vec<ddon_client::deps::Reference>>, ddon_client::deps::ReferenceError>
 pub fn ddon_client::deps::references(&ddon_client::deps::Named<'_>, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::deps::Reference>, ddon_client::deps::ReferenceError>
+pub fn ddon_client::deps::scheduler_unit_draw_modes(&[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::collections::btree::map::BTreeMap<alloc::string::String, u32>, ddon_client::deps::ReferenceError>
 pub mod ddon_client::enrich
 pub enum ddon_client::enrich::NameKind
 pub ddon_client::enrich::NameKind::Area
@@ -422,6 +424,7 @@ pub ddon_client::enrich::Unnamed::path: alloc::string::String
 pub ddon_client::enrich::Unnamed::value: i128
 pub const ddon_client::enrich::ABILITY_INFO: &str
 pub const ddon_client::enrich::ABILITY_NAMES: &str
+pub const ddon_client::enrich::ACHIEVEMENT_INFO: &str
 pub const ddon_client::enrich::ACHIEVEMENT_NAMES: &str
 pub const ddon_client::enrich::AREA_NAMES: &str
 pub const ddon_client::enrich::AREA_STAGES: &str
@@ -440,12 +443,149 @@ pub const ddon_client::enrich::NAMED_PARAMS: &str
 pub const ddon_client::enrich::NPC_CLASS_NAMES: &str
 pub const ddon_client::enrich::NPC_LEDGER: &str
 pub const ddon_client::enrich::NPC_NAMES: &str
+pub const ddon_client::enrich::SPOT_CATEGORY: &str
 pub const ddon_client::enrich::SPOT_NAMES: &str
 pub const ddon_client::enrich::STAGE_LIST: &str
 pub const ddon_client::enrich::STAGE_NAMES: &str
 pub const ddon_client::enrich::TUTORIAL_GUIDE: &str
+pub const ddon_client::enrich::TUTORIAL_GUIDE_CATEGORY: &str
 pub fn ddon_client::enrich::quest_names(u32) -> alloc::string::String
 pub type ddon_client::enrich::Resources = alloc::boxed::Box<(dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::option::Option<ddon_client::enrich::ResourceFile> + core::marker::Send + core::marker::Sync)>
+pub mod ddon_client::event
+pub enum ddon_client::event::ResolutionSource
+pub ddon_client::event::ResolutionSource::Indexed
+pub ddon_client::event::ResolutionSource::Loose
+pub ddon_client::event::ResolutionSource::OwnArchive
+pub enum ddon_client::event::ResourceCategory
+pub ddon_client::event::ResourceCategory::Audio
+pub ddon_client::event::ResourceCategory::Camera
+pub ddon_client::event::ResourceCategory::CharacterEdit
+pub ddon_client::event::ResourceCategory::Effect
+pub ddon_client::event::ResourceCategory::Model
+pub ddon_client::event::ResourceCategory::Motion
+pub ddon_client::event::ResourceCategory::Movie
+pub ddon_client::event::ResourceCategory::Other
+pub ddon_client::event::ResourceCategory::RunTimeOnly
+pub ddon_client::event::ResourceCategory::Telop
+pub ddon_client::event::ResourceCategory::Unrecognized
+pub ddon_client::event::ResourceCategory::Vibration
+impl core::fmt::Display for ddon_client::event::ResourceCategory
+pub fn ddon_client::event::ResourceCategory::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum ddon_client::event::ResourceScope
+pub ddon_client::event::ResourceScope::Exportable
+pub ddon_client::event::ResourceScope::NonExported
+pub ddon_client::event::ResourceScope::OutOfScope
+pub ddon_client::event::ResourceScope::RunTimeOnly
+impl core::fmt::Display for ddon_client::event::ResourceScope
+pub fn ddon_client::event::ResourceScope::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum ddon_client::event::UnitRole
+pub ddon_client::event::UnitRole::Actor
+pub ddon_client::event::UnitRole::Camera
+pub ddon_client::event::UnitRole::Effect
+pub ddon_client::event::UnitRole::Movie
+pub ddon_client::event::UnitRole::Other
+pub ddon_client::event::UnitRole::Sound
+pub ddon_client::event::UnitRole::Telop
+pub ddon_client::event::UnitRole::Unrecognized
+pub ddon_client::event::UnitRole::Vibration
+impl ddon_client::event::UnitRole
+pub fn ddon_client::event::UnitRole::of_unit(core::option::Option<&str>) -> Self
+impl core::fmt::Display for ddon_client::event::UnitRole
+pub fn ddon_client::event::UnitRole::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_client::event::EventCompleteness
+pub ddon_client::event::EventCompleteness::by_category: alloc::collections::btree::map::BTreeMap<ddon_client::event::ResourceCategory, usize>
+pub ddon_client::event::EventCompleteness::counts: ddon_client::resolve::Completeness
+pub ddon_client::event::EventCompleteness::missing: alloc::vec::Vec<ddon_client::event::MissingEntry>
+pub ddon_client::event::EventCompleteness::non_exported: alloc::collections::btree::map::BTreeMap<ddon_client::event::ResourceCategory, alloc::vec::Vec<ddon_client::deps::ResourceKey>>
+pub ddon_client::event::EventCompleteness::not_applied: alloc::vec::Vec<ddon_client::event::NotAppliedEntry>
+pub ddon_client::event::EventCompleteness::resolved: alloc::vec::Vec<ddon_client::event::ResolvedEntry>
+pub ddon_client::event::EventCompleteness::unit_classes: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+pub ddon_client::event::EventCompleteness::unrecognized_resources: alloc::vec::Vec<ddon_client::event::UnrecognizedResource>
+pub ddon_client::event::EventCompleteness::unrecognized_units: alloc::vec::Vec<ddon_client::event::UnrecognizedUnit>
+pub struct ddon_client::event::EventRecordInfo
+pub ddon_client::event::EventRecordInfo::flags: alloc::string::String
+pub ddon_client::event::EventRecordInfo::fname: alloc::string::String
+pub ddon_client::event::EventRecordInfo::id: usize
+pub ddon_client::event::EventRecordInfo::kind: alloc::string::String
+pub struct ddon_client::event::EventRequest
+pub ddon_client::event::EventRequest::archive: core::option::Option<alloc::string::String>
+pub ddon_client::event::EventRequest::event: core::option::Option<ddon_schema::event_list::EventName>
+pub ddon_client::event::EventRequest::loaded: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::event::EventRequest::timelines: alloc::vec::Vec<alloc::string::String>
+impl ddon_client::event::EventRequest
+pub const fn ddon_client::event::EventRequest::for_event(ddon_schema::event_list::EventName) -> Self
+pub fn ddon_client::event::EventRequest::for_timelines(core::option::Option<alloc::string::String>, alloc::vec::Vec<alloc::string::String>) -> Self
+pub struct ddon_client::event::EventResolution
+pub ddon_client::event::EventResolution::completeness: ddon_client::event::EventCompleteness
+pub ddon_client::event::EventResolution::event: core::option::Option<alloc::string::String>
+pub ddon_client::event::EventResolution::own_archive: core::option::Option<alloc::string::String>
+pub ddon_client::event::EventResolution::record: core::option::Option<ddon_client::event::EventRecordInfo>
+pub ddon_client::event::EventResolution::timelines: alloc::vec::Vec<ddon_client::event::TimelineResolution>
+pub struct ddon_client::event::EventUnit
+pub ddon_client::event::EventUnit::class: core::option::Option<alloc::string::String>
+pub ddon_client::event::EventUnit::dti_id: u32
+pub ddon_client::event::EventUnit::name: alloc::string::String
+pub ddon_client::event::EventUnit::resources: alloc::vec::Vec<ddon_client::event::UnitResource>
+pub ddon_client::event::EventUnit::role: ddon_client::event::UnitRole
+pub ddon_client::event::EventUnit::track_index: usize
+pub struct ddon_client::event::MissingEntry
+pub ddon_client::event::MissingEntry::category: ddon_client::event::ResourceCategory
+pub ddon_client::event::MissingEntry::class: core::option::Option<alloc::string::String>
+pub ddon_client::event::MissingEntry::held_as: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::event::MissingEntry::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::MissingEntry::reason: alloc::string::String
+pub ddon_client::event::MissingEntry::referenced_by: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::event::MissingEntry::scope: ddon_client::event::ResourceScope
+pub ddon_client::event::MissingEntry::status: ddon_client::resolve::Status
+pub struct ddon_client::event::NotAppliedEntry
+pub ddon_client::event::NotAppliedEntry::category: ddon_client::event::ResourceCategory
+pub ddon_client::event::NotAppliedEntry::class: core::option::Option<alloc::string::String>
+pub ddon_client::event::NotAppliedEntry::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::NotAppliedEntry::location: alloc::string::String
+pub ddon_client::event::NotAppliedEntry::reasons: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_client::event::ResolvedEntry
+pub ddon_client::event::ResolvedEntry::category: ddon_client::event::ResourceCategory
+pub ddon_client::event::ResolvedEntry::class: core::option::Option<alloc::string::String>
+pub ddon_client::event::ResolvedEntry::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::ResolvedEntry::location: alloc::string::String
+pub ddon_client::event::ResolvedEntry::record: core::option::Option<usize>
+pub ddon_client::event::ResolvedEntry::scope: ddon_client::event::ResourceScope
+pub ddon_client::event::ResolvedEntry::source: ddon_client::event::ResolutionSource
+pub struct ddon_client::event::TimelineResolution
+pub ddon_client::event::TimelineResolution::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::TimelineResolution::origin: ddon_client::resolve::Origin
+pub ddon_client::event::TimelineResolution::tree: ddon_client::resolve::Node
+pub ddon_client::event::TimelineResolution::units: alloc::vec::Vec<ddon_client::event::EventUnit>
+pub struct ddon_client::event::TransitiveDependency
+pub ddon_client::event::TransitiveDependency::category: ddon_client::event::ResourceCategory
+pub ddon_client::event::TransitiveDependency::class: core::option::Option<alloc::string::String>
+pub ddon_client::event::TransitiveDependency::edge_path: alloc::string::String
+pub ddon_client::event::TransitiveDependency::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::TransitiveDependency::origin: ddon_client::resolve::Origin
+pub ddon_client::event::TransitiveDependency::scope: ddon_client::event::ResourceScope
+pub ddon_client::event::TransitiveDependency::status: ddon_client::resolve::Status
+pub ddon_client::event::TransitiveDependency::why: core::option::Option<alloc::string::String>
+pub struct ddon_client::event::UnitResource
+pub ddon_client::event::UnitResource::category: ddon_client::event::ResourceCategory
+pub ddon_client::event::UnitResource::class: core::option::Option<alloc::string::String>
+pub ddon_client::event::UnitResource::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::UnitResource::not_applied: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::event::UnitResource::origin: ddon_client::resolve::Origin
+pub ddon_client::event::UnitResource::property: alloc::string::String
+pub ddon_client::event::UnitResource::scope: ddon_client::event::ResourceScope
+pub ddon_client::event::UnitResource::status: ddon_client::resolve::Status
+pub ddon_client::event::UnitResource::transitive: alloc::vec::Vec<ddon_client::event::TransitiveDependency>
+pub ddon_client::event::UnitResource::unreadable: core::option::Option<alloc::string::String>
+pub struct ddon_client::event::UnrecognizedResource
+pub ddon_client::event::UnrecognizedResource::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::UnrecognizedResource::referenced_by: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::event::UnrecognizedResource::type_id: u32
+pub struct ddon_client::event::UnrecognizedUnit
+pub ddon_client::event::UnrecognizedUnit::dti_id: u32
+pub ddon_client::event::UnrecognizedUnit::name: alloc::string::String
+pub ddon_client::event::UnrecognizedUnit::timeline: alloc::string::String
+pub fn ddon_client::event::resolve_event(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, ddon_schema::event_list::EventName) -> core::result::Result<ddon_client::event::EventResolution, alloc::string::String>
+pub fn ddon_client::event::resolve_event_request(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, &ddon_client::event::EventRequest) -> core::result::Result<ddon_client::event::EventResolution, alloc::string::String>
 pub mod ddon_client::gui_scene
 pub mod ddon_client::gui_scene::blend
 pub struct ddon_client::gui_scene::blend::Blend
@@ -608,6 +748,9 @@ pub ddon_client::index::EntryError::Io::error: core::io::error::Error
 pub enum ddon_client::index::Held
 pub ddon_client::index::Held::Loose(alloc::string::String)
 pub ddon_client::index::Held::Record(ddon_client::index::Holder)
+pub enum ddon_client::index::StageLayouts
+pub ddon_client::index::StageLayouts::Include
+pub ddon_client::index::StageLayouts::Skip
 pub struct ddon_client::index::ArchiveIndex
 impl ddon_client::index::ArchiveIndex
 pub fn ddon_client::index::ArchiveIndex::archive_count(&self) -> usize
@@ -696,8 +839,11 @@ pub fn ddon_client::index::layouts(&ddon_client::index::ArchiveIndex, &str) -> a
 pub fn ddon_client::index::loose_name(&str, &str) -> core::option::Option<alloc::string::String>
 pub fn ddon_client::index::object_table(&ddon_client::resolve::Resolver<'_>) -> core::result::Result<ddon_schema::om_param::Table, alloc::string::String>
 pub fn ddon_client::index::read_table(&dyn ddon_client_api::ByteSource, &str, &ddon_client::container::Cipher) -> core::result::Result<ddon_client::index::TableRead, alloc::string::String>
+pub fn ddon_client::index::resolve_stage_layouts(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, &mut ddon_client::index::StageTree) -> core::result::Result<(), alloc::string::String>
 pub fn ddon_client::index::stage_infos(&ddon_client::index::ArchiveIndex) -> alloc::vec::Vec<&ddon_client::index::Holder>
+pub fn ddon_client::index::stage_layout_count(&ddon_client::index::ArchiveIndex, &str) -> usize
 pub fn ddon_client::index::stage_tree(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, u32) -> core::result::Result<ddon_client::index::StageTree, alloc::string::String>
+pub fn ddon_client::index::stage_tree_with(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, u32, ddon_client::index::StageLayouts) -> core::result::Result<ddon_client::index::StageTree, alloc::string::String>
 pub mod ddon_client::names
 pub enum ddon_client::names::Difference
 pub ddon_client::names::Difference::Absent
@@ -893,6 +1039,7 @@ pub ddon_client::resolve::Resolver::native: core::option::Option<&'a dyn ddon_cl
 pub ddon_client::resolve::Resolver::pinned: alloc::vec::Vec<ddon_client::resolve::Pinned<'a>>
 pub ddon_client::resolve::Resolver::roots: alloc::vec::Vec<alloc::boxed::Box<(dyn ddon_client_api::ByteSource + 'a)>>
 impl ddon_client::resolve::Resolver<'_>
+pub fn ddon_client::resolve::Resolver<'_>::append_children(&self, &mut ddon_client::resolve::Node, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>)
 pub fn ddon_client::resolve::Resolver<'_>::locate(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Origin
 pub fn ddon_client::resolve::Resolver<'_>::lookup(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Lookup
 pub fn ddon_client::resolve::Resolver<'_>::references(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::resolve::Referenced>, alloc::string::String>
@@ -951,6 +1098,110 @@ pub fn ddon_client::server_catalog::read_all(&ddon_client::index::ArchiveIndex, 
 pub fn ddon_client::server_catalog::read_table(&'static ddon_client::server_catalog::Table, &[ddon_client::server_catalog::File]) -> core::result::Result<ddon_client::server_catalog::Read, ddon_client::server_catalog::CatalogError>
 pub fn ddon_client::server_catalog::require_build(ddon_schema_api::build::ClientBuild) -> core::result::Result<(), ddon_client::server_catalog::CatalogError>
 pub fn ddon_client::server_catalog::sha256(&[u8]) -> alloc::string::String
+pub mod ddon_client::shader_enum
+pub enum ddon_client::shader_enum::EnumError
+pub ddon_client::shader_enum::EnumError::DependencyCycle
+pub ddon_client::shader_enum::EnumError::Schema(ddon_schema_api::Error)
+pub ddon_client::shader_enum::EnumError::SuffixTooLong
+pub ddon_client::shader_enum::EnumError::SuffixTooLong::len: usize
+pub ddon_client::shader_enum::EnumError::TableTooLarge
+pub ddon_client::shader_enum::EnumError::TableTooLarge::entries: usize
+pub ddon_client::shader_enum::EnumError::TableTooLarge::heads: usize
+pub ddon_client::shader_enum::EnumError::TooManyTextureSlots
+pub ddon_client::shader_enum::EnumError::TooManyTextureSlots::count: usize
+pub ddon_client::shader_enum::EnumError::TooManyTextureSlots::technique: alloc::string::String
+pub ddon_client::shader_enum::EnumError::UnknownTechnique(alloc::string::String)
+pub enum ddon_client::shader_enum::FilterMode
+pub ddon_client::shader_enum::FilterMode::PlayoutBloom
+pub ddon_client::shader_enum::FilterMode::UnfilteredBitset
+pub enum ddon_client::shader_enum::Tier
+pub ddon_client::shader_enum::Tier::AllTractable
+pub ddon_client::shader_enum::Tier::Small
+pub ddon_client::shader_enum::Tier::Tier1
+pub ddon_client::shader_enum::Tier::Tier2
+pub struct ddon_client::shader_enum::EnumConfig
+pub ddon_client::shader_enum::EnumConfig::mode: ddon_client::shader_enum::FilterMode
+pub ddon_client::shader_enum::EnumConfig::passes: core::option::Option<alloc::vec::Vec<usize>>
+pub ddon_client::shader_enum::EnumConfig::techniques: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::shader_enum::EnumConfig::tier: core::option::Option<ddon_client::shader_enum::Tier>
+pub struct ddon_client::shader_enum::EnumReport
+pub ddon_client::shader_enum::EnumReport::by_technique: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_client::shader_enum::TechniqueSummary>
+pub ddon_client::shader_enum::EnumReport::heads: usize
+pub ddon_client::shader_enum::EnumReport::hits: alloc::vec::Vec<ddon_client::shader_enum::EnumeratedHit>
+pub ddon_client::shader_enum::EnumReport::reached_requests: alloc::collections::btree::set::BTreeSet<u64>
+pub ddon_client::shader_enum::EnumReport::total_requests: usize
+pub struct ddon_client::shader_enum::EnumeratedHit
+pub ddon_client::shader_enum::EnumeratedHit::encode_targets: u32
+pub ddon_client::shader_enum::EnumeratedHit::head_words: alloc::vec::Vec<u32>
+pub ddon_client::shader_enum::EnumeratedHit::layouts: [u32; 4]
+pub ddon_client::shader_enum::EnumeratedHit::pass: usize
+pub ddon_client::shader_enum::EnumeratedHit::request_id: u64
+pub ddon_client::shader_enum::EnumeratedHit::shader_index: usize
+pub ddon_client::shader_enum::EnumeratedHit::suffix_words: alloc::vec::Vec<u32>
+pub ddon_client::shader_enum::EnumeratedHit::technique: alloc::string::String
+pub struct ddon_client::shader_enum::TechniqueSummary
+pub ddon_client::shader_enum::TechniqueSummary::dn_candidates: u64
+pub ddon_client::shader_enum::TechniqueSummary::passes_run: usize
+pub ddon_client::shader_enum::TechniqueSummary::reached_requests: alloc::collections::btree::set::BTreeSet<u64>
+pub ddon_client::shader_enum::TechniqueSummary::suffixes_tested: u64
+pub const ddon_client::shader_enum::TIER1_TECHNIQUES: [&str; 7]
+pub const ddon_client::shader_enum::TIER2_TECHNIQUES: [&str; 5]
+pub fn ddon_client::shader_enum::enumerate_package(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, &ddon_client::shader_enum::EnumConfig) -> core::result::Result<ddon_client::shader_enum::EnumReport, ddon_client::shader_enum::EnumError>
+pub mod ddon_client::shader_reach
+pub enum ddon_client::shader_reach::ReachError
+pub ddon_client::shader_reach::ReachError::Client(ddon_schema_api::Error)
+pub ddon_client::shader_reach::ReachError::EffectIo
+pub ddon_client::shader_reach::ReachError::EffectIo::path: alloc::string::String
+pub ddon_client::shader_reach::ReachError::EffectIo::why: alloc::string::String
+pub ddon_client::shader_reach::ReachError::EffectParse
+pub ddon_client::shader_reach::ReachError::EffectParse::path: alloc::string::String
+pub ddon_client::shader_reach::ReachError::EffectParse::why: alloc::string::String
+pub ddon_client::shader_reach::ReachError::MissingObject
+pub ddon_client::shader_reach::ReachError::MissingObject::name: &'static str
+pub ddon_client::shader_reach::ReachError::MissingRootPackage
+pub ddon_client::shader_reach::ReachError::PackageRead
+pub ddon_client::shader_reach::ReachError::PackageRead::path: alloc::string::String
+pub ddon_client::shader_reach::ReachError::PackageRead::why: alloc::string::String
+pub struct ddon_client::shader_reach::MaterialHit
+pub ddon_client::shader_reach::MaterialHit::draw: ddon_schema::shader_package::key::draw::DrawState
+pub ddon_client::shader_reach::MaterialHit::encode_targets: u32
+pub ddon_client::shader_reach::MaterialHit::function_slots: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub ddon_client::shader_reach::MaterialHit::layouts: [u32; 4]
+pub ddon_client::shader_reach::MaterialHit::pass: usize
+pub ddon_client::shader_reach::MaterialHit::request_id: u64
+pub ddon_client::shader_reach::MaterialHit::shader_index: usize
+pub ddon_client::shader_reach::MaterialHit::technique: alloc::string::String
+pub struct ddon_client::shader_reach::ReachReport
+pub ddon_client::shader_reach::ReachReport::by_technique: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+pub ddon_client::shader_reach::ReachReport::distinct_sets: usize
+pub ddon_client::shader_reach::ReachReport::distinct_suffixes: usize
+pub ddon_client::shader_reach::ReachReport::heads: usize
+pub ddon_client::shader_reach::ReachReport::hits: alloc::vec::Vec<ddon_client::shader_reach::MaterialHit>
+pub ddon_client::shader_reach::ReachReport::material_files: usize
+pub ddon_client::shader_reach::ReachReport::material_files_unread: usize
+pub ddon_client::shader_reach::ReachReport::materials: usize
+pub ddon_client::shader_reach::ReachReport::reached_pixel: alloc::collections::btree::set::BTreeSet<usize>
+pub ddon_client::shader_reach::ReachReport::reached_requests: alloc::collections::btree::set::BTreeSet<u64>
+pub ddon_client::shader_reach::ReachReport::reached_shaders: alloc::collections::btree::set::BTreeSet<usize>
+pub ddon_client::shader_reach::ReachReport::reached_vertex: alloc::collections::btree::set::BTreeSet<usize>
+pub ddon_client::shader_reach::ReachReport::textures: usize
+pub ddon_client::shader_reach::ReachReport::textures_read: usize
+pub ddon_client::shader_reach::ReachReport::total_pixel: usize
+pub ddon_client::shader_reach::ReachReport::total_requests: usize
+pub ddon_client::shader_reach::ReachReport::total_shaders: usize
+pub ddon_client::shader_reach::ReachReport::total_vertex: usize
+pub ddon_client::shader_reach::ReachReport::unnamed_materials: usize
+pub struct ddon_client::shader_reach::ShaderRecordRef
+pub ddon_client::shader_reach::ShaderRecordRef::desc: u32
+pub ddon_client::shader_reach::ShaderRecordRef::playout: u64
+pub ddon_client::shader_reach::ShaderRecordRef::pps: u64
+pub ddon_client::shader_reach::ShaderRecordRef::pvs: u64
+pub ddon_client::shader_reach::ShaderRecordRef::request_ids: alloc::vec::Vec<u64>
+pub ddon_client::shader_reach::ShaderRecordRef::shader_index: usize
+pub fn ddon_client::shader_reach::find_root_package(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::Cipher) -> core::result::Result<ddon_schema::shader_package::ShaderPackage, ddon_client::shader_reach::ReachError>
+pub fn ddon_client::shader_reach::package_shader_refs(&ddon_schema::shader_package::Package) -> alloc::collections::btree::map::BTreeMap<usize, alloc::vec::Vec<ddon_client::shader_reach::ShaderRecordRef>>
+pub fn ddon_client::shader_reach::reach_package(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, &ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::Cipher) -> core::result::Result<ddon_client::shader_reach::ReachReport, ddon_client::shader_reach::ReachError>
+pub fn ddon_client::shader_reach::read_effect(&dyn ddon_client_api::ByteSource) -> core::result::Result<ddon_schema::shader::Effect, ddon_client::shader_reach::ReachError>
 pub mod ddon_client::source
 pub struct ddon_client::source::MemorySource
 impl ddon_client::source::MemorySource
@@ -963,3 +1214,46 @@ pub fn ddon_client::source::MemorySource::names(&self) -> core::io::error::Resul
 pub fn ddon_client::source::MemorySource::read_range(&self, &ddon_client_api::SourceName, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn ddon_client::source::MemorySource::shown(&self, &ddon_client_api::SourceName) -> alloc::string::String
 pub fn ddon_client::source::MemorySource::stamp(&self, &ddon_client_api::SourceName) -> core::option::Option<ddon_client_api::Stamp>
+pub mod ddon_client::stage_events
+pub enum ddon_client::stage_events::StageEventAction
+pub ddon_client::stage_events::StageEventAction::Fsm
+pub ddon_client::stage_events::StageEventAction::Other(alloc::string::String)
+pub ddon_client::stage_events::StageEventAction::Scheduler
+impl core::fmt::Display for ddon_client::stage_events::StageEventAction
+pub fn ddon_client::stage_events::StageEventAction::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub enum ddon_client::stage_events::StageEventsError
+pub ddon_client::stage_events::StageEventsError::Entry(ddon_client::index::EntryError)
+pub ddon_client::stage_events::StageEventsError::EventRegister
+pub ddon_client::stage_events::StageEventsError::EventRegister::path: alloc::string::String
+pub ddon_client::stage_events::StageEventsError::EventRegister::why: alloc::string::String
+pub ddon_client::stage_events::StageEventsError::NoStage(u32)
+pub ddon_client::stage_events::StageEventsError::Read
+pub ddon_client::stage_events::StageEventsError::Read::error: ddon_schema_api::Error
+pub ddon_client::stage_events::StageEventsError::Read::path: alloc::string::String
+pub ddon_client::stage_events::StageEventsError::UnsupportedXfsVersion
+pub ddon_client::stage_events::StageEventsError::UnsupportedXfsVersion::path: alloc::string::String
+pub ddon_client::stage_events::StageEventsError::UnsupportedXfsVersion::version: u16
+pub struct ddon_client::stage_events::RegisteredEvent
+pub ddon_client::stage_events::RegisteredEvent::flags: ddon_schema::event_list::EventFlags
+pub ddon_client::stage_events::RegisteredEvent::fname: alloc::string::String
+pub ddon_client::stage_events::RegisteredEvent::id: usize
+pub ddon_client::stage_events::RegisteredEvent::kind: ddon_schema::event_list::EventType
+pub struct ddon_client::stage_events::StageEventCall
+pub ddon_client::stage_events::StageEventCall::action: ddon_client::stage_events::StageEventAction
+pub ddon_client::stage_events::StageEventCall::archive: core::option::Option<alloc::string::String>
+pub ddon_client::stage_events::StageEventCall::event_name: core::option::Option<ddon_schema::event_list::EventName>
+pub ddon_client::stage_events::StageEventCall::event_no: i32
+pub ddon_client::stage_events::StageEventCall::fsm_path: alloc::string::String
+pub ddon_client::stage_events::StageEventCall::node: alloc::string::String
+pub ddon_client::stage_events::StageEventCall::npc_ids: alloc::vec::Vec<u32>
+pub ddon_client::stage_events::StageEventCall::owner: alloc::string::String
+pub ddon_client::stage_events::StageEventCall::registered: core::option::Option<ddon_client::stage_events::RegisteredEvent>
+pub ddon_client::stage_events::StageEventCall::stage_no: i32
+pub struct ddon_client::stage_events::StageEvents
+pub ddon_client::stage_events::StageEvents::archives: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::stage_events::StageEvents::calls: alloc::vec::Vec<ddon_client::stage_events::StageEventCall>
+pub ddon_client::stage_events::StageEvents::fsm_count: usize
+pub ddon_client::stage_events::StageEvents::name: core::option::Option<alloc::string::String>
+pub ddon_client::stage_events::StageEvents::number: u32
+pub fn ddon_client::stage_events::fsm_event_calls(&[u8], ddon_schema_api::Layout, &str) -> core::result::Result<alloc::vec::Vec<ddon_client::stage_events::StageEventCall>, ddon_client::stage_events::StageEventsError>
+pub fn ddon_client::stage_events::stage_events(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, u32) -> core::result::Result<ddon_client::stage_events::StageEvents, ddon_client::stage_events::StageEventsError>

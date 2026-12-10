@@ -157,6 +157,7 @@ pub fn ddon_client_fs::FsSource::names(&self) -> core::io::error::Result<alloc::
 pub fn ddon_client_fs::FsSource::read_range(&self, &ddon_client_api::SourceName, u64, usize) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn ddon_client_fs::FsSource::shown(&self, &ddon_client_api::SourceName) -> alloc::string::String
 pub fn ddon_client_fs::FsSource::stamp(&self, &ddon_client_api::SourceName) -> core::option::Option<ddon_client_api::Stamp>
+pub fn ddon_client_fs::FsSource::stamps(&self, &[ddon_client_api::SourceName]) -> alloc::vec::Vec<(ddon_client_api::SourceName, ddon_client_api::Stamp)>
 pub fn ddon_client_fs::FsSource::stream<'a>(&'a self, &ddon_client_api::SourceName, u64, u64) -> core::io::error::Result<alloc::boxed::Box<(dyn alloc::io::read::Read + core::marker::Send + 'a)>>
 pub struct ddon_client_fs::Tally
 pub ddon_client_fs::Tally::differs: usize

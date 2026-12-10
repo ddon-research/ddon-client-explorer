@@ -1326,6 +1326,9 @@ pub ddon_schema::collision::Collision::id: ddon_schema::collision::Id
 pub ddon_schema::collision::Collision::version: ddon_schema::collision::CollisionVersion
 impl ddon_schema::collision::Collision
 pub fn ddon_schema::collision::Collision::parts(&self) -> core::result::Result<alloc::vec::Vec<ddon_schema::collision::PartMesh>, ddon_schema_api::Error>
+impl ddon_schema::collision::Collision
+pub fn ddon_schema::collision::Collision::rebuild_bvh(&mut self) -> core::result::Result<(), ddon_schema_api::Error>
+pub fn ddon_schema::collision::Collision::recompute_bounds(&mut self) -> core::result::Result<(), ddon_schema_api::Error>
 impl binrw::meta::ReadEndian for ddon_schema::collision::Collision
 pub const ddon_schema::collision::Collision::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::collision::Collision
@@ -1388,6 +1391,9 @@ pub ddon_schema::collision::Mesh::triangles: alloc::vec::Vec<ddon_schema::collis
 pub ddon_schema::collision::Mesh::vertices: alloc::vec::Vec<ddon_schema::collision::Vertex>
 impl ddon_schema::collision::Mesh
 pub fn ddon_schema::collision::Mesh::parts(&self) -> core::result::Result<alloc::vec::Vec<ddon_schema::collision::PartMesh>, ddon_schema_api::Error>
+impl ddon_schema::collision::Mesh
+pub fn ddon_schema::collision::Mesh::rebuild_bvh(&mut self) -> core::result::Result<(), ddon_schema_api::Error>
+pub fn ddon_schema::collision::Mesh::recompute_bounds(&mut self) -> core::result::Result<(), ddon_schema_api::Error>
 impl binrw::meta::ReadEndian for ddon_schema::collision::Mesh
 pub const ddon_schema::collision::Mesh::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::collision::Mesh
@@ -5630,6 +5636,8 @@ pub ddon_schema::enemy::SpawnBits::applied: alloc::vec::Vec<usize>
 pub ddon_schema::enemy::SpawnBits::bits: ddon_schema::montage_em::MontageBits
 pub ddon_schema::enemy::SpawnBits::later: alloc::vec::Vec<usize>
 pub const ddon_schema::enemy::BIT_MONTAGE: usize
+pub const ddon_schema::enemy::EROSION_SMALL_INFO: usize
+pub const ddon_schema::enemy::EROSION_SUPER_INFO: usize
 pub const ddon_schema::enemy::MATERIAL_CHANGE: usize
 pub const ddon_schema::enemy::MODEL: usize
 pub const ddon_schema::enemy::MONTAGE: usize
