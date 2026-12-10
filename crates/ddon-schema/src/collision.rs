@@ -22,8 +22,10 @@
 //!    file ends there.
 //!
 //! The counts that size the lists and the buffer size are computed on write; the trees' boxes
-//! and leaf counts, `TotalAABB` and each part's ranges are kept as the file holds them.
+//! and leaf counts, `TotalAABB` and each part's ranges are kept while valid and enclosing the
+//! geometry, or recomputed when geometry is modified or bounds or trees are absent or stale.
 
+mod bvh;
 mod mesh;
 mod records;
 
@@ -208,6 +210,42 @@ fn buffer_mismatch(found: u32, trees: &[Bvh]) -> Error {
     }
 }
 
+impl Collision {
+    /// Recomputes `TotalAABB`, each part's `bv`, and every BVH tree's bounds from the current
+    /// geometry; rebuilds leaves and quad trees if topology is absent or stale. Refused for a
+    /// version with no layout here.
+    pub fn recompute_bounds(&mut self) -> Result<(), Error> {
+        match &mut self.version {
+            CollisionVersion::V2011120600(mesh) => mesh.recompute_bounds(),
+            CollisionVersion::Unknown { .. } => Err(NO_LAYOUT),
+        }
+    }
+
+    /// Rebuilds every part's leaves, leaf counts, quad BVH trees, part bounds, whole-mesh quad
+    /// BVH, and `TotalAABB` from the current parts, triangles, and vertices. Refused for a version
+    /// with no layout here.
+    pub fn rebuild_bvh(&mut self) -> Result<(), Error> {
+        match &mut self.version {
+            CollisionVersion::V2011120600(mesh) => mesh.rebuild_bvh(),
+            CollisionVersion::Unknown { .. } => Err(NO_LAYOUT),
+        }
+    }
+}
+
+impl Mesh {
+    /// Recomputes `TotalAABB`, each part's `bv`, and every BVH tree's bounds from the current
+    /// geometry; rebuilds leaves and quad trees if topology is absent or stale.
+    pub fn recompute_bounds(&mut self) -> Result<(), Error> {
+        bvh::recompute_bounds(self)
+    }
+
+    /// Rebuilds every part's leaves, leaf counts, quad BVH trees, part bounds, whole-mesh quad
+    /// BVH, and `TotalAABB` from the current parts, triangles, and vertices.
+    pub fn rebuild_bvh(&mut self) -> Result<(), Error> {
+        bvh::rebuild_bvh(self)
+    }
+}
+
 impl Resource for Collision {
     const CLASS: &'static str = "rCollision";
     const EXTENSION: &'static str = "sbc";
@@ -223,7 +261,34 @@ impl Resource for Collision {
     }
 
     fn emit(&self, ctx: &ReadContext) -> Result<Vec<u8>, Error> {
-        emit_binrw(self, *ctx)
+        match &self.version {
+            CollisionVersion::V2011120600(mesh) => match bvh::classify(mesh) {
+                bvh::BvhState::KeepAsIs | bvh::BvhState::Valid => emit_binrw(self, *ctx),
+                bvh::BvhState::StaleBounds => {
+                    let mut updated = mesh.clone();
+                    updated.recompute_bounds()?;
+                    emit_binrw(
+                        &Self {
+                            id: self.id,
+                            version: CollisionVersion::V2011120600(updated),
+                        },
+                        *ctx,
+                    )
+                }
+                bvh::BvhState::StaleTopology => {
+                    let mut updated = mesh.clone();
+                    updated.rebuild_bvh()?;
+                    emit_binrw(
+                        &Self {
+                            id: self.id,
+                            version: CollisionVersion::V2011120600(updated),
+                        },
+                        *ctx,
+                    )
+                }
+            },
+            CollisionVersion::Unknown { .. } => emit_binrw(self, *ctx),
+        }
     }
 
     fn version_status(&self, ctx: &ReadContext) -> VersionStatus {
