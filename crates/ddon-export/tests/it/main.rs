@@ -19,6 +19,8 @@ mod enrich;
 #[cfg(feature = "font")]
 mod font;
 #[cfg(feature = "gui")]
+mod gui_doc;
+#[cfg(feature = "gui")]
 mod gui_raster;
 #[cfg(feature = "document")]
 mod material_view;
