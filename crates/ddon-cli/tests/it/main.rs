@@ -45,7 +45,6 @@ mod packing;
 mod render;
 mod resolve;
 mod run;
-mod shader_enumerate;
 mod shader_programs;
 mod shader_reach;
 mod shader_source;

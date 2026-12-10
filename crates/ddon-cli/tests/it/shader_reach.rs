@@ -1,8 +1,8 @@
-//! CLI tests for `shader reach` and `shader extract --client` (`programs.json` shader
-//! records and material request hits).
+//! CLI tests for `shader extract --client` (`programs.json` shader references and material
+//! request hits).
 #![expect(clippy::expect_used, reason = "test helpers fail via expect")]
 
-use ddon_cli::{Context, Failure, run};
+use ddon_cli::{Context, run};
 use ddon_client::Layout;
 use ddon_client::container::{Archive, Cipher, Ciphering, Entry, EntryName, ResourceArchive};
 use ddon_client::core::Resource;
@@ -27,7 +27,7 @@ use ddon_client_fs::{ClientFolder, Unavailable};
 use std::path::Path;
 use tempfile::TempDir;
 
-fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
+fn run_args(args: &[&str]) -> (Result<(), ddon_cli::Failure>, String) {
     let context = Context {
         renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
@@ -132,29 +132,10 @@ fn setup_fake_client(folder: &Path) -> (std::path::PathBuf, Vec<u8>, u64) {
 }
 
 #[test]
-fn reach_subcommand_reports_per_technique_totals_and_reached_ids() {
+fn extract_client_maps_material_hits_into_programs_json() {
     let folder = TempDir::new().expect("tempdir");
     let (native, spkg_bytes, id) = setup_fake_client(folder.path());
-
-    let out_dir = folder.path().join("reach_out");
-    let (result, printed) = run_args(&["shader", "reach", text(&native), "--out", text(&out_dir)]);
-    assert!(result.is_ok(), "{result:?}\n{printed}");
     let expected_id = format!("{id:016x}");
-    assert!(
-        printed.contains("technique\tTMaterialStd\t1\t1\n"),
-        "{printed}"
-    );
-    assert!(
-        printed.contains("total\t1\t1\tshaders\t1\t1\tvs\t1\t1\tps\t1\t1\n"),
-        "{printed}"
-    );
-    assert!(printed.lines().any(|l| l == expected_id), "{printed}");
-    assert_eq!(
-        std::fs::read_to_string(out_dir.join("reached.txt"))
-            .expect("reached.txt")
-            .trim(),
-        expected_id
-    );
 
     let spkg_path = folder.path().join("root.spkg");
     std::fs::write(&spkg_path, spkg_bytes).expect("spkg");
@@ -182,15 +163,6 @@ fn reach_subcommand_reports_per_technique_totals_and_reached_ids() {
         assert_eq!(hit["switches"]["scene_pass"], 12);
         assert_eq!(hit["switches"]["encode_targets"], 3);
     }
-}
-
-#[test]
-fn reach_rejects_missing_client_and_missing_argument() {
-    let (missing_arg, _) = run_args(&["shader", "reach"]);
-    assert!(matches!(missing_arg, Err(Failure::Usage(_))));
-
-    let (missing_dir, _) = run_args(&["shader", "reach", "Z:/no_such_ddon_dir"]);
-    assert!(matches!(missing_dir, Err(Failure::Refused(_))));
 }
 
 const DRAW_FN_NAMES: [&str; 58] = [

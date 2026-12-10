@@ -75,7 +75,6 @@ A [mod](../../reference/glossary.md#mod) is a folder of edited files and its man
 | `shader extract <spkg> --out <dir> [--disasm] [--fxc <fxc>] [--layout pc\|ps4] [--client [<folder>]]` / `shader pack` / `shader replace` | A shader package's programs as files (optionally matching client material requests into `programs.json`), and back ([Inspect and translate shaders](../how-to/inspect-and-translate-shaders.md)). |
 | `shader hlsl <spkg> [--program <n>] --out <dir> [--fxc <fxc>] [--layout pc\|ps4]` / `shader naga <spkg> [--out <dir>] [--layout pc\|ps4]` | The programs decompiled to HLSL, or translated and validated as WGSL. |
 | `shader source <effect> --out <hlsl> [--layout pc\|ps4] [--dialect tree\|d3d9]` / `shader programs <effect> --out <dir> [--layout pc\|ps4] [--fxc <fxc>] [--package <spkg>]` | An effect file's (`.mfx`) structures and functions written as HLSL, or each pass stage's Shader Model 3 program compiled and matched against a package. |
-| `shader reach <native> [--out <dir>] [--no-cache] [--rescan]` / `shader enumerate <mfx> <spkg> [--layout pc\|ps4] [--technique <name>]... [--tier small\|tier1\|tier2\|all-tractable] [--mode playout-bloom\|unfiltered-bitset] [--pass <n>]...` | Walks the client's materials and draw states against `root.spkg`, or enumerates request hashes from `.mfx` inputs against a shader package table. |
 
 ## For a game server
 

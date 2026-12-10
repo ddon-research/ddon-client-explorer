@@ -12,7 +12,7 @@ Extract every program of a `.spkg` file and its `programs.json` constant-table i
 ddon-client-explorer shader extract work\files\<archive>\<pkg>.spkg --client --out work\spkg
 ```
 
-Add `--disasm` (with `--fxc <path>` if `fxc.exe` is not on `PATH`) to write `.asm` listings beside each `.vso`/`.pso` token stream, or `--client` to match the client's materials into `programs.json`. To replace programs and pack a new `.spkg`, use `shader replace <spkg> <index> <file> --out <spkg>` or `shader pack <spkg> <dir> --out <spkg>`. To measure which shaders in `root.spkg` the client's materials reach or enumerate request keys from `.mfx` inputs, run `shader reach <native>` or `shader enumerate <mfx> <spkg>`.
+Add `--disasm` (with `--fxc <path>` if `fxc.exe` is not on `PATH`) to write `.asm` listings beside each `.vso`/`.pso` token stream, or `--client` to match the client's materials into `programs.json`. To replace programs and pack a new `.spkg`, use `shader replace <spkg> <index> <file> --out <spkg>` or `shader pack <spkg> <dir> --out <spkg>`.
 
 Decompile programs to HLSL or validate them as WGSL with naga:
 

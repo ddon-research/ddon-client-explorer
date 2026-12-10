@@ -8,6 +8,7 @@ use crate::support::{run_cli, walked};
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
+use ddon_client::index::ByteSource;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::{Effect, ObjectBody, Shader};
 use ddon_client::shader_package::ShaderPackage;
@@ -540,9 +541,9 @@ fn the_effect_file_round_trips_with_every_object_typed_and_zero_kept_bytes() {
     );
 }
 
-/// `shader reach` walks a targeted sample of the PC client's archives (`base.arc` and
-/// `character_edit_common.arc`) in place, reporting reached request IDs out of the package's
-/// 7,859 valid table entries, and `shader extract --client` maps them into `programs.json`.
+/// `shader_reach` walks a targeted sample of the PC client's archives in place, reporting
+/// reached request IDs out of the package's 7,859 valid table entries, and
+/// `shader extract --client` maps them into `programs.json`.
 #[test]
 fn shader_reach_and_extract_resolve_a_client_archive_sample() {
     let ClientFolder::Available(dirs) = ClientFolder::from_env() else {
@@ -563,29 +564,58 @@ fn shader_reach_and_extract_resolve_a_client_archive_sample() {
     if src.is_file() {
         std::fs::copy(&src, rom.join("effect_common.arc")).expect("sample arc");
     }
-    let (result, output) = run_cli(&["shader", "reach", &sample.display().to_string()]);
+
+    let sample_dirs = ClientDirs {
+        native: sample.clone(),
+        rom,
+    };
+    let cipher = Cipher::pc().expect("pc cipher");
+    let source = ddon_client_fs::FsSource::client(&sample_dirs);
+    let names = source.names().expect("sample archive names");
+    let sample_build = sample_dirs
+        .build(|p| std::fs::read(p), None)
+        .expect("sample client build");
+    let index = ddon_client_fs::ArchiveIndex::build(
+        &source,
+        &names,
+        &cipher,
+        sample_build,
+    );
+    let effect = ddon_client::shader_reach::read_effect(&source).expect("effect");
+    let shader_package =
+        ddon_client::shader_reach::find_root_package(&index, &source, &cipher).expect("root.spkg");
+    let package = shader_package.package().expect("v36 package");
+    let report =
+        ddon_client::shader_reach::reach_package(&effect, package, &index, &source, &cipher)
+            .expect("reach report");
+    assert_eq!(report.total_requests, 7859);
+    assert!(!report.reached_requests.is_empty());
+
+    let pkgs = packages(&sa.join("root.arc"), Layout::Pc);
+    let root_pkg = pkgs
+        .into_iter()
+        .find(|pkg| pkg.name.to_ascii_lowercase().contains("root"))
+        .expect("root.spkg in root.arc");
+    let spkg_path = folder.path().join("root.spkg");
+    std::fs::write(&spkg_path, &root_pkg.bytes).expect("write root.spkg");
+    let extract_out = folder.path().join("extracted");
+    let (result, output) = run_cli(&[
+        "shader",
+        "extract",
+        &spkg_path.display().to_string(),
+        "--out",
+        &extract_out.display().to_string(),
+        "--client",
+        &sample.display().to_string(),
+    ]);
     assert!(result.is_ok(), "{result:?}: {output}");
-    let total_line = output
-        .lines()
-        .find(|line| line.starts_with("total\t"))
-        .expect("total line");
-    eprintln!("conformance: shader reach sample: {total_line}");
-    let fields: Vec<&str> = total_line.split('\t').collect();
-    assert_eq!(fields.get(2).copied(), Some("7859"), "{total_line}");
-    let reached: usize = fields
-        .get(1)
-        .and_then(|s| s.parse().ok())
-        .expect("reached count");
-    assert!(reached > 0, "{total_line}");
-    let id_lines = output
-        .lines()
-        .filter(|line| line.len() == 16 && line.chars().all(|c| c.is_ascii_hexdigit()))
-        .count();
-    assert_eq!(id_lines, reached);
+    let json_bytes = std::fs::read(extract_out.join("programs.json")).expect("programs.json");
+    let listing: serde_json::Value = serde_json::from_slice(&json_bytes).expect("JSON");
+    assert_ne!(listing["programs"].as_array().expect("programs").len(), 0);
 }
 
-/// `shader reach` walks every archive of the PC client in place, reporting per-technique
-/// reached counts and the reached request IDs out of the package's 7,859 valid table entries.
+/// `shader_reach` walks every archive of the PC client in place, reporting reached request
+/// IDs out of the package's 7,859 valid table entries.
 #[test]
 #[ignore = "milestone: shader reach over every archive"]
 fn shader_reach_reports_the_pc_clients_reached_requests() {
@@ -593,28 +623,31 @@ fn shader_reach_reports_the_pc_clients_reached_requests() {
         eprintln!("conformance: shader reach unavailable (DDON_CLIENT_DIR names no folder)");
         return;
     };
-    let (result, output) = run_cli(&["shader", "reach", &dirs.native.display().to_string()]);
-    assert!(result.is_ok(), "{result:?}: {output}");
-    let total_line = output
-        .lines()
-        .find(|line| line.starts_with("total\t"))
-        .expect("total line");
-    eprintln!("conformance: shader reach: {total_line}");
-    let fields: Vec<&str> = total_line.split('\t').collect();
-    assert_eq!(fields.get(2).copied(), Some("7859"), "{total_line}");
-    let reached: usize = fields
-        .get(1)
-        .and_then(|s| s.parse().ok())
-        .expect("reached count");
-    assert!(reached > 0, "{total_line}");
-    let id_lines = output
-        .lines()
-        .filter(|line| line.len() == 16 && line.chars().all(|c| c.is_ascii_hexdigit()))
-        .count();
-    assert_eq!(id_lines, reached);
+    let cipher = Cipher::pc().expect("pc cipher");
+    let source = ddon_client_fs::FsSource::client(&dirs);
+    let names = source.names().expect("client archive names");
+    let build = dirs
+        .build(|p| std::fs::read(p), None)
+        .expect("client build");
+    let index = ddon_client_fs::ArchiveIndex::build(&source, &names, &cipher, build);
+    let effect = ddon_client::shader_reach::read_effect(&source).expect("effect");
+    let shader_package =
+        ddon_client::shader_reach::find_root_package(&index, &source, &cipher).expect("root.spkg");
+    let package = shader_package.package().expect("v36 package");
+    let report =
+        ddon_client::shader_reach::reach_package(&effect, package, &index, &source, &cipher)
+            .expect("reach report");
+    eprintln!(
+        "conformance: shader_reach: {} of {} requests across {} techniques",
+        report.reached_requests.len(),
+        report.total_requests,
+        report.by_technique.len()
+    );
+    assert_eq!(report.total_requests, 7859);
+    assert!(!report.reached_requests.is_empty());
 }
 
-/// `shader enumerate` walks two fast Tier-1 techniques (`TMaterialVelocity` and `TMaterialNull`)
+/// `shader_enum` walks two fast Tier-1 techniques (`TMaterialVelocity` and `TMaterialNull`)
 /// from the PC effect file against `root.spkg`, reporting exact suffix counts and verifying every
 /// matched request ID.
 #[test]
@@ -623,50 +656,60 @@ fn shader_enumerate_tier1_subset_matches_root_package() {
         eprintln!("conformance: shader enumerate unavailable (DDON_CLIENT_DIR names no folder)");
         return;
     };
-    let effect_path = native.join(EFFECT);
+    let effect_bytes = std::fs::read(native.join(EFFECT)).expect("effect");
+    let effect = read_effect(&effect_bytes, Layout::Pc);
     let pkgs = packages(&native.join("sa/DX9/root.arc"), Layout::Pc);
     let root_pkg = pkgs
         .into_iter()
         .find(|pkg| pkg.name.to_ascii_lowercase().contains("root"))
         .expect("root.spkg in root.arc");
-    let folder = tempfile::TempDir::new().expect("a temporary folder");
-    let spkg_path = folder.path().join("root.spkg");
-    std::fs::write(&spkg_path, &root_pkg.bytes).expect("write root.spkg");
-
-    let (result, output) = run_cli(&[
-        "shader",
-        "enumerate",
-        &effect_path.display().to_string(),
-        &spkg_path.display().to_string(),
-        "--technique",
-        "TMaterialVelocity",
-        "--technique",
-        "TMaterialNull",
-        "--mode",
-        "playout-bloom",
-    ]);
-    assert!(result.is_ok(), "{result:?}: {output}");
-    let total_line = output
-        .lines()
-        .find(|line| line.starts_with("total\t"))
-        .expect("total line");
-    eprintln!("conformance: shader enumerate tier1 subset: {total_line}");
-    let fields: Vec<&str> = total_line.split('\t').collect();
-    assert_eq!(fields.get(2).copied(), Some("7859"), "{total_line}");
-    assert_eq!(fields.get(4).copied(), Some("2"), "{total_line}");
-    assert_eq!(fields.get(6).copied(), Some("1431612"), "{total_line}");
-
     let core = root_pkg.package.package().expect("v36");
-    for line in output.lines().filter(|l| l.starts_with("hit\t")) {
-        let cols: Vec<&str> = line.split('\t').collect();
-        let id = u64::from_str_radix(cols[1], 16).expect("hex id");
-        assert!(core.shader(id).is_ok(), "matched id {id:016x} in root.spkg");
-        let words: Vec<u32> = cols[4]
-            .split(',')
-            .chain(cols[5].split(','))
-            .filter(|w| !w.is_empty())
-            .map(|w| u32::from_str_radix(w, 16).expect("hex word"))
+
+    let report = ddon_client::shader_enum::enumerate_package(
+        &effect,
+        core,
+        &ddon_client::shader_enum::EnumConfig {
+            mode: ddon_client::shader_enum::FilterMode::PlayoutBloom,
+            tier: None,
+            techniques: vec![
+                "TMaterialVelocity".to_owned(),
+                "TMaterialNull".to_owned(),
+            ],
+            passes: None,
+        },
+    )
+    .expect("enumerate");
+    let total_suffixes: u64 = report
+        .by_technique
+        .values()
+        .map(|summary| summary.suffixes_tested)
+        .sum();
+    eprintln!(
+        "conformance: shader_enum tier1 subset: {} hits of {} across {} techniques, {} suffixes",
+        report.reached_requests.len(),
+        report.total_requests,
+        report.by_technique.len(),
+        total_suffixes
+    );
+    assert_eq!(report.total_requests, 7859);
+    assert_eq!(report.by_technique.len(), 2);
+    assert_eq!(total_suffixes, 1_431_612);
+    assert_ne!(report.hits.len(), 0);
+    for hit in &report.hits {
+        assert!(
+            core.shader(hit.request_id).is_ok(),
+            "matched id {:016x} in root.spkg",
+            hit.request_id
+        );
+        let words: Vec<u32> = hit
+            .head_words
+            .iter()
+            .chain(&hit.suffix_words)
+            .copied()
             .collect();
-        assert_eq!(ddon_client::shader_package::key::shader_id(&words), id);
+        assert_eq!(
+            ddon_client::shader_package::key::shader_id(&words),
+            hit.request_id
+        );
     }
 }
