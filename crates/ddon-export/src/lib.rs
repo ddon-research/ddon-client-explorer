@@ -41,6 +41,8 @@ pub mod camera;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod collision;
 #[cfg(feature = "document")]
+pub mod convo_graph;
+#[cfg(feature = "document")]
 pub mod document;
 #[cfg(feature = "document")]
 pub mod edit_ledger;

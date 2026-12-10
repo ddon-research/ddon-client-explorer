@@ -9,6 +9,8 @@ mod camera;
 #[cfg(feature = "model")]
 mod collision_import;
 #[cfg(feature = "document")]
+mod convo_graph;
+#[cfg(feature = "document")]
 mod document;
 #[cfg(feature = "document")]
 mod edit_ledger;
