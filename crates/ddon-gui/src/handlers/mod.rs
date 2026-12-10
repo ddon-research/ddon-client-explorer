@@ -9,6 +9,7 @@ pub mod convo_graph;
 pub mod convo_graph_ui;
 pub mod effects;
 pub mod effects_3d;
+pub mod event_3d;
 pub mod geom3d;
 pub mod gui_edit;
 pub(crate) mod gui_overlay;
@@ -227,6 +228,8 @@ pub struct HandlerState {
     pub effects: effects::EffectState,
     /// `rScheduler` (`.sdl`) timeline scrubber state.
     pub timeline: timeline::TimelineState,
+    /// `rScheduler` live 3D cutscene preview player.
+    pub event_3d: event_3d::Event3dPlayer,
     /// `rAIFSM` / `rScenario` / `rPawnQuestTalk` node-graph viewer state.
     pub convo_graph: convo_graph::ConvoGraphState,
     /// 3D motion, camera, collision, navigation, and model overlay state.
@@ -450,7 +453,9 @@ pub fn inspector_tab(
         "rEffectList" | "rEffectProvider" | "rEffectAnim" | "rEffect2D" | "rEffectStrip" => {
             effects::tab(state, &mut handlers.effects, ui);
         }
-        "rScheduler" => timeline_ui::tab(state, &mut handlers.timeline, ui),
+        "rScheduler" => {
+            timeline_ui::tab_with_3d(state, &mut handlers.timeline, &mut handlers.event_3d, ui);
+        }
         "rAIFSM" | "rScenario" | "rPawnQuestTalk" => {
             convo_graph_ui::tab(state, &mut handlers.convo_graph, ui);
         }

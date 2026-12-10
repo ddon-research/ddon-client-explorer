@@ -7,6 +7,7 @@ mod audio;
 mod camera;
 mod gltf_merge;
 mod lights;
+pub mod live;
 mod stage_context;
 mod subtitles;
 mod timeline;

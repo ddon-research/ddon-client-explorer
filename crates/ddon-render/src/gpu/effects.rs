@@ -15,6 +15,7 @@ use crate::plan::{
 };
 use crate::scene::{Image, Scene};
 use crate::wire::{WIRE_VERTEX_BYTES, WireDepth, WireOverlay};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use wgpu::{
     BindGroup, BindGroupLayout, BlendComponent, BlendFactor, BlendOperation, BlendState, Buffer,
     BufferUsages, ColorTargetState, ColorWrites, CommandEncoder, CompareFunction,
@@ -59,6 +60,7 @@ pub struct UploadedBillboards {
     steps: Vec<BillboardStep>,
     default_bind_group: BindGroup,
     texture_bind_groups: Vec<BindGroup>,
+    texture_hashes: Vec<u64>,
 }
 
 impl UploadedBillboards {
@@ -68,7 +70,7 @@ impl UploadedBillboards {
         self.steps.iter().map(|s| s.index_count / 6).sum()
     }
 
-    /// Updates billboard quad geometry in-place without re-uploading textures.
+    /// Updates billboard quad geometry in-place and refreshes texture bind groups when textures change.
     pub fn update(&mut self, renderer: &Renderer, batch: &BillboardBatch, camera: Option<&Camera>) {
         renderer.update_billboards(self, batch, camera);
     }
@@ -158,17 +160,7 @@ impl Renderer {
     ) -> Result<UploadedBillboards, RenderError> {
         let white = self.white_view()?.clone();
         let default_bind_group = self.billboard_texture_bind_group(&white);
-        let mut texture_bind_groups = Vec::with_capacity(batch.textures.len());
-        for image in &batch.textures {
-            let view =
-                self.texture(image, ImageKind::ColorSrgb)
-                    .ok_or_else(|| RenderError::Size {
-                        width: image.width,
-                        height: image.height,
-                        reason: "billboard texture dimensions or pixel length invalid".to_owned(),
-                    })?;
-            texture_bind_groups.push(self.billboard_texture_bind_group(&view));
-        }
+        let texture_bind_groups = self.billboard_texture_bind_groups(&batch.textures)?;
         let plan = batch.plan_draws(camera);
         let vertex_capacity = u64::try_from(plan.vertex_bytes.len())
             .unwrap_or(u64::MAX)
@@ -176,18 +168,16 @@ impl Renderer {
         let index_capacity = u64::try_from(plan.index_bytes.len())
             .unwrap_or(u64::MAX)
             .max(24);
-        let vertex_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("ddon-render billboard vertices"),
-            size: vertex_capacity,
-            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let index_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("ddon-render billboard indices"),
-            size: index_capacity,
-            usage: BufferUsages::INDEX | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let vertex_buffer = self.create_rw_buffer(
+            "ddon-render billboard vertices",
+            vertex_capacity,
+            BufferUsages::VERTEX,
+        );
+        let index_buffer = self.create_rw_buffer(
+            "ddon-render billboard indices",
+            index_capacity,
+            BufferUsages::INDEX,
+        );
         if !plan.vertex_bytes.is_empty() {
             self.queue
                 .write_buffer(&vertex_buffer, 0, &plan.vertex_bytes);
@@ -195,6 +185,7 @@ impl Renderer {
         if !plan.index_bytes.is_empty() {
             self.queue.write_buffer(&index_buffer, 0, &plan.index_bytes);
         }
+        let texture_hashes = hash_textures(&batch.textures);
         Ok(UploadedBillboards {
             vertex_buffer,
             vertex_capacity,
@@ -203,37 +194,38 @@ impl Renderer {
             steps: plan.steps,
             default_bind_group,
             texture_bind_groups,
+            texture_hashes,
         })
     }
 
-    /// Updates `uploaded`'s quad buffers in-place from `batch` without re-uploading textures.
+    /// Updates `uploaded`'s quad buffers in-place from `batch`, rebuilding texture bind groups when
+    /// `batch.textures` changes.
     pub fn update_billboards(
         &self,
         uploaded: &mut UploadedBillboards,
         batch: &BillboardBatch,
         camera: Option<&Camera>,
     ) {
+        let new_hashes = hash_textures(&batch.textures);
+        if new_hashes != uploaded.texture_hashes
+            && let Ok(groups) = self.billboard_texture_bind_groups(&batch.textures)
+        {
+            uploaded.texture_bind_groups = groups;
+            uploaded.texture_hashes = new_hashes;
+        }
         let plan = batch.plan_draws(camera);
         let v_needed = u64::try_from(plan.vertex_bytes.len()).unwrap_or(u64::MAX);
         if v_needed > uploaded.vertex_capacity {
             let cap = v_needed.saturating_mul(2).max(BILLBOARD_VERTEX_BYTES * 4);
-            uploaded.vertex_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("ddon-render billboard vertices"),
-                size: cap,
-                usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            uploaded.vertex_buffer =
+                self.create_rw_buffer("ddon-render billboard vertices", cap, BufferUsages::VERTEX);
             uploaded.vertex_capacity = cap;
         }
         let i_needed = u64::try_from(plan.index_bytes.len()).unwrap_or(u64::MAX);
         if i_needed > uploaded.index_capacity {
             let cap = i_needed.saturating_mul(2).max(24);
-            uploaded.index_buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("ddon-render billboard indices"),
-                size: cap,
-                usage: BufferUsages::INDEX | BufferUsages::COPY_DST,
-                mapped_at_creation: false,
-            });
+            uploaded.index_buffer =
+                self.create_rw_buffer("ddon-render billboard indices", cap, BufferUsages::INDEX);
             uploaded.index_capacity = cap;
         }
         if !plan.vertex_bytes.is_empty() {
@@ -245,6 +237,15 @@ impl Renderer {
                 .write_buffer(&uploaded.index_buffer, 0, &plan.index_bytes);
         }
         uploaded.steps = plan.steps;
+    }
+
+    fn create_rw_buffer(&self, label: &'static str, size: u64, usage: BufferUsages) -> Buffer {
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size,
+            usage: usage | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
     }
 
     /// Encodes `wire` onto `target` preserving its existing colour and depth attachments.
@@ -527,6 +528,24 @@ impl Renderer {
         })
     }
 
+    fn billboard_texture_bind_groups(
+        &self,
+        images: &[Image],
+    ) -> Result<Vec<BindGroup>, RenderError> {
+        let mut groups = Vec::with_capacity(images.len());
+        for image in images {
+            let view =
+                self.texture(image, ImageKind::ColorSrgb)
+                    .ok_or_else(|| RenderError::Size {
+                        width: image.width,
+                        height: image.height,
+                        reason: "billboard texture dimensions or pixel length invalid".to_owned(),
+                    })?;
+            groups.push(self.billboard_texture_bind_group(&view));
+        }
+        Ok(groups)
+    }
+
     fn billboard_tex_group_layout(&self) -> &BindGroupLayout {
         self.billboard_tex_layout.get_or_init(|| {
             super::layout(
@@ -764,4 +783,17 @@ fn create_billboard_pipeline(
         multiview_mask: None,
         cache: None,
     })
+}
+
+fn hash_textures(textures: &[Image]) -> Vec<u64> {
+    textures
+        .iter()
+        .map(|img| {
+            let mut h = DefaultHasher::new();
+            img.width.hash(&mut h);
+            img.height.hash(&mut h);
+            img.pixels.hash(&mut h);
+            h.finish()
+        })
+        .collect()
 }

@@ -12,6 +12,7 @@ mod drawn;
 mod driven;
 mod edit;
 mod edit_fixes;
+mod effects_events_3d;
 mod event_convo_ui;
 mod export_io;
 mod filters;

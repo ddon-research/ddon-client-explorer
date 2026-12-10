@@ -61,7 +61,8 @@ pub(super) fn sync_wire<'a>(
     slot.as_ref().map(|(_, u)| u)
 }
 
-/// Uploads or updates `slot` from `billboards` keyed by `Arc::as_ptr`.
+/// Uploads or updates `slot` from `billboards` keyed by `Arc::as_ptr`, refreshing both
+/// camera-sorted geometry and GPU texture bind groups when `batch` changes.
 pub(super) fn sync_billboards<'a>(
     renderer: &Renderer,
     slot: &'a mut Option<(usize, UploadedBillboards)>,
