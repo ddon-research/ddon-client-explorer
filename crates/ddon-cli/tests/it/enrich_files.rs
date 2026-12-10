@@ -37,8 +37,8 @@ enum Input {
 }
 
 #[rstest]
-#[case::a_file_in_the_client_folder(Input::InTheFolder, Some("Go to the gate"), "enriched\t1\n")]
-#[case::a_file_outside_it(Input::Elsewhere, None, "enriched\t0\nunnamed\tmessage\t1\t1\t")]
+#[case::a_file_in_the_client_folder(Input::InTheFolder, Some("Go to the gate"), "enriched\t2\n")]
+#[case::a_file_outside_it(Input::Elsewhere, None, "enriched\t1\nunnamed\tmessage\t1\t1\t")]
 fn a_quest_s_texts_are_named_by_its_own_message_file(
     #[case] input: Input,
     #[case] expected: Option<&str>,

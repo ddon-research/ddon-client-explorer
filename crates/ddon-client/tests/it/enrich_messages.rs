@@ -323,6 +323,198 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "rStaminaDecTbl", "StaminaDecList", "execute_type", -1, None,
     Err(NameKind::Enum)
 )]
+#[case::an_enemy_blood_stain_type(
+    "rEnemyBloodStain",
+    "CEnemyBloodStain",
+    "blood_stain_type",
+    1,
+    None,
+    Ok(enumerator("nEnemy::ENEMY_BLOOD_STAIN_TYPE", "ENEMY_BLOOD_STAIN_TYPE_REGION"))
+)]
+#[case::an_enemy_damage_dir_judge_type(
+    "rEmDamageDirInfo",
+    "CEmDamageDirInfo",
+    "dir_judge_type",
+    3,
+    None,
+    Ok(enumerator("nEnemy::DM_DIR_JUDGE_TYPE", "DIR_TYPE_4DIR"))
+)]
+#[case::an_enemy_damage_dir_em_category(
+    "rEmDamageDirInfo",
+    "CEmDamageDirInfo",
+    "em_category",
+    10,
+    None,
+    Ok(enumerator("nEnemy::EM_CLASS_TYPE", "EM_CLASS_HUMAN"))
+)]
+#[case::an_enemy_damage_timer_type(
+    "rEmDmgTimerTbl",
+    "CEmDmgTimerTbl",
+    "type_",
+    2,
+    None,
+    Ok(enumerator("nEnemy::DMG_TIMER_TYPE", "DTT_FROM_CRUSH"))
+)]
+#[case::a_named_enemy_type(
+    "rNamedParam",
+    "CNamedParam",
+    "type_",
+    4,
+    None,
+    Ok(enumerator("cNamedParam::NAMED_TYPE", "NAMED_TYPE_REPLACE"))
+)]
+#[case::a_shrink_blow_damage_type(
+    "rShrinkBlowValue",
+    "CShrinkBlowValue",
+    "damage_type",
+    258,
+    None,
+    Ok(enumerator("nObjCollision::SHRINK_BLOW_TYPE", "SHRINK_BLOW_TYPE_BLOW_BLOW_AIR"))
+)]
+#[case::a_catch_info_type(
+    "rCatchInfoParam",
+    "CCatchInfoParam",
+    "catch_type",
+    11,
+    None,
+    Ok(enumerator("nCatch::CATCH_TYPE", "CATCH_TYPE_SYMBOL_DRAGON"))
+)]
+#[case::a_caught_info_type(
+    "rCaughtInfoParam",
+    "CCaughtInfoParam",
+    "catch_type",
+    2,
+    None,
+    Ok(enumerator("nCatch::CATCH_TYPE", "CATCH_TYPE_CYCLOPS"))
+)]
+#[case::an_event_type(
+    "rEventParam",
+    "CEventParam",
+    "type_",
+    2,
+    None,
+    Ok(enumerator("cEventParam::EVENT_TYPE", "TYPE_FSM"))
+)]
+#[case::an_event_light_ctrl(
+    "rEventParam",
+    "CEventParam",
+    "light_ctrl",
+    3,
+    None,
+    Ok(enumerator("cEventParam::LIGHT_CTRL_TYPE", "LIGHT_CTRL_ONLY_NIGHT"))
+)]
+#[case::an_event_om_ctrl_type(
+    "rEventParam",
+    "CEventParamCOmList",
+    "ctrl_type",
+    4,
+    None,
+    Ok(enumerator("cEventParam::OM_CTRL_TYPE", "OM_CTRL_ARC_LOAD"))
+)]
+#[case::a_pawn_quest_talk_msg_type(
+    "rPawnQuestTalk",
+    "RPawnQuestTalkCTalkData",
+    "msg_type",
+    13,
+    None,
+    Ok(enumerator("rPawnQuestTalk::MSGTYPE", "MSGTYPE_PHOTO_CLEAR"))
+)]
+#[case::a_pawn_quest_talk_res_type(
+    "rPawnQuestTalk",
+    "RPawnQuestTalkCTalkData",
+    "res_type",
+    1,
+    None,
+    Ok(enumerator("rPawnQuestTalk::RESTYPE", "RESTYPE_QUEST"))
+)]
+#[case::a_quest_text_kind(
+    "rQuestTextData",
+    "TextData",
+    "kind",
+    6,
+    None,
+    Ok(enumerator("nQuest::QUEST_TEXT_TYPE", "QUEST_TEXT_TYPE_REWARD_NAME"))
+)]
+#[case::event_flags_none(
+    "rEventParam",
+    "CEventParam",
+    "flag",
+    0,
+    None,
+    Ok(enumerator("cEventParam::EVENT_FLAG", "FLAG_NONE"))
+)]
+#[case::event_flags_one_bit(
+    "rEventParam",
+    "CEventParam",
+    "flag",
+    1,
+    None,
+    Ok(enumerator("cEventParam::EVENT_FLAG", "FLAG_LIGHT1"))
+)]
+#[case::event_flags_many_bits(
+    "rEventParam",
+    "CEventParam",
+    "flag",
+    20,
+    None,
+    Ok(enumerator("cEventParam::EVENT_FLAG", "FLAG_NO_FSM_SDL / FLAG_CHG_SUB_MIXER"))
+)]
+#[case::event_flags_unknown_bit(
+    "rEventParam",
+    "CEventParam",
+    "flag",
+    129,
+    None,
+    Err(NameKind::Enum)
+)]
+#[case::event_flags_negative(
+    "rEventParam",
+    "CEventParam",
+    "flag",
+    -1,
+    None,
+    Err(NameKind::Enum)
+)]
+#[case::enemy_categories_empty(
+    "rEmBaseInfoSv",
+    "CEmBaseInfoSv",
+    "em_category",
+    0,
+    None,
+    Err(NameKind::Enum)
+)]
+#[case::enemy_categories_aliased_bit(
+    "rEmBaseInfoSv",
+    "CEmBaseInfoSv",
+    "em_category",
+    2,
+    None,
+    Ok(enumerator("nEnemy::ENEMY_CATEGORY", "EM_CATEGORY_INIT / EM_CATEGORY_DEMI_HUMAN"))
+)]
+#[case::enemy_categories_many_bits(
+    "rEmBaseInfoSv",
+    "CEmBaseInfoSv",
+    "em_category",
+    (1 << 2) | (1 << 14),
+    None,
+    Ok(enumerator("nEnemy::ENEMY_CATEGORY", "EM_CATEGORY_BEAST / EM_CATEGORY_DRAGON"))
+)]
+#[case::enemy_categories_unknown_bit(
+    "rEmBaseInfoSv",
+    "CEmBaseInfoSv",
+    "em_category",
+    (1 << 2) | (1 << 20),
+    None,
+    Err(NameKind::Enum)
+)]
+#[case::enemy_categories_negative(
+    "rEmBaseInfoSv",
+    "CEmBaseInfoSv",
+    "em_category",
+    -1,
+    None,
+    Err(NameKind::Enum)
+)]
 fn each_message_and_enum_value_is_named(
     #[case] class: &str,
     #[case] shape: &'static str,
