@@ -21,15 +21,75 @@ const SIZE: u32 = 64;
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 const BLUE: [u8; 4] = [0, 0, 255, 255];
 
-fn renderer() -> Option<&'static Renderer> {
-    static RENDERER: OnceLock<Result<Renderer, String>> = OnceLock::new();
-    match RENDERER.get_or_init(|| Renderer::new().map_err(|why| why.to_string())) {
-        Ok(renderer) => Some(renderer),
+struct Opened {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    renderer: Renderer,
+}
+
+fn opened() -> Option<&'static Opened> {
+    static OPENED: OnceLock<Option<Opened>> = OnceLock::new();
+    OPENED.get_or_init(open).as_ref()
+}
+
+fn open() -> Option<Opened> {
+    let adapter = [wgpu::Backends::DX12, wgpu::Backends::VULKAN]
+        .into_iter()
+        .find_map(|backends| {
+            let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+            descriptor.backends = backends;
+            descriptor.flags = wgpu::InstanceFlags::empty();
+            let instance = wgpu::Instance::new(descriptor);
+            [false, true].into_iter().find_map(|fallback| {
+                pollster(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                    power_preference: wgpu::PowerPreference::HighPerformance,
+                    force_fallback_adapter: fallback,
+                    compatible_surface: None,
+                    apply_limit_buckets: false,
+                }))
+                .and_then(Result::ok)
+            })
+        });
+    let Some(adapter) = adapter else {
+        eprintln!("effects_draw: unavailable (none on Direct3D 12 or Vulkan)");
+        return None;
+    };
+    let info = adapter.get_info();
+    let required_features = adapter.features() & wgpu::Features::TEXTURE_COMPRESSION_BC;
+    let opened = pollster(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("ddon-render"),
+        required_features,
+        ..Default::default()
+    }));
+    let (device, queue) = match opened {
+        Some(Ok(pair)) => pair,
+        Some(Err(why)) => {
+            eprintln!("effects_draw: unavailable ({}: {why})", info.name);
+            return None;
+        }
+        None => {
+            eprintln!(
+                "effects_draw: unavailable ({}: device did not open)",
+                info.name
+            );
+            return None;
+        }
+    };
+    match Renderer::on_device(device.clone(), queue.clone(), &info) {
+        Ok(renderer) => Some(Opened {
+            device,
+            queue,
+            renderer,
+        }),
         Err(why) => {
             eprintln!("effects_draw: unavailable ({why})");
             None
         }
     }
+}
+
+fn renderer() -> Option<&'static Renderer> {
+    opened().map(|opened| &opened.renderer)
 }
 
 fn solid_image(width: u32, height: u32, rgba: [u8; 4]) -> Image {
@@ -629,21 +689,8 @@ fn readback_target_via_blit(
 
 #[test]
 fn separate_encode_passes_compose_wire_and_billboards_over_scene() {
-    let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = wgpu::Backends::DX12 | wgpu::Backends::VULKAN;
-    let instance = wgpu::Instance::new(descriptor);
-    let Some(Ok(adapter)) =
-        pollster(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-    else {
-        return;
-    };
-    let Some(Ok((device, queue))) =
-        pollster(adapter.request_device(&wgpu::DeviceDescriptor::default()))
-    else {
-        return;
-    };
-    let renderer = Renderer::on_device(device.clone(), queue.clone(), &adapter.get_info())
-        .expect("renderer opens");
+    let Some(opened) = opened() else { return };
+    let renderer = &opened.renderer;
     let scene = quad_scene([0.0, 0.0, 1.0, 1.0], -2.0);
     let uploaded_scene = renderer.upload(&scene).expect("upload scene");
     let mut bb = BillboardBatch::new();
@@ -665,12 +712,15 @@ fn separate_encode_passes_compose_wire_and_billboards_over_scene() {
 
     let shot = front_shot(Shading::Unlit, [0.0, 0.0, 0.0, 1.0]);
     let target = renderer.target(SIZE, SIZE).expect("target");
-    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+    let mut encoder = opened
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
     renderer.encode(&uploaded_scene, &shot, &target, &mut encoder);
     renderer.encode_billboards(&uploaded_bb, &shot, &target, &mut encoder);
     renderer.encode_wire(&uploaded_wire, &shot, &target, &mut encoder);
 
-    let mapped = readback_target_via_blit(&device, &queue, &renderer, &target, encoder);
+    let mapped =
+        readback_target_via_blit(&opened.device, &opened.queue, renderer, &target, encoder);
     let row = (SIZE * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let center_at = usize::try_from(row * (SIZE / 2) + (SIZE / 2) * 4).expect("small");
     let center: [u8; 4] = mapped[center_at..center_at + 4]
