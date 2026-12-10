@@ -254,6 +254,169 @@ pub(crate) fn extract_quest_text(
     (columns, rows, subtitle)
 }
 
+pub(crate) fn extract_stage_layout(
+    doc: &Value,
+    enriched: &BTreeMap<String, EnrichedEntry>,
+) -> (Vec<String>, Vec<TableRow>, String) {
+    let Some(records) = doc
+        .pointer("/data/class/stage_layout/V117/records")
+        .and_then(Value::as_array)
+    else {
+        return extract_generic_table(doc, enriched);
+    };
+    let columns: Vec<String> = [
+        "#",
+        "Id",
+        "Kind",
+        "Name",
+        "UnitId",
+        "ObjectId",
+        "PosX",
+        "PosY",
+        "PosZ",
+        "AngleX",
+        "AngleY",
+        "AngleZ",
+        "ScaleX",
+        "ScaleY",
+        "ScaleZ",
+        "AreaHitNo",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    let mut rows = Vec::with_capacity(records.len());
+    for (idx, record) in records.iter().enumerate() {
+        rows.push(build_stage_layout_row(idx, record, enriched));
+    }
+    let subtitle = format!("{} stage layout records", rows.len());
+    (columns, rows, subtitle)
+}
+
+fn build_stage_layout_row(
+    idx: usize,
+    record: &Value,
+    enriched: &BTreeMap<String, EnrichedEntry>,
+) -> TableRow {
+    let rec_ptr = format!("/data/class/stage_layout/V117/records/{idx}");
+    let rec_dot = format!("data.class.stage_layout.V117.records[{idx}]");
+    let id_cell = scalar_cell(record.get("id"), Some(format!("{rec_ptr}/id")), None);
+
+    let (kind_name, inner_obj) = record
+        .get("info")
+        .and_then(Value::as_object)
+        .and_then(|map| map.iter().next())
+        .map_or(("", None), |(k, v)| (k.as_str(), v.as_object()));
+
+    let direct_coord = inner_obj.is_some_and(|obj| obj.contains_key("coord"));
+    let (coord, coord_ptr, coord_dot) = if direct_coord {
+        (
+            inner_obj.and_then(|obj| obj.get("coord")),
+            format!("{rec_ptr}/info/{kind_name}/coord"),
+            format!("{rec_dot}.info.{kind_name}.coord"),
+        )
+    } else {
+        let om_obj = inner_obj
+            .and_then(|obj| obj.get("om"))
+            .and_then(Value::as_object);
+        (
+            om_obj.and_then(|om| om.get("coord")),
+            format!("{rec_ptr}/info/{kind_name}/om/coord"),
+            format!("{rec_dot}.info.{kind_name}.om.coord"),
+        )
+    };
+
+    let obj_id_cell =
+        stage_layout_object_id_cell(kind_name, inner_obj, &rec_ptr, &rec_dot, enriched);
+    let vec_cell = |field: &str, axis: usize| {
+        let val = coord
+            .and_then(|c| c.get(field))
+            .and_then(Value::as_array)
+            .and_then(|arr| arr.get(axis));
+        scalar_cell(val, Some(format!("{coord_ptr}/{field}/{axis}")), None)
+    };
+    let name_badge = enriched
+        .get(&format!("{coord_dot}.name"))
+        .map(|e| e.badge.clone());
+    let cells = vec![
+        readonly_cell(idx.to_string()),
+        id_cell,
+        readonly_cell(kind_name.to_owned()),
+        scalar_cell(
+            coord.and_then(|c| c.get("name")),
+            Some(format!("{coord_ptr}/name")),
+            name_badge,
+        ),
+        scalar_cell(
+            coord.and_then(|c| c.get("unit_id")),
+            Some(format!("{coord_ptr}/unit_id")),
+            None,
+        ),
+        obj_id_cell,
+        vec_cell("position", 0),
+        vec_cell("position", 1),
+        vec_cell("position", 2),
+        vec_cell("angle", 0),
+        vec_cell("angle", 1),
+        vec_cell("angle", 2),
+        vec_cell("scale", 0),
+        vec_cell("scale", 1),
+        vec_cell("scale", 2),
+        scalar_cell(
+            coord.and_then(|c| c.get("area_hit_no")),
+            Some(format!("{coord_ptr}/area_hit_no")),
+            None,
+        ),
+    ];
+    TableRow { index: idx, cells }
+}
+
+fn stage_layout_object_id_cell(
+    kind_name: &str,
+    inner: Option<&serde_json::Map<String, Value>>,
+    rec_ptr: &str,
+    rec_dot: &str,
+    enriched: &BTreeMap<String, EnrichedEntry>,
+) -> TableCell {
+    let field = match kind_name {
+        "Npc" => Some(("npc_id", false)),
+        "Enemy" => Some(("group", false)),
+        "GeneralPoint" => Some(("object_id", false)),
+        "OmGather" | "OmTreasureBox" => Some(("item_list_id", false)),
+        "OmBoard" => Some(("board_id", false)),
+        "OmDoor" | "OmBlock" | "OmEx" => Some(("quest_id", false)),
+        "OmCtrl" => Some(("key_item_no", false)),
+        "OmBowlOfLife" => Some(("id", false)),
+        "Om" => Some(("warp_point_id", false)),
+        "" => None,
+        _ => Some(("warp_point_id", true)),
+    };
+    let Some((key, under_om)) = field else {
+        return readonly_cell(String::new());
+    };
+    let val = if under_om {
+        inner
+            .and_then(|m| m.get("om"))
+            .and_then(Value::as_object)
+            .and_then(|om| om.get(key))
+    } else {
+        inner.and_then(|m| m.get(key))
+    };
+    let (ptr, dot) = if under_om {
+        (
+            format!("{rec_ptr}/info/{kind_name}/om/{key}"),
+            format!("{rec_dot}.info.{kind_name}.om.{key}"),
+        )
+    } else {
+        (
+            format!("{rec_ptr}/info/{kind_name}/{key}"),
+            format!("{rec_dot}.info.{kind_name}.{key}"),
+        )
+    };
+    let badge = enriched.get(&dot).map(|e| e.badge.clone());
+    scalar_cell(val, Some(ptr), badge)
+}
+
 pub(crate) fn extract_generic_table(
     doc: &Value,
     enriched: &BTreeMap<String, EnrichedEntry>,

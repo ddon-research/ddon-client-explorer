@@ -26,6 +26,20 @@ pub(super) fn dispatch_extra(request: ImportRequest, opener: &Opener) {
             layout,
             original,
         } => import_shader_pack(key, layout, &original, opener),
+        ImportRequest::TableDelimited {
+            key,
+            class,
+            slashed_path,
+            document,
+            translation,
+        } => import_table_delimited(
+            key,
+            class,
+            &slashed_path,
+            &document,
+            translation.as_deref(),
+            opener,
+        ),
         ImportRequest::Texture { .. }
         | ImportRequest::Font(_)
         | ImportRequest::Model { .. }
@@ -132,6 +146,36 @@ pub(super) fn import_shader_pack(
     };
     let result = read_and_import_shader_pack(key, layout, original, &folder).map(|s| vec![s]);
     deliver_staged(result, opener);
+}
+
+fn import_table_delimited(
+    key: EditKey,
+    class: &'static str,
+    slashed_path: &str,
+    document: &serde_json::Value,
+    translation: Option<&ddon_client::enrich::Translation>,
+    opener: &Opener,
+) {
+    let Some(path) = pick("Import CSV / TSV Table", "CSV / TSV Table", &["csv", "tsv"]) else {
+        return;
+    };
+    let name = file_name_of(&path);
+    let result = std::fs::read(&path)
+        .map_err(|e| format!("{}: {e}", path.display()))
+        .and_then(|bytes| {
+            export_io::import_table_delimited_bytes(
+                class,
+                slashed_path,
+                document,
+                translation,
+                &name,
+                &bytes,
+            )
+        });
+    match result {
+        Ok((label, json)) => opener.imported_edit(key, class, label, json.into_bytes()),
+        Err(why) => opener.edit_io(Err(why)),
+    }
 }
 
 fn read_and_import_motion(

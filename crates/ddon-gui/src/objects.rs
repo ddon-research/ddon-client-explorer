@@ -280,6 +280,8 @@ pub struct Catalogue {
     pub unread: Vec<(Kind, String)>,
     /// The stages whose map each map is, by the map's name.
     pub map_stages: BTreeMap<String, Vec<u32>>,
+    /// Cached item id to icon number mapping from `rItemList`.
+    pub item_icons: BTreeMap<u32, u16>,
     /// Cached number of objects per [`Kind`], indexed by [`Kind::index`].
     counts: [usize; Kind::ALL.len()],
 }
@@ -367,6 +369,14 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
     }
     for object in &catalogue.objects {
         catalogue.counts[object.kind.index()] += 1;
+    }
+    if let Some(bytes) = records.file(ddon_client::enrich::ITEM_LIST)
+        && let Ok(list) = ddon_client::item_list::ItemList::read(&bytes, Layout::Pc)
+        && let Some(items) = list.items()
+    {
+        for item in items {
+            catalogue.item_icons.insert(item.item_id, item.icon_no);
+        }
     }
     catalogue
 }

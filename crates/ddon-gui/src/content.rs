@@ -234,6 +234,9 @@ pub fn text(
     translation: Option<&Translation>,
 ) -> Result<String, String> {
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
+    if selected.entry.class == crate::tree::OTHER_CLASS {
+        return other_text(bytes, &selected.entry.extension);
+    }
     let class = selected
         .class()
         .ok_or_else(|| format!("no class {}", selected.entry.class))?;
@@ -253,6 +256,19 @@ pub fn text(
         text.push_str(&shaders(bytes));
     }
     Ok(text)
+}
+
+fn other_text(bytes: &[u8], extension: &str) -> Result<String, String> {
+    let is_text_ext = matches!(
+        extension.to_ascii_lowercase().as_str(),
+        "txt" | "tags" | "hlp" | "ini" | "cfg" | "log" | "csv" | "json" | "xml" | "yaml" | "yml"
+    );
+    if is_text_ext && !bytes.contains(&0) {
+        return Ok(String::from_utf8_lossy(bytes).into_owned());
+    }
+    Err(format!(
+        "non-class binary resource (.{extension}): inspect in Hex or Extract Raw"
+    ))
 }
 
 /// Each program of a shader package, its token stream checked and decompiled to HLSL.

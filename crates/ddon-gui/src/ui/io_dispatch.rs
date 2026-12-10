@@ -3,7 +3,7 @@
 use super::Request;
 use crate::edit::{IoNotice, key_of_selected};
 use crate::export_io::{
-    self, Coverage, ModelContainer, ModelStatusPreset, ShaderFormat, SoundFormat,
+    self, BatchExportKind, Coverage, ModelContainer, ModelStatusPreset, ShaderFormat, SoundFormat,
 };
 use crate::handlers::{HandlerState, SelectionKey, View2dExtra, motion3d::Active3d};
 use crate::objects::Kind;
@@ -65,7 +65,9 @@ fn dispatch_with_context(
 pub(super) fn entry_context_menu(
     class: &str,
     entry: usize,
+    multi_count: usize,
     chosen: &mut Option<(usize, Action)>,
+    batch: &mut Option<BatchExportKind>,
     ui: &mut Ui,
 ) {
     const COMMON: [(&str, Action); 4] = [
@@ -77,6 +79,29 @@ pub(super) fn entry_context_menu(
             Action::Import(ImportAction::Document),
         ),
     ];
+    if multi_count > 1 {
+        ui.strong(format!("{multi_count} selected entries"));
+        for (label, kind) in [
+            ("Extract Selected Raw...", BatchExportKind::Raw),
+            ("Batch Export Selected JSON...", BatchExportKind::Json),
+            ("Batch Export Selected YAML...", BatchExportKind::Yaml),
+            ("Batch Export Selected PNG...", BatchExportKind::TexturePng),
+            ("Batch Export Selected WAV...", BatchExportKind::SoundWav),
+        ] {
+            if ui.button(label).clicked() {
+                *batch = Some(kind);
+                ui.close();
+            }
+        }
+        ui.separator();
+    }
+    if class == crate::tree::OTHER_CLASS {
+        if ui.button("Extract Raw...").clicked() {
+            *chosen = Some((entry, Action::Export(ExportAction::Raw)));
+            ui.close();
+        }
+        return;
+    }
     for &(label, action) in &COMMON {
         if ui.button(label).clicked() {
             *chosen = Some((entry, action));
@@ -91,6 +116,45 @@ pub(super) fn entry_context_menu(
                 *chosen = Some((entry, action));
                 ui.close();
             }
+        }
+    }
+}
+
+/// Right-click context menu for a folder row in the resource tree.
+pub(super) fn folder_context_menu(
+    folder_path: &str,
+    batch: &mut Option<(String, BatchExportKind)>,
+    ui: &mut Ui,
+) {
+    for (label, kind) in [
+        ("Extract Folder Raw...", BatchExportKind::Raw),
+        ("Batch Export Folder JSON...", BatchExportKind::Json),
+        ("Batch Export Folder YAML...", BatchExportKind::Yaml),
+        ("Batch Export Folder PNG...", BatchExportKind::TexturePng),
+        ("Batch Export Folder WAV...", BatchExportKind::SoundWav),
+    ] {
+        if ui.button(label).clicked() {
+            *batch = Some((folder_path.to_owned(), kind));
+            ui.close();
+        }
+    }
+}
+
+/// Dispatches a batch folder or multi-selection export into `request`, recording any failure
+/// banner in `state.edits.last_io_notice`.
+pub(super) fn dispatch_batch_export(
+    state: &mut State,
+    request: &mut Option<Request>,
+    entries: &[usize],
+    kind: BatchExportKind,
+) {
+    match export_io::export_batch(state, entries, kind) {
+        Ok(payload) => *request = Some(Request::Export(payload)),
+        Err(message) => {
+            state.edits.last_io_notice = Some(IoNotice {
+                is_error: true,
+                message,
+            });
         }
     }
 }
@@ -400,7 +464,7 @@ pub(super) fn apply_tree_context(
     let same = state
         .selected
         .as_ref()
-        .is_some_and(|sel| Some(&sel.entry.held) == state.tree.entries.get(entry).map(|e| &e.held));
+        .is_some_and(|sel| Some(&sel.entry.held) == state.tree.entry(entry).map(|e| &e.held));
     if !same {
         state.select(entry);
         state.receive();

@@ -47,6 +47,8 @@ pub enum Action {
     ClearFilters,
     /// Show the Tree and put the cursor in its Search field.
     FindPath,
+    /// Open the command palette in global content search mode (`?`).
+    SearchContent,
     /// Show a pane.
     Show(Pane),
     /// Show the stage chosen in the 3D pane again.
@@ -156,6 +158,7 @@ impl Action {
             Self::Rescan,
             Self::ClearFilters,
             Self::FindPath,
+            Self::SearchContent,
         ];
         all.extend(PANES.map(Self::Show));
         all.extend([Self::ShowStage, Self::CopyText]);
@@ -184,6 +187,7 @@ impl Action {
             Self::Rescan => "Rescan the client folder".to_owned(),
             Self::ClearFilters => "Clear filters".to_owned(),
             Self::FindPath => "Find a path in the tree".to_owned(),
+            Self::SearchContent => "Search content strings".to_owned(),
             Self::Show(pane) => format!("Show {}", pane.title()),
             Self::ShowStage => "Show the stage in 3D".to_owned(),
             Self::CopyText => "Copy text".to_owned(),
@@ -200,6 +204,7 @@ impl Action {
             Self::OpenArchive => Some(Shortcut::ctrl_shift("O")),
             Self::Rescan => Some(Shortcut::alone("F5")),
             Self::FindPath => Some(Shortcut::ctrl("F")),
+            Self::SearchContent => Some(Shortcut::ctrl_shift("F")),
             Self::CopyText => Some(Shortcut::ctrl_shift("C")),
             Self::Show(pane) => PANES
                 .iter()
@@ -228,7 +233,7 @@ impl Action {
                 Some(_) => None,
             },
             Self::ClearFilters => (!selection.filtered).then(|| "no filter is set".to_owned()),
-            Self::FindPath => selection
+            Self::FindPath | Self::SearchContent => selection
                 .client
                 .is_none()
                 .then(|| "no client is open".to_owned()),
@@ -414,6 +419,8 @@ pub enum Mode {
     Actions,
     /// Game objects alone (`＠` or `@`).
     Objects,
+    /// Global indexed content search (`?`).
+    Content,
 }
 
 /// The mode a query asks for, and the text it searches for.
@@ -423,6 +430,8 @@ pub fn mode(query: &str) -> (Mode, &str) {
         (Mode::Actions, rest.trim_start())
     } else if let Some(rest) = query.strip_prefix('＠').or_else(|| query.strip_prefix('@')) {
         (Mode::Objects, rest.trim_start())
+    } else if let Some(rest) = query.strip_prefix('?') {
+        (Mode::Content, rest.trim_start())
     } else {
         (Mode::Everything, query)
     }
@@ -513,6 +522,9 @@ where
     P: Iterator<Item = (usize, String)>,
 {
     let (mode, text) = mode(query);
+    if mode == Mode::Content {
+        return Vec::new();
+    }
     let text = text.to_lowercase();
     let terms: Vec<&str> = text.split_whitespace().collect();
     let first = terms.first().copied();

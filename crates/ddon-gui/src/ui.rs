@@ -2,13 +2,10 @@
 //! palette and shortcuts help. Every input widget carries an accessible name.
 
 use crate::changes_view;
-use crate::edit::EditKey;
 use crate::handlers::{self, HandlerState};
-use crate::objects_view;
-use crate::pick;
+use crate::objects_view::{self, IconCache};
 use crate::state::{Flat, Opening, Repaint, Spawn, State, Translating};
 use crate::tabs;
-use crate::tree::Row;
 use crate::ux::{
     self, Debounce, ErrorBanner, Look3dSettings, Settings, Severity, ShortcutsHelp, ThemeMode,
     View2dSettings, WgpuBackend, WindowGeometry, views,
@@ -16,7 +13,7 @@ use crate::ux::{
 use crate::view2d::{self, Upload};
 use crate::view3d::{self, Drawing};
 use crate::viewsound;
-use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
+use eframe::egui::{self, Ui};
 use egui_dock::{DockArea, DockState, TabViewer};
 pub(crate) use io_dispatch::export_bar_3d;
 use launcher::PaletteShown;
@@ -26,6 +23,7 @@ pub use types::{Pane, Request};
 
 mod io_dispatch;
 mod launcher;
+mod tree_pane;
 mod types;
 
 /// Default search debounce in seconds when no custom delay is configured.
@@ -42,6 +40,7 @@ pub struct Explorer {
     pub state: State,
     /// Specialized format handler state (tables, shader/material/effect inspectors, 3D players).
     pub handlers: HandlerState,
+    item_icons: IconCache,
     /// Persisted window preferences and recent clients.
     pub settings: Settings,
     palette: Option<PaletteShown>,
@@ -97,6 +96,7 @@ impl Explorer {
             dock,
             state,
             handlers: HandlerState::default(),
+            item_icons: IconCache::default(),
             settings,
             palette: None,
             request: None,
@@ -193,15 +193,20 @@ impl Explorer {
             && !self.show_shortcuts_help
             && self.state.edits.pending_replace.is_none()
             && self.state.edits.pending_stage_import.is_none();
+        let mut jump_to_text = false;
+        let mut open_content_search = false;
         let mut viewer = Viewer {
             state: &mut self.state,
             handlers: &mut self.handlers,
+            item_icons: &mut self.item_icons,
             request: &mut self.request,
             upload: &mut self.upload,
             drawing: &self.drawing,
             find_path: &mut self.find_path,
             search_debounce: &mut self.search_debounce,
             tree_keys,
+            jump_to_text: &mut jump_to_text,
+            open_content_search: &mut open_content_search,
         };
         DockArea::new(&mut self.dock)
             .show_close_buttons(false)
@@ -209,6 +214,12 @@ impl Explorer {
             .show_leaf_close_all_buttons(false)
             .show_leaf_collapse_buttons(false)
             .show_inside(ui, &mut viewer);
+        if jump_to_text {
+            self.show_pane(Pane::Text);
+        }
+        if open_content_search {
+            self.show_content_search_palette();
+        }
     }
 
     fn apply_appearance(&mut self, ctx: &egui::Context) {
@@ -437,6 +448,9 @@ impl Explorer {
             if ui.button("Command palette").clicked() {
                 self.show_palette();
             }
+            if ui.button("Content search").clicked() {
+                self.show_content_search_palette();
+            }
             match &self.state.opening {
                 Opening::Nothing => drop(ui.label("No client open")),
                 Opening::Indexing(name) => {
@@ -472,12 +486,15 @@ fn menu_choices<T: Copy + PartialEq>(
 struct Viewer<'a> {
     state: &'a mut State,
     handlers: &'a mut HandlerState,
+    item_icons: &'a mut IconCache,
     request: &'a mut Option<Request>,
     upload: &'a mut Upload,
     drawing: &'a Drawing,
     find_path: &'a mut bool,
     search_debounce: &'a mut Debounce,
     tree_keys: bool,
+    jump_to_text: &'a mut bool,
+    open_content_search: &'a mut bool,
 }
 
 impl TabViewer for Viewer<'_> {
@@ -493,10 +510,21 @@ impl TabViewer for Viewer<'_> {
 
     fn ui(&mut self, ui: &mut Ui, tab: &mut Pane) {
         match tab {
-            Pane::Tree => self.tree_pane(ui),
-            Pane::Objects => objects_view::tab(self.state, self.request, ui),
+            Pane::Tree => tree_pane::show(
+                self.state,
+                self.handlers,
+                self.request,
+                &mut tree_pane::TreePaneUi {
+                    find_path: self.find_path,
+                    search_debounce: self.search_debounce,
+                    tree_keys: self.tree_keys,
+                    open_content_search: self.open_content_search,
+                },
+                ui,
+            ),
+            Pane::Objects => objects_view::tab(self.state, self.item_icons, self.request, ui),
             Pane::Text => changes_view::text_tab(self.state, self.request, ui),
-            Pane::Table => handlers::table_tab(self.state, self.handlers, ui),
+            Pane::Table => handlers::table_tab(self.state, self.handlers, self.request, ui),
             Pane::Inspector => handlers::inspector_tab(self.state, self.handlers, self.request, ui),
             Pane::Picture => view2d::tab(
                 self.state,
@@ -516,203 +544,11 @@ impl TabViewer for Viewer<'_> {
             Pane::Fields => views::fields(self.state, ui),
             Pane::Hex => views::hex(self.state, ui),
             Pane::Dependencies => views::dependencies(self.state, ui),
-            Pane::Changes => changes_view::changes_tab(self.state, self.request, ui),
-        }
-    }
-}
-
-impl Viewer<'_> {
-    fn tree_pane(&mut self, ui: &mut Ui) {
-        if let Opening::Indexing(name) = &self.state.opening {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(format!("Indexing {name}"));
-            });
-            return;
-        }
-        let mut changed = self.filters(ui);
-        if let Some(why) = &self.state.filter_error {
-            ErrorBanner::show(ui, Severity::Error, &format!("Glob refused: {why}"));
-        }
-        if !self.state.tree.skipped.is_empty() {
-            let skipped: Vec<String> = self
-                .state
-                .tree
-                .skipped
-                .iter()
-                .map(|(ext, count)| format!("{ext} {count}"))
-                .collect();
-            ui.label(format!("Not shown, no class: {}", skipped.join(", ")));
-        }
-        ui.label(format!(
-            "{} of {} records",
-            self.state.matching.len(),
-            self.state.tree.entries.len()
-        ));
-        let outcome = if self.tree_keys && !ui.ctx().text_edit_focused() {
-            views::handle_tree_keys(self.state, ui)
-        } else {
-            views::TreeKeyOutcome {
-                moved: false,
-                toggled: None,
-                chosen: None,
-            }
-        };
-        let (mut toggled, mut chosen, mut context_act) = (outcome.toggled, outcome.chosen, None);
-        let clicked = tree_rows(
-            self.state,
-            outcome.moved,
-            &mut toggled,
-            &mut chosen,
-            &mut context_act,
-            ui,
-        );
-        if let Some(row_index) = clicked {
-            self.state.view_state.tree_cursor = Some(row_index);
-        }
-        if let Some(path) = toggled {
-            self.state.toggle(&path);
-            changed = false;
-        }
-        if changed {
-            self.state.lay_out();
-        }
-        if let Some(entry) = chosen {
-            self.state.select(entry);
-        }
-        io_dispatch::apply_tree_context(self.state, self.request, self.handlers, context_act);
-    }
-
-    /// The four filters; whether one changed immediately. Search edits are debounced via
-    /// `search_debounce`, with an inline clear button and immediate flush on Enter.
-    fn filters(&mut self, ui: &mut Ui) -> bool {
-        let mut changed = false;
-        ui.horizontal(|ui| {
-            let f = &mut self.state.filter;
-            changed |= combo_filter(ui, "Class", &mut f.class, &self.state.class_choices);
-            changed |= combo_filter(ui, "Archive", &mut f.archive, &self.state.archive_choices);
-        });
-        ui.horizontal(|ui| {
-            ui.label("Glob");
-            changed |= ui
-                .add(TextEdit::singleline(&mut self.state.filter.glob).desired_width(140.0))
-                .accessible_name("Glob")
-                .changed();
-            ui.label("Search");
-            let search = ui
-                .add(TextEdit::singleline(&mut self.state.filter.text).desired_width(140.0))
-                .accessible_name("Search");
-            if *self.find_path {
-                search.request_focus();
-                *self.find_path = false;
-            }
-            if search.changed() {
-                if self.search_debounce.delay() == 0.0 {
-                    changed = true;
-                } else {
-                    self.search_debounce.edit(ui.input(|i| i.time));
-                    ui.ctx().request_repaint();
+            Pane::Changes => {
+                if changes_view::changes_tab(self.state, self.request, ui) {
+                    *self.jump_to_text = true;
                 }
             }
-            if search.has_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
-                self.search_debounce.cancel();
-                changed = true;
-            }
-            if !self.state.filter.text.is_empty()
-                && ui.small_button("×").on_hover_text("Clear search").clicked()
-            {
-                self.state.filter.text.clear();
-                self.search_debounce.cancel();
-                changed = true;
-            }
-        });
-        changed
+        }
     }
-}
-
-fn tree_rows(
-    state: &State,
-    cursor_moved: bool,
-    toggled: &mut Option<String>,
-    chosen: &mut Option<usize>,
-    context_act: &mut Option<(usize, crate::palette::Action)>,
-    ui: &mut Ui,
-) -> Option<usize> {
-    let height = ui.text_style_height(&egui::TextStyle::Body);
-    let selected = state.selected.as_ref().map(|s| &s.entry.held);
-    let cursor = state.view_state.tree_cursor;
-    let mut clicked_row = None;
-    ScrollArea::vertical().auto_shrink(false).show_rows(
-        ui,
-        height,
-        state.rows.len(),
-        |ui, range| {
-            for row_index in range {
-                let Some(row) = state.rows.get(row_index) else {
-                    continue;
-                };
-                let is_cursor = cursor == Some(row_index);
-                match row {
-                    Row::Folder { path, depth, open } => {
-                        let name = path.rsplit('\\').next().unwrap_or(path);
-                        let mark = if *open { "v" } else { ">" };
-                        let resp = ui.selectable_label(
-                            is_cursor,
-                            format!("{}{mark} {name}", "  ".repeat(*depth)),
-                        );
-                        if cursor_moved && is_cursor {
-                            resp.scroll_to_me(None);
-                        }
-                        if resp.clicked() {
-                            clicked_row = Some(row_index);
-                            *toggled = Some(path.clone());
-                        }
-                    }
-                    Row::Entry { entry, depth } => {
-                        let Some(found) = state.tree.entries.get(*entry) else {
-                            continue;
-                        };
-                        let archive = found.archive.map_or_else(
-                            || crate::state::LOOSE.to_owned(),
-                            |idx| state.tree.archives.get(idx).cloned().unwrap_or_default(),
-                        );
-                        let key = EditKey::new(archive, found.slashed(), found.type_id);
-                        let mark = if state.edits.stack.is_dirty(&key) {
-                            "* "
-                        } else {
-                            ""
-                        };
-                        let label = format!("{}{mark}{}", "  ".repeat(*depth), found.name());
-                        let resp =
-                            ui.selectable_label(is_cursor || selected == Some(&found.held), label);
-                        if cursor_moved && is_cursor {
-                            resp.scroll_to_me(None);
-                        }
-                        if resp.clicked() {
-                            clicked_row = Some(row_index);
-                            *chosen = Some(*entry);
-                        }
-                        resp.context_menu(|ui| {
-                            io_dispatch::entry_context_menu(found.class, *entry, context_act, ui);
-                        });
-                    }
-                }
-            }
-        },
-    );
-    clicked_row
-}
-
-fn combo_filter(
-    ui: &mut Ui,
-    label: &str,
-    slot: &mut Option<String>,
-    choices: &crate::pick::Choices,
-) -> bool {
-    let shown = slot.as_deref().unwrap_or("any");
-    if let Some(at) = pick::combo(ui, label, shown, choices) {
-        *slot = choices.label(at).filter(|_| at > 0).map(str::to_owned);
-        return true;
-    }
-    false
 }

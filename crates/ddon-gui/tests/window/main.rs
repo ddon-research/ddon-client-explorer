@@ -19,6 +19,8 @@ mod gui_parity_io_2;
 mod gui_parity_ui;
 mod handlers;
 mod maps;
+mod modder_ux;
+mod modder_ux_ui;
 mod model3d;
 mod model3d_camera;
 mod model3d_variants;

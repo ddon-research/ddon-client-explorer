@@ -5,6 +5,7 @@
 //! the composition root writes after picking a destination, and imports accept raw external
 //! bytes and produce [`StagedImport`] payloads ready for the in-memory edit buffer.
 
+mod batch;
 mod gui_doc;
 mod import;
 mod motion_cam;
@@ -12,6 +13,10 @@ mod scene;
 mod shader_io;
 mod stage_import;
 
+pub use batch::{
+    BatchExportKind, export_batch, export_table_delimited, import_table_delimited_bytes,
+    prepare_table_import,
+};
 pub use gui_doc::{export_gui_document, import_gui_document_bytes, prepare_gui_import};
 pub use import::{
     FontImportContext, ImportRequest, StagedImport, TextureLayer, import_collision_files,

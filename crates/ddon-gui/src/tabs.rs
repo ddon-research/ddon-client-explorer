@@ -119,6 +119,8 @@ pub fn main_for_class(class: Option<&str>) -> Pane {
     };
     if class == "rMaterial" {
         Pane::Inspector
+    } else if class == crate::tree::OTHER_CLASS {
+        Pane::Hex
     } else {
         Family::of(class).main()
     }

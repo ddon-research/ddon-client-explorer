@@ -7,6 +7,7 @@ pub mod history;
 pub mod jobs;
 pub mod settings;
 pub mod shortcuts;
+pub mod text_nav;
 pub(crate) mod views;
 
 pub use banner::{ErrorBanner, Severity, format_bytes};
@@ -92,6 +93,16 @@ impl std::fmt::Display for Translating {
     }
 }
 
+/// Whether the Text pane should scroll to the active search match on the next frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PendingScroll {
+    /// No pending search scroll.
+    #[default]
+    Idle,
+    /// Scroll to the currently highlighted search match.
+    ToMatch,
+}
+
 /// Per-view interactive UI state kept alongside the document state.
 #[derive(Debug, Default)]
 pub struct ViewState {
@@ -103,10 +114,28 @@ pub struct ViewState {
     pub fields_filter: String,
     /// Highlighted row index in the Tree pane for keyboard traversal.
     pub tree_cursor: Option<usize>,
+    /// Multi-selected tree entry indices (Ctrl+Click / Shift+Click).
+    pub tree_selection: std::collections::BTreeSet<usize>,
+    /// Row index of the last clicked tree item for Shift+Click range selection.
+    pub tree_anchor: Option<usize>,
     /// Whether a 2D screen's frame playback is running.
     pub screen_playing: bool,
     /// Accumulated seconds toward the next 2D screen frame.
     pub screen_elapsed: f32,
+    /// Whether the scoped Text pane search bar is open.
+    pub text_search_open: bool,
+    /// Whether the scoped Text pane search input should take focus next frame.
+    pub text_search_focus: bool,
+    /// Scoped Text pane search query.
+    pub text_search_query: String,
+    /// 0-based active match index in the scoped Text pane search.
+    pub text_search_current: usize,
+    /// Whether the Text pane should scroll to the active search match next frame.
+    pub text_search_scroll: PendingScroll,
+    /// Pending 0-based target line to scroll to and highlight in the Text pane.
+    pub text_jump_line: Option<usize>,
+    /// Currently highlighted 0-based line in the Text pane.
+    pub text_highlighted_line: Option<usize>,
 }
 
 impl ViewState {
@@ -116,5 +145,9 @@ impl ViewState {
         self.hex_jump_error = None;
         self.screen_playing = false;
         self.screen_elapsed = 0.0;
+        self.text_search_current = 0;
+        self.text_search_scroll = PendingScroll::Idle;
+        self.text_jump_line = None;
+        self.text_highlighted_line = None;
     }
 }

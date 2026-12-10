@@ -15,7 +15,7 @@ use crate::ux::CancelToken;
 use ddon_client::Layout;
 use ddon_client::index::StageTree;
 use ddon_export::{enemy, npc, stage::Layer};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -177,6 +177,10 @@ pub struct Game {
     pub map_refused: Option<String>,
     /// What the 2D tab shows.
     pub flat: super::map::Flat,
+    /// Decoded item icon thumbnails cached by `icon_no` (`None` when absent or unreadable).
+    pub item_icons: BTreeMap<u16, Option<Arc<crate::picture::Rgba>>>,
+    /// Icon numbers currently queued/decoding in the background.
+    pub(super) item_icons_pending: BTreeSet<u16>,
 }
 
 impl Game {
@@ -704,31 +708,39 @@ impl State {
                     self.take_instanced_stage(result);
                 }
             }
-            Message::StageMesh(choice, mesh) => {
-                if choice == self.game.choice
-                    && let Some(stage) = &mut self.game.stage
-                {
-                    stage.combining = false;
-                    let grounded = stage_scene::ground(&stage.plan).is_some();
-                    if let Ok(mesh) = &mesh {
-                        if stage.orbit.is_none()
-                            || (grounded
-                                && !stage.grounded
-                                && stage.camera_control == CameraControl::Auto)
-                        {
-                            stage.orbit = Some(Orbit::fitting(mesh.framing()));
-                        }
-                        if grounded {
-                            stage.grounded = true;
-                        }
-                    }
-                    stage.mesh = Some(mesh);
-                    self.material_variant = None;
+            Message::StageMesh(choice, mesh) => self.stage_mesh_loaded(choice, mesh),
+            Message::ItemIcon(generation, icon_no, rgba) => {
+                if generation == self.generation {
+                    self.game.item_icons_pending.remove(&icon_no);
+                    self.game.item_icons.insert(icon_no, rgba);
                 }
             }
             other => return Some(other),
         }
         None
+    }
+
+    fn stage_mesh_loaded(&mut self, choice: u64, mesh: Result<Arc<super::Mesh>, String>) {
+        if choice != self.game.choice {
+            return;
+        }
+        let Some(stage) = &mut self.game.stage else {
+            return;
+        };
+        stage.combining = false;
+        let grounded = stage_scene::ground(&stage.plan).is_some();
+        if let Ok(mesh) = &mesh {
+            if stage.orbit.is_none()
+                || (grounded && !stage.grounded && stage.camera_control == CameraControl::Auto)
+            {
+                stage.orbit = Some(Orbit::fitting(mesh.framing()));
+            }
+            if grounded {
+                stage.grounded = true;
+            }
+        }
+        stage.mesh = Some(mesh);
+        self.material_variant = None;
     }
 
     /// Builds the files of each layer shown whose files are not asked for yet, and the scroll

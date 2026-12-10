@@ -143,6 +143,19 @@ pub enum ImportRequest {
         /// Original `.spkg` bytes.
         original: Arc<Vec<u8>>,
     },
+    /// Pick a `.csv` or `.tsv` spreadsheet to bulk-import back into the active table record.
+    TableDelimited {
+        /// Target entry key.
+        key: EditKey,
+        /// Resource class name.
+        class: &'static str,
+        /// Entry slashed path.
+        slashed_path: String,
+        /// Base JSON document for the table.
+        document: serde_json::Value,
+        /// Active translation table, when loaded.
+        translation: Option<Arc<ddon_client::enrich::Translation>>,
+    },
 }
 
 /// Compiled game resource ready to be staged into the edit buffer.

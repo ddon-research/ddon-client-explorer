@@ -5,11 +5,12 @@ use crate::edit::{BufferedEdit, EditKey, EditValidation, IoNotice, key_of_select
 use crate::export_io::{self, ShaderFormat};
 use crate::state::State;
 use crate::ui::Request;
-use crate::ux::{ErrorBanner, Severity, views};
+use crate::ux::{ErrorBanner, Severity, text_nav, views};
 use ddon_export::document::TextForm;
-use eframe::egui::{self, ScrollArea, TextEdit, Ui};
+use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
 
-/// The Text tab with inline JSON editing, file upload, live validation, undo/redo, and revert.
+/// The Text tab with inline JSON editing, file upload, live validation, undo/redo, revert,
+/// and scoped in-document search.
 pub(crate) fn text_tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
     let Some(selected) = state.selected.clone() else {
         views::text(state, ui);
@@ -17,6 +18,9 @@ pub(crate) fn text_tab(state: &mut State, request: &mut Option<Request>, ui: &mu
     };
     let key = key_of_selected(&selected);
     text_toolbar(state, request, &key, selected.entry.class, ui);
+    if state.view_state.text_search_open {
+        text_search_bar(state, &key, ui);
+    }
     ui.separator();
     if state
         .edits
@@ -28,6 +32,75 @@ pub(crate) fn text_tab(state: &mut State, request: &mut Option<Request>, ui: &mu
         return;
     }
     views::text(state, ui);
+}
+
+fn text_search_bar(state: &mut State, key: &EditKey, ui: &mut Ui) {
+    let doc_text: Option<String> = state
+        .edits
+        .draft
+        .as_ref()
+        .filter(|d| &d.key == key)
+        .map(|d| d.text.clone())
+        .or_else(|| match &state.text {
+            Some(Ok(t)) => Some(t.clone()),
+            _ => None,
+        });
+    let matches = doc_text.as_deref().map_or_default(|text| {
+        text_nav::find_text_matches(text, &state.view_state.text_search_query)
+    });
+    if !matches.is_empty() && state.view_state.text_search_current >= matches.len() {
+        state.view_state.text_search_current = 0;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Find in document");
+        let resp = ui
+            .add(TextEdit::singleline(&mut state.view_state.text_search_query).desired_width(200.0))
+            .accessible_name("Find in document");
+        if state.view_state.text_search_focus {
+            resp.request_focus();
+            state.view_state.text_search_focus = false;
+        }
+        if resp.changed() {
+            state.view_state.text_search_current = 0;
+            if !matches.is_empty() {
+                state.view_state.text_search_scroll = crate::ux::PendingScroll::ToMatch;
+            }
+        }
+        let enter = resp.has_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+        let shift = ui.input(|i| i.modifiers.shift);
+        if state.view_state.text_search_query.is_empty() {
+            ui.weak("type to search");
+        } else if matches.is_empty() {
+            ui.weak("0 matches");
+        } else {
+            ui.label(format!(
+                "{} / {}",
+                state.view_state.text_search_current + 1,
+                matches.len()
+            ));
+        }
+        let prev_clicked = ui.small_button("Prev").clicked() || (enter && shift);
+        let next_clicked = ui.small_button("Next").clicked() || (enter && !shift);
+        if prev_clicked && !matches.is_empty() {
+            state.view_state.text_search_current = if state.view_state.text_search_current == 0 {
+                matches.len() - 1
+            } else {
+                state.view_state.text_search_current - 1
+            };
+            state.view_state.text_search_scroll = crate::ux::PendingScroll::ToMatch;
+        } else if next_clicked && !matches.is_empty() {
+            state.view_state.text_search_current =
+                (state.view_state.text_search_current + 1) % matches.len();
+            state.view_state.text_search_scroll = crate::ux::PendingScroll::ToMatch;
+        }
+        if ui
+            .small_button("×")
+            .on_hover_text("Close find bar")
+            .clicked()
+        {
+            state.view_state.text_search_open = false;
+        }
+    });
 }
 
 fn text_toolbar(
@@ -102,6 +175,17 @@ fn text_toolbar(
         {
             state.revert_entry(key);
         }
+        ui.separator();
+        if ui
+            .selectable_label(state.view_state.text_search_open, "Find...")
+            .on_hover_text("Search inside document (Ctrl+F)")
+            .clicked()
+        {
+            state.view_state.text_search_open = !state.view_state.text_search_open;
+            if state.view_state.text_search_open {
+                state.view_state.text_search_focus = true;
+            }
+        }
     });
 }
 
@@ -111,25 +195,80 @@ fn text_draft_editor(state: &mut State, ui: &mut Ui) {
         .draft
         .as_ref()
         .and_then(|draft| draft.validation.clone())
+        && let Some((pointer, message)) = show_validation_clickable(ui, &validation)
+        && let Some(draft) = state.edits.draft.as_ref()
     {
-        show_validation(ui, &validation);
+        let line = pointer
+            .as_deref()
+            .and_then(|p| text_nav::pointer_to_line(&draft.text, p))
+            .or_else(|| text_nav::extract_line_from_error(&message));
+        state.view_state.text_jump_line = line;
     }
+    let jump_line = state.view_state.text_jump_line.take();
+    let search_scroll = std::mem::take(&mut state.view_state.text_search_scroll)
+        == crate::ux::PendingScroll::ToMatch;
     if let Some(draft) = state.edits.draft.as_mut() {
+        let cursor_range = resolve_draft_cursor_jump(
+            &draft.text,
+            jump_line,
+            search_scroll,
+            &state.view_state.text_search_query,
+            state.view_state.text_search_current,
+        );
+        let line_count = draft.text.split('\n').count().max(1);
+        let gutter: String = (1..=line_count)
+            .map(|n| format!("{n:>4}"))
+            .collect::<Vec<_>>()
+            .join("\n");
         ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-            ui.add(
-                TextEdit::multiline(&mut draft.text)
+            ui.horizontal_top(|ui| {
+                ui.monospace(gutter);
+                let mut output = TextEdit::multiline(&mut draft.text)
                     .code_editor()
                     .desired_width(f32::INFINITY)
-                    .desired_rows(24),
-            )
-            .accessible_name("Document JSON");
+                    .desired_rows(24)
+                    .show(ui);
+                (*output.response).clone().accessible_name("Document JSON");
+                if let Some((start, end)) = cursor_range {
+                    output
+                        .state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::two(
+                            egui::text::CCursor::new(start),
+                            egui::text::CCursor::new(end),
+                        )));
+                    output.state.store(ui.ctx(), output.response.id);
+                    output.response.request_focus();
+                }
+            });
         });
     }
 }
 
+fn resolve_draft_cursor_jump(
+    text: &str,
+    jump_line: Option<usize>,
+    search_scroll: bool,
+    query: &str,
+    current_match: usize,
+) -> Option<(usize, usize)> {
+    if let Some(line) = jump_line {
+        let offset = text_nav::char_offset_of_line(text, line);
+        return Some((offset, offset));
+    }
+    if search_scroll && !query.is_empty() {
+        let matches = text_nav::find_text_matches(text, query);
+        if let Some(m) = matches.get(current_match.min(matches.len().saturating_sub(1))) {
+            return Some((m.doc_char_start, m.doc_char_end));
+        }
+    }
+    None
+}
+
 /// The Changes staging tab: modified entries, field-level JSON diffs, byte deltas, validation
 /// findings, reference warnings, round-trip checks, and safe write/overwrite actions.
-pub(crate) fn changes_tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
+/// Returns `true` when the user clicked a validation error to jump into the Text pane.
+pub(crate) fn changes_tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) -> bool {
     show_io_notice(state, ui);
     let dirty_count = state.edits.stack.dirty_count();
     let dirty_archives = state.edits.dirty_archives();
@@ -142,16 +281,18 @@ pub(crate) fn changes_tab(state: &mut State, request: &mut Option<Request>, ui: 
 
     if state.edits.stack.is_empty() {
         ui.label("No pending edits. Open a record in the Text tab and click Edit JSON or Import file... to stage changes in memory.");
-        return;
+        return false;
     }
 
     changes_table(state, ui);
     ui.separator();
     if let Some(active) = state.edits.selected_change.clone()
         && let Some(edit) = state.edits.entries().get(&active).cloned()
+        && let Some((pointer, message)) = show_entry_detail(ui, &edit)
     {
-        show_entry_detail(ui, &edit);
+        return state.jump_to_validation_error(&active, pointer.as_deref(), &message);
     }
+    false
 }
 
 fn show_io_notice(state: &mut State, ui: &mut Ui) {
@@ -339,7 +480,7 @@ fn replace_action_controls(
     });
 }
 
-fn show_entry_detail(ui: &mut Ui, edit: &BufferedEdit) {
+fn show_entry_detail(ui: &mut Ui, edit: &BufferedEdit) -> Option<(Option<String>, String)> {
     ui.strong(format!("{} ({})", edit.key.entry, edit.key.archive));
     ui.label(format!(
         "class: {}  |  base_sha256: {}  |  size: {} -> {} ({})",
@@ -349,7 +490,7 @@ fn show_entry_detail(ui: &mut Ui, edit: &BufferedEdit) {
         edit.edited_bytes().len(),
         format_delta(edit.byte_delta())
     ));
-    show_validation(ui, &edit.validation);
+    let jumped = show_validation_clickable(ui, &edit.validation);
     ui.separator();
     ui.strong(format!(
         "Field-level diff ({} changes)",
@@ -367,28 +508,48 @@ fn show_entry_detail(ui: &mut Ui, edit: &BufferedEdit) {
                 }
             }
         });
+    jumped
 }
 
-fn show_validation(ui: &mut Ui, validation: &EditValidation) {
+fn show_validation_clickable(
+    ui: &mut Ui,
+    validation: &EditValidation,
+) -> Option<(Option<String>, String)> {
+    let mut jumped = None;
     if let Some(summary) = &validation.round_trip_summary {
         ui.label(format!("Round-trip check: {summary}"));
     }
     if let Some(exceeded) = &validation.round_trip_exceeded {
-        ErrorBanner::show(
-            ui,
-            Severity::Error,
-            &format!("Tolerance exceeded: {exceeded}"),
-        );
+        ui.horizontal_wrapped(|ui| {
+            ErrorBanner::show(
+                ui,
+                Severity::Error,
+                &format!("Tolerance exceeded: {exceeded}"),
+            );
+            if ui.small_button("Jump to document").clicked() {
+                jumped = Some((None, exceeded.clone()));
+            }
+        });
     }
     for error in &validation.errors {
         let text = match &error.pointer {
             Some(pointer) => format!("{pointer}: {}", error.message),
             None => error.message.clone(),
         };
-        ErrorBanner::show(ui, Severity::Error, &text);
+        ui.horizontal_wrapped(|ui| {
+            ErrorBanner::show(ui, Severity::Error, &text);
+            if ui.small_button("Jump to field").clicked() {
+                jumped = Some((error.pointer.clone(), error.message.clone()));
+            }
+        });
     }
     for finding in &validation.findings {
-        ErrorBanner::show(ui, Severity::Error, &format!("Load finding: {finding}"));
+        ui.horizontal_wrapped(|ui| {
+            ErrorBanner::show(ui, Severity::Error, &format!("Load finding: {finding}"));
+            if ui.small_button("Jump to document").clicked() {
+                jumped = Some((None, finding.clone()));
+            }
+        });
     }
     for warning in &validation.reference_warnings {
         ErrorBanner::show(
@@ -400,6 +561,7 @@ fn show_validation(ui: &mut Ui, validation: &EditValidation) {
     if validation.is_valid() && validation.reference_warnings.is_empty() {
         ui.label("Validation passed.");
     }
+    jumped
 }
 
 /// Explicit confirmation modal guarding direct archive mutation (`Replace in Archive...`).

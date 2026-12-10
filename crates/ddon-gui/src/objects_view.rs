@@ -7,12 +7,46 @@ use crate::edit::IoNotice;
 use crate::export_io;
 use crate::objects::{File, Kind};
 use crate::pick::{self, Choices};
+use crate::picture::Rgba;
 use crate::stage_scene::{self, StageLayoutsState};
 use crate::state::{Flat, Opening, State, Viewing};
 use crate::ui::Request;
 use ddon_export::enemy::ErosionState;
 use ddon_export::stage::Layer;
-use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
+use eframe::egui::{
+    self, ColorImage, Key, ScrollArea, TextEdit, TextureHandle, TextureOptions, Ui,
+};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Cached GPU texture handles for decoded item icon thumbnails.
+#[derive(Default)]
+pub(crate) struct IconCache {
+    handles: BTreeMap<u16, (usize, TextureHandle)>,
+}
+
+impl IconCache {
+    pub(crate) fn texture(&mut self, ui: &Ui, icon_no: u16, rgba: &Arc<Rgba>) -> TextureHandle {
+        let addr = Arc::as_ptr(rgba).addr();
+        if let Some((cached_addr, handle)) = self.handles.get(&icon_no)
+            && *cached_addr == addr
+        {
+            return handle.clone();
+        }
+        let size = [
+            usize::try_from(rgba.width).unwrap_or(0),
+            usize::try_from(rgba.height).unwrap_or(0),
+        ];
+        let image = ColorImage::from_rgba_unmultiplied(size, &rgba.pixels);
+        let handle = ui.ctx().load_texture(
+            format!("item_icon_{icon_no}"),
+            image,
+            TextureOptions::LINEAR,
+        );
+        self.handles.insert(icon_no, (addr, handle.clone()));
+        handle
+    }
+}
 
 /// Computes a bounded list height from `ui.available_height()` and the widget row height.
 fn list_height(ui: &Ui, share: f32, min_rows: f32) -> f32 {
@@ -21,7 +55,12 @@ fn list_height(ui: &Ui, share: f32, min_rows: f32) -> f32 {
 }
 
 /// The Objects pane.
-pub(crate) fn tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
+pub(crate) fn tab(
+    state: &mut State,
+    icon_cache: &mut IconCache,
+    request: &mut Option<Request>,
+    ui: &mut Ui,
+) {
     if !matches!(state.opening, Opening::Open(_)) {
         ui.label("No client open");
         return;
@@ -80,8 +119,40 @@ pub(crate) fn tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui)
 
     let height = ui.spacing().interact_size.y;
     let max_list_height = list_height(ui, 0.38, 6.0);
-    let mut chosen = keyboard_action.choose;
-    let scroll_to = keyboard_action.scroll_to;
+    let chosen = draw_object_list(
+        state,
+        icon_cache,
+        &catalogue,
+        &listed,
+        keyboard_action.choose,
+        keyboard_action.scroll_to,
+        height,
+        max_list_height,
+        ui,
+    );
+    if let Some(at) = chosen {
+        state.choose(at);
+    }
+    ui.separator();
+    chosen_object(state, icon_cache, request, ui);
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "virtualized list rendering parameters"
+)]
+fn draw_object_list(
+    state: &mut State,
+    icon_cache: &mut IconCache,
+    catalogue: &crate::objects::Catalogue,
+    listed: &[usize],
+    initial_chosen: Option<usize>,
+    scroll_to: Option<usize>,
+    height: f32,
+    max_list_height: f32,
+    ui: &mut Ui,
+) -> Option<usize> {
+    let mut chosen = initial_chosen;
     ScrollArea::vertical()
         .id_salt("objects")
         .max_height(max_list_height)
@@ -93,7 +164,19 @@ pub(crate) fn tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui)
                 };
                 let is_chosen = state.game.chosen == Some(at);
                 let is_cursor = state.game.cursor == Some(at);
-                let resp = ui.selectable_label(is_chosen || is_cursor, object.label());
+                let resp = if object.kind == Kind::Item {
+                    draw_item_row(
+                        state,
+                        icon_cache,
+                        catalogue,
+                        object,
+                        is_chosen || is_cursor,
+                        height,
+                        ui,
+                    )
+                } else {
+                    ui.selectable_label(is_chosen || is_cursor, object.label())
+                };
                 if scroll_to == Some(at) {
                     resp.scroll_to_me(Some(egui::Align::Center));
                 }
@@ -102,11 +185,38 @@ pub(crate) fn tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui)
                 }
             }
         });
-    if let Some(at) = chosen {
-        state.choose(at);
+    chosen
+}
+
+fn draw_item_row(
+    state: &mut State,
+    icon_cache: &mut IconCache,
+    catalogue: &crate::objects::Catalogue,
+    object: &crate::objects::Object,
+    selected: bool,
+    height: f32,
+    ui: &mut Ui,
+) -> egui::Response {
+    let icon_no = object
+        .id
+        .parse::<u32>()
+        .ok()
+        .and_then(|id| catalogue.item_icons.get(&id).copied());
+    if let Some(no) = icon_no {
+        state.request_item_icon(no);
     }
-    ui.separator();
-    chosen_object(state, request, ui);
+    ui.horizontal(|ui| {
+        if let Some(no) = icon_no {
+            if let Some(Some(rgba)) = state.game.item_icons.get(&no) {
+                let handle = icon_cache.texture(ui, no, rgba);
+                ui.image((handle.id(), egui::vec2(height, height)));
+            } else {
+                ui.allocate_space(egui::vec2(height, height));
+            }
+        }
+        ui.selectable_label(selected, object.label())
+    })
+    .inner
 }
 
 fn kind_tabs(state: &mut State, catalogue: &crate::objects::Catalogue, ui: &mut Ui) {
@@ -198,16 +308,36 @@ fn list_keyboard(
 }
 
 /// The object chosen: its controls, metadata, cross-links, and its files.
-fn chosen_object(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
-    let Some(object) = state
-        .game
-        .chosen
-        .and_then(|at| state.game.catalogue.as_ref()?.objects.get(at).cloned())
-    else {
+fn chosen_object(
+    state: &mut State,
+    icon_cache: &mut IconCache,
+    request: &mut Option<Request>,
+    ui: &mut Ui,
+) {
+    let Some((object, icon_no)) = state.game.chosen.and_then(|at| {
+        let cat = state.game.catalogue.as_ref()?;
+        let obj = cat.objects.get(at)?.clone();
+        let icon_no = matches!(obj.kind, Kind::Item | Kind::Equipment)
+            .then(|| obj.id.parse::<u32>().ok())
+            .flatten()
+            .and_then(|id| cat.item_icons.get(&id).copied());
+        Some((obj, icon_no))
+    }) else {
         ui.label("No object chosen");
         return;
     };
-    ui.strong(object.label());
+    if let Some(no) = icon_no {
+        state.request_item_icon(no);
+    }
+    ui.horizontal(|ui| {
+        if let Some(no) = icon_no
+            && let Some(Some(rgba)) = state.game.item_icons.get(&no)
+        {
+            let handle = icon_cache.texture(ui, no, rgba);
+            ui.image((handle.id(), egui::vec2(32.0, 32.0)));
+        }
+        ui.strong(object.label());
+    });
     match object.kind {
         Kind::Stage => stage_controls(state, &object.id, request, ui),
         Kind::Map => map_controls(state, &object.id, ui),
