@@ -26,9 +26,9 @@ use ddon_gui::handlers::gui_edit::{
 };
 use ddon_gui::handlers::material;
 use ddon_gui::handlers::material_edit::{
-    build_material_patch, is_color_constant, is_integer_constant, material_name_matches,
-    parse_materials_for_edit, texture_table_choices, update_blend_factor, update_constant_member,
-    update_material_texture_slot, update_texture_table_path,
+    build_material_patch, decode_patch_texture, is_color_constant, is_integer_constant,
+    material_name_matches, parse_materials_for_edit, texture_table_choices, update_blend_factor,
+    update_constant_member, update_material_texture_slot, update_texture_table_path,
 };
 use ddon_gui::model3d::EFFECT_FILE;
 use ddon_gui::objects::Kind;
@@ -549,4 +549,85 @@ fn update_placed_transform_live_rejects_out_of_range_and_stage_shows_zone_toggle
             .expect("stage open")
             .show_zone_bounds
     );
+}
+
+#[test]
+fn material_edit_validation_errors_and_texture_patches() {
+    assert!(parse_materials_for_edit(b"bad-mrl").is_err());
+    let mrl_bytes = Material::V34(colour_materials())
+        .write(Layout::Pc)
+        .expect("mrl writes");
+    let mut mats = parse_materials_for_edit(&mrl_bytes).expect("mrl");
+
+    assert!(update_blend_factor(&mut mats, 0, [f32::NAN, 1.0, 1.0, 1.0]).is_err());
+    assert!(update_blend_factor(&mut mats, 99, [1.0; 4]).is_err());
+    assert!(update_blend_factor(&mut mats, 0, [0.5, 0.5, 0.5, 1.0]).is_ok());
+
+    let eff = model_effect(&model_extra(vec![], &[]));
+    assert!(
+        update_constant_member(&mut mats, 0, None, "$Globals.fAlbedoColor", &[1.0; 3]).is_err()
+    );
+    assert!(update_constant_member(&mut mats, 0, Some(&eff), "bad_key", &[1.0]).is_err());
+    assert!(
+        update_constant_member(
+            &mut mats,
+            99,
+            Some(&eff),
+            "$Globals.fAlbedoColor",
+            &[1.0; 3]
+        )
+        .is_err()
+    );
+    assert!(update_constant_member(&mut mats, 0, Some(&eff), "$Globals.NoSuch", &[1.0]).is_err());
+
+    assert!(update_texture_table_path(&mut mats, 0, &"x".repeat(70)).is_err());
+    assert!(update_texture_table_path(&mut mats, 99, "ui\\a").is_err());
+    assert!(update_material_texture_slot(&mut mats, 0, "tAlbedoMap", Some(&eff), 99).is_err());
+    assert!(update_material_texture_slot(&mut mats, 99, "tAlbedoMap", Some(&eff), 0).is_err());
+    assert!(update_material_texture_slot(&mut mats, 0, "tNoSuchSlot", Some(&eff), 0).is_err());
+
+    assert!(is_color_constant("fAlbedoColor", &[1.0, 0.5, 0.25, 1.0]));
+    assert!(!is_color_constant("x", &[1.0, 2.0]));
+    assert!(is_integer_constant("iBlendMode", &[1.0]));
+    assert!(!is_integer_constant("fRoughness", &[0.5]));
+    assert!(!material_name_matches(None, 0));
+
+    let client = SyntheticClient::pc(BuildNumber::new(BUILD))
+        .loose(EFFECT_FILE, blend_alpha_effect())
+        .archive(
+            "obj/m.arc",
+            &[
+                ArchiveEntry {
+                    path: "obj\\mat",
+                    class: "rMaterial",
+                    bytes: mrl_bytes.clone(),
+                },
+                ArchiveEntry {
+                    path: "obj\\shared_alb",
+                    class: "rTexture",
+                    bytes: texture(),
+                },
+            ],
+        );
+    let (recs, _tree) = records_of(&client);
+    let decoded = decode_patch_texture(&recs, Some("obj/m.arc"), "obj\\shared_alb");
+    assert!(decoded.is_some());
+    assert!(decode_patch_texture(&recs, Some("obj/m.arc"), "obj\\missing").is_none());
+
+    let inspected = material::inspect(&mrl_bytes, None).expect("inspect");
+    let first = &inspected.materials[0];
+    let mut maps = std::collections::BTreeMap::new();
+    let img = Image {
+        width: 1,
+        height: 1,
+        pixels: vec![255, 0, 0, 255],
+    };
+    maps.insert("tAlbedoMap".to_owned(), img.clone());
+    maps.insert("tNormalMap".to_owned(), img.clone());
+    maps.insert("tEmissionMap".to_owned(), img.clone());
+    maps.insert("tSpecularMap".to_owned(), img);
+    let patch = build_material_patch(first, &maps);
+    assert!(patch.base_texture.is_some() && patch.specular_texture.is_some());
+    let choices = texture_table_choices(&inspected);
+    assert_ne!(choices.len(), 0);
 }
