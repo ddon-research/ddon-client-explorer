@@ -15,6 +15,7 @@ mod edit_fixes;
 mod export_io;
 mod filters;
 mod gui_parity_io;
+mod gui_parity_io_2;
 mod gui_parity_ui;
 mod handlers;
 mod maps;

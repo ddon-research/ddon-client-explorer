@@ -161,6 +161,10 @@ pub struct Game {
     pub enemy_montage: usize,
     /// Selected erosion state (`Idle` or `Active`) when [`Kind::Enemy`] is chosen.
     pub enemy_erosion: enemy::ErosionState,
+    /// Include stage geometry when exporting a chosen [`Kind::Event`].
+    pub event_stage: bool,
+    /// Decode audio cues to WAV files when exporting a chosen [`Kind::Event`].
+    pub event_audio: bool,
     /// Linked `.mod` entries `(label, tree_entry)` when [`Kind::Equipment`] is chosen.
     pub equipment_models: Vec<(String, usize)>,
     /// Index into `equipment_models` currently previewed.

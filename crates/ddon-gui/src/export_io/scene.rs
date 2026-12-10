@@ -531,6 +531,8 @@ pub fn export_active_3d(state: &State, container: ModelContainer) -> Result<Expo
     match selected.entry.class {
         "rModel" => export_model(state, container),
         "rCollision" | "rObjCollision" => export_collision(state, container),
+        "rMotionList" => super::motion_cam::export_motion(state, container),
+        "rCameraList" => super::motion_cam::export_camera(state, container),
         other => Err(format!("3D glTF export does not apply to {other}")),
     }
 }
@@ -655,7 +657,7 @@ fn stage_client_entry(
     clippy::too_many_arguments,
     reason = "internal bridge between GUI state and ddon_export::model::resolved::export_with_options"
 )]
-fn export_resolved_model(
+pub(super) fn export_resolved_model(
     bytes: &[u8],
     path: &str,
     own: Option<&str>,
@@ -700,7 +702,7 @@ fn export_resolved_model(
     .map_err(|error| error.0)
 }
 
-fn collect_model_files(
+pub(super) fn collect_model_files(
     exported: &ModelExported,
     prefix: &str,
     name: &str,

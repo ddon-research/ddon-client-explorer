@@ -214,6 +214,7 @@ fn chosen_object(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) 
         Kind::Npc => npc_controls(state, &object.id, request, ui),
         Kind::Enemy => enemy_controls(state, &object.id, request, ui),
         Kind::Equipment => equipment_controls(state, ui),
+        Kind::Event => event_controls(state, &object.id, request, ui),
         Kind::Audio => audio_controls(state, &object.id, ui),
         _ => {}
     }
@@ -434,6 +435,23 @@ fn equipment_controls(state: &mut State, ui: &mut Ui) {
     }
 }
 
+/// Event bundle export options (`--stage`, `--audio`) and trigger for `Objects -> Events`.
+fn event_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui: &mut Ui) {
+    let mut do_export = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut state.game.event_stage, "Include stage geometry");
+        ui.checkbox(&mut state.game.event_audio, "Decode audio to WAV");
+        if ui.button("Export Event...").clicked() {
+            do_export = true;
+        }
+    });
+    if do_export {
+        let result =
+            export_io::export_event(state, id, state.game.event_stage, state.game.event_audio);
+        apply_export_result(state, request, result);
+    }
+}
+
 /// Button to open the first playable stream, wave, or bank in the Sound tab.
 fn audio_controls(state: &mut State, id: &str, ui: &mut Ui) {
     let Some(entry) = crate::objects::first_audio_entry(&state.tree, id) else {
@@ -461,6 +479,7 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
     };
     let mut view_stage = false;
     let mut export_stage = false;
+    let mut import_stage = false;
     ui.horizontal_wrapped(|ui| {
         if state.game.viewing == Viewing::File && ui.button("Show the stage in 3D").clicked() {
             view_stage = true;
@@ -468,25 +487,11 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
         if ui.button("Export Stage glTF...").clicked() {
             export_stage = true;
         }
-    });
-    let mut toggled = None;
-    ui.horizontal_wrapped(|ui| {
-        for layer in Layer::ALL_WITH_PROXIES {
-            let places = stage
-                .plan
-                .placed
-                .iter()
-                .filter(|placed| placed.layer == layer)
-                .count();
-            let mut shown = stage.showing.layers.contains(&layer);
-            if ui
-                .checkbox(&mut shown, format!("{} {places}", layer.name()))
-                .changed()
-            {
-                toggled = Some((layer, shown));
-            }
+        if ui.button("Import Stage glTF...").clicked() {
+            import_stage = true;
         }
     });
+    let toggled = stage_layers_ui(stage, ui);
     let (layout, load_layouts) = stage_layouts_ui(stage, ui);
     ui.label(format!("completeness: {}", stage.plan.completeness));
     if !stage.plan.lines.is_empty() {
@@ -513,6 +518,17 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
         let result = export_io::export_stage(state, id);
         apply_export_result(state, request, result);
     }
+    if import_stage {
+        match export_io::prepare_stage_import(state) {
+            Ok(req) => *request = Some(Request::Import(req)),
+            Err(message) => {
+                state.edits.last_io_notice = Some(IoNotice {
+                    is_error: true,
+                    message,
+                });
+            }
+        }
+    }
     if view_stage {
         state.view_stage();
     }
@@ -532,6 +548,28 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
 }
 
 /// Layout filter combo box and on-demand deferred layout loading trigger.
+fn stage_layers_ui(stage: &crate::state::StageView, ui: &mut Ui) -> Option<(Layer, bool)> {
+    let mut toggled = None;
+    ui.horizontal_wrapped(|ui| {
+        for layer in Layer::ALL_WITH_PROXIES {
+            let places = stage
+                .plan
+                .placed
+                .iter()
+                .filter(|placed| placed.layer == layer)
+                .count();
+            let mut shown = stage.showing.layers.contains(&layer);
+            if ui
+                .checkbox(&mut shown, format!("{} {places}", layer.name()))
+                .changed()
+            {
+                toggled = Some((layer, shown));
+            }
+        }
+    });
+    toggled
+}
+
 fn stage_layouts_ui(stage: &crate::state::StageView, ui: &mut Ui) -> (Option<usize>, bool) {
     let shown = stage.showing.layout.as_deref().unwrap_or("every layout");
     let layout = pick::combo(ui, "Layout", shown, &stage.layouts);

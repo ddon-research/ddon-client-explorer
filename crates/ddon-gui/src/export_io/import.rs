@@ -1,6 +1,7 @@
 //! Pure external-format importers (PNG/DDS, BMFont, glTF + sidecar, WAV/FLAC/OGG) producing
 //! compiled resource bytes ready to stage into the in-memory edit buffer.
 
+use super::stage_import::StageImportContext;
 use super::{open_records, selected_record};
 use crate::edit::{EditKey, key_of_selected};
 use crate::model3d;
@@ -91,6 +92,55 @@ pub enum ImportRequest {
         /// Client layout.
         layout: Layout,
         /// Original `.xsew` or `.sngw` bytes used as template.
+        original: Arc<Vec<u8>>,
+    },
+    /// Pick a `.gltf` or `.glb` motion document beside its `.ddon-motion.json` sidecar and
+    /// `.bin` buffers, and compile back into `rMotionList`.
+    Motion {
+        /// Target entry key.
+        key: EditKey,
+        /// Client layout.
+        layout: Layout,
+    },
+    /// Pick a `.gltf` or `.glb` camera document beside its `.ddon-camera.json` sidecar and
+    /// `.bin` buffers, and compile back into `rCameraList`.
+    Camera {
+        /// Target entry key.
+        key: EditKey,
+        /// Client layout.
+        layout: Layout,
+    },
+    /// Pick an edited `.gui.json` or `.gui.yaml` document and compile back into `rGUI`.
+    GuiDocument {
+        /// Target entry key.
+        key: EditKey,
+        /// Client layout.
+        layout: Layout,
+        /// Original `.gui` bytes used as template.
+        original: Arc<Vec<u8>>,
+    },
+    /// Pick an exported stage `.gltf` or `.glb` beside its `stNNNN.ddon-stage.json` sidecar
+    /// and import moved object layouts and modified models/collisions.
+    Stage(StageImportContext),
+    /// Pick a compiled shader program file to replace slot `program_index` in `rShaderPackage`.
+    ShaderReplace {
+        /// Target entry key.
+        key: EditKey,
+        /// Client layout.
+        layout: Layout,
+        /// Original `.spkg` bytes.
+        original: Arc<Vec<u8>>,
+        /// Program index across vertex, pixel, and geometry lists.
+        program_index: usize,
+    },
+    /// Pick a folder holding `programs.json` and compiled shader programs to pack into
+    /// `rShaderPackage`.
+    ShaderPack {
+        /// Target entry key.
+        key: EditKey,
+        /// Client layout.
+        layout: Layout,
+        /// Original `.spkg` bytes.
         original: Arc<Vec<u8>>,
     },
 }

@@ -5,9 +5,15 @@
 //! the composition root writes after picking a destination, and imports accept raw external
 //! bytes and produce [`StagedImport`] payloads ready for the in-memory edit buffer.
 
+mod gui_doc;
+mod gui_yaml;
 mod import;
+mod motion_cam;
 mod scene;
+mod shader_io;
+mod stage_import;
 
+pub use gui_doc::{export_gui_document, import_gui_document_bytes, prepare_gui_import};
 pub use import::{
     FontImportContext, ImportRequest, StagedImport, TextureLayer, import_collision_files,
     import_font_files, import_model_files, import_sound_bytes, import_texture_bytes,
@@ -15,10 +21,22 @@ pub use import::{
     prepare_sound_import, prepare_texture_import, prepare_texture_import_with, texture_layer_index,
     texture_layer_names,
 };
+pub use motion_cam::{
+    export_camera, export_event, export_motion, export_motion_with_model, import_camera_files,
+    import_motion_files, prepare_camera_import, prepare_motion_import,
+};
 pub use scene::{
     ModelContainer, ModelStatusPreset, export_active_3d, export_collision, export_enemy,
     export_enemy_with_erosion, export_model, export_model_with_status, export_npc, export_stage,
     render_screenshot_png, screenshot_3d,
+};
+pub use shader_io::{
+    export_shader_package_programs, import_shader_pack_files, import_shader_replace_bytes,
+    prepare_shader_pack, prepare_shader_replace,
+};
+pub use stage_import::{
+    StageImportClient, StageImportContext, StageImportOutcome, import_stage_files,
+    prepare_stage_import,
 };
 
 use crate::content::{Records, Selected};
@@ -175,6 +193,9 @@ pub fn export_raw(selected: &Selected) -> Result<ExportPayload, String> {
 /// effect file and active translation when available.
 pub fn export_document(state: &State, form: TextForm) -> Result<ExportPayload, String> {
     let selected = selected_record(state)?;
+    if selected.entry.class == "rGUI" {
+        return gui_doc::export_gui_document(state, form, false);
+    }
     let records = open_records(state)?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let class = selected

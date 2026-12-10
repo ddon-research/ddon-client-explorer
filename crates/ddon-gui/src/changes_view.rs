@@ -475,6 +475,63 @@ pub(crate) fn replace_modal(state: &mut State, request: &mut Option<Request>, ui
     }
 }
 
+/// Confirmation modal summarizing staged `.lot`, model, and collision edits from a stage import.
+pub(crate) fn stage_import_modal(state: &mut State, ui: &Ui) {
+    if state.edits.pending_stage_import.is_none() {
+        return;
+    }
+    let mut cancel = false;
+    let mut confirm = false;
+    egui::Window::new("Confirm Stage Import Edits")
+        .collapsible(false)
+        .resizable(true)
+        .show(ui.ctx(), |ui| {
+            let Some(outcome) = state.edits.pending_stage_import.as_ref() else {
+                return;
+            };
+            ui.strong(format!(
+                "Stage st{:04} ({}): {} changed file(s), {} unchanged",
+                outcome.stage,
+                outcome.scene_name,
+                outcome.staged.len(),
+                outcome.unchanged_count
+            ));
+            ui.separator();
+            ScrollArea::vertical()
+                .id_salt("stage_import_modal_summary")
+                .max_height(180.0)
+                .show(ui, |ui| {
+                    for line in &outcome.summary_lines {
+                        ui.label(line);
+                    }
+                    ui.separator();
+                    for item in &outcome.staged {
+                        ui.monospace(format!(
+                            "{} [{}] {} bytes",
+                            item.key.entry,
+                            item.class,
+                            item.bytes.len()
+                        ));
+                    }
+                });
+            ui.separator();
+            let count = outcome.staged.len();
+            ui.horizontal(|ui| {
+                if ui.button("Cancel").clicked() {
+                    cancel = true;
+                }
+                if ui.button(format!("Stage {count} Edit(s)")).clicked() {
+                    confirm = true;
+                }
+            });
+        });
+    if cancel {
+        state.cancel_stage_import();
+    } else if confirm && let Err(err) = state.confirm_stage_import() {
+        set_error_notice(state, &[err]);
+    }
+}
+
 fn status_label(validation: &EditValidation) -> String {
     if !validation.is_valid() {
         format!(

@@ -614,9 +614,7 @@ fn export_controls(
             }
         }
         Picture::Screen(_) => {
-            if ui.button("Export Screen PNG...").clicked() {
-                export = Some(export_io::export_screen_png_with(state, extra));
-            }
+            screen_export_controls(state, extra, &mut export, &mut import, ui);
         }
     });
     if let Some(result) = export {
@@ -640,6 +638,36 @@ fn export_controls(
                 });
             }
         }
+    }
+}
+
+fn screen_export_controls(
+    state: &State,
+    extra: &mut View2dExtra,
+    export: &mut Option<Result<export_io::ExportPayload, String>>,
+    import: &mut Option<Result<export_io::ImportRequest, String>>,
+    ui: &mut Ui,
+) {
+    if ui.button("Export Screen PNG...").clicked() {
+        *export = Some(export_io::export_screen_png_with(state, extra));
+    }
+    if ui.button("Export GUI JSON...").clicked() {
+        *export = Some(export_io::export_gui_document(
+            state,
+            ddon_export::document::TextForm::Json,
+            extra.gui_export_sprites,
+        ));
+    }
+    if ui.button("Export GUI YAML...").clicked() {
+        *export = Some(export_io::export_gui_document(
+            state,
+            ddon_export::document::TextForm::Yaml,
+            extra.gui_export_sprites,
+        ));
+    }
+    ui.checkbox(&mut extra.gui_export_sprites, "Cut Sprites");
+    if ui.button("Import GUI Document...").clicked() {
+        *import = Some(export_io::prepare_gui_import(state));
     }
 }
 

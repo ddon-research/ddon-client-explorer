@@ -5,7 +5,10 @@
 
 use super::SelectionKey;
 use crate::content::Selected;
+use crate::edit::IoNotice;
+use crate::export_io;
 use crate::state::State;
+use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -401,7 +404,12 @@ fn unreachable_fallback() -> (
 }
 
 /// Draws the shader inspector pane for `rShaderPackage` or `rShader2`.
-pub fn tab(state: &mut State, shader_state: &mut ShaderState, ui: &mut Ui) {
+pub fn tab(
+    state: &mut State,
+    shader_state: &mut ShaderState,
+    request: &mut Option<Request>,
+    ui: &mut Ui,
+) {
     let Some(selected) = state.selected.clone() else {
         ui.label("No record selected");
         return;
@@ -416,12 +424,18 @@ pub fn tab(state: &mut State, shader_state: &mut ShaderState, ui: &mut Ui) {
         Some(Ok(parsed)) => parsed.clone(),
     };
     match parsed {
-        ShaderInspect::Package(spkg) => draw_spkg(ui, &spkg, shader_state),
+        ShaderInspect::Package(spkg) => draw_spkg(ui, state, request, &spkg, shader_state),
         ShaderInspect::Effect(mfx) => draw_mfx(ui, &mfx, shader_state),
     }
 }
 
-fn draw_spkg(ui: &mut Ui, spkg: &SpkgInspect, shader_state: &mut ShaderState) {
+fn draw_spkg(
+    ui: &mut Ui,
+    state: &mut State,
+    request: &mut Option<Request>,
+    spkg: &SpkgInspect,
+    shader_state: &mut ShaderState,
+) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(format!(
             "rShaderPackage (version {:#x}): {} programs, {} shaders, {} input layouts",
@@ -439,6 +453,7 @@ fn draw_spkg(ui: &mut Ui, spkg: &SpkgInspect, shader_state: &mut ShaderState) {
         ui.add(TextEdit::singleline(&mut shader_state.filter).desired_width(140.0))
             .accessible_name("Shader filter");
     });
+    spkg_package_actions(ui, state, shader_state.selected_program, request);
     ui.separator();
     let q = shader_state.filter.trim().to_lowercase();
     let filtered: Vec<&SpkgProgramRow> = spkg
@@ -472,6 +487,49 @@ fn draw_spkg(ui: &mut Ui, spkg: &SpkgInspect, shader_state: &mut ShaderState) {
     }
     ui.separator();
     draw_spkg_source(ui, active_row, shader_state);
+}
+
+fn spkg_package_actions(
+    ui: &mut Ui,
+    state: &mut State,
+    selected_program: usize,
+    request: &mut Option<Request>,
+) {
+    let mut export = None;
+    let mut import = None;
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("Extract Programs...").clicked() {
+            export = Some(export_io::export_shader_package_programs(state));
+        }
+        if ui.button("Replace Program...").clicked() {
+            import = Some(export_io::prepare_shader_replace(state, selected_program));
+        }
+        if ui.button("Pack Folder...").clicked() {
+            import = Some(export_io::prepare_shader_pack(state));
+        }
+    });
+    if let Some(result) = export {
+        match result {
+            Ok(payload) => *request = Some(Request::Export(payload)),
+            Err(message) => {
+                state.edits.last_io_notice = Some(IoNotice {
+                    is_error: true,
+                    message,
+                });
+            }
+        }
+    }
+    if let Some(result) = import {
+        match result {
+            Ok(req) => *request = Some(Request::Import(req)),
+            Err(message) => {
+                state.edits.last_io_notice = Some(IoNotice {
+                    is_error: true,
+                    message,
+                });
+            }
+        }
+    }
 }
 
 fn draw_spkg_program_table(ui: &mut Ui, filtered: &[&SpkgProgramRow], selected: &mut usize) {

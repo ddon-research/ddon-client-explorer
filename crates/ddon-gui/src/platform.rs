@@ -4,6 +4,8 @@
 
 #[path = "platform/import.rs"]
 mod import;
+#[path = "platform/import_extra.rs"]
+mod import_extra;
 
 use ddon_client::container::Cipher;
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};

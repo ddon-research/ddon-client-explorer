@@ -236,6 +236,8 @@ pub struct View2dExtra {
     pub gui_node_filter: String,
     /// Optional language short name (`"jpn"`, `"eng"`, ...) for `rGUI` loaded variants.
     pub gui_language: Option<String>,
+    /// Whether `rGUI` document export cuts sprite PNG tiles into `sprites/`.
+    pub gui_export_sprites: bool,
     /// Active coverage mode (`Colour` or `Alpha`) for `rTexture` PNG export and import.
     pub texture_coverage: Coverage,
 }
@@ -251,6 +253,7 @@ impl Default for View2dExtra {
             gui_hidden: std::collections::BTreeSet::new(),
             gui_node_filter: String::new(),
             gui_language: None,
+            gui_export_sprites: false,
             texture_coverage: Coverage::Colour,
         }
     }
@@ -266,6 +269,7 @@ impl View2dExtra {
             "DEFAULT".clone_into(&mut self.gui_sequence);
             self.gui_hidden.clear();
             self.gui_node_filter.clear();
+            self.gui_export_sprites = false;
             self.texture_coverage = Coverage::Colour;
         }
     }
@@ -398,14 +402,19 @@ pub fn table_tab(state: &mut State, handlers: &mut HandlerState, ui: &mut Ui) {
 }
 
 /// Renders the Inspector pane for the currently selected record.
-pub fn inspector_tab(state: &mut State, handlers: &mut HandlerState, ui: &mut Ui) {
+pub fn inspector_tab(
+    state: &mut State,
+    handlers: &mut HandlerState,
+    request: &mut Option<crate::ui::Request>,
+    ui: &mut Ui,
+) {
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;
     };
     let class = selected.entry.class;
     match class {
-        "rShaderPackage" | "rShader2" => shader::tab(state, &mut handlers.shader, ui),
+        "rShaderPackage" | "rShader2" => shader::tab(state, &mut handlers.shader, request, ui),
         "rMaterial" => material::tab(state, &mut handlers.material, ui),
         "rEffectList" | "rEffectProvider" | "rEffectAnim" | "rEffect2D" | "rEffectStrip" => {
             effects::tab(state, &mut handlers.effects, ui);
