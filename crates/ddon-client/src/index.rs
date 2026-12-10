@@ -16,6 +16,7 @@ pub use cache::{CacheError, CachedBuild, Rescan, TableCache};
 pub use ddon_client_api::{ByteSource, ClientBuild, ResourceIndex, SourceName, Stamp};
 pub use entry::EntryReader;
 pub use stage::{layouts, object_table, stage_infos};
+pub(crate) use stage_tree::stage_name;
 pub use stage_tree::{
     STAGE_LIST, STAGE_NAMES, StageLayouts, StageTree, resolve_stage_layouts, stage_layout_count,
     stage_tree, stage_tree_with,

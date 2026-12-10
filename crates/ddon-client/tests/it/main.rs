@@ -120,6 +120,7 @@ mod sound_sub_mixer;
 mod stage_adjoin;
 mod stage_connect;
 mod stage_custom;
+mod stage_events;
 mod stage_info;
 mod stage_layout;
 mod stage_list;
