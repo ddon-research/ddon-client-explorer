@@ -164,6 +164,7 @@ pub(super) fn colour(
     };
     let albedo_path = path("tAlbedoMap")?;
     let mask_path = path("tColorMaskMap")?;
+    let detail = super::material_ctrl::detail_albedo_layer(named)?;
     let mut maps = None;
     let stem = albedo_path
         .rsplit(['\\', '/'])
@@ -172,22 +173,44 @@ pub(super) fn colour(
     let (default, sets) = sets(colouring);
     let mut bake = |set: Option<u32>, colors: [[f32; 3]; 3]| -> Result<_, String> {
         let constants = MaskConstants { colors, ..own };
-        let key = format!("color mask {albedo_path} {mask_path} {constants:?}");
+        let key = match &detail {
+            Some((ex_path, factor, uv)) => {
+                format!(
+                    "color mask {albedo_path} {mask_path} {constants:?} {ex_path} {factor} {uv:?}"
+                )
+            }
+            None => format!("color mask {albedo_path} {mask_path} {constants:?}"),
+        };
         let name = set.map_or_else(
             || format!("{stem}.color"),
             |set| format!("{stem}.color{set}"),
         );
         let file = images.made(&key, &name, || {
             if maps.is_none() {
+                let ex = detail
+                    .as_ref()
+                    .map(|(ex_path, _, _)| {
+                        rgba(colouring.source, ex_path)
+                            .map_err(|why| format!("tDDMaterialAlbedoMapEx {ex_path}: {why}"))
+                    })
+                    .transpose()?;
                 maps = Some((
                     rgba(colouring.source, &albedo_path)?,
                     rgba(colouring.source, &mask_path)?,
+                    ex,
                 ));
             }
-            let (albedo, mask) = maps.as_ref().ok_or("the maps do not read")?;
-            encode_png(&baked(albedo, mask, |texel, mask| {
+            let (albedo, mask, ex) = maps.as_ref().ok_or("the maps do not read")?;
+            let masked = baked(albedo, mask, |texel, mask| {
                 color_mask(texel, mask, &constants)
-            }))
+            });
+            let final_img = match (&detail, ex) {
+                (Some((_, factor, uv)), Some(ex_img)) => {
+                    super::material_ctrl::composite_detail_albedo(&masked, ex_img, *factor, *uv)
+                }
+                _ => masked,
+            };
+            encode_png(&final_img)
         })?;
         Ok(images.texture(builder, &file))
     };

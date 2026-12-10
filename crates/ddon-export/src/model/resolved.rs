@@ -138,6 +138,24 @@ pub fn export(
     name: &str,
     dependencies: Dependencies,
 ) -> Result<Exported, ExportError> {
+    let options = super::ExportOptions {
+        colors: applied.colors,
+        edit: applied.edit,
+        set: applied.set,
+        status: super::MaterialStatus::MaterialOwn,
+    };
+    export_with_options(lookups, model, &options, container, name, dependencies)
+}
+
+/// As [`export`], with runtime [`super::ExportOptions`] (including `MaterialStatus`).
+pub fn export_with_options(
+    lookups: &Lookups<'_>,
+    model: &Model,
+    options: &super::ExportOptions<'_, '_>,
+    container: Container,
+    name: &str,
+    dependencies: Dependencies,
+) -> Result<Exported, ExportError> {
     let references = lookups.references();
     let materials = lookups.materials(&references);
     let texture = |path: &str| lookups.texture(path);
@@ -148,7 +166,7 @@ pub fn export(
         materials: materials.as_ref(),
         texture: &texture,
     };
-    let mut exported = super::export::export(&source, applied, container, name)?;
+    let mut exported = super::export::export_with_options(&source, options, container, name)?;
     if dependencies == Dependencies::Tree {
         exported.sidecar.dependencies = lookups.tree(&exported.sidecar);
     }

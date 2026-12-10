@@ -32,9 +32,11 @@ use super::detail_normal;
 use super::edit_colors::{self, Edit, EditExtras};
 use super::edit_textures;
 use super::edit_variants::{self, RowMaterials, RowSource};
+use super::material_ctrl::{self, MaterialCtrl};
 use super::sidecar::{MaterialMap, TextureMap};
+use super::surface_maps::{self, BlendSupport};
 use super::textures::{Images, rgba};
-use super::{Colors, Source};
+use super::{Colors, ExportOptions, Source};
 use crate::gltf_builder::{Builder, extras};
 use ddon_client::Text;
 use ddon_client::character_edit::colors::ALBEDO_COLOR;
@@ -79,6 +81,9 @@ struct DdonExtras<'a> {
     /// What the character edit wrote into the material.
     #[serde(skip_serializing_if = "Option::is_none")]
     edit: Option<&'a EditExtras>,
+    /// Structured `cDDMaterialCtrl` (`CBDDMaterialParam` and `CBBurnCommon`) parameters.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    material_ctrl: Option<MaterialCtrl>,
 }
 
 /// A material's draw pass and the states its handles name.
@@ -265,6 +270,7 @@ pub(super) fn gltf_material(
                     states: named,
                     not_applied: &map.not_applied,
                     edit,
+                    material_ctrl: named.and_then(MaterialCtrl::from_named),
                 },
             ),
         }),
@@ -405,8 +411,19 @@ impl Baked {
         if let Some(texture) = self.base_color {
             set_base_color(material, texture);
         }
-        if let (Some(texture), Some(normal)) = (self.normal, &mut material.normal_texture) {
-            normal.index = texture;
+        if let Some(texture) = self.normal {
+            match &mut material.normal_texture {
+                Some(normal) => normal.index = texture,
+                None => {
+                    material.normal_texture = Some(gltf::json::material::NormalTexture {
+                        index: texture,
+                        scale: 1.0,
+                        tex_coord: 0,
+                        extensions: None,
+                        extras: None,
+                    });
+                }
+            }
         }
     }
 }
@@ -562,94 +579,167 @@ pub(super) struct Built {
 /// specular and roughness, the character edit's constants written over its own, and its albedo
 /// program and colour mask baked; each coloured material's other colour sets and each edited
 /// material's palette rows.
-pub(super) fn build(
+pub(super) fn build_with_options(
     builder: &mut Builder,
     images: &mut Images,
     source: &Source<'_>,
-    applied: &Applied<'_, '_>,
+    options: &ExportOptions<'_, '_>,
     maps: &mut [MaterialMap],
 ) -> Built {
-    let Applied { colors, edit, set } = *applied;
-    let count = source.model.materials.len();
-    let names = EffectNames::new(source.effect);
-    let mut built = Built::default();
+    let mut ctx = SlotContext {
+        builder,
+        images,
+        source,
+        options,
+        names: EffectNames::new(source.effect),
+        count: source.model.materials.len(),
+        built: Built::default(),
+    };
     for (slot, material) in maps.iter_mut().enumerate() {
+        ctx.build_slot(slot, material);
+    }
+    uses_specular(&mut ctx.builder.root);
+    ctx.built
+}
+
+struct SlotContext<'c, 's, 'a> {
+    builder: &'c mut Builder,
+    images: &'c mut Images,
+    source: &'c Source<'a>,
+    options: &'c ExportOptions<'s, 'a>,
+    names: EffectNames<'a>,
+    count: usize,
+    built: Built,
+}
+
+impl SlotContext<'_, '_, '_> {
+    fn build_slot(&mut self, slot: usize, material: &mut MaterialMap) {
         let info = material
             .material
-            .and_then(|index| source.materials?.materials.get(index));
+            .and_then(|index| self.source.materials?.materials.get(index));
         let mut named = material
             .material
-            .and_then(|index| source.materials?.named(index, &names).ok());
-        let mut edited = None;
-        let mut baked = Baked::default();
-        let mut uv_offset = None;
-        if let Some(named) = &mut named {
-            material.not_applied = not_applied(named);
-            material.not_applied.extend(write_set(named, slot, set));
-            if let (Some(edit), Some(info)) = (edit, info) {
-                let textures = edit_textures::apply(named, material, info.id, edit, source, images);
-                material.not_applied.extend(textures.not_applied);
-                uv_offset = textures.uv_offset;
-                let (extras, not_applied) = edit_colors::apply(named, info.id, edit);
-                material.not_applied.extend(not_applied);
-                edited = Some(extras);
-            }
-            baked = bake(builder, images, source, named, &mut material.not_applied);
-        }
-        let draw = info.map(|info| draw_states(source.effect, info));
+            .and_then(|index| self.source.materials?.named(index, &self.names).ok());
+        let (edited, uv_offset, baked) = if let Some(named) = &mut named {
+            self.prepare_named(slot, info, named, material)
+        } else {
+            (None, None, Baked::default())
+        };
+        let draw = info.map(|info| draw_states(self.source.effect, info));
         material
             .not_applied
             .extend(draw.as_ref().and_then(DrawStates::not_applied));
         let mut gltf_material = gltf_material(
-            builder,
+            self.builder,
             material,
             info,
             named.as_ref(),
             draw.as_ref(),
             edited.as_ref(),
-            images,
+            self.images,
         );
-        gltf_material.double_sided = is_double_sided(source.effect, info);
+        gltf_material.double_sided = is_double_sided(self.source.effect, info);
         baked.set(&mut gltf_material);
         if uv_offset.is_some_and(|offset| set_uv_offset(&mut gltf_material, offset)) {
-            uses(&mut builder.root, "KHR_texture_transform");
+            uses(&mut self.builder.root, "KHR_texture_transform");
         }
         material.alpha_warning = alpha(&mut gltf_material, info, draw.as_ref());
         if let Some(named) = &named {
-            transparency(&mut gltf_material, named);
-            let colouring = colors::Colouring {
-                source,
-                colors,
+            self.apply_named_maps(
                 slot,
-                material_count: count,
-            };
-            material.color_warnings.extend(specular(
-                builder,
-                images,
-                source,
-                named,
-                &mut gltf_material,
-            ));
-            match colors::colour(builder, images, &colouring, named, &mut gltf_material) {
-                Ok(found) => built.colors.push((slot, found)),
-                Err(why) => material.color_warnings.push(why),
-            }
-            let rows = RowSource {
-                edit,
                 info,
                 named,
-                material: &gltf_material,
-                map: material,
-            };
-            match edit_variants::rows(builder, images, source, &rows) {
-                Ok(found) => built.rows.push((slot, found)),
-                Err(why) => material.color_warnings.push(why),
-            }
+                draw.as_ref(),
+                material,
+                &mut gltf_material,
+            );
         }
-        builder.root.push(gltf_material);
+        self.builder.root.push(gltf_material);
     }
-    uses_specular(&mut builder.root);
-    built
+
+    fn prepare_named(
+        &mut self,
+        slot: usize,
+        info: Option<&MaterialInfo>,
+        named: &mut NamedMaterial,
+        material: &mut MaterialMap,
+    ) -> (Option<EditExtras>, Option<[f32; 2]>, Baked) {
+        material.not_applied = not_applied(named);
+        material
+            .not_applied
+            .extend(write_set(named, slot, self.options.set));
+        let (mut edited, mut uv_offset) = (None, None);
+        if let (Some(edit), Some(info)) = (self.options.edit, info) {
+            let textures =
+                edit_textures::apply(named, material, info.id, edit, self.source, self.images);
+            material.not_applied.extend(textures.not_applied);
+            uv_offset = textures.uv_offset;
+            let (extras, not_applied) = edit_colors::apply(named, info.id, edit);
+            material.not_applied.extend(not_applied);
+            edited = Some(extras);
+        }
+        material_ctrl::apply_status(named, self.options.status);
+        let baked = bake(
+            self.builder,
+            self.images,
+            self.source,
+            named,
+            &mut material.not_applied,
+        );
+        (edited, uv_offset, baked)
+    }
+
+    fn apply_named_maps(
+        &mut self,
+        slot: usize,
+        info: Option<&MaterialInfo>,
+        named: &NamedMaterial,
+        draw: Option<&DrawStates>,
+        material: &mut MaterialMap,
+        gltf: &mut Material,
+    ) {
+        let blend_support = match draw.and_then(DrawStates::blending) {
+            Some(Blending::Other(_)) => BlendSupport::Other,
+            _ => BlendSupport::Representable,
+        };
+        transparency(gltf, named);
+        material.color_warnings.extend(specular(
+            self.builder,
+            self.images,
+            self.source,
+            named,
+            gltf,
+        ));
+        let colouring = colors::Colouring {
+            source: self.source,
+            colors: self.options.colors,
+            slot,
+            material_count: self.count,
+        };
+        match colors::colour(self.builder, self.images, &colouring, named, gltf) {
+            Ok(found) => self.built.colors.push((slot, found)),
+            Err(why) => material.color_warnings.push(why),
+        }
+        material.not_applied.extend(surface_maps::apply(
+            self.builder,
+            self.images,
+            self.source,
+            named,
+            blend_support,
+            gltf,
+        ));
+        let rows = RowSource {
+            edit: self.options.edit,
+            info,
+            named,
+            material: gltf,
+            map: material,
+        };
+        match edit_variants::rows(self.builder, self.images, self.source, &rows) {
+            Ok(found) => self.built.rows.push((slot, found)),
+            Err(why) => material.color_warnings.push(why),
+        }
+    }
 }
 
 fn is_double_sided(effect: &Effect, info: Option<&MaterialInfo>) -> bool {

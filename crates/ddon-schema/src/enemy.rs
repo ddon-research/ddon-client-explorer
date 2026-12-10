@@ -158,6 +158,10 @@ pub const STATUS_CHANGE: usize = 34;
 pub const MONTAGE: usize = 78;
 /// The montage bit table.
 pub const BIT_MONTAGE: usize = 79;
+/// The small-enemy erosion table (`rErosionSmallInfoRes`, `.eroSmall_info`).
+pub const EROSION_SMALL_INFO: usize = 119;
+/// The super-enemy erosion table (`rErosionSuperInfoRes`, `.eroSuper_info`).
+pub const EROSION_SUPER_INFO: usize = 120;
 
 /// The montages `applyMontageFirstSet`'s spawn number is taken modulo.
 pub const SPAWN_MONTAGES: u32 = 5;

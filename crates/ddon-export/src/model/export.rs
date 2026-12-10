@@ -26,7 +26,9 @@ use super::sidecar::{
     digest,
 };
 use super::textures::{self, Images};
-use super::{Container, ExportError, Exported, Source, ViewerExported};
+use super::{
+    Container, ExportError, ExportOptions, Exported, MaterialStatus, Source, ViewerExported,
+};
 use super::{colors, edit_variants, materials};
 use crate::gltf_builder::{Builder, Stored, Use, extras};
 use ddon_client::model::vertex::{self};
@@ -121,8 +123,23 @@ pub(super) fn export(
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
+    let options = ExportOptions {
+        colors: applied.colors,
+        edit: applied.edit,
+        set: applied.set,
+        status: MaterialStatus::MaterialOwn,
+    };
+    export_with_options(source, &options, container, name)
+}
+
+pub(super) fn export_with_options(
+    source: &Source<'_>,
+    options: &ExportOptions<'_, '_>,
+    container: Container,
+    name: &str,
+) -> Result<Exported, ExportError> {
     let (written, images, named, sidecar) =
-        build_export(source, applied, container, name, Images::new(name))?;
+        build_export(source, options, container, name, Images::new(name))?;
     Ok(Exported {
         document: written.document,
         buffer: written.buffer,
@@ -138,9 +155,15 @@ pub(super) fn export_viewer(
     name: &str,
     max_texture_side: Option<u32>,
 ) -> Result<ViewerExported, ExportError> {
+    let options = ExportOptions {
+        colors: applied.colors,
+        edit: applied.edit,
+        set: applied.set,
+        status: MaterialStatus::MaterialOwn,
+    };
     let (written, images, named, sidecar) = build_export(
         source,
-        applied,
+        &options,
         container,
         name,
         Images::new_gpu(name, max_texture_side),
@@ -157,7 +180,7 @@ pub(super) fn export_viewer(
 
 fn build_export(
     source: &Source<'_>,
-    applied: &Applied<'_, '_>,
+    applied: &ExportOptions<'_, '_>,
     container: Container,
     name: &str,
     mut images: Images,
@@ -179,7 +202,8 @@ fn build_export(
         .iter()
         .map(|material| textures::material(source, material.0.as_bytes(), &mut images))
         .collect();
-    let built = materials::build(&mut builder, &mut images, source, applied, &mut materials);
+    let built =
+        materials::build_with_options(&mut builder, &mut images, source, applied, &mut materials);
     let mut scene_nodes: Vec<Index<Node>> = joint_nodes
         .iter()
         .zip(&model.joints)

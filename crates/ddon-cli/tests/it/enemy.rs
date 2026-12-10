@@ -20,7 +20,10 @@ use ddon_client::enemy::{self, RESOURCE_NAMES};
 use ddon_client::montage::parts::{MontageRecord, Part};
 use ddon_client::montage_em::{ColorInfo, ModelMontageEm, MontageEm};
 use ddon_client::tbl2::types::{Array, Bool, F32};
-use ddon_client::tbl2::{BitTable, CBitTable, CEnemyStatusChange, EnemyStatusChange, Tbl2Body};
+use ddon_client::tbl2::{
+    BitTable, CBitTable, CEnemyStatusChange, CErosionSmallInfoRes, EnemyStatusChange,
+    ErosionSmallInfoRes, Tbl2Body,
+};
 use ddon_client_fs::ClientFolder;
 use ddon_client_fs::verify::Files;
 use npc_client::{archive, effect_file, model_file};
@@ -174,11 +177,12 @@ struct Fake {
     with_model: bool,
     change: Change,
     colours: Colours,
+    erosion_rate: Option<f32>,
 }
 
 /// The archive list holding the enemy `held`'s tag: its archive and a node for each resource,
 /// the model's only `with_model`.
-fn list(held: u32, with_model: bool) -> Vec<u8> {
+fn list(held: u32, with_model: bool, with_erosion: bool) -> Vec<u8> {
     let tag_id = enemy::tag(held);
     let mut nodes = vec![
         ("RES_ID_MONTAGE", "rDDOModelMontageEm", MODEL),
@@ -187,6 +191,9 @@ fn list(held: u32, with_model: bool) -> Vec<u8> {
     ];
     if with_model {
         nodes.insert(0, ("RES_ID_MODEL", "rModel", MODEL));
+    }
+    if with_erosion {
+        nodes.push(("RES_ID_EROSION_SMALL_INFO", "rErosionSmallInfoRes", CHANGES));
     }
     let nodes: Vec<ArchiveListNode> = nodes
         .iter()
@@ -228,15 +235,31 @@ fn client(root: &Path, fake: Fake) -> std::path::PathBuf {
     let ala = archive(&[(
         &list_path,
         "rArchiveListArray",
-        list(fake.held, fake.with_model),
+        list(fake.held, fake.with_model, fake.erosion_rate.is_some()),
     )]);
     std::fs::write(rom.join("ala.arc"), ala).expect("it writes");
-    let em = archive(&[
+    let mut em_entries = vec![
         (MODEL, "rModel", model_file(&[0, 1, 2], 0.0, 1)),
         (MODEL, "rDDOModelMontageEm", montage(fake.colours)),
         (BITS, "rBitTable", bit_table()),
         (CHANGES, "rEnemyStatusChange", changes(fake.change)),
-    ]);
+    ];
+    if let Some(rate) = fake.erosion_rate {
+        let tbl = ErosionSmallInfoRes::V4(Tbl2Body {
+            head: (),
+            records: vec![CErosionSmallInfoRes {
+                cancel_timer: F32(10.0),
+                cancel_wait_timer: F32(2.0),
+                scale_active_rate: F32(rate),
+                scale_in_active_max: F32(1.0),
+                scale_in_active_min: F32(0.8),
+            }],
+        })
+        .write(Layout::Pc)
+        .expect("erosion table writes");
+        em_entries.push((CHANGES, "rErosionSmallInfoRes", tbl));
+    }
+    let em = archive(&em_entries);
     let arc = format!("EM/{}.arc", enemy::archive_name(fake.held));
     std::fs::write(rom.join(arc), em).expect("it writes");
     effect_file(&root.join("nativePC"));
@@ -264,8 +287,9 @@ fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> O
         with_model,
         change,
         colours: NO_COLOURS,
+        erosion_rate: None,
     };
-    let text = match run_export(root.path(), id, montage, fake) {
+    let text = match run_export(root.path(), id, montage, None, fake) {
         Ok(text) => text,
         Err(why) => return Outcome::Refused(why),
     };
@@ -282,7 +306,13 @@ fn export(id: &str, montage: Option<u32>, with_model: bool, change: Change) -> O
 
 /// `enemy export <id> [--montage <n>] --out <root>/out` of the fake client `fake` under
 /// `root`: its output, or its refusal.
-fn run_export(root: &Path, id: &str, montage: Option<u32>, fake: Fake) -> Result<String, String> {
+fn run_export(
+    root: &Path,
+    id: &str,
+    montage: Option<u32>,
+    erosion: Option<&str>,
+    fake: Fake,
+) -> Result<String, String> {
     let rom = client(root, fake);
     let context = Context {
         renderer: ddon_render::Renderer::new,
@@ -304,6 +334,9 @@ fn run_export(root: &Path, id: &str, montage: Option<u32>, fake: Fake) -> Result
     ];
     if let Some(montage) = montage {
         args.extend(["--montage".to_owned(), montage.to_string()]);
+    }
+    if let Some(erosion) = erosion {
+        args.extend(["--erosion".to_owned(), erosion.to_owned()]);
     }
     let mut output = Vec::new();
     match run(args, &context, &mut output) {
@@ -337,8 +370,9 @@ fn the_spawn_montage_s_colour_set_is_written_or_named(
         with_model: true,
         change: Change::None,
         colours,
+        erosion_rate: None,
     };
-    let text = run_export(root.path(), "0x010100", None, fake).expect("the enemy exports");
+    let text = run_export(root.path(), "0x010100", None, None, fake).expect("the enemy exports");
     let colour_lines: Vec<&str> = text
         .lines()
         .filter(|line| line.starts_with("colours\t") || line.contains("the colour set"))
@@ -404,9 +438,10 @@ fn the_eyelids_clause_is_printed_only_where_the_flag_allows_it(
         with_model: true,
         change: Change::None,
         colours: NO_COLOURS,
+        erosion_rate: None,
     };
     let id = format!("0x{held:06x}");
-    let text = run_export(root.path(), &id, None, fake).expect("the enemy exports");
+    let text = run_export(root.path(), &id, None, None, fake).expect("the enemy exports");
     let eyelids: Vec<&str> = text
         .lines()
         .filter(|line| line.contains("eyelids"))
@@ -414,5 +449,46 @@ fn the_eyelids_clause_is_printed_only_where_the_flag_allows_it(
     assert_eq!(eyelids.len(), usize::from(clause), "{text}");
     for line in eyelids {
         assert!(line.starts_with("inferred\t"), "{line}");
+    }
+}
+
+#[rstest]
+#[case::idle(Some("idle"), None, None)]
+#[case::active_default_fallback(Some("active"), None, Some(1.14))]
+#[case::active_table_override(Some("active"), Some(1.28), Some(1.28))]
+fn enemy_export_erosion_cli_scales_root_when_active(
+    #[case] erosion: Option<&str>,
+    #[case] table_rate: Option<f32>,
+    #[case] expected_scale: Option<f32>,
+) {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let fake = Fake {
+        held: ID,
+        with_model: true,
+        change: Change::None,
+        colours: NO_COLOURS,
+        erosion_rate: table_rate,
+    };
+    let text = run_export(root.path(), "0x010100", None, erosion, fake).expect("the enemy exports");
+    let doc = std::fs::read(root.path().join("out/em010100.gltf")).expect("scene written");
+    let gltf: Value = serde_json::from_slice(&doc).expect("valid JSON");
+    let root_nodes = gltf["scenes"][0]["nodes"].as_array().expect("scene nodes");
+    if let Some(scale) = expected_scale {
+        assert_eq!(root_nodes.len(), 1);
+        let parsed = gltf::Gltf::from_slice(&doc).expect("valid glTF");
+        let root_node = parsed
+            .default_scene()
+            .expect("scene 0")
+            .nodes()
+            .next()
+            .expect("root node");
+        assert_eq!(root_node.transform().decomposed().2, [scale, scale, scale]);
+        assert!(text.lines().any(|line| line.starts_with("erosion\t")));
+    } else {
+        assert!(!text.lines().any(|line| line.starts_with("erosion\t")));
+        for node in root_nodes {
+            let idx = usize::try_from(node.as_u64().expect("node index")).expect("small");
+            assert!(gltf["nodes"][idx].get("scale").is_none());
+        }
     }
 }

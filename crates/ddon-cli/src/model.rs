@@ -35,7 +35,7 @@ pub(crate) use edit_read::PartArg;
 
 use crate::Failure;
 use crate::inputs;
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::{Material, Materials};
@@ -74,6 +74,51 @@ pub(crate) struct ImportArgs {
     /// The `.mod` file to write.
     #[arg(long)]
     out: PathBuf,
+}
+
+/// `--status`: runtime `cDDMaterialCtrl` material status preset.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum StatusArg {
+    /// Keep each material's own constants.
+    Own,
+    /// Active infection / erosion (`cShaderDataErosion`) at full intensity.
+    Erosion,
+    /// Petrification (`cShaderDataStone`) at full intensity.
+    Stone,
+    /// Freeze (`cShaderDataFreeze`) at full intensity.
+    Freeze,
+    /// Fire damage (`cShaderDataFireDamage`) at full intensity.
+    FireDamage,
+    /// Blood stain (`cShaderDataBloodStain`) at full intensity.
+    BloodStain,
+}
+
+impl From<StatusArg> for MaterialStatus {
+    fn from(arg: StatusArg) -> Self {
+        match arg {
+            StatusArg::Own => Self::MaterialOwn,
+            StatusArg::Erosion => Self::Preset {
+                preset: StatusPreset::Erosion,
+                intensity: 1.0,
+            },
+            StatusArg::Stone => Self::Preset {
+                preset: StatusPreset::Stone,
+                intensity: 1.0,
+            },
+            StatusArg::Freeze => Self::Preset {
+                preset: StatusPreset::Freeze,
+                intensity: 1.0,
+            },
+            StatusArg::FireDamage => Self::Preset {
+                preset: StatusPreset::FireDamage,
+                intensity: 1.0,
+            },
+            StatusArg::BloodStain => Self::Preset {
+                preset: StatusPreset::BloodStain,
+                intensity: 1.0,
+            },
+        }
+    }
 }
 
 /// The arguments of `model export`.
@@ -136,6 +181,9 @@ pub(crate) struct ExportArgs {
     /// it gives, beside the row the edit picks.
     #[arg(long, requires = "edit")]
     palette_variants: bool,
+    /// Runtime `cDDMaterialCtrl` status preset applied over the materials' own constants.
+    #[arg(long, value_enum)]
+    status: Option<StatusArg>,
     /// Exits 1 on each resource of the dependency tree that is missing, but for a render
     /// target the game draws at run time.
     #[arg(long, requires = "client")]
@@ -189,6 +237,7 @@ impl ExportArgs {
             edit_part: None,
             palettes: None,
             palette_variants: false,
+            status: None,
             strict: false,
             strict_applied: false,
         }
@@ -451,13 +500,24 @@ pub(crate) fn exported(
     let edit = edit_read::read(args, context)?;
     let texture_path = |id| path_of(client.as_ref().map(|client| &client.index), id);
     let edit_textures = edit.as_ref().and_then(|edit| edit.textures(&texture_path));
-    let exported = match (&edit, &colors) {
-        (Some(edit), colors) => {
+    let status = args.status.map(MaterialStatus::from);
+    let exported = match (&edit, &colors, status) {
+        (edit, colors, Some(status)) => {
+            let edit_ref = edit.as_ref().map(|e| e.edit(edit_textures.as_ref()));
+            let options = ExportOptions {
+                colors: colors.as_ref(),
+                edit: edit_ref.as_ref(),
+                set: &[],
+                status,
+            };
+            export_with_options(&source, &options, container, name)
+        }
+        (Some(edit), colors, None) => {
             let edit = edit.edit(edit_textures.as_ref());
             export_edited(&source, colors.as_ref(), &edit, container, name)
         }
-        (None, Some(colors)) => export_colored(&source, colors, container, name),
-        (None, None) => export(&source, container, name),
+        (None, Some(colors), None) => export_colored(&source, colors, container, name),
+        (None, None, None) => export(&source, container, name),
     };
     let mut exported = exported.map_err(|error| refused(error.0))?;
     if client.is_some() && dependencies == resolved::Dependencies::Tree {

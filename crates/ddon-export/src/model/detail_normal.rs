@@ -1,5 +1,6 @@
 //! The detail normal map baked into the normal map, where a material's `FBump` is
-//! `FBumpDetailNormalMap`.
+//! `FBumpDetailNormalMap` and/or where `tDDMaterialNormalMapEx` is modulated by
+//! `CBDDMaterialParam.fDDMaterialFactor`.
 //!
 //! The program reads the normal map's texel `n` and the detail normal map's texel `d` at the
 //! normal map's place times `$Globals.fDetailNormalUVScale`, X from alpha and Y from green,
@@ -9,11 +10,14 @@
 //! map holds X in red and Y in green, so the bake reads those, and writes the unit normal as
 //! the converted normal maps are written: each axis `v` as `(v + 1) · 127.5`, opaque.
 //!
-//! At a power of 0 the detail map adds nothing and the normal map is the material's own. The
-//! bake is refused where the detail map is read at another set of coordinates than the normal
+//! When `tDDMaterialNormalMapEx` is present with a positive `CBDDMaterialParam.fDDMaterialFactor`,
+//! it is sampled with any material UV scale/offset transform on the slot and blended the same way.
+//! At a power/factor of 0 the detail map adds nothing and the normal map is the material's own.
+//! The bake is refused where a detail map is read at another set of coordinates than the normal
 //! map.
 
 use super::Source;
+use super::material_ctrl::{self, UvTransform};
 use super::textures::{Images, rgba};
 use crate::gltf_builder::Builder;
 use ddon_client::character_edit::colors::{DETAIL_NORMAL_POWER, EditConstant};
@@ -83,15 +87,19 @@ fn path(named: &NamedMaterial, slot: &str) -> Result<String, String> {
     }
 }
 
-/// The normal map with the detail normal map baked in, for a material of states `named` whose
-/// `FBump` is `FBumpDetailNormalMap` at a power other than 0; `None` for any other. Why not
-/// where its maps do not read, or the detail map is read at another set of coordinates.
-pub(super) fn bake(
-    builder: &mut Builder,
-    images: &mut Images,
-    source: &Source<'_>,
-    named: &NamedMaterial,
-) -> Result<Option<Index<Texture>>, String> {
+struct StandardDetail {
+    detail_path: String,
+    power: f32,
+    scale: f32,
+}
+
+struct ExDetail {
+    ex_path: String,
+    factor: f32,
+    uv: UvTransform,
+}
+
+fn standard_detail(named: &NamedMaterial) -> Result<Option<StandardDetail>, String> {
     if named.functions.get("FBump").map(String::as_str) != Some(DETAIL_BUMP) {
         return Ok(None);
     }
@@ -108,20 +116,105 @@ pub(super) fn bake(
             uv("FUVNormalMap")
         ));
     }
-    let scale = word(named, "$Globals.fDetailNormalUVScale", 1.0);
-    let normal = path(named, "tNormalMap")?;
-    let detail = path(named, "tDetailNormalMap")?;
-    let stem = normal.rsplit(['\\', '/']).next().unwrap_or(&normal);
-    let file = images.made_rgba(
-        &format!("{DETAIL_BUMP} {normal} {detail} {power} {scale}"),
-        &format!("{stem}.detail"),
-        || {
-            let normal = rgba(source, &normal)?;
-            let detail =
-                rgba(source, &detail).map_err(|why| format!("tDetailNormalMap {detail}: {why}"))?;
-            Ok(baked(&normal, &detail, power, scale))
-        },
+    Ok(Some(StandardDetail {
+        detail_path: path(named, "tDetailNormalMap")?,
+        power,
+        scale: word(named, "$Globals.fDetailNormalUVScale", 1.0),
+    }))
+}
+
+fn ex_detail(named: &NamedMaterial) -> Result<Option<ExDetail>, String> {
+    let factor = material_ctrl::dd_normal_factor(named);
+    if factor <= 0.0 {
+        return Ok(None);
+    }
+    let Some(TextureRef::Path(ex_path)) = named.textures.get("tDDMaterialNormalMapEx") else {
+        return Ok(None);
+    };
+    material_ctrl::check_ex_uv(
+        named,
+        "FUVDDMaterialNormalMapEx",
+        "FUVNormalMap",
+        "tDDMaterialNormalMapEx",
+        "tNormalMap",
     )?;
+    Ok(Some(ExDetail {
+        ex_path: String::from_utf8_lossy(ex_path.as_bytes()).into_owned(),
+        factor,
+        uv: material_ctrl::normal_uv_transform(named),
+    }))
+}
+
+/// The normal map with `tDetailNormalMap` (where `FBump` is `FBumpDetailNormalMap` at a non-zero
+/// power) and/or `tDDMaterialNormalMapEx` (at a positive `CBDDMaterialParam.fDDMaterialFactor`)
+/// baked in; `None` for any other.
+pub(super) fn bake(
+    builder: &mut Builder,
+    images: &mut Images,
+    source: &Source<'_>,
+    named: &NamedMaterial,
+) -> Result<Option<Index<Texture>>, String> {
+    let standard = standard_detail(named)?;
+    let ex = ex_detail(named)?;
+    let file = match (standard, ex) {
+        (None, None) => return Ok(None),
+        (Some(std), None) => {
+            let normal = path(named, "tNormalMap")?;
+            let stem = normal.rsplit(['\\', '/']).next().unwrap_or(&normal);
+            images.made_rgba(
+                &format!(
+                    "{DETAIL_BUMP} {normal} {} {} {}",
+                    std.detail_path, std.power, std.scale
+                ),
+                &format!("{stem}.detail"),
+                || {
+                    let normal = rgba(source, &normal)?;
+                    let detail = rgba(source, &std.detail_path)
+                        .map_err(|why| format!("tDetailNormalMap {}: {why}", std.detail_path))?;
+                    Ok(baked(&normal, &detail, std.power, std.scale))
+                },
+            )?
+        }
+        (std, Some(ex)) => {
+            let has_normal = named.textures.contains_key("tNormalMap");
+            let normal_path = has_normal.then(|| path(named, "tNormalMap")).transpose()?;
+            let stem_base = normal_path.as_deref().unwrap_or(&ex.ex_path);
+            let stem = stem_base.rsplit(['\\', '/']).next().unwrap_or(stem_base);
+            let std_key = std.as_ref().map_or_else(String::new, |s| {
+                format!(" {} {} {}", s.detail_path, s.power, s.scale)
+            });
+            let key = format!(
+                "dd_normal {}{std_key} {} {} {:?}",
+                normal_path.as_deref().unwrap_or("<flat>"),
+                ex.ex_path,
+                ex.factor,
+                ex.uv
+            );
+            let suffix = if std.is_some() {
+                format!("{stem}.detail.dd_normal")
+            } else {
+                format!("{stem}.dd_normal")
+            };
+            images.made_rgba(&key, &suffix, || {
+                let ex_img = rgba(source, &ex.ex_path)
+                    .map_err(|why| format!("tDDMaterialNormalMapEx {}: {why}", ex.ex_path))?;
+                let mut normal_img = match &normal_path {
+                    Some(path) => rgba(source, path)?,
+                    None => image::RgbaImage::from_pixel(
+                        ex_img.width().max(1),
+                        ex_img.height().max(1),
+                        image::Rgba([127, 127, 255, u8::MAX]),
+                    ),
+                };
+                if let Some(std) = &std {
+                    let detail = rgba(source, &std.detail_path)
+                        .map_err(|why| format!("tDetailNormalMap {}: {why}", std.detail_path))?;
+                    normal_img = baked(&normal_img, &detail, std.power, std.scale);
+                }
+                Ok(baked_uv(&normal_img, &ex_img, ex.factor, ex.uv))
+            })?
+        }
+    };
     Ok(Some(images.texture(builder, &file)))
 }
 
@@ -150,5 +243,18 @@ fn baked(
             .get_pixel(at(x, width, detail_width), at(y, height, detail_height))
             .0;
         image::Rgba(detail_normal(normal.get_pixel(x, y).0, texel, power))
+    })
+}
+
+fn baked_uv(
+    normal: &image::RgbaImage,
+    detail: &image::RgbaImage,
+    factor: f32,
+    uv: UvTransform,
+) -> image::RgbaImage {
+    let (width, height) = normal.dimensions();
+    image::RgbaImage::from_fn(width, height, |x, y| {
+        let texel = material_ctrl::sample_uv(detail, x, y, width, height, uv);
+        image::Rgba(detail_normal(normal.get_pixel(x, y).0, texel, factor))
     })
 }

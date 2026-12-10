@@ -107,6 +107,35 @@ impl Images {
         Ok(file)
     }
 
+    /// Decodes an already-added image `file` back to RGBA (for compositing pass-through maps
+    /// over baked base colour maps).
+    pub(super) fn rgba_of_file(
+        &self,
+        source: &Source<'_>,
+        file: &str,
+        fallback_path: Option<&str>,
+    ) -> Result<image::RgbaImage, String> {
+        if let Some(png) = self.files.get(file) {
+            return image::load_from_memory(png)
+                .map(image::DynamicImage::into_rgba8)
+                .map_err(|error| format!("{file}: {error}"));
+        }
+        if let Some(GpuTexture::Rgba8 {
+            width,
+            height,
+            pixels,
+            ..
+        }) = self.gpu_files.get(file)
+        {
+            return image::RgbaImage::from_raw(*width, *height, pixels.clone())
+                .ok_or_else(|| format!("{file}: invalid RGBA buffer dimensions"));
+        }
+        if let Some(path) = fallback_path {
+            return rgba(source, path);
+        }
+        Err(format!("{file}: image bytes unavailable"))
+    }
+
     /// The texture at `path`, converted once: its file name or why there is none, and where
     /// the lookup found it.
     fn convert(&mut self, source: &Source<'_>, path: &str) -> Converted {
