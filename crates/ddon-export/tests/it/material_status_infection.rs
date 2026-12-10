@@ -11,14 +11,16 @@ use ddon_client::material::{
     MaterialInfo, Materials, State, StateBlock, StateKind, TextureData, TextureInfo, name_hash,
 };
 use ddon_client::model::vertex::Format;
+use ddon_client::montage::color::{ColorInfo, ItemColor};
+use ddon_client::montage::{Montage, OtherInfo};
 use ddon_client::shader::{ConstantBuffer, Effect, Kept, Object, ObjectBody, Variable};
 use ddon_client::texture::{Header, Image, Texture};
 use ddon_client::{Layout, Text};
 use ddon_client_test::fixture::model::{MATERIAL, effect, element, extra, model};
 use ddon_export::model::{
-    BurnCommon, Container, DdMaterialParam, ExportOptions, Exported, MaterialCtrl, MaterialStatus,
-    Source, StatusPreset, TextureLookup, albedo_color, detail_albedo, detail_normal, export,
-    export_with_options,
+    BurnCommon, Colors, Container, DdMaterialParam, ExportOptions, Exported, MaterialCtrl,
+    MaterialStatus, Source, StatusPreset, TextureLookup, albedo_color, detail_albedo,
+    detail_normal, export, export_colored, export_with_options,
 };
 use gltf::material::AlphaMode;
 use rstest::rstest;
@@ -574,4 +576,175 @@ fn burn_and_emissive_growth_materials_translate_emissive_and_mask(
     let extras: serde_json::Value =
         serde_json::from_str(mat.extras().as_ref().expect("extras").get()).expect("JSON");
     assert!(extras["ddon"]["states"]["constants"]["CBBurnCommon.fBBlendMapColor"].is_array());
+}
+
+#[rstest]
+#[case::disabled_emission_ignores_grey_constant(false, [0.5, 0.5, 0.5], 0.0, 0.2)]
+#[case::inactive_burn_with_band_stays_non_emissive(true, [0.5, 0.5, 0.5], 0.0, 0.2)]
+fn disabled_emission_and_inactive_burn_leave_emissive_zero_and_specular_disabled(
+    #[case] with_burn: bool,
+    #[case] emission_color: [f32; 3],
+    #[case] threshold: f32,
+    #[case] band: f32,
+) {
+    let (model, mut eff) = texcoord_model();
+    // eff starts with [None, IATest(1), tAlbedoMap(2)].
+    eff.objects.extend(
+        [
+            object("FEmission", 2, kept()),        // 3
+            object("FSpecular", 2, kept()),        // 4
+            object("FSpecularDisable", 2, kept()), // 5
+            object("tAlbedoBurnMap", 1, kept()),   // 6
+            object(
+                "$Globals", // 7
+                0,
+                cbuffer(
+                    vec![
+                        variable("fEmissionColor", 0, 3),
+                        variable("fSpecularColor", 3, 3),
+                        variable("fShininess", 6, 1),
+                    ],
+                    7,
+                ),
+            ),
+            object(
+                "CBBurnCommon", // 8
+                0,
+                cbuffer(
+                    vec![
+                        variable("fBBlendMapColor", 0, 3),
+                        variable("fBBlendAlphaThreshold", 3, 1),
+                        variable("fBBlendAlphaBand", 4, 1),
+                    ],
+                    5,
+                ),
+            ),
+        ]
+        .map(Some),
+    );
+    let mut states = vec![
+        state(StateKind::Function, 3, 3),
+        state(StateKind::Function, 5, 4),
+        state(StateKind::Texture, 1, 2),
+    ];
+    let mut constants = vec![
+        emission_color[0],
+        emission_color[1],
+        emission_color[2],
+        1.0,
+        1.0,
+        1.0,
+        32.0,
+    ];
+    if with_burn {
+        states.push(state(StateKind::Texture, 2, 6));
+        let base = u32::try_from(((states.len() + 2) * 12).next_multiple_of(16)).expect("offset");
+        states.push(state(StateKind::ConstantBuffer, base, 7));
+        states.push(state(StateKind::ConstantBuffer, base + 28, 8));
+        constants.extend([1.0, 0.5, 0.2, threshold, band]);
+    } else {
+        let base = u32::try_from(((states.len() + 1) * 12).next_multiple_of(16)).expect("offset");
+        states.push(state(StateKind::ConstantBuffer, base, 7));
+    }
+    let materials = mat_info(&[ALBEDO, BURN], states, constants);
+    let textures = |path: &str| match path {
+        ALBEDO => TextureLookup::from(Ok(solid_tex([200, 200, 200, 255]))),
+        BURN => TextureLookup::from(Ok(solid_tex([0, 64, 0, 255]))),
+        _ => TextureLookup::from(Err(format!("missing {path}"))),
+    };
+    let source = Source {
+        model: &model,
+        layout: Layout::Pc,
+        effect: &eff,
+        materials: Some(&materials),
+        texture: &textures,
+    };
+    let exported = export(&source, Container::Gltf, "test").expect("exports");
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("valid glTF");
+    let mat = gltf.materials().next().expect("material 0");
+    assert_eq!(mat.emissive_factor(), [0.0, 0.0, 0.0]);
+    assert!(mat.emissive_texture().is_none());
+    assert!(mat.specular().is_none());
+    assert_eq!(mat.pbr_metallic_roughness().roughness_factor(), 1.0);
+}
+
+#[test]
+fn color_variants_inherit_surface_map_emissive_factor_before_cloning() {
+    let (model, mut eff) = texcoord_model();
+    // eff starts with [None, IATest(1), tAlbedoMap(2)].
+    eff.objects.extend(
+        [
+            object("FAlbedo", 2, kept()),                // 3
+            object("FAlbedoMapAddColorMask", 2, kept()), // 4
+            object("FEmission", 2, kept()),              // 5
+            object("FEmissionMap", 2, kept()),           // 6
+            object("tColorMaskMap", 1, kept()),          // 7
+            object("tEmissionMap", 1, kept()),           // 8
+            object(
+                "$Globals", // 9
+                0,
+                cbuffer(vec![variable("fEmissionColor", 0, 3)], 3),
+            ),
+        ]
+        .map(Some),
+    );
+    let states = vec![
+        state(StateKind::Function, 4, 3),
+        state(StateKind::Function, 6, 5),
+        state(StateKind::Texture, 1, 2),
+        state(StateKind::Texture, 2, 7),
+        state(StateKind::Texture, 3, 8),
+        state(StateKind::ConstantBuffer, 80, 9),
+    ];
+    let materials = mat_info(&[ALBEDO, BURN, EMISSION], states, vec![0.0, 0.0, 0.0]);
+    let textures = |path: &str| match path {
+        ALBEDO | BURN | EMISSION => TextureLookup::from(Ok(solid_tex([255, 255, 255, 255]))),
+        _ => TextureLookup::from(Err(format!("missing {path}"))),
+    };
+    let source = Source {
+        model: &model,
+        layout: Layout::Pc,
+        effect: &eff,
+        materials: Some(&materials),
+        texture: &textures,
+    };
+    let color_record = |r: f32| ColorInfo {
+        index: 0,
+        reflective: [0.0; 3],
+        specular: [0.5, 0.5, 0.5],
+        colormask1: [r, 0.5, 0.5, 1.0],
+        colormask2: [1.0; 4],
+        colormask3: [1.0; 4],
+    };
+    let montage = Montage {
+        model_type: 0,
+        color_num: 2,
+        material_num: 1,
+        other: OtherInfo {
+            swing: false,
+            dummy: 0,
+        },
+        parts: Vec::new(),
+        mindex: Vec::new(),
+        montages: Vec::new(),
+        color: vec![color_record(0.2), color_record(0.8)],
+        hide: Vec::new(),
+        se: Vec::new(),
+        body: Vec::new(),
+        expression: Vec::new(),
+    };
+    let colors = Colors {
+        montage: &montage,
+        item: ItemColor {
+            model_parts: 0,
+            color_no: 0,
+        },
+    };
+    let exported = export_colored(&source, &colors, Container::Gltf, "test").expect("exports");
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("valid glTF");
+    let mats: Vec<_> = gltf.materials().collect();
+    assert_eq!(mats.len(), 2);
+    for mat in mats {
+        assert_eq!(mat.emissive_factor(), [0.0, 0.0, 0.0]);
+    }
 }

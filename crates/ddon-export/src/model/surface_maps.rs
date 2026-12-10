@@ -144,6 +144,20 @@ fn thin_albedo(albedo: [u8; 4], thin: [u8; 4], color: [f32; 3], rate: f32) -> [u
     out
 }
 
+fn emission_enabled(named: &NamedMaterial) -> bool {
+    matches!(
+        named.functions.get("FEmission").map(String::as_str),
+        Some("FEmissionMap" | "FEmissionConstant" | "FEmissionBlendRate") | None
+    )
+}
+
+fn constant_emission_enabled(named: &NamedMaterial) -> bool {
+    matches!(
+        named.functions.get("FEmission").map(String::as_str),
+        Some("FEmissionConstant" | "FEmissionBlendRate") | None
+    )
+}
+
 fn apply_emissive_and_burn(
     builder: &mut Builder,
     images: &mut Images,
@@ -170,14 +184,19 @@ fn apply_emissive_and_burn(
             "CBMaterial.fEmissivePower",
         ],
     );
+    let enabled = emission_enabled(named);
 
     if material.emissive_texture.is_some() {
-        if emission_color.is_some() || emission_power.is_some() {
-            let color = emission_color.unwrap_or([1.0; 3]);
-            let power = emission_power.unwrap_or(1.0);
-            material.emissive_factor = EmissiveFactor(normalised_emissive(color, power));
+        if enabled {
+            if emission_color.is_some() || emission_power.is_some() {
+                let color = emission_color.unwrap_or([1.0; 3]);
+                let power = emission_power.unwrap_or(1.0);
+                material.emissive_factor = EmissiveFactor(normalised_emissive(color, power));
+            }
+            return Ok(());
         }
-        return Ok(());
+        material.emissive_texture = None;
+        material.emissive_factor = EmissiveFactor([0.0; 3]);
     }
 
     if let Some(TextureRef::Path(burn_path)) = named.textures.get("tAlbedoBurnMap") {
@@ -196,15 +215,14 @@ fn apply_emissive_and_burn(
             material.alpha_cutoff = Some(AlphaCutoff(0.5));
         }
 
-        let explicit_nonzero = emission_color.is_some_and(|c| c.iter().any(|v| *v > 0.0));
-        let band_set = named
-            .constants
-            .contains_key("CBBurnCommon.fBBlendAlphaBand")
-            && band > 0.0;
-        let active_burn_growth = (threshold > 0.0 || band_set || dd_factor > 0.0)
-            && blend_color.iter().any(|v| *v > 0.0);
+        let active_emission = enabled
+            .then_some(emission_color)
+            .flatten()
+            .filter(|c| c.iter().any(|v| *v > 0.0));
+        let active_burn_growth =
+            (threshold > 0.0 || dd_factor > 0.0) && blend_color.iter().any(|v| *v > 0.0);
 
-        if explicit_nonzero || active_burn_growth {
+        if active_emission.is_some() || active_burn_growth {
             let stem = burn_path.rsplit(['\\', '/']).next().unwrap_or(&burn_path);
             let key = format!("burn_emissive {burn_path} {clip} {threshold} {band}");
             let file = images.made_rgba(&key, &format!("{stem}.emissive"), || {
@@ -219,14 +237,15 @@ fn apply_emissive_and_burn(
                 extensions: None,
                 extras: None,
             });
-            let color = emission_color.unwrap_or(blend_color);
+            let color = active_emission.unwrap_or(blend_color);
             let power = emission_power.unwrap_or(1.0);
             material.emissive_factor = EmissiveFactor(normalised_emissive(color, power));
         }
         return Ok(());
     }
 
-    if let Some(color) = emission_color
+    if constant_emission_enabled(named)
+        && let Some(color) = emission_color
         && color.iter().any(|v| *v > 0.0)
     {
         let power = emission_power.unwrap_or(1.0);
