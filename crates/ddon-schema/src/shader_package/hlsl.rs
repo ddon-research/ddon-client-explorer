@@ -98,9 +98,9 @@ pub fn decompile(code: &[u8]) -> Result<String, HlslError> {
         program.declare(instruction)?;
     }
     let mut body = Vec::new();
-    let mut depth = 1;
+    let mut state = statement::BlockState::new();
     for instruction in &instructions {
-        for line in program.statement(instruction, &mut depth)? {
+        for line in program.statement(instruction, &mut state)? {
             body.push(line);
         }
     }

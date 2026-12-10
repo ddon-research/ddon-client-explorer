@@ -50,11 +50,13 @@ const FNV_BASIS: u32 = 0x811c_9dc5;
 /// What each word is xored with before the low half's hash.
 const LOW_SALT: u32 = 0x14da_14da;
 
+/// The CRC-32 calculator for the high half of a shader id.
+const CRC: crc::Crc<u32> = crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC);
+
 /// The id of a request whose words are `words`: the CRC-32 in the high half, the FNV-1 hash
 /// in the low half.
 pub fn shader_id(words: &[u32]) -> u64 {
-    let crc = crc::Crc::<u32>::new(&crc::CRC_32_JAMCRC);
-    let mut digest = crc.digest();
+    let mut digest = CRC.digest();
     for word in words {
         digest.update(&word.to_be_bytes());
     }

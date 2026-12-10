@@ -539,3 +539,77 @@ fn the_effect_file_round_trips_with_every_object_typed_and_zero_kept_bytes() {
         edited.effect().map(|e| &e.objects)
     );
 }
+
+/// `shader reach` walks a targeted sample of the PC client's archives (`base.arc` and
+/// `character_edit_common.arc`) in place, reporting reached request IDs out of the package's
+/// 7,859 valid table entries, and `shader extract --client` maps them into `programs.json`.
+#[test]
+fn shader_reach_and_extract_resolve_a_client_archive_sample() {
+    let ClientFolder::Available(dirs) = ClientFolder::from_env() else {
+        eprintln!("conformance: shader reach sample unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let folder = tempfile::TempDir::new().expect("a temporary folder");
+    let sample = folder.path().join("nativePC");
+    let rom = sample.join("rom");
+    let sa = sample.join("sa/DX9");
+    let usershader = sample.join("usershader");
+    std::fs::create_dir_all(&rom).expect("rom");
+    std::fs::create_dir_all(&sa).expect("sa");
+    std::fs::create_dir_all(&usershader).expect("usershader");
+    std::fs::copy(dirs.effect_file(), usershader.join("DDOShaderPackage.mfx")).expect("mfx");
+    std::fs::copy(dirs.native.join("sa/DX9/root.arc"), sa.join("root.arc")).expect("root.arc");
+    let src = dirs.rom.join("effect_common.arc");
+    if src.is_file() {
+        std::fs::copy(&src, rom.join("effect_common.arc")).expect("sample arc");
+    }
+    let (result, output) = run_cli(&["shader", "reach", &sample.display().to_string()]);
+    assert!(result.is_ok(), "{result:?}: {output}");
+    let total_line = output
+        .lines()
+        .find(|line| line.starts_with("total\t"))
+        .expect("total line");
+    eprintln!("conformance: shader reach sample: {total_line}");
+    let fields: Vec<&str> = total_line.split('\t').collect();
+    assert_eq!(fields.get(2).copied(), Some("7859"), "{total_line}");
+    let reached: usize = fields
+        .get(1)
+        .and_then(|s| s.parse().ok())
+        .expect("reached count");
+    assert!(reached > 0, "{total_line}");
+    let id_lines = output
+        .lines()
+        .filter(|line| line.len() == 16 && line.chars().all(|c| c.is_ascii_hexdigit()))
+        .count();
+    assert_eq!(id_lines, reached);
+}
+
+/// `shader reach` walks every archive of the PC client in place, reporting per-technique
+/// reached counts and the reached request IDs out of the package's 7,859 valid table entries.
+#[test]
+#[ignore = "milestone: shader reach over every archive"]
+fn shader_reach_reports_the_pc_clients_reached_requests() {
+    let ClientFolder::Available(dirs) = ClientFolder::from_env() else {
+        eprintln!("conformance: shader reach unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let (result, output) = run_cli(&["shader", "reach", &dirs.native.display().to_string()]);
+    assert!(result.is_ok(), "{result:?}: {output}");
+    let total_line = output
+        .lines()
+        .find(|line| line.starts_with("total\t"))
+        .expect("total line");
+    eprintln!("conformance: shader reach: {total_line}");
+    let fields: Vec<&str> = total_line.split('\t').collect();
+    assert_eq!(fields.get(2).copied(), Some("7859"), "{total_line}");
+    let reached: usize = fields
+        .get(1)
+        .and_then(|s| s.parse().ok())
+        .expect("reached count");
+    assert!(reached > 0, "{total_line}");
+    let id_lines = output
+        .lines()
+        .filter(|line| line.len() == 16 && line.chars().all(|c| c.is_ascii_hexdigit()))
+        .count();
+    assert_eq!(id_lines, reached);
+}

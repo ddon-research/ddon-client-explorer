@@ -120,6 +120,33 @@ fn a_branch_nests_its_statements() {
 }
 
 #[test]
+fn sibling_and_nested_loops_use_distinct_counters() {
+    const CONSTINT: u32 = 7;
+    let count = src(CONSTINT, 0, XYZW, 0);
+    let mut words = vec![PS_3_0];
+    words.extend(op(31, &[0x8000_0005, dst(INPUT, 0, 0xf)]));
+    words.extend(op(31, &[0x9000_0000, dst(SAMPLER, 0, 0xf)]));
+    words.extend(op(48, &[dst(CONSTINT, 0, 0xf), 4, 0, 0, 0]));
+    // First loop (with a nested inner loop), then a sibling loop at the outer scope.
+    words.extend(op(38, &[count]));
+    words.extend(op(38, &[count]));
+    words.extend(op(1, &[dst(TEMP, 0, 0xf), r(1)]));
+    words.extend(op(39, &[]));
+    words.extend(op(39, &[]));
+    words.extend(op(38, &[count]));
+    words.extend(op(1, &[dst(TEMP, 0, 0xf), r(2)]));
+    words.extend(op(39, &[]));
+    words.push(END);
+    let text = hlsl::decompile(&bytes(&words)).expect("decompiles");
+    assert!(
+        text.contains(
+            "    [loop] for (int i0 = 0; i0 < 4; i0++) {\n        [loop] for (int i1 = 0; i1 < 4; i1++) {\n            r0 = r1;\n        }\n    }\n    [loop] for (int i2 = 0; i2 < 4; i2++) {\n        r0 = r2;\n    }\n"
+        ),
+        "{text}"
+    );
+}
+
+#[test]
 fn a_program_declares_its_inputs_and_outputs_by_semantic() {
     let code = pixel(&[op(1, &[dst(COLOROUT, 0, 0xf), src(INPUT, 0, XYZW, 0)])]);
     let text = hlsl::decompile(&code).expect("decompiles");

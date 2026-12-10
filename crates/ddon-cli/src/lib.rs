@@ -267,7 +267,7 @@ where
         Command::Import(args) => export::import(&args, out)?,
         Command::Check(args) => export::check(&args, out)?,
         Command::Sound(args) => sound::run(&args, out)?,
-        Command::Shader(args) => shader::run(&args, out)?,
+        Command::Shader(args) => shader::run(&args, context, out)?,
         Command::Font(command) => font::run(&command, out)?,
         Command::Model(command) => model::run(&command, context, out)?,
         Command::Render(args) => render::run(&args, context, out)?,
