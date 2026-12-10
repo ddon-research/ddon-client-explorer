@@ -9,7 +9,7 @@ use ddon_client::core::Resource;
 use ddon_client::dti::ResPathId;
 use ddon_client::enrich::{ITEM_INFO, ITEM_LIST};
 use ddon_client::gui_message::GuiMessage;
-use ddon_client::item_list::{ItemList, ItemParam};
+use ddon_client::item_list::{Equipment, ItemList, ItemParam};
 use ddon_client::parts_display::Slot;
 use ddon_client::tbl2::{CraftCapPass, CraftQuality, WeaponResTable};
 use std::collections::{BTreeMap, BTreeSet};
@@ -318,9 +318,36 @@ pub(crate) fn item_icon_and_info(
         }
     }
     let icon_path = format!("ui/00_common/Item/icon_item{:06}_ID", item.icon_no);
-    let icon_entry = find_entry(tree, &icon_path, None)
-        .or_else(|| find_entry(tree, "ui/00_common/icon_item_ID", None));
-    files.push(file(format!("icon {icon_path}.tex"), icon_entry));
+    let icon_entry =
+        find_entry(tree, &icon_path, None).or_else(|| find_icon_archive_entry(tree, item.icon_no));
+    let label = icon_entry
+        .and_then(|idx| tree.entries.get(idx))
+        .map_or_else(
+            || format!("icon {icon_path}.tex"),
+            |e| format!("icon {}", e.slashed()),
+        );
+    files.push(file(label, icon_entry));
+}
+
+fn find_icon_archive_entry(tree: &Tree, icon_no: u16) -> Option<usize> {
+    let arc_path = format!("ui/00_common/item/ii{icon_no:06}.arc");
+    if let Some(arc_idx) = tree
+        .archives
+        .iter()
+        .position(|arc| arc.replace('\\', "/").eq_ignore_ascii_case(&arc_path))
+    {
+        return tree
+            .entries
+            .iter()
+            .position(|e| e.archive == Some(arc_idx) && e.class == "rTexture")
+            .or_else(|| tree.entries.iter().position(|e| e.archive == Some(arc_idx)));
+    }
+    let loose_prefix = format!("ui/00_common/item/ii{icon_no:06}/");
+    tree.entries.iter().position(|e| {
+        e.archive.is_none()
+            && e.class == "rTexture"
+            && e.slashed().to_ascii_lowercase().starts_with(&loose_prefix)
+    })
 }
 
 pub(crate) fn item_craft(
@@ -354,16 +381,31 @@ pub(crate) fn item_craft(
     }
 }
 
-/// Returns `(label, tree_entry_index)` pairs of linked `rModel` resources for equipment `id`.
-pub(crate) fn model_entries(records: &Records, tree: &Tree, id: &str) -> Vec<(String, usize)> {
-    let Ok(item_id) = id.parse::<u32>() else {
-        return Vec::new();
-    };
-    let Some(list) = read_res::<ItemList>(records, ITEM_LIST) else {
-        return Vec::new();
-    };
-    let Some(equip) = list.equipment(item_id) else {
-        return Vec::new();
+/// A linked `rModel` entry for an equipment item, paired with its optional montage `ResPathId`.
+#[derive(Debug, Clone)]
+pub(crate) struct EquipModelEntry {
+    /// Display label (`<stem>.mod`).
+    pub(crate) label: String,
+    /// Index in `Tree::entries`.
+    pub(crate) entry_idx: usize,
+    /// Paired `rDDOModelMontage` `ResPathId` from `rWeaponResTable`, if non-zero.
+    pub(crate) montage_id: Option<u64>,
+}
+
+/// Reads `rItemList::equipment(item_id)` from `records`.
+pub(crate) fn equipment_item(records: &Records, item_id: u32) -> Option<Equipment> {
+    let list = read_res::<ItemList>(records, ITEM_LIST)?;
+    list.equipment(item_id)
+}
+
+/// Returns the equipment record and linked `rModel` + montage entries for item `item_id`.
+pub(crate) fn model_entries_with_montages(
+    records: &Records,
+    tree: &Tree,
+    item_id: u32,
+) -> (Option<Equipment>, Vec<EquipModelEntry>) {
+    let Some(equip) = equipment_item(records, item_id) else {
+        return (None, Vec::new());
     };
     let wrt = read_res::<WeaponResTable>(records, WRT_PATH).or_else(|| {
         entries_by_ext(tree, "wrt")
@@ -371,7 +413,7 @@ pub(crate) fn model_entries(records: &Records, tree: &Tree, id: &str) -> Vec<(St
             .and_then(|(_, e)| read_entry(records, e))
     });
     let Some(WeaponResTable::V9(wrt)) = wrt else {
-        return Vec::new();
+        return (Some(equip), Vec::new());
     };
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
@@ -381,7 +423,10 @@ pub(crate) fn model_entries(records: &Records, tree: &Tree, id: &str) -> Vec<(St
         if !tag.is_empty() {
             tags.push(tag);
         }
-        for res_id in [row.mp_model_res, row.mp_model_res2] {
+        for (res_id, montage_id) in [
+            (row.mp_model_res, row.mp_montage_res),
+            (row.mp_model_res2, row.mp_montage_res2),
+        ] {
             if res_id == 0 {
                 continue;
             }
@@ -390,7 +435,11 @@ pub(crate) fn model_entries(records: &Records, tree: &Tree, id: &str) -> Vec<(St
                     && tree.entries.get(idx).is_some_and(|e| e.class == "rModel")
                     && seen.insert(idx)
                 {
-                    out.push((tree.entries[idx].name(), idx));
+                    out.push(EquipModelEntry {
+                        label: tree.entries[idx].name(),
+                        entry_idx: idx,
+                        montage_id: (montage_id != 0).then_some(montage_id),
+                    });
                 }
             }
         }
@@ -409,8 +458,24 @@ pub(crate) fn model_entries(records: &Records, tree: &Tree, id: &str) -> Vec<(St
                 .any(|tag| lower.contains(&tag.to_ascii_lowercase()))
             && seen.insert(idx)
         {
-            out.push((entry.name(), idx));
+            out.push(EquipModelEntry {
+                label: entry.name(),
+                entry_idx: idx,
+                montage_id: None,
+            });
         }
     }
-    out
+    (Some(equip), out)
+}
+
+/// Returns `(label, tree_entry_index)` pairs of linked `rModel` resources for equipment `id`.
+pub(crate) fn model_entries(records: &Records, tree: &Tree, id: &str) -> Vec<(String, usize)> {
+    let Ok(item_id) = id.parse::<u32>() else {
+        return Vec::new();
+    };
+    model_entries_with_montages(records, tree, item_id)
+        .1
+        .into_iter()
+        .map(|entry| (entry.label, entry.entry_idx))
+        .collect()
 }

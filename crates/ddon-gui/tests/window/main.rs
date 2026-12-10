@@ -19,6 +19,7 @@ mod gui_parity_io;
 mod gui_parity_io_2;
 mod gui_parity_ui;
 mod handlers;
+mod item_npc_3d;
 mod maps;
 mod modder_ux;
 mod modder_ux_ui;

@@ -17,6 +17,7 @@
 pub mod archived;
 mod domains;
 mod files;
+pub mod item_npc_3d;
 mod preview_mesh;
 
 pub(crate) use domains::audio::first_playable as first_audio_entry;
