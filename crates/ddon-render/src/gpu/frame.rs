@@ -3,7 +3,7 @@
 
 pub use crate::plan::Shot;
 
-use super::upload::{TextureCache, extent};
+use super::upload::{SurfaceState, TextureCache, extent};
 use super::{COLOR, DEPTH, Renderer, SAMPLES, View, now};
 use crate::RenderError;
 use crate::camera::Frustum;
@@ -11,7 +11,7 @@ use crate::plan::{
     BatchLimits, DrawList, DrawPass, INSTANCE_BYTES, InstanceInput, InstancedDrawList,
     InstancedPlan, MeshSlice, ReadbackLayout, ScenePlan, fitted_shot, image_kinds, validate_size,
 };
-use crate::scene::{Image, Scene};
+use crate::scene::{Alpha, Image, Material, MaterialPatch, Scene};
 use glam::Mat4;
 use std::sync::OnceLock;
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureView};
@@ -39,10 +39,12 @@ impl InstanceBuffer {
 /// A scene's resources on the device, made once and drawn in any number of frames: each
 /// material's bind group by its index, merged geometry batches, and the planned draw slices.
 pub struct Uploaded {
-    surfaces: Vec<BindGroup>,
-    batches: Vec<Batch>,
-    plan: ScenePlan,
-    variant_meshes: Vec<Vec<MeshSlice>>,
+    pub(super) surfaces: Vec<BindGroup>,
+    surface_buffer: Option<Buffer>,
+    surface_states: Vec<SurfaceState>,
+    pub(super) batches: Vec<Batch>,
+    pub(super) plan: ScenePlan,
+    pub(super) variant_meshes: Vec<Vec<MeshSlice>>,
 }
 
 impl Uploaded {
@@ -61,14 +63,67 @@ impl Uploaded {
     pub fn meshes(&self) -> &[MeshSlice] {
         &self.plan.meshes
     }
+
+    /// Number of materials uploaded on this scene.
+    #[must_use]
+    pub fn material_count(&self) -> usize {
+        self.surface_states.len()
+    }
+
+    /// Current live [`Material`] state for `index`, or `None` when out of range.
+    #[must_use]
+    pub fn material(&self, index: usize) -> Option<&Material> {
+        self.surface_states.get(index).map(|state| &state.material)
+    }
+
+    /// Updates material `material_index` in-place on the GPU from `patch` without rebuilding
+    /// vertex or index buffers.
+    pub fn patch_material(
+        &mut self,
+        renderer: &Renderer,
+        material_index: usize,
+        patch: &MaterialPatch,
+    ) -> Result<(), RenderError> {
+        let Some(buffer) = self.surface_buffer.as_ref() else {
+            return Err(RenderError::Device(format!(
+                "material index {material_index} out of range (scene has no materials)"
+            )));
+        };
+        let (Some(state), Some(bind_group)) = (
+            self.surface_states.get_mut(material_index),
+            self.surfaces.get_mut(material_index),
+        ) else {
+            return Err(RenderError::Device(format!(
+                "material index {material_index} out of range"
+            )));
+        };
+        renderer.apply_surface_patch(buffer, state, bind_group, patch)?;
+        let blend = state.material.alpha == Alpha::Blend;
+        let double_sided = state.material.double_sided;
+        for slice in &mut self.plan.meshes {
+            if slice.material == material_index {
+                slice.blend = blend;
+                slice.double_sided = double_sided;
+            }
+        }
+        for variant in &mut self.variant_meshes {
+            for slice in variant {
+                if slice.material == material_index {
+                    slice.blend = blend;
+                    slice.double_sided = double_sided;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// One merged geometry batch on the device: vertices, triangle indices, and wireframe edge
 /// indices built lazily on first edge draw.
-struct Batch {
-    vertices: Buffer,
-    triangles: Buffer,
-    edges: OnceLock<Option<Buffer>>,
+pub(super) struct Batch {
+    pub(super) vertices: Buffer,
+    pub(super) triangles: Buffer,
+    pub(super) edges: OnceLock<Option<Buffer>>,
 }
 
 /// What a frame is drawn into: the multisampled colour and depth, and the colour resolved to
@@ -76,10 +131,10 @@ struct Batch {
 pub struct Target {
     width: u32,
     height: u32,
-    color: TextureView,
-    depth: TextureView,
-    resolved: Texture,
-    resolved_view: TextureView,
+    pub(super) color: TextureView,
+    pub(super) depth: TextureView,
+    pub(super) resolved: Texture,
+    pub(super) resolved_view: TextureView,
 }
 
 impl Target {
@@ -174,7 +229,7 @@ impl Renderer {
         scene: &Scene,
         textures: &[Option<TextureView>],
     ) -> Result<Uploaded, RenderError> {
-        let surfaces = self.surfaces(&scene.materials, textures)?;
+        let uploaded_surfaces = self.surfaces(&scene.materials, textures)?;
         let plan = ScenePlan::build(
             scene,
             BatchLimits::from_max_buffer(self.device.limits().max_buffer_size),
@@ -192,11 +247,24 @@ impl Renderer {
             .map(|variant| plan.meshes_for_variant(scene, variant))
             .collect();
         Ok(Uploaded {
-            surfaces,
+            surfaces: uploaded_surfaces.bind_groups,
+            surface_buffer: uploaded_surfaces.uniform_buffer,
+            surface_states: uploaded_surfaces.states,
             batches,
             plan,
             variant_meshes,
         })
+    }
+
+    /// Updates material `material_index` on `uploaded` in-place from `patch` without rebuilding
+    /// vertex or index buffers.
+    pub fn patch_material(
+        &self,
+        uploaded: &mut Uploaded,
+        material_index: usize,
+        patch: &MaterialPatch,
+    ) -> Result<(), RenderError> {
+        uploaded.patch_material(self, material_index, patch)
     }
 
     /// A target of `width` by `height` pixels.
@@ -268,14 +336,14 @@ impl Renderer {
                 resolve_target: Some(&target.resolved_view),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
-                    store: wgpu::StoreOp::Discard,
+                    store: wgpu::StoreOp::Store,
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &target.depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
+                    store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: None,
             }),
@@ -371,14 +439,14 @@ impl Renderer {
                 resolve_target: Some(&target.resolved_view),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
-                    store: wgpu::StoreOp::Discard,
+                    store: wgpu::StoreOp::Store,
                 },
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &target.depth,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
+                    store: wgpu::StoreOp::Store,
                 }),
                 stencil_ops: None,
             }),
@@ -482,7 +550,7 @@ impl Renderer {
         read_back(self, &readback, layout)
     }
 
-    fn encode_steps(
+    pub(super) fn encode_steps(
         &self,
         uploaded: &Uploaded,
         draw_list: &DrawList,
@@ -582,7 +650,7 @@ fn draw_shot_variant(
 }
 
 /// A buffer the resolved image is copied into, with `layout`.
-fn copy(
+pub(super) fn copy(
     renderer: &Renderer,
     resolved: &Texture,
     layout: ReadbackLayout,
@@ -615,7 +683,7 @@ fn copy(
 }
 
 /// The image in `readback`, laid out by `layout`.
-fn read_back(
+pub(super) fn read_back(
     renderer: &Renderer,
     readback: &Buffer,
     layout: ReadbackLayout,

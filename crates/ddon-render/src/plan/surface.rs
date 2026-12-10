@@ -394,29 +394,40 @@ impl SurfacePlan {
     }
 }
 
-fn write_surface_uniform(
+/// Which optional texture slots are bound for a material's packed surface uniform.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SurfaceTextureSlots {
+    /// Base colour UV transform when a base texture is bound; `None` without one.
+    pub base_transform: Option<UvTransform>,
+    /// Whether a tangent-space normal map is bound.
+    pub has_normal: bool,
+    /// Whether a specular mask texture is bound.
+    pub has_specular: bool,
+    /// Whether an emissive texture is bound.
+    pub has_emissive: bool,
+}
+
+/// Packs a [`Material`] and its bound texture flags into the 96-byte `Surface` uniform layout.
+#[must_use]
+pub fn pack_surface_uniform(
     material: &Material,
-    base: Option<Texture>,
-    normal: Option<Texture>,
-    specular: Option<Texture>,
-    emissive: Option<Texture>,
-    slot: &mut [u8],
-) {
-    let (rows, textured) = match base {
-        Some(texture) => (texture.transform.rows, 1.0),
+    slots: SurfaceTextureSlots,
+) -> [u8; SURFACE_BYTES] {
+    let (rows, textured) = match slots.base_transform {
+        Some(transform) => (transform.rows, 1.0),
         None => (UvTransform::IDENTITY.rows, 0.0),
     };
     let cutoff = match material.alpha {
         Alpha::Mask(cutoff) => cutoff,
         Alpha::Opaque | Alpha::Blend => -1.0,
     };
-    let normal_scale = if normal.is_some() {
+    let normal_scale = if slots.has_normal {
         material.normal_scale.max(0.0)
     } else {
         0.0
     };
-    let has_spec = if specular.is_some() { 1.0 } else { 0.0 };
-    let has_emissive = if emissive.is_some() { 1.0 } else { 0.0 };
+    let has_spec = if slots.has_specular { 1.0 } else { 0.0 };
+    let has_emissive = if slots.has_emissive { 1.0 } else { 0.0 };
     let floats = [
         material.base_color[0],
         material.base_color[1],
@@ -443,7 +454,29 @@ fn write_surface_uniform(
         material.emissive_factor[2],
         has_emissive,
     ];
+    let mut slot = [0u8; SURFACE_BYTES];
     for (dst, value) in slot.as_chunks_mut::<4>().0.iter_mut().zip(floats) {
         *dst = value.to_le_bytes();
     }
+    slot
+}
+
+fn write_surface_uniform(
+    material: &Material,
+    base: Option<Texture>,
+    normal: Option<Texture>,
+    specular: Option<Texture>,
+    emissive: Option<Texture>,
+    slot: &mut [u8],
+) {
+    let packed = pack_surface_uniform(
+        material,
+        SurfaceTextureSlots {
+            base_transform: base.map(|tex| tex.transform),
+            has_normal: normal.is_some(),
+            has_specular: specular.is_some(),
+            has_emissive: emissive.is_some(),
+        },
+    );
+    slot.copy_from_slice(&packed);
 }

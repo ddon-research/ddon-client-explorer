@@ -12,7 +12,8 @@ pub use instanced::{
 };
 pub use surface::{
     CompressedImagePlan, CompressedMipPlan, ImageKind, ImagePlan, MipLevel, SAMPLER_SLOTS,
-    SURFACE_BYTES, SurfaceBinding, SurfacePlan, image_kinds, sampler_index,
+    SURFACE_BYTES, SurfaceBinding, SurfacePlan, SurfaceTextureSlots, image_kinds,
+    pack_surface_uniform, sampler_index,
 };
 
 use crate::RenderError;
