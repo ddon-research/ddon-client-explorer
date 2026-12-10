@@ -5,7 +5,7 @@
 )]
 
 use rstest::rstest;
-use xtask::enums::{Enumerators, render, scan};
+use xtask::enums::{Enumerators, render, render_with_docs, scan, scan_docs};
 
 const STAMINA: &str = "\
 #pragma once
@@ -133,6 +133,89 @@ fn the_table_lists_each_enum_in_the_order_asked() {
         .find("\"cGroupParam::KILL_AREA_TYPE\"")
         .expect("listed");
     assert!(stamina < group);
-    assert!(text.contains("            (1, \"KILL_AREA_SHAPE\"),\n"));
+    assert!(text.contains("(1, \"KILL_AREA_SHAPE\"),"));
     assert!(text.ends_with("];\n"));
+}
+
+const DOCS_ENUMS: &str = "\
+# Pawn enums
+
+### `cScenarioArg_BootFSM::(unnamed)`
+
+| Enumerator | Value | Rendered bodies naming it |
+| --- | --- | --- |
+| `SKIP_ME` | 0 | 0 |
+
+### `AIPAWN_ACT_GROUP`
+
+| Enumerator | Value | Rendered bodies naming it | For example |
+| --- | --- | --- | --- |
+| `AIPAWN_ACT_GROUP_NONE` | 0 | 0 |  |
+| `AIPAWN_ACT_GROUP_ATK_PHYS` | 1 | 0 |  |
+
+### `LIST_TYPE` (cMenuFriendList, [`DD_ONLINE/prog/cMenuBase.h`](/recompilation/src/DD_ONLINE/prog/cMenuBase.h))
+
+| Enumerator | Value | Rendered bodies naming it |
+| --- | --- | --- |
+| `LIST_TYPE_APPLYING` | 0 | 0 |
+| `LIST_TYPE_FRIEND` | 2 | 1 |
+
+### `VALUE_TYPE` (nStamina)
+
+| Enumerator | Value |
+| --- | --- |
+| `TYPE_REAL` | 99 |
+";
+
+#[rstest]
+#[case::top_level_markdown_table(
+    DOCS_ENUMS,
+    "AIPAWN_ACT_GROUP",
+    &[(0, "AIPAWN_ACT_GROUP_NONE"), (1, "AIPAWN_ACT_GROUP_ATK_PHYS")]
+)]
+#[case::parenthesized_scope_with_header_link(
+    DOCS_ENUMS,
+    "cMenuFriendList::LIST_TYPE",
+    &[(0, "LIST_TYPE_APPLYING"), (2, "LIST_TYPE_FRIEND")]
+)]
+fn docs_fallback_scans_markdown_enum_tables(
+    #[case] markdown: &str,
+    #[case] name: &str,
+    #[case] expected: &[(i64, &str)],
+) {
+    assert_eq!(
+        scan_docs(markdown, &[name]).expect("the docs table scans"),
+        vec![(name.to_owned(), enumerators(expected))]
+    );
+}
+
+#[test]
+fn headers_remain_authoritative_when_both_headers_and_docs_define_an_enum() {
+    let text = render_with_docs(
+        [STAMINA].into_iter(),
+        [DOCS_ENUMS].into_iter(),
+        &["nStamina::VALUE_TYPE", "AIPAWN_ACT_GROUP"],
+    )
+    .expect("renders from headers and docs fallback");
+    assert!(text.contains("(0, \"TYPE_REAL\")"));
+    assert!(!text.contains("(99, \"TYPE_REAL\")"));
+    assert!(text.contains("(1, \"AIPAWN_ACT_GROUP_ATK_PHYS\")"));
+}
+
+#[test]
+fn docs_fallback_fails_when_an_enum_is_declared_twice_differently_in_docs() {
+    let other_docs = "\
+### `AIPAWN_ACT_GROUP`
+
+| Enumerator | Value |
+| --- | --- |
+| `AIPAWN_ACT_GROUP_NONE` | 42 |
+";
+    let error = render_with_docs(
+        std::iter::empty(),
+        [DOCS_ENUMS, other_docs].into_iter(),
+        &["AIPAWN_ACT_GROUP"],
+    )
+    .expect_err("conflicting docs declarations are refused");
+    assert!(format!("{error:#}").contains("declared twice"), "{error:#}");
 }

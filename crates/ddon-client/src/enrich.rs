@@ -15,6 +15,7 @@
 //! The files come through the caller's reader, each read once and shared by every document
 //! the [`Enricher`] names.
 
+mod elf_enums;
 mod enum_lookup;
 mod enum_rules;
 #[rustfmt::skip]
@@ -225,6 +226,9 @@ pub const LAND_NAMES: &str = "ui/gui_cmn/ui/00_message/common/land_name.gmd";
 pub const NPC_CLASS_NAMES: &str = "npc/npc_common/ui/00_message/npc/npc_class_name.gmd";
 /// The achievements' names' message file.
 pub const ACHIEVEMENT_NAMES: &str = "ui/gui_cmn/ui/00_message/achievement/achievement_name.gmd";
+/// The achievements' descriptions' message file, a message per achievement name.
+pub const ACHIEVEMENT_INFO: &str =
+    "ui/uGUIAchievement/ui/00_message/achievement/achievement_info.gmd";
 /// The abilities' names' message file.
 pub const ABILITY_NAMES: &str = "ui/gui_cmn/ui/00_message/skill/ability_name.gmd";
 /// The abilities' descriptions' message file.
@@ -235,6 +239,11 @@ pub const FURNITURE_GROUP_NAMES: &str = "MyRoom/ui/00_message/common/furniture_g
 pub const FURNITURE_LAYOUT_NAMES: &str = "MyRoom/ui/00_message/common/furniture_layout_name.gmd";
 /// The tutorials' titles' message file, each keyed `TUTORIAL_<number>`.
 pub const TUTORIAL_GUIDE: &str = "tutorial_guide/ui/00_message/tutorial_guide/tutorial_guide.gmd";
+/// The tutorials' categories' message file.
+pub const TUTORIAL_GUIDE_CATEGORY: &str =
+    "ui/uGUIMenuTutorial/ui/00_message/tutorial_guide/tutorial_guide_category.gmd";
+/// The area master spot categories' message file, indexed one-based (`category_no - 1`).
+pub const SPOT_CATEGORY: &str = "ui/uGUIAreaMaster/ui/00_message/master/spot_category.gmd";
 
 /// Quest `id`'s message file, which names the quest in message 0.
 pub fn quest_names(id: u32) -> String {
@@ -477,12 +486,26 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             else {
                 continue;
             };
-            // A `cResPath` of 0 names no resource.
-            if matches!(rule.lookup, Lookup::Resource) && leaf.value == 0 {
+            // A `cResPath` of 0 names no resource; 0 in `is_use_job` means any job, and 0 in
+            // `skill_ocd` marks an empty slot.
+            if leaf.value == 0
+                && (matches!(rule.lookup, Lookup::Resource)
+                    || matches!(
+                        (rule.class, rule.record, rule.field),
+                        ("rItemList", "ItemParam", "is_use_job")
+                            | ("rAIPawnSkillParamTbl", "CAIPawnSkillParamNode", "skill_ocd")
+                    ))
+            {
                 continue;
             }
             match self.name(rule.lookup, file, leaf.value) {
                 Some(named) => {
+                    if matches!(rule.lookup, Lookup::Kind(NameKind::Stage))
+                        && let Some(area) =
+                            self.name(Lookup::Kind(NameKind::StageArea), file, leaf.value)
+                    {
+                        enrichment.named.insert(format!("{}.area", leaf.path), area);
+                    }
                     enrichment.named.insert(leaf.path, named);
                 }
                 None => enrichment.unnamed.push(Unnamed {
@@ -506,6 +529,9 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 let index = u32::try_from(value).ok()?;
                 match messages {
                     MessageFile::At(gmd) => (gmd.to_owned(), At::Index(index)),
+                    MessageFile::OneBasedAt(gmd) => {
+                        (gmd.to_owned(), At::Index(index.checked_sub(1)?))
+                    }
                     MessageFile::Keyed(gmd, prefix) => {
                         (gmd.to_owned(), key(format!("{prefix}{index}")))
                     }
@@ -526,11 +552,14 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             .get(usize::try_from(message).ok()?)
             .filter(|name| !name.as_bytes().is_empty())?
             .clone();
-        let description = match kind {
-            NameKind::Item => self
-                .gmd(ITEM_INFO)
-                .and_then(|info| info.messages.get(usize::try_from(message).ok()?).cloned()),
-            _ => None,
+        let description = if kind == NameKind::Item {
+            self.gmd(ITEM_INFO)
+                .and_then(|info| info.messages.get(usize::try_from(message).ok()?).cloned())
+        } else if gmd == ACHIEVEMENT_NAMES {
+            self.gmd(ACHIEVEMENT_INFO)
+                .and_then(|info| info.messages.get(usize::try_from(message).ok()?).cloned())
+        } else {
+            None
         };
         let (japanese, english) = self
             .translation

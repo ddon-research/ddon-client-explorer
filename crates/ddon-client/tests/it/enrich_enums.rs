@@ -196,6 +196,153 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
         "ELEMENT_TYPE_START_ELEMENT / ELEMENT_TYPE_FIRE"
     ))
 )]
+#[case::key_custom_kbm_flags(
+    "rKeyCustomParam",
+    "CKeyCustomParam",
+    "kbm_flags",
+    17,
+    Ok(enumerator(
+        "cKeyCustomParam::KBM_FLAG_BIT",
+        "KBM_FLAG_BIT_VALID_KEY / KBM_FLAG_BIT_CTRL"
+    ))
+)]
+#[case::key_custom_pad_flags(
+    "rKeyCustomParam",
+    "CKeyCustomParam",
+    "pad_flags",
+    9,
+    Ok(enumerator(
+        "cKeyCustomParam::PAD_FLAG_BIT",
+        "PAD_FLAG_BIT_VALID_PAD / PAD_FLAG_BIT_LB"
+    ))
+)]
+#[case::rage_mind_status(
+    "rRageTable",
+    "CRage",
+    "mind_status",
+    1,
+    Ok(enumerator("cRage::MIND_STATUS", "MIND_ANGER"))
+)]
+#[case::shop_goods_category(
+    "rShopGoods",
+    "CShopGoods",
+    "category",
+    2,
+    Ok(enumerator("cShopGoods::CATEGORY_TYPE", "CATEGORY_ARMOR"))
+)]
+#[case::shop_goods_sale_type(
+    "rShopGoods",
+    "CShopGoods",
+    "sale_type",
+    1,
+    Ok(enumerator("cShopGoods::SALE_TYPE", "SALE_LIMITED"))
+)]
+#[case::shop_goods_replenish_type(
+    "rShopGoods",
+    "CShopGoods",
+    "replenish_type",
+    1,
+    Ok(enumerator("cShopGoods::REPLENISH_TYPE", "REPLENISH_REAL_DATE"))
+)]
+#[case::texture_type(
+    "rTexture",
+    "Header",
+    "type",
+    6,
+    Ok(enumerator("nDraw::TEXTURE_TYPE", "TT_CUBE"))
+)]
+#[case::texture_format(
+    "rTexture",
+    "Header",
+    "format",
+    48,
+    Ok(enumerator("nDraw::FORMAT_TYPE", "FORMAT_BC7_UNORM"))
+)]
+#[case::item_use_job(
+    "rItemList",
+    "ItemParam",
+    "is_use_job",
+    (1 << 1) | (1 << 5),
+    Ok(enumerator("nHuman::JOB_ENUM", "JOB_ID_TOP / JOB_ID_01 / JOB_ID_05"))
+)]
+#[case::item_flag(
+    "rItemList",
+    "ItemParam",
+    "flag",
+    5,
+    Ok(enumerator(
+        "rItemList::rItemParam::FLAG_TYPE",
+        "FLAG_TYPE_SELL / FLAG_TYPE_UNUSE_LOBBY"
+    ))
+)]
+#[case::ai_pawn_skill_ocd(
+    "rAIPawnSkillParamTbl",
+    "CAIPawnSkillParamNode",
+    "skill_ocd",
+    4097,
+    Ok(enumerator("nObjCondition::OCD_BAD_TYPE", "OCD_BAD_TYPE_INIT / OCD_BAD_POISON"))
+)]
+#[case::grass_type(
+    "rGrass",
+    "Field",
+    "grass_type",
+    1,
+    Ok(enumerator("rGrass::GRASSTYPE", "GT_CHAIN"))
+)]
+#[case::sound_opt_category(
+    "rSoundOptData",
+    "CSoundOptData",
+    "category",
+    2,
+    Ok(enumerator("rSoundRequest::SOUND_REQUEST_CATEGORY", "SOUND_REQUEST_VOICE"))
+)]
+#[case::sound_stream_read_type(
+    "rSoundStreamRequest",
+    "StreamElement",
+    "read_type",
+    1,
+    Ok(enumerator(
+        "rSoundStreamRequest::SOUND_STREAM_READ_TYPE",
+        "SOUND_STREAM_READ_DISK"
+    ))
+)]
+#[case::sound_stream_category(
+    "rSoundStreamRequest",
+    "StreamElement",
+    "category",
+    1,
+    Ok(enumerator(
+        "rSoundStreamRequest::SOUND_STREAM_REQUEST_CATEGORY",
+        "SOUND_STREAM_REQUEST_BGM"
+    ))
+)]
+#[case::sound_stream_command(
+    "rSoundStreamRequest",
+    "StreamElement",
+    "command",
+    1,
+    Ok(enumerator(
+        "rSoundStreamRequest::SOUND_STREAM_REQUEST_COMMAND",
+        "SOUND_COMMAND_STREAM_PLAY"
+    ))
+)]
+#[case::stage_info_sce_load_flag(
+    "rStageInfo",
+    "Info",
+    "sce_load_flag",
+    5,
+    Ok(enumerator("rStageInfo::LOAD_FLAG", "LOAD_FLAG_SCE_DOOR / LOAD_FLAG_TREE"))
+)]
+#[case::ai_pawn_act_switch_type_flag(
+    "rAIPawnActNoSwitch",
+    "CAIPawnActNoSwitch",
+    "type_flag",
+    10,
+    Ok(enumerator(
+        "PW_ACT_SW_TYPE",
+        "PW_ACT_SW_TYPE_MOVE_RUN / PW_ACT_SW_TYPE_PAY_WEAPON"
+    ))
+)]
 fn each_reader_enum_is_named(
     #[case] class: &str,
     #[case] shape: &'static str,
@@ -242,6 +389,7 @@ impl Serialize for OrderedMap<'_> {
 
 #[rstest]
 #[case::scenario_params_after_class(
+    "rScenario",
     &[
         ("$class", json!("cScenarioParam")),
         ("$id", json!(1)),
@@ -258,6 +406,7 @@ impl Serialize for OrderedMap<'_> {
     &[]
 )]
 #[case::scenario_params_before_class(
+    "rScenario",
     &[
         ("mTaskType", json!(1)),
         ("mBootType", json!(6)),
@@ -270,6 +419,7 @@ impl Serialize for OrderedMap<'_> {
     &[]
 )]
 #[case::nested_xfs_objects_keep_own_class(
+    "rScenario",
     &[
         ("mpParam", json!({
             "$class": "cScenarioParam",
@@ -284,6 +434,7 @@ impl Serialize for OrderedMap<'_> {
     &[]
 )]
 #[case::unmapped_scenario_value_is_unnamed(
+    "rScenario",
     &[
         ("$class", json!("cScenarioParam")),
         ("mTaskType", json!(99)),
@@ -291,13 +442,38 @@ impl Serialize for OrderedMap<'_> {
     &[],
     &[("data.mTaskType", 99)]
 )]
+#[case::scenario_out_of_closure_check_and_status(
+    "rScenario",
+    &[
+        ("$class", json!("cScenarioParam")),
+        ("mCheckType", json!(1)),
+        ("mStatus", json!(129)),
+    ],
+    &[
+        ("data.mCheckType", "SCENARIO_CHECK_ENUM", "SCENARIO_CHECK_AND"),
+        ("data.mStatus", "SCENARIO_STATUS_FLAG", "SCENARIO_STATUS_HIT / SCENARIO_STATUS_INIT"),
+    ],
+    &[]
+)]
+#[case::tex_detail_edit_detail_type(
+    "rTexDetailEdit",
+    &[
+        ("$class", json!("rTexDetailEdit::DetailParam")),
+        ("mType", json!(2)),
+    ],
+    &[
+        ("data.mType", "rTexDetailEdit::DETAIL_TYPE", "DETAIL_TYPE_MEDIUM"),
+    ],
+    &[]
+)]
 fn xfs_objects_are_enriched_by_class_and_property(
+    #[case] class: &str,
     #[case] entries: &[(&str, Value)],
     #[case] expected: &[(&str, &str, &str)],
     #[case] unnamed: &[(&str, i128)],
 ) {
     let enricher = Enricher::new(|_: &str| None, None);
-    let enrichment = enricher.enrich("rScenario", &OrderedMap(entries), "data");
+    let enrichment = enricher.enrich(class, &OrderedMap(entries), "data");
     let expected: BTreeMap<String, Named> = expected
         .iter()
         .map(|&(path, enumeration, name)| (path.to_owned(), enumerator(enumeration, name)))
@@ -337,5 +513,25 @@ fn non_xfs_map_inside_struct_retains_struct_holder() {
         enumerator("rScheduler::TRACK::TYPE", "TYPE_INT"),
     )]);
     assert_eq!(enrichment.named, expected);
+    assert_eq!(enrichment.unnamed, []);
+}
+
+#[rstest]
+#[case::item_use_job_zero("rItemList", "ItemParam", "is_use_job", 0)]
+#[case::pawn_skill_ocd_zero("rAIPawnSkillParamTbl", "CAIPawnSkillParamNode", "skill_ocd", 0)]
+fn zero_sentinel_enum_fields_are_skipped(
+    #[case] class: &str,
+    #[case] shape: &'static str,
+    #[case] field: &'static str,
+    #[case] value: i64,
+) {
+    let enricher = Enricher::new(|_: &str| None, None);
+    let records = vec![Record {
+        shape,
+        field,
+        value,
+    }];
+    let enrichment = enricher.enrich(class, &records, "data");
+    assert!(enrichment.named.is_empty());
     assert_eq!(enrichment.unnamed, []);
 }
