@@ -3,14 +3,17 @@
 //! and Up/Down/Enter navigation; then the object chosen with its stage/map/NPC/enemy controls,
 //! metadata details, cross-link jump buttons, and its files.
 
+mod controls;
+
 use crate::edit::IoNotice;
 use crate::export_io;
 use crate::objects::{File, Kind};
 use crate::pick::{self, Choices};
 use crate::picture::Rgba;
 use crate::stage_scene::{self, StageLayoutsState};
-use crate::state::{Flat, Opening, State, Viewing};
+use crate::state::{Opening, State, Viewing};
 use crate::ui::Request;
+use controls::{audio_controls, event_controls, map_controls};
 use ddon_export::enemy::ErosionState;
 use ddon_export::stage::Layer;
 use eframe::egui::{
@@ -340,7 +343,7 @@ fn chosen_object(
     });
     match object.kind {
         Kind::Stage => stage_controls(state, &object.id, request, ui),
-        Kind::Map => map_controls(state, &object.id, ui),
+        Kind::Map => map_controls(state, &object.id, request, ui),
         Kind::Npc => npc_controls(state, &object.id, request, ui),
         Kind::Enemy => enemy_controls(state, &object.id, request, ui),
         Kind::Equipment => equipment_controls(state, ui),
@@ -565,34 +568,6 @@ fn equipment_controls(state: &mut State, ui: &mut Ui) {
     }
 }
 
-/// Event bundle export options (`--stage`, `--audio`) and trigger for `Objects -> Events`.
-fn event_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui: &mut Ui) {
-    let mut do_export = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut state.game.event_stage, "Include stage geometry");
-        ui.checkbox(&mut state.game.event_audio, "Decode audio to WAV");
-        if ui.button("Export Event...").clicked() {
-            do_export = true;
-        }
-    });
-    if do_export {
-        let result =
-            export_io::export_event(state, id, state.game.event_stage, state.game.event_audio);
-        apply_export_result(state, request, result);
-    }
-}
-
-/// Button to open the first playable stream, wave, or bank in the Sound tab.
-fn audio_controls(state: &mut State, id: &str, ui: &mut Ui) {
-    let Some(entry) = crate::objects::first_audio_entry(&state.tree, id) else {
-        return;
-    };
-    if ui.button("Preview in Sound").clicked() {
-        state.reveal(entry);
-        state.select(entry);
-    }
-}
-
 /// The stage's layers, its layout picker, the place picked and the completeness line with each
 /// part missing.
 fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui: &mut Ui) {
@@ -644,6 +619,7 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
         });
     }
     let open = picked(stage, ui);
+    let picked_idx = stage.picked;
     if export_stage {
         let result = export_io::export_stage(state, id);
         apply_export_result(state, request, result);
@@ -670,6 +646,9 @@ fn stage_controls(state: &mut State, id: &str, request: &mut Option<Request>, ui
     }
     if load_layouts {
         state.load_stage_layouts();
+    }
+    if let Some(at) = picked_idx {
+        stage_scene::draw_picked_transform_ui(state, at, ui);
     }
     if let Some(entry) = open {
         state.reveal(entry);
@@ -737,49 +716,6 @@ fn picked(stage: &crate::state::StageView, ui: &mut Ui) -> Option<usize> {
         })
         .collect();
     file_list(&files, "picked files", ui)
-}
-
-/// The map's floors and marks, stage jump buttons, and the button that shows it in the 2D tab.
-fn map_controls(state: &mut State, map_id: &str, ui: &mut Ui) {
-    let stages = state
-        .game
-        .catalogue
-        .as_ref()
-        .and_then(|c| c.map_stages.get(map_id).cloned())
-        .unwrap_or_default();
-    if !stages.is_empty() {
-        let mut jump = None;
-        ui.horizontal_wrapped(|ui| {
-            for stage in &stages {
-                if ui.button(format!("Jump to Stage st{stage:04}")).clicked() {
-                    jump = Some(*stage);
-                }
-            }
-        });
-        if let Some(stage) = jump {
-            state.jump_to(Kind::Stage, &stage.to_string());
-            return;
-        }
-    }
-    if let Some(why) = &state.game.map_refused {
-        ui.label(format!("Not drawn: {why}"));
-        return;
-    }
-    let Some(map) = &state.game.map else {
-        ui.horizontal(|ui| {
-            ui.spinner();
-            ui.label("Planning the map");
-        });
-        return;
-    };
-    ui.label(format!(
-        "{}, {}; drawn in the 2D tab",
-        crate::field_map::counted(map.plan.floors.len(), "floor"),
-        crate::field_map::counted(map.plan.marks.len(), "mark")
-    ));
-    if state.game.flat == Flat::File && ui.button("Show the map in 2D").clicked() {
-        state.view_map();
-    }
 }
 
 fn apply_export_result(

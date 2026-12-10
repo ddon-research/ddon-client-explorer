@@ -121,6 +121,8 @@ pub struct EditBuffer {
     /// Currently inspected entry in the Changes tab.
     pub selected_change: Option<EditKey>,
     pub(crate) pending_reselect: Option<EditKey>,
+    /// Queued live GPU material patches pushed from the Material Inspector.
+    pub pending_material_patches: Vec<crate::handlers::material_edit::PendingMaterialPatch>,
 }
 
 impl EditBuffer {

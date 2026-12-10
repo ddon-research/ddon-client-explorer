@@ -533,6 +533,7 @@ pub fn export_active_3d(state: &State, container: ModelContainer) -> Result<Expo
         "rCollision" | "rObjCollision" => export_collision(state, container),
         "rMotionList" => super::motion_cam::export_motion(state, container),
         "rCameraList" => super::motion_cam::export_camera(state, container),
+        "rNavigationMesh" => super::navmesh::export_navmesh(state, container),
         other => Err(format!("3D glTF export does not apply to {other}")),
     }
 }

@@ -8,7 +8,9 @@
 mod batch;
 mod gui_doc;
 mod import;
+mod map_io;
 mod motion_cam;
+mod navmesh;
 mod scene;
 mod shader_io;
 mod stage_import;
@@ -25,10 +27,12 @@ pub use import::{
     prepare_sound_import, prepare_texture_import, prepare_texture_import_with, texture_layer_index,
     texture_layer_names,
 };
+pub use map_io::{export_stitched_map_png, markers_for_floor, stitch_map_view_png};
 pub use motion_cam::{
     export_camera, export_event, export_motion, export_motion_with_model, import_camera_files,
     import_motion_files, prepare_camera_import, prepare_motion_import,
 };
+pub use navmesh::{export_navmesh, import_navmesh_files, prepare_navmesh_import};
 pub use scene::{
     ModelContainer, ModelStatusPreset, export_active_3d, export_collision, export_enemy,
     export_enemy_with_erosion, export_model, export_model_with_status, export_npc, export_stage,

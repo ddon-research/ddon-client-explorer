@@ -5,8 +5,13 @@
 //! motion/camera players and collision/navigation/model overlays.
 
 pub mod effects;
+pub mod effects_3d;
 pub mod geom3d;
+pub mod gui_edit;
+pub(crate) mod gui_overlay;
 pub mod material;
+pub mod material_edit;
+mod material_states;
 pub mod motion3d;
 pub(crate) mod motion3d_ui;
 pub mod shader;
@@ -241,6 +246,10 @@ pub struct View2dExtra {
     pub gui_export_sprites: bool,
     /// Active coverage mode (`Colour` or `Alpha`) for `rTexture` PNG export and import.
     pub texture_coverage: Coverage,
+    /// Whether clickable widget bounding boxes are drawn over `rGUI` screens.
+    pub show_gui_boxes: bool,
+    /// Node path of the currently selected widget in `rGUI` 2D inspection.
+    pub selected_gui_widget: Option<String>,
 }
 
 impl Default for View2dExtra {
@@ -256,6 +265,8 @@ impl Default for View2dExtra {
             gui_language: None,
             gui_export_sprites: false,
             texture_coverage: Coverage::Colour,
+            show_gui_boxes: true,
+            selected_gui_widget: None,
         }
     }
 }
@@ -272,6 +283,7 @@ impl View2dExtra {
             self.gui_node_filter.clear();
             self.gui_export_sprites = false;
             self.texture_coverage = Coverage::Colour;
+            self.selected_gui_widget = None;
         }
     }
 }

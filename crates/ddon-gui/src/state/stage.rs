@@ -1,9 +1,10 @@
 //! Stage-specific background planning, on-demand layout loading, and `O(instances)` visibility
 //! updates for [`Game`](super::Game) and [`StageView`](super::StageView).
 
-use super::game::{CameraControl, CombineState, PreviewKind, STAGE_COMBINE_INTERVAL, StageView};
+use super::game::{PreviewKind, STAGE_COMBINE_INTERVAL};
 use super::{Message, State};
-use crate::model3d;
+use crate::content::Records;
+use crate::model3d::{self, Mesh};
 use crate::objects::{self, Files};
 use crate::orbit::Orbit;
 use crate::pick::Choices;
@@ -13,6 +14,96 @@ use ddon_export::stage::Layer;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
+
+/// Whether the stage camera follows automatic initial framing or stays under user control.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum CameraControl {
+    /// No user camera action yet; late scroll-collision bounds may re-frame the stage.
+    #[default]
+    Auto,
+    /// The user moved or framed the camera; automatic ground arrival must not overwrite it.
+    User,
+}
+
+/// Whether the stage's combined mesh matches the built files or needs a rebuild.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum CombineState {
+    /// Combined mesh matches the built files and showing flags.
+    #[default]
+    Clean,
+    /// Built files arrived while shown layers are building; debounce intermediate combines.
+    Debounced,
+    /// Explicit showing change, ground arrival, or initial plan; combine as soon as idle.
+    Immediate,
+}
+
+/// A stage (or NPC/enemy preview) chosen, drawn in the 3D tab.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "stage view independently tracks loading, combining, framing, and zone bounds toggles"
+)]
+pub struct StageView {
+    /// Stable identifier for this stage selection.
+    pub stage_id: u64,
+    /// What it draws, each file's scene as it is built.
+    pub plan: StagePlan,
+    /// The layers and the layout shown.
+    pub showing: Showing,
+    /// Choices for the combo box (stage layouts, NPC looks, or enemy spawn montages).
+    pub layouts: Choices,
+    /// The mesh of the places shown, once combined, or why there is none.
+    pub mesh: Option<Result<Arc<Mesh>, String>>,
+    /// Instanced stage representation used by the GPU viewport (`None` for previews).
+    pub instanced: Option<Arc<InstancedStage>>,
+    /// Underlying stage dependency tree retained for on-demand layout loading.
+    pub(super) stage_tree: Option<StageTree>,
+    /// Whether deferred layouts are currently being resolved on a worker.
+    pub layouts_loading: bool,
+    /// The camera the 3D tab looks at it through.
+    pub orbit: Option<Orbit>,
+    /// The place picked in the view, by its place in the plan's places.
+    pub picked: Option<usize>,
+    /// The layers whose files are asked for.
+    pub(super) asked: BTreeSet<Layer>,
+    /// Whether a file was built, or the showing changed, since the mesh was combined.
+    pub(super) combine: CombineState,
+    /// Whether a job combines or builds the mesh.
+    pub(super) combining: bool,
+    /// When the last `combine_stage` job was dispatched.
+    pub(super) last_combine: Option<Instant>,
+    /// Whether the camera framed the stage's ground, its scroll collision built.
+    pub(super) grounded: bool,
+    /// Whether the user has manually moved or framed the camera.
+    pub(super) camera_control: CameraControl,
+    /// Whether the `rZone` wireframe overlay is drawn over the stage 3D view.
+    pub show_zone_bounds: bool,
+    /// Cached `rZone` wireframe overlay built from the stage's `.zon` files.
+    pub zone_overlay: Option<Arc<ddon_render::WireOverlay>>,
+}
+
+impl StageView {
+    /// Marks the stage camera as user-controlled so late scroll-collision framing does not
+    /// overwrite [`Self::orbit`].
+    pub fn take_camera_control(&mut self) {
+        self.camera_control = CameraControl::User;
+    }
+
+    /// Whether the user has manually moved or framed [`Self::orbit`].
+    pub fn is_user_controlled(&self) -> bool {
+        self.camera_control == CameraControl::User
+    }
+
+    /// Lazily builds the `rZone` wireframe overlay from the stage's dependency tree.
+    pub fn ensure_zone_overlay(&mut self, records: &Records) {
+        if self.zone_overlay.is_some() {
+            return;
+        }
+        let zones =
+            stage_scene::load_stage_zones(records, &self.plan.own, self.stage_tree.as_ref());
+        let overlay = stage_scene::build_zone_wire_overlay(&zones, ddon_render::WireDepth::Tested);
+        self.zone_overlay = Some(Arc::new(overlay));
+    }
+}
 
 /// Stages with more than this many layout files defer layout parsing until requested.
 pub(super) const HEAVY_STAGE_LAYOUT_THRESHOLD: usize = 16;
@@ -242,6 +333,8 @@ impl State {
             last_combine: None,
             grounded: false,
             camera_control: CameraControl::Auto,
+            show_zone_bounds: false,
+            zone_overlay: None,
         });
         if self.game.preview_kind == PreviewKind::Stage {
             self.build_layers();

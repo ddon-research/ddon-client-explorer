@@ -6,6 +6,9 @@
 use crate::edit::IoNotice;
 use crate::export_io::{self, Coverage};
 use crate::handlers::View2dExtra;
+use crate::handlers::gui_overlay::{
+    GuiWidgetCache, checkerboard, draw_widget_inspector, paint_glyph_boxes, paint_widget_boxes,
+};
 use crate::pick::{self, Choices};
 use crate::picture::{
     self, Channels, Filtering, GlyphBox, Page, Picture, Rgba, ScreenView, View, render_sample_text,
@@ -17,8 +20,8 @@ use crate::ux::jobs::AsyncJob;
 use crate::ux::{ErrorBanner, Severity};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
-    self, Color32, ColorImage, Key, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind,
-    TextureHandle, TextureOptions, Ui, Vec2, WidgetInfo,
+    self, Color32, ColorImage, Key, Pos2, Rect, ScrollArea, Sense, TextureHandle, TextureOptions,
+    Ui, Vec2, WidgetInfo,
 };
 use std::sync::Arc;
 
@@ -52,6 +55,7 @@ pub(crate) struct Upload {
     tiles: crate::map2d::Tiles,
     custom_screen: AsyncJob<CustomScreenKey, Result<Arc<Vec<Rgba>>, String>>,
     sample_preview: Option<SamplePreview>,
+    gui_widgets: GuiWidgetCache,
 }
 
 impl Upload {
@@ -200,45 +204,15 @@ pub(crate) fn tab(
     if !matches!(picture.as_ref(), Picture::Screen(_)) {
         upload.custom_screen.cancel();
     }
-    let custom_before = custom_screen_key(state, &picture, extra);
-    let images = match resolve_screen_images(state, upload, &picture, extra) {
-        Ok(imgs) => imgs,
-        Err(why) => {
-            let _ = controls(state, &picture, extra, 0, None, request, ui);
-            if custom_screen_key(state, &picture, extra) != custom_before {
-                ui.ctx().request_repaint();
-            }
-            ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
-            return;
+    let (fit, resolved) = resolve_and_draw_controls(state, upload, &picture, extra, request, ui);
+    let ResolvedImages::Ready(images) = resolved else {
+        if matches!(resolved, ResolvedImages::Loading) {
+            sync_screen_and_font_overlays(state, &selected, &picture, upload, extra, ui);
+            ui.spinner();
         }
-    };
-    let count = images.as_ref().map_or(0, |images| images.len());
-    let fit = controls(
-        state,
-        &picture,
-        extra,
-        count,
-        images.as_deref(),
-        request,
-        ui,
-    );
-    if custom_screen_key(state, &picture, extra) != custom_before {
-        ui.ctx().request_repaint();
-    }
-    if let Picture::Font(pages) = picture.as_ref() {
-        draw_font_inspector(
-            ui,
-            upload,
-            Arc::as_ptr(&picture).addr(),
-            pages,
-            state.view.layer,
-            extra,
-        );
-    }
-    let Some(images) = images else {
-        ui.spinner();
         return;
     };
+    sync_screen_and_font_overlays(state, &selected, &picture, upload, extra, ui);
     let Some(image) = images.get(state.view.layer) else {
         ui.label("No such layer");
         return;
@@ -250,7 +224,84 @@ pub(crate) fn tab(
         filtering: state.view.filtering,
     };
     let texture = upload.texture(ui, shown, image);
-    canvas(&mut state.view, &picture, image, &texture, fit, extra, ui);
+    canvas(
+        &mut state.view,
+        &picture,
+        image,
+        &texture,
+        fit,
+        extra,
+        &upload.gui_widgets,
+        ui,
+    );
+}
+
+enum ResolvedImages {
+    Failed,
+    Loading,
+    Ready(Arc<Vec<Rgba>>),
+}
+
+fn resolve_and_draw_controls(
+    state: &mut State,
+    upload: &mut Upload,
+    picture: &Arc<Picture>,
+    extra: &mut View2dExtra,
+    request: &mut Option<Request>,
+    ui: &mut Ui,
+) -> (bool, ResolvedImages) {
+    let custom_before = custom_screen_key(state, picture, extra);
+    match resolve_screen_images(state, upload, picture, extra) {
+        Ok(Some(imgs)) => {
+            let fit = controls(state, picture, extra, imgs.len(), Some(&imgs), request, ui);
+            if custom_screen_key(state, picture, extra) != custom_before {
+                ui.ctx().request_repaint();
+            }
+            (fit, ResolvedImages::Ready(imgs))
+        }
+        Ok(None) => {
+            let fit = controls(state, picture, extra, 0, None, request, ui);
+            if custom_screen_key(state, picture, extra) != custom_before {
+                ui.ctx().request_repaint();
+            }
+            (fit, ResolvedImages::Loading)
+        }
+        Err(why) => {
+            let _ = controls(state, picture, extra, 0, None, request, ui);
+            if custom_screen_key(state, picture, extra) != custom_before {
+                ui.ctx().request_repaint();
+            }
+            ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
+            (false, ResolvedImages::Failed)
+        }
+    }
+}
+
+fn sync_screen_and_font_overlays(
+    state: &mut State,
+    selected: &crate::content::Selected,
+    picture: &Arc<Picture>,
+    upload: &mut Upload,
+    extra: &mut View2dExtra,
+    ui: &mut Ui,
+) {
+    if matches!(picture.as_ref(), Picture::Screen(_)) {
+        let hidden: Vec<String> = extra.gui_hidden.iter().cloned().collect();
+        upload
+            .gui_widgets
+            .sync(selected, &extra.gui_sequence, state.view.level, &hidden);
+        draw_widget_inspector(state, selected, &mut upload.gui_widgets, extra, ui);
+    }
+    if let Picture::Font(pages) = picture.as_ref() {
+        draw_font_inspector(
+            ui,
+            upload,
+            Arc::as_ptr(picture).addr(),
+            pages,
+            state.view.layer,
+            extra,
+        );
+    }
 }
 
 fn custom_screen_key(
@@ -354,6 +405,9 @@ fn controls(
         ui.checkbox(&mut view.channels.alpha, "A");
         if matches!(picture, Picture::Font(_)) {
             ui.checkbox(&mut view.glyph_boxes, "Glyph boxes");
+        }
+        if matches!(picture, Picture::Screen(_)) {
+            ui.checkbox(&mut extra.show_gui_boxes, "Widget boxes");
         }
         ui.separator();
         if ui.button("1:1").clicked() {
@@ -671,9 +725,10 @@ fn screen_export_controls(
     }
 }
 
-/// The checkerboard's square, in screen pixels.
-const CHECKER: f32 = 8.0;
-
+#[expect(
+    clippy::too_many_arguments,
+    reason = "2D canvas rendering parameters and optional GUI widget overlay"
+)]
 fn canvas(
     view: &mut View,
     picture: &Picture,
@@ -681,6 +736,7 @@ fn canvas(
     texture: &TextureHandle,
     fit: bool,
     extra: &mut View2dExtra,
+    gui_widgets: &GuiWidgetCache,
     ui: &mut Ui,
 ) {
     let (rect, response) = ui.allocate_exact_size(ui.available_size(), Sense::click_and_drag());
@@ -714,62 +770,28 @@ fn canvas(
     );
     let glyphs = picture.glyphs(view.layer);
     let pointer = response.hover_pos();
-    let mut hovered_glyph: Option<(usize, &GlyphBox)> = None;
-    if view.glyph_boxes {
-        let stroke = Stroke::new(1.0, Color32::from_rgb(255, 64, 160));
-        let hi_stroke = Stroke::new(2.0, Color32::from_rgb(255, 225, 65));
-        for (idx, glyph) in glyphs.iter().enumerate() {
-            let min = placed.min + Vec2::new(texels(glyph.x), texels(glyph.y)) * view.zoom;
-            let gsize = Vec2::new(texels(glyph.width), texels(glyph.height)) * view.zoom;
-            let grect = Rect::from_min_size(min, gsize);
-            let is_hovered = pointer.is_some_and(|p| grect.contains(p));
-            let is_selected = extra.selected_glyph == Some(idx);
-            if is_hovered {
-                hovered_glyph = Some((idx, glyph));
-            }
-            painter.rect_stroke(
-                grect,
-                0.0,
-                if is_hovered || is_selected {
-                    hi_stroke
-                } else {
-                    stroke
-                },
-                StrokeKind::Inside,
-            );
-        }
-    }
+    let hovered_glyph = paint_glyph_boxes(
+        &painter,
+        glyphs,
+        placed,
+        view.zoom,
+        pointer,
+        extra,
+        view.glyph_boxes,
+    );
     if let Some((idx, glyph)) = hovered_glyph {
         if response.clicked() {
             extra.selected_glyph = Some(idx);
         }
         response.on_hover_text(format_glyph(glyph));
-    }
-}
-
-fn checkerboard(painter: &egui::Painter, visible: Rect, origin: Pos2) {
-    let (light, dark) = (Color32::from_gray(200), Color32::from_gray(150));
-    painter.rect_filled(visible, 0.0, light);
-    let first = |from: f32, to: f32| ((to - from) / CHECKER).floor();
-    let (column, row) = (
-        first(origin.x, visible.min.x),
-        first(origin.y, visible.min.y),
-    );
-    let odd = |at: f32| at.rem_euclid(2.0) != 0.0;
-    let mut y = origin.y + row * CHECKER;
-    let mut odd_row = odd(row);
-    while y < visible.max.y {
-        let mut x = origin.x + column * CHECKER;
-        let mut dark_square = odd_row != odd(column);
-        while x < visible.max.x {
-            if dark_square {
-                let square = Rect::from_min_size(Pos2::new(x, y), Vec2::splat(CHECKER));
-                painter.rect_filled(square.intersect(visible), 0.0, dark);
-            }
-            x += CHECKER;
-            dark_square = !dark_square;
-        }
-        y += CHECKER;
-        odd_row = !odd_row;
+    } else if matches!(picture, Picture::Screen(_)) {
+        paint_widget_boxes(
+            &painter,
+            &response,
+            placed,
+            view.zoom,
+            &gui_widgets.widgets,
+            extra,
+        );
     }
 }

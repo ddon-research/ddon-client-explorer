@@ -21,13 +21,18 @@ use std::fmt::Write as _;
 use std::sync::Arc;
 
 /// The classes the 3D tab shows.
-pub const CLASSES: [&str; 6] = [
+pub const CLASSES: [&str; 11] = [
     "rModel",
     "rCollision",
     "rObjCollision",
     "rNavigationMesh",
     "rMotionList",
     "rCameraList",
+    "rEffectList",
+    "rEffectProvider",
+    "rEffectAnim",
+    "rEffect2D",
+    "rEffectStrip",
 ];
 
 /// The effect file whose input layouts a model's vertices are in, under the native folder.
@@ -53,6 +58,8 @@ pub enum Kind {
     Motion,
     /// A camera list's cuts and animated frustum preview.
     Camera,
+    /// An effect resource's 3D emitter/billboard preview.
+    Effect,
     /// A stage's files, each drawn at its places ([`crate::stage_scene`]).
     Stage,
 }
@@ -97,6 +104,9 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Mesh, String>
         "rNavigationMesh" => Kind::Navigation,
         "rMotionList" => Kind::Motion,
         "rCameraList" => Kind::Camera,
+        "rEffectList" | "rEffectProvider" | "rEffectAnim" | "rEffect2D" | "rEffectStrip" => {
+            Kind::Effect
+        }
         _ => return None,
     };
     let bytes = match &selected.bytes {
@@ -104,45 +114,52 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Mesh, String>
         Err(why) => return Some(Err(why.clone())),
     };
     let name = stem(selected);
-    let built = match kind {
-        Kind::Model => effect(records).and_then(|effect| {
-            let file = Located {
-                path: &selected.entry.path,
-                archive: &selected.archive,
-            };
-            model_scene(bytes, file, records, &effect).map(|scene| Built { scene, parts: None })
-        }),
-        Kind::Collision | Kind::Stage => {
-            collision_scene(bytes, &name, collision::Kind::Mesh).map(|(scene, parts)| Built {
-                scene,
-                parts: Some(parts),
-            })
-        }
-        Kind::ObjCollision => {
-            crate::handlers::geom3d::obj_collision_scene(bytes).map(|(scene, shapes)| Built {
-                scene,
-                parts: Some(shapes),
-            })
-        }
-        Kind::Navigation => {
-            crate::handlers::geom3d::navigation_scene(bytes).map(|(scene, nodes)| Built {
-                scene,
-                parts: Some(nodes),
-            })
-        }
-        Kind::Motion => {
-            crate::handlers::geom3d::motion_preview_scene(bytes).map(|(scene, clips)| Built {
-                scene,
-                parts: Some(clips),
-            })
-        }
-        Kind::Camera => {
-            crate::handlers::geom3d::camera_preview_scene(bytes).map(|(scene, cuts)| Built {
-                scene,
-                parts: Some(cuts),
-            })
-        }
-    };
+    let built =
+        match kind {
+            Kind::Model => effect(records).and_then(|effect| {
+                let file = Located {
+                    path: &selected.entry.path,
+                    archive: &selected.archive,
+                };
+                model_scene(bytes, file, records, &effect).map(|scene| Built { scene, parts: None })
+            }),
+            Kind::Collision | Kind::Stage => collision_scene(bytes, &name, collision::Kind::Mesh)
+                .map(|(scene, parts)| Built {
+                    scene,
+                    parts: Some(parts),
+                }),
+            Kind::ObjCollision => {
+                crate::handlers::geom3d::obj_collision_scene(bytes).map(|(scene, shapes)| Built {
+                    scene,
+                    parts: Some(shapes),
+                })
+            }
+            Kind::Navigation => {
+                crate::handlers::geom3d::navigation_scene(bytes).map(|(scene, nodes)| Built {
+                    scene,
+                    parts: Some(nodes),
+                })
+            }
+            Kind::Motion => {
+                crate::handlers::geom3d::motion_preview_scene(bytes).map(|(scene, clips)| Built {
+                    scene,
+                    parts: Some(clips),
+                })
+            }
+            Kind::Camera => {
+                crate::handlers::geom3d::camera_preview_scene(bytes).map(|(scene, cuts)| Built {
+                    scene,
+                    parts: Some(cuts),
+                })
+            }
+            Kind::Effect => {
+                crate::handlers::effects_3d::build_effect_preview(class, bytes, Some(records), 0.0)
+                    .map(|preview| Built {
+                        scene: preview.scene,
+                        parts: Some(preview.emitter_count),
+                    })
+            }
+        };
     Some(built.and_then(|built| mesh(kind, built)))
 }
 

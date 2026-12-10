@@ -129,5 +129,11 @@ impl super::Viewport {
             return;
         }
         cache.encode(&self.renderer, stage, &paint.shot, target, encoder);
+        if let Some(wire) =
+            super::overlays::sync_wire(&self.renderer, &mut self.uploaded_wire, paint.wire.as_ref())
+        {
+            self.renderer
+                .encode_wire(wire, &paint.shot, target, encoder);
+        }
     }
 }

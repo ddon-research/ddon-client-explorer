@@ -3,7 +3,7 @@
 
 use super::geom3d::project_point;
 use super::motion3d::{
-    Active3d, CameraPlayer, CollisionOverlay, ModelOverlay, MotionPlayer, NavOverlay,
+    Active3d, CameraPlayer, CollisionOverlay, EffectPlayer, ModelOverlay, MotionPlayer, NavOverlay,
     ObjCollisionOverlay, Scene3dState,
 };
 use crate::model3d::{Mesh, part_colour};
@@ -166,6 +166,12 @@ pub(crate) fn draw_controls(
         Some(Active3d::Navigation(nav)) => {
             changed = draw_nav_controls(nav, ui);
         }
+        Some(Active3d::Effect(player)) => {
+            if player.advance(dt, state.records.as_ref()) {
+                ui.ctx().request_repaint();
+            }
+            draw_effect_controls(player, state, ui);
+        }
         None => {}
     }
     if let Some((entry_idx, label)) = bind_request
@@ -251,6 +257,33 @@ pub(crate) fn paint_overlay(
         }
         _ => {}
     }
+}
+
+fn draw_effect_controls(player: &mut EffectPlayer, state: &State, ui: &mut Ui) {
+    ui.horizontal_wrapped(|ui| {
+        let label = if player.playing { "Pause" } else { "Play" };
+        if ui.button(label).clicked() {
+            player.playing = !player.playing;
+        }
+        let mut t = player.time_secs;
+        let max_t = player.duration_secs.max(0.1);
+        if ui
+            .add(
+                egui::Slider::new(&mut t, 0.0..=max_t)
+                    .suffix("s")
+                    .text("Time"),
+            )
+            .changed()
+        {
+            player.playing = false;
+            player.rebuild_at(state.records.as_ref(), t);
+        }
+        ui.label(format!(
+            "{} emitters, {} billboards",
+            player.emitter_count,
+            player.batch.len()
+        ));
+    });
 }
 
 fn draw_motion_controls(

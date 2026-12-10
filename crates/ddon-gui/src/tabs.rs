@@ -31,14 +31,14 @@ impl Family {
     pub fn of(class: &str) -> Self {
         if picture::shows(class) {
             Self::Picture
+        } else if class != "rMaterial" && handlers::shows_inspector(class) {
+            Self::Inspector
         } else if model3d::shows(class) {
             Self::Mesh
         } else if sound::plays(class) {
             Self::Sound
         } else if handlers::shows_table(class) {
             Self::Table
-        } else if class != "rMaterial" && handlers::shows_inspector(class) {
-            Self::Inspector
         } else {
             Self::Other
         }

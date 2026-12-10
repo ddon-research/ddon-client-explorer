@@ -219,6 +219,20 @@ fn scene_context_items(class: &str) -> &'static [(&'static str, Action)] {
                 Action::Import(ImportAction::CameraGltf),
             ),
         ],
+        "rNavigationMesh" => &[
+            (
+                "Export Navmesh glTF + Sidecar...",
+                Action::Export(ExportAction::NavmeshGltf),
+            ),
+            (
+                "Export Navmesh GLB + Sidecar...",
+                Action::Export(ExportAction::NavmeshGlb),
+            ),
+            (
+                "Import Navmesh glTF / GLB...",
+                Action::Import(ImportAction::NavmeshGltf),
+            ),
+        ],
         "rLayout" | "rStageInfo" => &[(
             "Import Stage glTF / GLB...",
             Action::Import(ImportAction::StageGltf),
@@ -319,6 +333,11 @@ fn run_export(
         }
         ExportAction::CameraGltf => export_io::export_camera(state, ModelContainer::Gltf),
         ExportAction::CameraGlb => export_io::export_camera(state, ModelContainer::Glb),
+        ExportAction::NavmeshGltf => export_io::export_navmesh(state, ModelContainer::Gltf),
+        ExportAction::NavmeshGlb => export_io::export_navmesh(state, ModelContainer::Glb),
+        ExportAction::StitchedMapPng => {
+            export_io::export_stitched_map_png(state, state.game.map_export_markers)
+        }
         ExportAction::EventBundle => export_chosen_event(state),
         ExportAction::Screenshot3d => active_3d_screenshot(state),
         ExportAction::SoundWav => export_io::export_selected_sound(state, SoundFormat::Wav, false),
@@ -421,6 +440,7 @@ fn run_import(
         ImportAction::CollisionGltf => export_io::prepare_collision_import(state),
         ImportAction::MotionGltf => export_io::prepare_motion_import(state),
         ImportAction::CameraGltf => export_io::prepare_camera_import(state),
+        ImportAction::NavmeshGltf => export_io::prepare_navmesh_import(state),
         ImportAction::StageGltf => export_io::prepare_stage_import(state),
         ImportAction::Sound => export_io::prepare_sound_import(state),
         ImportAction::ShaderReplace => export_io::prepare_shader_replace(state, ctx.shader_program),
@@ -484,62 +504,18 @@ pub(crate) fn export_bar_3d(
 ) {
     let is_stage_preview = state.game.stage_shown().is_some();
     let selected_class = state.selected.as_ref().map(|sel| sel.entry.class);
-    let is_model_file = !is_stage_preview && selected_class == Some("rModel");
-    let is_collision_file =
-        !is_stage_preview && matches!(selected_class, Some("rCollision" | "rObjCollision"));
-    let is_motion_file = !is_stage_preview && selected_class == Some("rMotionList");
-    let is_camera_file = !is_stage_preview && selected_class == Some("rCameraList");
     let mut action = None;
     let mut screenshot = false;
     ui.horizontal_wrapped(|ui| {
-        if ui.button("Export glTF + Sidecar...").clicked() {
-            action = Some(Action::Export(if is_motion_file {
-                ExportAction::MotionGltf
-            } else if is_camera_file {
-                ExportAction::CameraGltf
-            } else {
-                ExportAction::ModelGltf
-            }));
-        }
-        if !is_stage_preview && ui.button("Export GLB + Sidecar...").clicked() {
-            action = Some(Action::Export(if is_motion_file {
-                ExportAction::MotionGlb
-            } else if is_camera_file {
-                ExportAction::CameraGlb
-            } else {
-                ExportAction::ModelGlb
-            }));
-        }
-        if is_model_file && ui.button("Import glTF + Sidecar...").clicked() {
-            action = Some(Action::Import(ImportAction::ModelGltf));
-        }
-        if is_collision_file && ui.button("Import glTF / GLB...").clicked() {
-            action = Some(Action::Import(ImportAction::CollisionGltf));
-        }
-        if is_motion_file && ui.button("Import Motion glTF / GLB...").clicked() {
-            action = Some(Action::Import(ImportAction::MotionGltf));
-        }
-        if is_camera_file && ui.button("Import Camera glTF / GLB...").clicked() {
-            action = Some(Action::Import(ImportAction::CameraGltf));
-        }
-        if is_stage_preview
-            && state.game.preview_kind == PreviewKind::Stage
-            && ui.button("Import Stage glTF...").clicked()
-        {
-            action = Some(Action::Import(ImportAction::StageGltf));
-        }
-        if is_model_file {
-            model_status_combo(state, ui);
-        }
-        if ui
-            .add_enabled(
-                orbit.is_some(),
-                egui::Button::new("Save 3D Screenshot PNG..."),
-            )
-            .clicked()
-        {
-            screenshot = true;
-        }
+        export_bar_3d_buttons(
+            state,
+            is_stage_preview,
+            selected_class,
+            orbit,
+            &mut action,
+            &mut screenshot,
+            ui,
+        );
     });
     if let Some(action) = action {
         let ctx = DispatchContext {
@@ -617,4 +593,93 @@ fn viewport_pixels(size: egui::Vec2, ppp: f32) -> (u32, u32) {
         }
     };
     (to_px(size.x, 1280), to_px(size.y, 720))
+}
+
+fn export_bar_3d_buttons(
+    state: &mut State,
+    is_stage_preview: bool,
+    selected_class: Option<&str>,
+    orbit: Option<crate::orbit::Orbit>,
+    action: &mut Option<Action>,
+    screenshot: &mut bool,
+    ui: &mut egui::Ui,
+) {
+    let is_model_file = !is_stage_preview && selected_class == Some("rModel");
+    let is_collision_file =
+        !is_stage_preview && matches!(selected_class, Some("rCollision" | "rObjCollision"));
+    let is_motion_file = !is_stage_preview && selected_class == Some("rMotionList");
+    let is_camera_file = !is_stage_preview && selected_class == Some("rCameraList");
+    let is_navmesh_file = !is_stage_preview && selected_class == Some("rNavigationMesh");
+    let gltf_export = if is_motion_file {
+        ExportAction::MotionGltf
+    } else if is_camera_file {
+        ExportAction::CameraGltf
+    } else if is_navmesh_file {
+        ExportAction::NavmeshGltf
+    } else {
+        ExportAction::ModelGltf
+    };
+    let glb_export = if is_motion_file {
+        ExportAction::MotionGlb
+    } else if is_camera_file {
+        ExportAction::CameraGlb
+    } else if is_navmesh_file {
+        ExportAction::NavmeshGlb
+    } else {
+        ExportAction::ModelGlb
+    };
+    if ui.button("Export glTF + Sidecar...").clicked() {
+        *action = Some(Action::Export(gltf_export));
+    }
+    if !is_stage_preview && ui.button("Export GLB + Sidecar...").clicked() {
+        *action = Some(Action::Export(glb_export));
+    }
+    for (enabled, label, imp) in [
+        (
+            is_model_file,
+            "Import glTF + Sidecar...",
+            ImportAction::ModelGltf,
+        ),
+        (
+            is_collision_file,
+            "Import glTF / GLB...",
+            ImportAction::CollisionGltf,
+        ),
+        (
+            is_motion_file,
+            "Import Motion glTF / GLB...",
+            ImportAction::MotionGltf,
+        ),
+        (
+            is_camera_file,
+            "Import Camera glTF / GLB...",
+            ImportAction::CameraGltf,
+        ),
+        (
+            is_navmesh_file,
+            "Import Navmesh glTF / GLB...",
+            ImportAction::NavmeshGltf,
+        ),
+        (
+            is_stage_preview && state.game.preview_kind == PreviewKind::Stage,
+            "Import Stage glTF...",
+            ImportAction::StageGltf,
+        ),
+    ] {
+        if enabled && ui.button(label).clicked() {
+            *action = Some(Action::Import(imp));
+        }
+    }
+    if is_model_file {
+        model_status_combo(state, ui);
+    }
+    if ui
+        .add_enabled(
+            orbit.is_some(),
+            egui::Button::new("Save 3D Screenshot PNG..."),
+        )
+        .clicked()
+    {
+        *screenshot = true;
+    }
 }

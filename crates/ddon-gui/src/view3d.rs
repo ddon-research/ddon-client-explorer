@@ -4,26 +4,30 @@
 //! scene is put on the device once a mesh, and each frame is encoded into a target of the
 //! canvas's size, then drawn into the window's pass.
 
+mod input;
+mod overlays;
 mod stage;
 
+use crate::handlers::material_edit::PendingMaterialPatch;
 use crate::handlers::motion3d::Scene3dState;
 use crate::handlers::motion3d_ui::{camera_controls, paint_selection_box, variant_selector};
 use crate::model3d::{self, Kind, Mesh, Orbit};
-use crate::orbit::{AxisView, CameraPrefs, valid_aspect};
+use crate::orbit::{CameraPrefs, valid_aspect};
 use crate::stage_scene::InstancedStage;
 use crate::state::{Asked, State};
-use crate::steer::{
-    self, Alt, Button, Drag, FlyKey, FlyMode, Keyboard, Moving, Pace, Reset, Steer,
-};
+use crate::steer::{self, Moving, Reset};
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::{Mat4, Vec2};
 use ddon_render::{
-    Blit, Bounds, Fill, Renderer, Shading, ShadowProxies, Shot, Target, Uploaded, View,
+    BillboardBatch, Blit, Bounds, Fill, Renderer, Shading, ShadowProxies, Shot, Target, Uploaded,
+    UploadedBillboards, UploadedOverlays, UploadedWire, View, WireOverlay,
 };
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
+pub use input::CONTROLS;
+use input::{apply_view_shortcuts, ndc_at, pick_flag, steer_of};
 use stage::StageGpuCache;
 use std::sync::{Arc, Mutex, Weak};
 
@@ -109,6 +113,8 @@ pub fn attach(render_state: &egui_wgpu::RenderState) -> Drawing {
                     uploaded: None,
                     last_pose: None,
                     stage_cache: None,
+                    uploaded_wire: None,
+                    uploaded_billboards: None,
                     target: None,
                     source: None,
                     refused: refused.clone(),
@@ -127,6 +133,8 @@ struct Viewport {
     uploaded: Option<(usize, Uploaded)>,
     last_pose: Option<Arc<[Mat4]>>,
     stage_cache: Option<StageGpuCache>,
+    uploaded_wire: Option<(usize, UploadedWire)>,
+    uploaded_billboards: Option<(usize, UploadedBillboards)>,
     target: Option<Target>,
     source: Option<wgpu::BindGroup>,
     refused: Refused,
@@ -185,10 +193,11 @@ impl Viewport {
                 .as_ref()
                 .map(|target| self.blit.source(&self.renderer, target));
         }
-        let (Some((_, uploaded)), Some(target)) = (&self.uploaded, &self.target) else {
+        let (Some((_, uploaded)), Some(target)) = (&mut self.uploaded, &self.target) else {
             self.source = None;
             return;
         };
+        overlays::apply_material_patches(&self.renderer, uploaded, &paint.material_patches);
         let pose_changed = match (&self.last_pose, &paint.pose) {
             (None, None) => false,
             (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
@@ -202,8 +211,26 @@ impl Viewport {
             );
             self.last_pose.clone_from(&paint.pose);
         }
-        self.renderer
-            .encode_variant(uploaded, paint.variant, &paint.shot, target, encoder);
+        let wire =
+            overlays::sync_wire(&self.renderer, &mut self.uploaded_wire, paint.wire.as_ref());
+        let billboards = overlays::sync_billboards(
+            &self.renderer,
+            &mut self.uploaded_billboards,
+            paint.billboards.as_ref(),
+            &paint.shot.camera,
+        );
+        if wire.is_some() || billboards.is_some() {
+            let extra = UploadedOverlays {
+                variant: paint.variant,
+                wire,
+                billboards,
+            };
+            self.renderer
+                .encode_with_overlays(uploaded, &paint.shot, &extra, target, encoder);
+        } else {
+            self.renderer
+                .encode_variant(uploaded, paint.variant, &paint.shot, target, encoder);
+        }
     }
 }
 
@@ -228,6 +255,9 @@ fn pixels(points: f32, pixels_per_point: f32) -> u32 {
 struct Paint {
     mesh: Arc<Mesh>,
     instanced: Option<Arc<InstancedStage>>,
+    wire: Option<Arc<WireOverlay>>,
+    billboards: Option<Arc<BillboardBatch>>,
+    material_patches: Vec<PendingMaterialPatch>,
     variant: Option<usize>,
     pose: Option<Arc<[Mat4]>>,
     shot: Shot,
@@ -308,10 +338,15 @@ pub(crate) fn tab(
     state.orbit = orbit_slot;
     let shown_mesh = scene3d.effective_mesh(&mesh);
     let pose = scene3d.active_pose();
+    let billboards = scene3d.active_billboards();
+    let patches = std::mem::take(&mut state.edits.pending_material_patches);
     let (outcome, _) = show_mesh(
         &mut state.orbit,
         &shown_mesh,
         None,
+        None,
+        billboards,
+        patches,
         &mut state.look,
         &mut state.material_variant,
         pose,
@@ -356,9 +391,12 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
     };
     let sz = ui.available_size();
     crate::ui::export_bar_3d(state, &mesh, orbit_before, sz, None, request, ui);
+    let records = state.records.clone();
+    let patches = std::mem::take(&mut state.edits.pending_material_patches);
     let Some(stage) = state.game.stage.as_mut() else {
         return;
     };
+    let zone_wire = stage_zone_toggle(stage, records.as_ref(), ui);
     let visible_picked = stage.picked.filter(|&at| {
         stage
             .plan
@@ -375,6 +413,9 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
         &mut stage.orbit,
         &mesh,
         instanced,
+        zone_wire,
+        None,
+        patches,
         &mut new_look,
         &mut new_variant,
         None,
@@ -407,6 +448,9 @@ fn show_mesh(
     orbit_slot: &mut Option<Orbit>,
     mesh: &Arc<Mesh>,
     instanced: Option<Arc<InstancedStage>>,
+    wire: Option<Arc<WireOverlay>>,
+    billboards: Option<Arc<BillboardBatch>>,
+    material_patches: Vec<PendingMaterialPatch>,
     look: &mut ddon_render::Look,
     variant: &mut Option<usize>,
     pose: Option<Arc<[Mat4]>>,
@@ -447,6 +491,9 @@ fn show_mesh(
         orbit,
         Arc::clone(mesh),
         instanced,
+        wire,
+        billboards,
+        material_patches,
         canvas_look,
         *variant,
         pose,
@@ -487,6 +534,9 @@ fn canvas(
     orbit: &mut Orbit,
     mesh: Arc<Mesh>,
     instanced: Option<Arc<InstancedStage>>,
+    wire: Option<Arc<WireOverlay>>,
+    billboards: Option<Arc<BillboardBatch>>,
+    material_patches: Vec<PendingMaterialPatch>,
     look: ddon_render::Look,
     variant: Option<usize>,
     pose: Option<Arc<[Mat4]>>,
@@ -547,149 +597,28 @@ fn canvas(
     let aspect = valid_aspect(rect.width() / rect.height());
     if rect.is_positive() {
         let camera = orbit.camera(aspect);
-        if matches!(drawing, Drawing::Device(_)) {
-            let shot = Shot {
-                camera,
-                look,
-                background: View::BACKGROUND,
-            };
-            ui.painter().add(egui_wgpu::Callback::new_paint_callback(
-                rect,
-                Paint {
-                    mesh,
-                    instanced,
-                    variant,
-                    pose,
-                    shot,
-                    size: rect.size(),
-                },
-            ));
-        }
-        if let Some(corners) = selection_corners {
-            paint_selection_box(ui.painter(), rect, &camera, corners);
-        }
-        if let Some(scene3d) = overlay {
-            scene3d.paint_overlay(ui.painter(), rect, &camera);
-        }
+        paint_canvas_scene(
+            &camera,
+            rect,
+            mesh,
+            instanced,
+            wire,
+            billboards,
+            material_patches,
+            look,
+            variant,
+            pose,
+            drawing,
+            selection_corners,
+            overlay,
+            ui,
+        );
     }
     CanvasOutcome {
         click,
         moved,
         frame_selection,
         aspect,
-    }
-}
-
-fn ndc_at(pos: egui::Pos2, rect: egui::Rect) -> Vec2 {
-    let local = (pos - rect.min) / rect.size();
-    Vec2::new(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0)
-}
-
-/// Applies keyboard view-preset (`1`, `3`, `7`, with `Ctrl` for opposite) and projection (`5`)
-/// shortcuts when the 3D view is focused; returns `true` when camera orientation changed.
-fn apply_view_shortcuts(ui: &Ui, focused: bool, orbit: &mut Orbit) -> bool {
-    if !focused {
-        return false;
-    }
-    let (preset, toggle) = ui.input(|i| {
-        if i.modifiers.alt || i.modifiers.shift {
-            return (None, false);
-        }
-        let ctrl = i.modifiers.ctrl || i.modifiers.command;
-        let preset = [
-            (Key::Num1, AxisView::Front, AxisView::Back),
-            (Key::Num3, AxisView::Right, AxisView::Left),
-            (Key::Num7, AxisView::Top, AxisView::Bottom),
-        ]
-        .into_iter()
-        .find_map(|(k, a, b)| i.key_pressed(k).then_some(if ctrl { b } else { a }));
-        (preset, !ctrl && i.key_pressed(Key::Num5))
-    });
-    if toggle {
-        orbit.toggle_projection();
-    }
-    preset.is_some_and(|view| {
-        orbit.set_axis_view(view);
-        true
-    })
-}
-
-/// The 3D view's controls, its tooltip.
-pub const CONTROLS: &str = "Left drag: orbit around target\n\
-Right drag: look around in place (fly mode)\n\
-Middle drag, Shift+middle drag or Alt+left drag: pan\n\
-Wheel: zoom toward the cursor (or adjust fly speed while holding right button)\n\
-W A S D: fly forward, left, back, right; Q E: down, up \
-(after a click on the view, or with the right button held)\n\
-Shift: fly faster; Ctrl: fly slower\n\
-1 / 3 / 7 (Ctrl+ for opposite): Front / Right / Top view; 5: toggle Orthographic\n\
-Double-click or F: frame all; Shift+F: frame selection";
-
-fn pick_flag<T>(cond: bool, yes: T, no: T) -> T {
-    if cond { yes } else { no }
-}
-
-/// The frame's input over the view at `rect`.
-fn steer_of(ui: &Ui, response: &egui::Response, rect: egui::Rect) -> Steer {
-    let drag = [
-        (PointerButton::Primary, Button::Primary),
-        (PointerButton::Secondary, Button::Secondary),
-        (PointerButton::Middle, Button::Middle),
-    ]
-    .into_iter()
-    .find(|&(pointer, _)| response.dragged_by(pointer))
-    .map(|(_, button)| Drag {
-        button,
-        alt: pick_flag(ui.input(|i| i.modifiers.alt), Alt::Held, Alt::Up),
-        delta: Vec2::new(response.drag_delta().x, response.drag_delta().y),
-    });
-    let cursor = response
-        .hover_pos()
-        .filter(|_| rect.is_positive())
-        .map(|at| ndc_at(at, rect));
-    let focused = response.has_focus();
-    let rmb_held = response.dragged_by(PointerButton::Secondary)
-        || (response.is_pointer_button_down_on()
-            && ui.input(|input| input.pointer.secondary_down()));
-    let listening = focused || rmb_held;
-    let hovered = response.hovered();
-    let double_clicked = response.double_clicked();
-    ui.input(|input| {
-        let reset =
-            double_clicked || (focused && input.key_pressed(Key::F) && !input.modifiers.shift);
-        let pace = if input.modifiers.shift {
-            Pace::Fast
-        } else if input.modifiers.ctrl {
-            Pace::Slow
-        } else {
-            Pace::Normal
-        };
-        Steer {
-            drag,
-            wheel: pick_flag(hovered || rmb_held, input.smooth_scroll_delta.y, 0.0),
-            cursor,
-            keys: FlyKey::ALL
-                .into_iter()
-                .filter(|&k| input.key_down(key_of(k)))
-                .collect(),
-            keyboard: pick_flag(listening, Keyboard::Listening, Keyboard::Ignored),
-            fly_mode: pick_flag(rmb_held, FlyMode::Active, FlyMode::Inactive),
-            pace,
-            seconds: input.stable_dt,
-            size: Vec2::new(rect.width(), rect.height()),
-            reset: pick_flag(reset, Reset::Asked, Reset::No),
-        }
-    })
-}
-
-const fn key_of(key: FlyKey) -> Key {
-    match key {
-        FlyKey::Forward => Key::W,
-        FlyKey::Back => Key::S,
-        FlyKey::Left => Key::A,
-        FlyKey::Right => Key::D,
-        FlyKey::Down => Key::Q,
-        FlyKey::Up => Key::E,
     }
 }
 
@@ -782,6 +711,7 @@ fn controls(
             Kind::Navigation => Some("Navigation polygons (walkable / disconnected)"),
             Kind::Motion => Some("Motion clip player and skeleton overlay"),
             Kind::Camera => Some("Camera cuts, eye/target/up gizmo, and frustum"),
+            Kind::Effect => Some("Effect emitter billboards and play/scrub timeline"),
             Kind::Stage => Some("Click a place to pick it"),
             Kind::Model => None,
         };
@@ -791,4 +721,75 @@ fn controls(
         }
     });
     (frame, camera_moved)
+}
+
+fn stage_zone_toggle(
+    stage: &mut crate::state::StageView,
+    records: Option<&crate::content::Records>,
+    ui: &mut Ui,
+) -> Option<Arc<WireOverlay>> {
+    let mut zone_toggle = stage.show_zone_bounds;
+    ui.horizontal(|ui| {
+        if ui.checkbox(&mut zone_toggle, "Zone bounds").changed() {
+            stage.show_zone_bounds = zone_toggle;
+        }
+        if stage.show_zone_bounds
+            && let Some(recs) = records
+        {
+            stage.ensure_zone_overlay(recs);
+        }
+    });
+    stage
+        .zone_overlay
+        .clone()
+        .filter(|_| stage.show_zone_bounds)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "3D canvas paint dispatch parameters"
+)]
+fn paint_canvas_scene(
+    camera: &ddon_render::Camera,
+    rect: egui::Rect,
+    mesh: Arc<Mesh>,
+    instanced: Option<Arc<InstancedStage>>,
+    wire: Option<Arc<WireOverlay>>,
+    billboards: Option<Arc<BillboardBatch>>,
+    material_patches: Vec<PendingMaterialPatch>,
+    look: ddon_render::Look,
+    variant: Option<usize>,
+    pose: Option<Arc<[Mat4]>>,
+    drawing: &Drawing,
+    selection_corners: Option<[ddon_render::glam::Vec3; 8]>,
+    overlay: Option<&mut Scene3dState>,
+    ui: &mut Ui,
+) {
+    if matches!(drawing, Drawing::Device(_)) {
+        let shot = Shot {
+            camera: *camera,
+            look,
+            background: View::BACKGROUND,
+        };
+        ui.painter().add(egui_wgpu::Callback::new_paint_callback(
+            rect,
+            Paint {
+                mesh,
+                instanced,
+                wire,
+                billboards,
+                material_patches,
+                variant,
+                pose,
+                shot,
+                size: rect.size(),
+            },
+        ));
+    }
+    if let Some(corners) = selection_corners {
+        paint_selection_box(ui.painter(), rect, camera, corners);
+    }
+    if let Some(scene3d) = overlay {
+        scene3d.paint_overlay(ui.painter(), rect, camera);
+    }
 }

@@ -2,22 +2,28 @@
 //! `.tex` record), scalar/vector constant-buffer parameters with colour swatches, function and
 //! sampler switches, and decoded blend, rasterizer/cull, and depth-stencil render states.
 
+use super::material_edit::{
+    PendingMaterialPatch, build_material_patch, decode_patch_texture, is_color_constant,
+    is_integer_constant, parse_materials_for_edit, texture_table_choices, update_blend_factor,
+    update_constant_member, update_material_texture_slot, update_texture_table_path,
+};
+use super::material_states::{cmp_name, decode_blend, decode_depth_stencil, decode_rasterizer};
 use super::{JumpTarget, SelectionKey, jump_to_key, resource_key_of};
 use crate::content::{Records, Selected};
+use crate::edit::key_of_selected;
 use crate::model3d;
+use crate::pick::{self, Choices};
 use crate::state::State;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_client::Layout;
+use ddon_client::catalog::AnyResource;
 use ddon_client::core::Resource;
 use ddon_client::deps::ResourceKey;
 use ddon_client::material::{
     EffectNames, Material, MaterialClass, MaterialInfo, Materials, TextureData, TextureRef,
 };
-use ddon_client::shader::{
-    BlendDesc, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect, ObjectBody,
-    PASS_TYPES, Rasterizer,
-};
-use eframe::egui::{self, Color32, ScrollArea, Ui};
+use ddon_client::shader::{Effect, PASS_TYPES};
+use eframe::egui::{self, ScrollArea, Ui};
 use std::collections::BTreeMap;
 
 /// One decoded texture slot on a material.
@@ -285,142 +291,6 @@ fn texture_slot_of(slot: String, tref: &TextureRef) -> TextureSlot {
     }
 }
 
-fn decode_blend(handle: u32, effect: Option<&Effect>) -> DecodedBlend {
-    let fallback = DecodedBlend {
-        name: format!("handle 0x{handle:08x}"),
-        summary: "unresolved (no effect file or non-blend handle)".to_owned(),
-    };
-    let Some(obj) = effect.and_then(|e| resolve_state_object(e, handle)) else {
-        return fallback;
-    };
-    let name = obj_name(obj, handle);
-    let summary = match &obj.body {
-        ObjectBody::Blend(desc) => format_blend(desc),
-        ObjectBody::Kept(kept) => BlendDesc::read(&kept.bytes, Layout::Pc).map_or_else(
-            || format!("kept ({} B)", kept.bytes.len()),
-            |d| format_blend(&d),
-        ),
-        _ => format!("object kind {}", obj.kind),
-    };
-    DecodedBlend { name, summary }
-}
-
-fn format_blend(desc: &BlendDesc) -> String {
-    let enabled = desc.blends(0);
-    let color = format!(
-        "{:?} {:?} {:?}",
-        BlendFactor::of(desc.blend_src),
-        BlendOp::of(desc.blend_op),
-        BlendFactor::of(desc.blend_dest)
-    );
-    let alpha = format!(
-        "{:?} {:?} {:?}",
-        BlendFactor::of(desc.blend_asrc),
-        BlendOp::of(desc.blend_aop),
-        BlendFactor::of(desc.blend_adest)
-    );
-    format!(
-        "blend={} atc={} color=({color}) alpha=({alpha}) rt_mask={:#04x}",
-        if enabled { "on" } else { "off" },
-        if desc.atc_enable { "on" } else { "off" },
-        desc.blend_enable
-    )
-}
-
-fn decode_rasterizer(handle: u32, effect: Option<&Effect>) -> DecodedRasterizer {
-    let fallback = DecodedRasterizer {
-        name: format!("handle 0x{handle:08x}"),
-        summary: "unresolved (no effect file or non-rasterizer handle)".to_owned(),
-    };
-    let Some(obj) = effect.and_then(|e| resolve_state_object(e, handle)) else {
-        return fallback;
-    };
-    let name = obj_name(obj, handle);
-    let summary = match &obj.body {
-        ObjectBody::Rasterizer(rast) => format_rasterizer(rast),
-        ObjectBody::Kept(kept) => format!("kept ({} B)", kept.bytes.len()),
-        _ => format!("object kind {}", obj.kind),
-    };
-    DecodedRasterizer { name, summary }
-}
-
-fn format_rasterizer(r: &Rasterizer) -> String {
-    let fill = match r.fill_mode {
-        0 | 3 => "Solid",
-        2 => "Wireframe",
-        1 => "Point",
-        other => return format!("fill={other} cull={}", cull_name(r.cull_mode)),
-    };
-    format!(
-        "fill={fill} cull={} front_ccw={} scissor={} msaa={} dbias={} slope={:.3}",
-        cull_name(r.cull_mode),
-        r.switches.front_counter,
-        r.switches.scissor_enable,
-        r.switches.msaa_enable,
-        r.dbias,
-        r.dbias_slope
-    )
-}
-
-const fn cull_name(mode: u8) -> &'static str {
-    match mode {
-        0 | 1 => "None",
-        2 => "Front",
-        3 => "Back",
-        _ => "Other",
-    }
-}
-
-fn decode_depth_stencil(handle: u32, effect: Option<&Effect>) -> DecodedDepthStencil {
-    let fallback = DecodedDepthStencil {
-        name: format!("handle 0x{handle:08x}"),
-        summary: "unresolved (no effect file or non-depth-stencil handle)".to_owned(),
-    };
-    let Some(obj) = effect.and_then(|e| resolve_state_object(e, handle)) else {
-        return fallback;
-    };
-    let name = obj_name(obj, handle);
-    let summary = match &obj.body {
-        ObjectBody::DepthStencil(ds) => format_depth_stencil(ds),
-        ObjectBody::Kept(kept) => DepthStencilDesc::read(&kept.bytes).map_or_else(
-            || format!("kept ({} B)", kept.bytes.len()),
-            |d| format_depth_stencil(&d),
-        ),
-        _ => format!("object kind {}", obj.kind),
-    };
-    DecodedDepthStencil { name, summary }
-}
-
-fn format_depth_stencil(ds: &DepthStencilDesc) -> String {
-    format!(
-        "depth_test={} depth_write={} func={} stencil={} rmask={:#04x} wmask={:#04x}",
-        if ds.depth_enable { "on" } else { "off" },
-        if ds.depth_wmask { "on" } else { "off" },
-        cmp_name(ds.depth_func),
-        if ds.stencil_enable { "on" } else { "off" },
-        ds.stencil_rmask,
-        ds.stencil_wmask
-    )
-}
-
-fn cmp_name(value: u8) -> String {
-    format!("{:?}", ComparisonFunc::of(value))
-}
-
-fn resolve_state_object(effect: &Effect, handle: u32) -> Option<&ddon_client::shader::Object> {
-    effect
-        .object_by_handle(handle)
-        .ok()
-        .or_else(|| effect.object((handle & 0xfff) as usize))
-}
-
-fn obj_name(obj: &ddon_client::shader::Object, handle: u32) -> String {
-    obj.name.as_ref().map_or_else(
-        || format!("handle 0x{handle:08x}"),
-        |t| String::from_utf8_lossy(t.as_bytes()).into_owned(),
-    )
-}
-
 /// Interactive state for the material inspector.
 #[derive(Default)]
 pub struct MaterialState {
@@ -429,6 +299,10 @@ pub struct MaterialState {
     pub parsed: Option<Result<MaterialInspect, String>>,
     /// Selected material index.
     pub selected_material: usize,
+    /// Editable texture-table path drafts keyed by texture index.
+    texture_drafts: BTreeMap<usize, String>,
+    /// Last staging error notice for inline feedback.
+    pub edit_error: Option<String>,
 }
 
 impl MaterialState {
@@ -443,10 +317,47 @@ impl MaterialState {
             Err(why) => Err(why.clone()),
             Ok(bytes) => inspect(bytes, effect.as_ref()),
         };
+        let keep_sel = self
+            .key
+            .as_ref()
+            .is_some_and(|prev| prev.archive == key.archive && prev.path == key.path);
         self.key = Some(key);
+        self.texture_drafts.clear();
+        if let Ok(inspect) = &parsed {
+            for (idx, slot) in inspect.texture_table.iter().enumerate() {
+                self.texture_drafts.insert(idx, slot.value.clone());
+            }
+            if !keep_sel || self.selected_material >= inspect.materials.len() {
+                self.selected_material = 0;
+            }
+        } else {
+            self.selected_material = 0;
+        }
         self.parsed = Some(parsed);
-        self.selected_material = 0;
+        self.edit_error = None;
     }
+}
+
+#[derive(Debug, Clone)]
+enum MaterialEditAction {
+    TextureTablePath {
+        tex_idx: usize,
+        path: String,
+    },
+    TextureSlot {
+        slot_name: String,
+        table_value: u32,
+        stage: bool,
+    },
+    BlendFactor {
+        rgba: [f32; 4],
+        stage: bool,
+    },
+    Constant {
+        name: String,
+        values: Vec<f32>,
+        stage: bool,
+    },
 }
 
 /// Draws the material inspector pane for `rMaterial`.
@@ -456,7 +367,7 @@ pub fn tab(state: &mut State, mat_state: &mut MaterialState, ui: &mut Ui) {
         return;
     };
     mat_state.ensure(&selected, &records);
-    let parsed = match &mat_state.parsed {
+    let mut parsed = match &mat_state.parsed {
         None => return drop(ui.spinner()),
         Some(Err(why)) => {
             ErrorBanner::show(ui, Severity::Error, &format!("Material refused: {why}"));
@@ -475,25 +386,13 @@ pub fn tab(state: &mut State, mat_state: &mut MaterialState, ui: &mut Ui) {
             ui.weak("(no DDOShaderPackage.mfx in client — showing raw slots)");
         }
     });
+    if let Some(err) = &mat_state.edit_error {
+        ErrorBanner::show(ui, Severity::Error, err);
+    }
     ui.separator();
     let mut jump: Option<ResourceKey> = None;
-    ui.collapsing(
-        format!("Texture Table ({})", parsed.texture_table.len()),
-        |ui| {
-            for slot in &parsed.texture_table {
-                ui.horizontal(|ui| {
-                    ui.monospace(&slot.slot);
-                    if let Some(target) = &slot.jump {
-                        if ui.button(format!("Jump -> {}", target.label)).clicked() {
-                            jump = Some(target.key.clone());
-                        }
-                    } else {
-                        ui.monospace(&slot.value);
-                    }
-                });
-            }
-        },
-    );
+    let mut edit_action: Option<MaterialEditAction> = None;
+    draw_texture_table(ui, &parsed, mat_state, &mut jump, &mut edit_action);
     ui.separator();
     ui.horizontal_wrapped(|ui| {
         for mat in &parsed.materials {
@@ -510,23 +409,77 @@ pub fn tab(state: &mut State, mat_state: &mut MaterialState, ui: &mut Ui) {
         }
     });
     ui.separator();
-    if let Some(mat) = parsed
-        .materials
-        .get(mat_state.selected_material)
-        .or_else(|| parsed.materials.first())
-    {
+    let choices = texture_table_choices(&parsed);
+    let mat_idx = mat_state.selected_material;
+    let target = if mat_idx < parsed.materials.len() {
+        mat_idx
+    } else {
+        0
+    };
+    if let Some(mat) = parsed.materials.get_mut(target) {
         ScrollArea::vertical()
             .id_salt("material_detail")
             .show(ui, |ui| {
-                draw_material_entry(ui, mat, &mut jump);
+                draw_material_entry(ui, mat, &choices, &mut jump, &mut edit_action);
             });
+    }
+    mat_state.parsed = Some(Ok(parsed));
+    if let Some(action) = edit_action {
+        apply_edit_action(state, mat_state, &selected, &records, mat_idx, action);
     }
     if let Some(key) = jump {
         let _ = jump_to_key(state, &key);
     }
 }
 
-fn draw_material_entry(ui: &mut Ui, mat: &MaterialEntry, jump: &mut Option<ResourceKey>) {
+fn draw_texture_table(
+    ui: &mut Ui,
+    parsed: &MaterialInspect,
+    mat_state: &mut MaterialState,
+    jump: &mut Option<ResourceKey>,
+    action: &mut Option<MaterialEditAction>,
+) {
+    ui.collapsing(
+        format!("Texture Table ({})", parsed.texture_table.len()),
+        |ui| {
+            for (idx, slot) in parsed.texture_table.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.monospace(&slot.slot);
+                    if !slot.value.starts_with("LUT ")
+                        && let Some(draft) = mat_state.texture_drafts.get_mut(&idx)
+                    {
+                        let resp = ui
+                            .add(egui::TextEdit::singleline(draft).desired_width(240.0))
+                            .accessible_name(format!("Texture path {}", slot.slot));
+                        let enter =
+                            resp.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        if (enter || ui.small_button("Apply").clicked()) && *draft != slot.value {
+                            *action = Some(MaterialEditAction::TextureTablePath {
+                                tex_idx: idx,
+                                path: draft.clone(),
+                            });
+                        }
+                    } else {
+                        ui.monospace(&slot.value);
+                    }
+                    if let Some(target) = &slot.jump
+                        && ui.button(format!("Jump -> {}", target.label)).clicked()
+                    {
+                        *jump = Some(target.key.clone());
+                    }
+                });
+            }
+        },
+    );
+}
+
+fn draw_material_entry(
+    ui: &mut Ui,
+    mat: &mut MaterialEntry,
+    table_choices: &[String],
+    jump: &mut Option<ResourceKey>,
+    action: &mut Option<MaterialEditAction>,
+) {
     ui.strong(format!(
         "Material #{}: {} (id={}, hash={:#010x})",
         mat.index, mat.class_label, mat.id, mat.name_hash
@@ -539,11 +492,11 @@ fn draw_material_entry(ui: &mut Ui, mat: &MaterialEntry, jump: &mut Option<Resou
         }
     });
     ui.separator();
-    draw_render_states(ui, mat);
+    draw_render_states(ui, mat, action);
     ui.separator();
-    draw_texture_slots(ui, &mat.textures, jump);
+    draw_texture_slots(ui, &mat.textures, table_choices, jump, action);
     ui.separator();
-    draw_constants(ui, &mat.constants);
+    draw_constants(ui, &mut mat.constants, action);
     if !mat.functions.is_empty() {
         ui.separator();
         ui.collapsing(
@@ -564,7 +517,11 @@ fn draw_material_entry(ui: &mut Ui, mat: &MaterialEntry, jump: &mut Option<Resou
     }
 }
 
-fn draw_render_states(ui: &mut Ui, mat: &MaterialEntry) {
+fn draw_render_states(
+    ui: &mut Ui,
+    mat: &mut MaterialEntry,
+    action: &mut Option<MaterialEditAction>,
+) {
     ui.strong("Render States");
     egui::Grid::new("mat_render_states")
         .striped(true)
@@ -583,40 +540,77 @@ fn draw_render_states(ui: &mut Ui, mat: &MaterialEntry) {
             ui.label(&mat.depth_stencil.summary);
             ui.end_row();
             ui.strong("Blend Factor");
-            ui.monospace(format!(
-                "({:.3}, {:.3}, {:.3}, {:.3})",
-                mat.blend_factor[0], mat.blend_factor[1], mat.blend_factor[2], mat.blend_factor[3]
-            ));
-            draw_color_swatch(ui, mat.blend_factor);
+            let mut changed = false;
+            let mut stopped = false;
+            ui.horizontal(|ui| {
+                if ui
+                    .color_edit_button_rgba_unmultiplied(&mut mat.blend_factor)
+                    .changed()
+                {
+                    changed = true;
+                    stopped = true;
+                }
+                for channel in &mut mat.blend_factor {
+                    let resp = ui.add(egui::DragValue::new(channel).speed(0.01).range(0.0..=1.0));
+                    if resp.changed() {
+                        changed = true;
+                    }
+                    if resp.drag_stopped() || resp.lost_focus() {
+                        stopped = true;
+                    }
+                }
+            });
             ui.end_row();
+            if changed {
+                *action = Some(MaterialEditAction::BlendFactor {
+                    rgba: mat.blend_factor,
+                    stage: stopped,
+                });
+            }
         });
 }
 
-fn draw_texture_slots(ui: &mut Ui, textures: &[TextureSlot], jump: &mut Option<ResourceKey>) {
+fn draw_texture_slots(
+    ui: &mut Ui,
+    textures: &[TextureSlot],
+    table_choices: &[String],
+    jump: &mut Option<ResourceKey>,
+    action: &mut Option<MaterialEditAction>,
+) {
     ui.strong(format!("Texture Slots ({})", textures.len()));
     if textures.is_empty() {
         ui.weak("No texture slots bound");
         return;
     }
+    let choices = Choices::new(table_choices.to_vec());
     egui::Grid::new("mat_textures")
         .striped(true)
         .spacing([12.0, 4.0])
         .show(ui, |ui| {
             for slot in textures {
                 ui.monospace(&slot.slot);
-                if let Some(target) = &slot.jump {
-                    if ui.button(format!("Jump -> {}", target.label)).clicked() {
-                        *jump = Some(target.key.clone());
-                    }
-                } else {
-                    ui.monospace(&slot.value);
+                if let Some(at) = pick::combo(ui, &slot.slot, &slot.value, &choices) {
+                    *action = Some(MaterialEditAction::TextureSlot {
+                        slot_name: slot.slot.clone(),
+                        table_value: u32::try_from(at).unwrap_or(0),
+                        stage: true,
+                    });
+                }
+                if let Some(target) = &slot.jump
+                    && ui.button(format!("Jump -> {}", target.label)).clicked()
+                {
+                    *jump = Some(target.key.clone());
                 }
                 ui.end_row();
             }
         });
 }
 
-fn draw_constants(ui: &mut Ui, constants: &BTreeMap<String, Vec<f32>>) {
+fn draw_constants(
+    ui: &mut Ui,
+    constants: &mut BTreeMap<String, Vec<f32>>,
+    action: &mut Option<MaterialEditAction>,
+) {
     ui.strong(format!("Scalar & Vector Parameters ({})", constants.len()));
     if constants.is_empty() {
         ui.weak("No constant buffer parameters");
@@ -627,37 +621,132 @@ fn draw_constants(ui: &mut Ui, constants: &BTreeMap<String, Vec<f32>>) {
         .spacing([12.0, 4.0])
         .show(ui, |ui| {
             for (name, values) in constants {
-                ui.monospace(name);
-                let formatted: Vec<String> = values.iter().map(|v| format!("{v:.4}")).collect();
-                ui.monospace(formatted.join(", "));
-                if values.len() == 4
-                    && values
-                        .iter()
-                        .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
-                {
-                    draw_color_swatch(ui, [values[0], values[1], values[2], values[3]]);
-                }
+                ui.monospace(name.as_str());
+                let mut changed = false;
+                let mut stopped = false;
+                let is_color = is_color_constant(name, values);
+                let is_int = is_integer_constant(name, values);
+                ui.horizontal(|ui| {
+                    if is_color {
+                        let mut rgba = [values[0], values[1], values[2], values[3]];
+                        if ui.color_edit_button_rgba_unmultiplied(&mut rgba).changed() {
+                            values.copy_from_slice(&rgba);
+                            changed = true;
+                            stopped = true;
+                        }
+                    }
+                    for v in values.iter_mut() {
+                        let speed = if is_int { 1.0 } else { 0.01 };
+                        let resp = ui.add(egui::DragValue::new(v).speed(speed));
+                        if is_int && resp.changed() {
+                            *v = v.round();
+                        }
+                        if resp.changed() {
+                            changed = true;
+                        }
+                        if resp.drag_stopped() || resp.lost_focus() {
+                            stopped = true;
+                        }
+                    }
+                });
                 ui.end_row();
+                if changed {
+                    *action = Some(MaterialEditAction::Constant {
+                        name: name.clone(),
+                        values: values.clone(),
+                        stage: stopped,
+                    });
+                }
             }
         });
 }
 
-fn draw_color_swatch(ui: &mut Ui, rgba: [f32; 4]) {
-    let to_u8 = |v: f32| {
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "clamped to 0.0..=255.0 before rounding"
-        )]
-        let byte = (v.clamp(0.0, 1.0) * 255.0).round() as u8;
-        byte
+fn apply_edit_action(
+    state: &mut State,
+    mat_state: &mut MaterialState,
+    selected: &Selected,
+    records: &Records,
+    mat_idx: usize,
+    action: MaterialEditAction,
+) {
+    let Ok(bytes) = &selected.bytes else {
+        return;
     };
-    let color = Color32::from_rgba_unmultiplied(
-        to_u8(rgba[0]),
-        to_u8(rgba[1]),
-        to_u8(rgba[2]),
-        to_u8(rgba[3]),
-    );
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(24.0, 14.0), egui::Sense::hover());
-    ui.painter().rect_filled(rect, 2.0, color);
+    let effect = model3d::effect(records).ok();
+    let mut mats = match parse_materials_for_edit(bytes) {
+        Ok(m) => m,
+        Err(why) => return mat_state.edit_error = Some(why),
+    };
+    let mut texture_images = BTreeMap::new();
+    let (stage, apply_res) = match action {
+        MaterialEditAction::TextureTablePath { tex_idx, path } => {
+            (true, update_texture_table_path(&mut mats, tex_idx, &path))
+        }
+        MaterialEditAction::TextureSlot {
+            slot_name,
+            table_value,
+            stage,
+        } => {
+            if let Some(idx) = table_value
+                .checked_sub(1)
+                .and_then(|i| usize::try_from(i).ok())
+                && let Some(tex) = mats.textures.get(idx)
+                && let TextureData::Path { path } = &tex.data
+                && let Some(img) = decode_patch_texture(
+                    records,
+                    selected.own_archive(),
+                    &String::from_utf8_lossy(path.as_bytes()),
+                )
+            {
+                texture_images.insert(slot_name.clone(), img);
+            }
+            (
+                stage,
+                update_material_texture_slot(
+                    &mut mats,
+                    mat_idx,
+                    &slot_name,
+                    effect.as_ref(),
+                    table_value,
+                ),
+            )
+        }
+        MaterialEditAction::BlendFactor { rgba, stage } => {
+            (stage, update_blend_factor(&mut mats, mat_idx, rgba))
+        }
+        MaterialEditAction::Constant {
+            name,
+            values,
+            stage,
+        } => (
+            stage,
+            update_constant_member(&mut mats, mat_idx, effect.as_ref(), &name, &values),
+        ),
+    };
+    if let Err(why) = apply_res {
+        mat_state.edit_error = Some(why);
+        return;
+    }
+    let updated_inspect = inspect_materials(&mats, effect.as_ref());
+    if let Some(entry) = updated_inspect.materials.get(mat_idx) {
+        let patch = build_material_patch(entry, &texture_images);
+        state
+            .edits
+            .pending_material_patches
+            .push(PendingMaterialPatch {
+                material_index: mat_idx,
+                material_name_hash: entry.name_hash,
+                patch,
+            });
+    }
+    mat_state.parsed = Some(Ok(updated_inspect));
+    mat_state.edit_error = None;
+    if stage {
+        let key = key_of_selected(selected);
+        if let Err(why) =
+            state.stage_resource_edit(key, "rMaterial", AnyResource::Material(Material::V34(mats)))
+        {
+            mat_state.edit_error = Some(why);
+        }
+    }
 }
