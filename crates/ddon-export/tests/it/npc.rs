@@ -4,11 +4,14 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client::Layout;
+use ddon_client::archive_list::{
+    ArchiveList, ArchiveListArray, ArchiveListNode, ArchiveListTag, ListBlock, tag_id,
+};
 use ddon_client::character_edit::{CharacterEdit, EditParam, EditValue, EditValues, VALUE_NAMES};
 use ddon_client::container::Cipher;
-use ddon_client::core::Resource;
-use ddon_client::dti::ResPathId;
+use ddon_client::core::{RelOffset, Resource};
+use ddon_client::dti::{ResPathId, type_id_of_class};
+use ddon_client::enemy as enemy_schema;
 use ddon_client::item_list::{ITEM_CATEGORY_EQUIP, ItemList, ItemParam, Items, ProtectorParam};
 use ddon_client::model::ModelFile;
 use ddon_client::model::vertex::Format;
@@ -21,14 +24,21 @@ use ddon_client::tbl2::{
     CWeaponResTable, CharacterEditModelPalette, CharacterEditMuscle, FacialEditJointPreset,
     Tbl2Body, WeaponOffset, WeaponResTable,
 };
+use ddon_client::{Layout, Text};
 use ddon_client_test::client::SyntheticClient;
 use ddon_client_test::fixture::archive::ArchiveEntry;
 use ddon_client_test::fixture::model::{Extra, effect, element, extra, model};
-use ddon_export::npc::{Source, export, inspect, looks};
+use ddon_export::npc::{
+    NpcBacking, Source, available_looks, backing, export, inspect, looks, motions_for_npc,
+};
 use gltf::Gltf;
 use rstest::rstest;
 
 const NPC: u32 = 5;
+const ENEMY_NPC: u32 = 525;
+const ENEMY_ID: u32 = 0x01_0300;
+const ENEMY_MODEL: &str = "obj\\em\\em010300\\model\\em010300";
+const ENEMY_LMT: &str = "obj\\em\\em010300\\motion\\em010300_co\\em010300_co";
 const BODY: &str = "obj\\pl\\pl000000\\model\\pl000000_01";
 const EDIT_00: &str = "obj\\np\\np400000\\edit\\n0005_00";
 const EDIT_02: &str = "obj\\np\\np400000\\edit\\n0005_02";
@@ -153,18 +163,32 @@ fn muscle_table() -> Vec<u8> {
 
 fn ledger_bytes() -> Vec<u8> {
     NpcLedgerList::V6(Ledger {
-        items: List(vec![Item {
-            npc_id: NPC,
-            sex: 1,
-            name_id: 0,
-            class_name_id: 0,
-            job_id: 0,
-            finger: 0,
-            voice_type: 0,
-            unit_type: 0,
-            unit_type_param: 0,
-            institutions: List(vec![]),
-        }]),
+        items: List(vec![
+            Item {
+                npc_id: NPC,
+                sex: 1,
+                name_id: 0,
+                class_name_id: 0,
+                job_id: 0,
+                finger: 0,
+                voice_type: 0,
+                unit_type: 2,
+                unit_type_param: 0,
+                institutions: List(vec![]),
+            },
+            Item {
+                npc_id: ENEMY_NPC,
+                sex: 1,
+                name_id: 0,
+                class_name_id: 0,
+                job_id: 0,
+                finger: 0,
+                voice_type: 0,
+                unit_type: 3,
+                unit_type_param: ENEMY_ID,
+                institutions: List(vec![]),
+            },
+        ]),
     })
     .write(Layout::Pc)
     .expect("ledger writes")
@@ -443,4 +467,193 @@ fn npc_inspect_and_export_build_scene_and_refuse_missing_look() {
     assert_eq!(exported.name, "n0005_00");
     assert_eq!(exported.parts.len(), 1);
     Gltf::from_slice(&exported.scene).expect("valid glTF scene");
+}
+
+fn res_id(class: &str, path: &str) -> u64 {
+    ResPathId::of(
+        type_id_of_class(class).expect("DTI class exists"),
+        path.as_bytes(),
+    )
+    .0
+}
+
+fn enemy_ala_bytes(arc_rel: &str) -> Vec<u8> {
+    let nodes = vec![
+        ArchiveListNode {
+            search_id: tag_id("RES_ID_MODEL"),
+            tag_id: 0,
+            res_id: res_id("rModel", ENEMY_MODEL),
+            dbg_res_data: 0,
+        },
+        ArchiveListNode {
+            search_id: tag_id("RES_ID_MOTION_CO"),
+            tag_id: 0,
+            res_id: res_id("rMotionList", ENEMY_LMT),
+            dbg_res_data: 0,
+        },
+    ];
+    let node_at = u32::try_from(arc_rel.len() + 1).expect("short path");
+    ArchiveListArray::V11(ArchiveList {
+        magic_no: 0,
+        conv_hash: 0,
+        target_tag_no: 0x7f,
+        tags: vec![ArchiveListTag {
+            arc_path: RelOffset(Some(0)),
+            tag_id: enemy_schema::tag(ENEMY_ID),
+            group: 0,
+            kind: 0,
+            node_num: u32::try_from(nodes.len()).expect("node count"),
+            node_array: RelOffset(Some(node_at)),
+        }],
+        data: vec![
+            ListBlock::Path(Text::from(arc_rel)),
+            ListBlock::Nodes(nodes),
+        ],
+    })
+    .write(Layout::Pc)
+    .expect("ala writes")
+}
+
+fn enemy_backed_client() -> SyntheticClient {
+    let arc_rel = format!("EM\\{}", enemy_schema::archive_name(ENEMY_ID));
+    let list_path = enemy_schema::list_path(enemy_schema::tag(ENEMY_ID));
+    let enemy_arc = format!("{}.arc", arc_rel.replace('\\', "/"));
+
+    client()
+        .archive(
+            "ala/list.arc",
+            &[ArchiveEntry {
+                path: &list_path,
+                class: "rArchiveListArray",
+                bytes: enemy_ala_bytes(&arc_rel),
+            }],
+        )
+        .archive(
+            &enemy_arc,
+            &[
+                ArchiveEntry {
+                    path: ENEMY_MODEL,
+                    class: "rModel",
+                    bytes: model_file(&[0]),
+                },
+                ArchiveEntry {
+                    path: ENEMY_LMT,
+                    class: "rMotionList",
+                    bytes: Vec::new(),
+                },
+            ],
+        )
+        .archive(
+            "npc/n0005.arc",
+            &[
+                ArchiveEntry {
+                    path: EDIT_00,
+                    class: "rNpcEditData",
+                    bytes: ned_file(),
+                },
+                ArchiveEntry {
+                    path: EDIT_00,
+                    class: "rCharacterEdit",
+                    bytes: edit_file(),
+                },
+                ArchiveEntry {
+                    path: "obj\\np\\np400000\\motion\\s2\\n0005\\n0005",
+                    class: "rMotionList",
+                    bytes: Vec::new(),
+                },
+            ],
+        )
+        .archive(
+            "npc/npc_co_full.arc",
+            &[
+                ArchiveEntry {
+                    path: "obj\\np\\np400000\\motion\\np400000_sp\\np400000_sp",
+                    class: "rMotionList",
+                    bytes: Vec::new(),
+                },
+                ArchiveEntry {
+                    path: "obj\\np\\np400000\\motion\\np400000_co\\np400000_co",
+                    class: "rMotionList",
+                    bytes: Vec::new(),
+                },
+            ],
+        )
+        .archive(
+            "npc/n0013.arc",
+            &[ArchiveEntry {
+                path: "obj\\np\\np400000\\motion\\s2\\n0013\\n0013",
+                class: "rMotionList",
+                bytes: Vec::new(),
+            }],
+        )
+        .archive(
+            "Human_extra.arc",
+            &[ArchiveEntry {
+                path: "obj\\pl\\pl000000\\motion\\m0000\\m0000_co\\m0000_co",
+                class: "rMotionList",
+                bytes: Vec::new(),
+            }],
+        )
+}
+
+#[test]
+fn enemy_backed_npc_resolves_exports_and_discovers_motions() {
+    let source_mem = enemy_backed_client().source();
+    let cipher = Cipher::pc().expect("PC cipher");
+    let index = source_mem.index(&cipher);
+
+    assert_eq!(looks(&index, ENEMY_NPC), Vec::<u32>::new());
+    assert_eq!(
+        backing(&index, &source_mem, &cipher, Layout::Pc, ENEMY_NPC).expect("backing"),
+        NpcBacking::Enemy {
+            enemy_id: ENEMY_ID,
+            spawn_count: 1,
+        }
+    );
+    assert_eq!(
+        available_looks(&index, &source_mem, &cipher, Layout::Pc, ENEMY_NPC).expect("looks"),
+        vec![0]
+    );
+
+    let resolved =
+        inspect(&index, &source_mem, &cipher, Layout::Pc, ENEMY_NPC, 0).expect("inspects");
+    assert_eq!(resolved.name, "n0525_00");
+    assert!(inspect(&index, &source_mem, &cipher, Layout::Pc, ENEMY_NPC, 1).is_err());
+
+    let eff = effect(&texcoord());
+    let src = Source {
+        index: &index,
+        source: &source_mem,
+        cipher: &cipher,
+        effect: &eff,
+        layout: Layout::Pc,
+    };
+    let exported = export(&src, ENEMY_NPC, 0).expect("enemy-backed NPC exports");
+    assert_eq!(exported.name, "n0525_00");
+    assert_eq!(exported.parts.len(), 1);
+    assert_eq!(exported.parts[0].label, "em010300");
+    Gltf::from_slice(&exported.scene).expect("valid glTF scene");
+
+    let enemy_motions =
+        motions_for_npc(&index, &source_mem, &cipher, Layout::Pc, ENEMY_NPC).expect("motions");
+    assert_eq!(
+        enemy_motions
+            .iter()
+            .map(|m| m.path.as_str())
+            .collect::<Vec<_>>(),
+        vec![ENEMY_LMT]
+    );
+
+    let npc_motions =
+        motions_for_npc(&index, &source_mem, &cipher, Layout::Pc, NPC).expect("humanoid motions");
+    let paths: Vec<&str> = npc_motions.iter().map(|m| m.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        vec![
+            "obj\\np\\np400000\\motion\\s2\\n0005\\n0005",
+            "obj\\np\\np400000\\motion\\np400000_co\\np400000_co",
+            "obj\\np\\np400000\\motion\\np400000_sp\\np400000_sp",
+            "obj\\pl\\pl000000\\motion\\m0000\\m0000_co\\m0000_co",
+        ]
+    );
 }

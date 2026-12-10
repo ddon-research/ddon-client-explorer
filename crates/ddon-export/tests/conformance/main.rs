@@ -32,6 +32,7 @@ families!(
     model_gltf,
     motion,
     motion_relayout,
+    npc,
     scheduler,
     texture_paths,
 );

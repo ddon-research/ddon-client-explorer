@@ -505,6 +505,9 @@ pub(super) fn specular(
     named: &NamedMaterial,
     material: &mut Material,
 ) -> Option<String> {
+    if named.functions.get("FSpecular").map(String::as_str) == Some("FSpecularDisable") {
+        return None;
+    }
     let value = |name: &str| named.constants.get(name);
     if let Some(&[n, ..]) = value("$Globals.fShininess").map(Vec::as_slice) {
         material.pbr_metallic_roughness.roughness_factor = StrengthFactor(roughness(n));
@@ -703,11 +706,14 @@ impl SlotContext<'_, '_, '_> {
             _ => BlendSupport::Representable,
         };
         transparency(gltf, named);
-        material.color_warnings.extend(specular(
+        let spec_warn = specular(self.builder, self.images, self.source, named, gltf);
+        material.color_warnings.extend(spec_warn);
+        material.not_applied.extend(surface_maps::apply(
             self.builder,
             self.images,
             self.source,
             named,
+            blend_support,
             gltf,
         ));
         let colouring = colors::Colouring {
@@ -720,14 +726,6 @@ impl SlotContext<'_, '_, '_> {
             Ok(found) => self.built.colors.push((slot, found)),
             Err(why) => material.color_warnings.push(why),
         }
-        material.not_applied.extend(surface_maps::apply(
-            self.builder,
-            self.images,
-            self.source,
-            named,
-            blend_support,
-            gltf,
-        ));
         let rows = RowSource {
             edit: self.options.edit,
             info,

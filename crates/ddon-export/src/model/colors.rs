@@ -214,10 +214,12 @@ pub(super) fn colour(
         })?;
         Ok(images.texture(builder, &file))
     };
+    let specular_disabled =
+        named.functions.get("FSpecular").map(String::as_str) == Some("FSpecularDisable");
     let default_colors = default.map_or(own.colors, |set| set.1.colors);
     let texture = bake(default.map(|set| set.0), default_colors)?;
     materials::set_base_color(material, texture);
-    if let Some((_, set)) = default {
+    if !specular_disabled && let Some((_, set)) = default {
         materials::set_specular_color(material, set.specular);
     }
     let mut variants = Variants::default();
@@ -229,7 +231,9 @@ pub(super) fn colour(
         let mut copy = material.clone();
         let texture = bake(Some(set), values.colors)?;
         materials::set_base_color(&mut copy, texture);
-        materials::set_specular_color(&mut copy, values.specular);
+        if !specular_disabled {
+            materials::set_specular_color(&mut copy, values.specular);
+        }
         copy.name = copy.name.map(|name| format!("{name} color {set}"));
         variants.materials.push((set, Some(copy)));
     }

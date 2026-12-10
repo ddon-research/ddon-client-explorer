@@ -6,10 +6,13 @@
 
 mod body;
 pub(crate) mod client;
+mod enemy_backing;
 mod face;
 mod look;
+mod motions;
 
 pub use look::looks;
+pub use motions::{NpcMotionEntry, motions_for_npc};
 
 use crate::model::Exported as ModelExported;
 use crate::scene::{self, Part, Placement};
@@ -125,6 +128,63 @@ struct Written {
     tree: Option<Node>,
 }
 
+/// How an NPC's appearance is defined in the client's archives.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NpcBacking {
+    /// Humanoid character edit and equipment looks (`n<id>_<look>.ned`).
+    Character {
+        /// Available `.ned` look numbers, sorted.
+        looks: Vec<u32>,
+    },
+    /// Enemy-backed NPC (`mUnitType == 3`, `mUnitTypeParam == enemy_id`).
+    Enemy {
+        /// Enemy identifier (`mUnitTypeParam`).
+        enemy_id: u32,
+        /// Number of spawn montages (`0..spawn_count`), at least 1.
+        spawn_count: u32,
+    },
+}
+
+/// Determines whether NPC `id` uses humanoid `.ned` looks or an enemy archive (`mUnitType == 3`).
+pub fn backing(
+    index: &ArchiveIndex,
+    source: &dyn ByteSource,
+    cipher: &Cipher,
+    layout: Layout,
+    id: u32,
+) -> Result<NpcBacking, NpcError> {
+    let ned_looks = looks(index, id);
+    if !ned_looks.is_empty() {
+        return Ok(NpcBacking::Character { looks: ned_looks });
+    }
+    if let Some(target) =
+        enemy_backing::enemy_for_npc(index, source, cipher, layout, id).map_err(NpcError)?
+    {
+        let summary = crate::enemy::inspect(index, source, cipher, layout, target.enemy_id)
+            .map_err(|e| NpcError(e.0))?;
+        return Ok(NpcBacking::Enemy {
+            enemy_id: target.enemy_id,
+            spawn_count: summary.spawn_count,
+        });
+    }
+    Ok(NpcBacking::Character { looks: ned_looks })
+}
+
+/// Returns every selectable look number for NPC `id`: sorted `.ned` look numbers for humanoid
+/// NPCs, or `0..spawn_count` for enemy-backed NPCs (`mUnitType == 3`).
+pub fn available_looks(
+    index: &ArchiveIndex,
+    source: &dyn ByteSource,
+    cipher: &Cipher,
+    layout: Layout,
+    id: u32,
+) -> Result<Vec<u32>, NpcError> {
+    match backing(index, source, cipher, layout, id)? {
+        NpcBacking::Character { looks } => Ok(looks),
+        NpcBacking::Enemy { spawn_count, .. } => Ok((0..spawn_count).collect()),
+    }
+}
+
 /// Resolves NPC `id` look `look`'s files and dependency tree without needing an effect file.
 pub fn inspect(
     index: &ArchiveIndex,
@@ -134,6 +194,13 @@ pub fn inspect(
     id: u32,
     look: u32,
 ) -> Result<ResolvedLook, NpcError> {
+    if looks(index, id).is_empty()
+        && let Some(target) =
+            enemy_backing::enemy_for_npc(index, source, cipher, layout, id).map_err(NpcError)?
+    {
+        return enemy_backing::inspect_enemy_look(index, source, cipher, layout, id, look, &target)
+            .map_err(NpcError);
+    }
     let resolver = resolver(index, source, cipher, None);
     let fetch_file = |edge: &Edge, key: &ResourceKey| fetch(&resolver, index, edge, key);
     let reader = Reader {
@@ -182,6 +249,17 @@ pub fn export(source: &Source<'_>, id: u32, look: u32) -> Result<Exported, NpcEr
 }
 
 fn export_inner(client: &Client<'_>, id: u32, look: u32) -> Result<Exported, String> {
+    if looks(client.index, id).is_empty()
+        && let Some(target) = enemy_backing::enemy_for_npc(
+            client.index,
+            client.source,
+            client.cipher,
+            client.layout,
+            id,
+        )?
+    {
+        return enemy_backing::export_enemy_look(client, id, look, &target);
+    }
     let layout = client.layout;
     let res = resolver(client.index, client.source, client.cipher, None);
     let fetch_file = |edge: &Edge, key: &ResourceKey| fetch(&res, client.index, edge, key);
