@@ -23,6 +23,7 @@ mod gpu;
 pub mod plan;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 mod scene;
+pub mod skinning;
 
 pub use camera::{Bounds, Camera, Frustum, Projection};
 pub use glam;
@@ -35,6 +36,7 @@ pub use scene::{
     Alpha, CompressedFormat, CompressedImage, DecodedImage, Draw, FallbackDecoder, Image,
     ImageDecoder, Input, Material, Sampler, Scene, SceneError, Texture, UvTransform, Vertex, Wrap,
 };
+pub use skinning::{DrawSkin, MAX_INFLUENCES, Skin, SkinVertex};
 
 /// Why a scene could not be drawn.
 #[derive(Debug, thiserror::Error)]

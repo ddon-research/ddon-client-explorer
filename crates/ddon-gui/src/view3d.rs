@@ -7,7 +7,7 @@
 mod stage;
 
 use crate::handlers::motion3d::Scene3dState;
-use crate::handlers::motion3d_ui::{camera_controls, paint_selection_box};
+use crate::handlers::motion3d_ui::{camera_controls, paint_selection_box, variant_selector};
 use crate::model3d::{self, Kind, Mesh, Orbit};
 use crate::orbit::{AxisView, CameraPrefs, valid_aspect};
 use crate::stage_scene::InstancedStage;
@@ -17,7 +17,7 @@ use crate::steer::{
 };
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
-use ddon_render::glam::Vec2;
+use ddon_render::glam::{Mat4, Vec2};
 use ddon_render::{
     Blit, Bounds, Fill, Renderer, Shading, ShadowProxies, Shot, Target, Uploaded, View,
 };
@@ -107,6 +107,7 @@ pub fn attach(render_state: &egui_wgpu::RenderState) -> Drawing {
                     renderer,
                     blit,
                     uploaded: None,
+                    last_pose: None,
                     stage_cache: None,
                     target: None,
                     source: None,
@@ -124,6 +125,7 @@ struct Viewport {
     renderer: Renderer,
     blit: Blit,
     uploaded: Option<(usize, Uploaded)>,
+    last_pose: Option<Arc<[Mat4]>>,
     stage_cache: Option<StageGpuCache>,
     target: Option<Target>,
     source: Option<wgpu::BindGroup>,
@@ -154,6 +156,7 @@ impl Viewport {
         if self.uploaded.as_ref().is_none_or(|(at, _)| *at != key) {
             // The last mesh leaves the device before the next is put on it.
             self.uploaded = None;
+            self.last_pose = None;
             match self.renderer.upload(&paint.mesh.scene) {
                 Ok(uploaded) => self.uploaded = Some((key, uploaded)),
                 Err(why) => {
@@ -186,7 +189,21 @@ impl Viewport {
             self.source = None;
             return;
         };
-        self.renderer.encode(uploaded, &paint.shot, target, encoder);
+        let pose_changed = match (&self.last_pose, &paint.pose) {
+            (None, None) => false,
+            (Some(a), Some(b)) => !Arc::ptr_eq(a, b),
+            _ => true,
+        };
+        if pose_changed {
+            self.renderer.update_pose(
+                uploaded,
+                &paint.mesh.scene,
+                paint.pose.as_deref().unwrap_or(&[]),
+            );
+            self.last_pose.clone_from(&paint.pose);
+        }
+        self.renderer
+            .encode_variant(uploaded, paint.variant, &paint.shot, target, encoder);
     }
 }
 
@@ -211,6 +228,8 @@ fn pixels(points: f32, pixels_per_point: f32) -> u32 {
 struct Paint {
     mesh: Arc<Mesh>,
     instanced: Option<Arc<InstancedStage>>,
+    variant: Option<usize>,
+    pose: Option<Arc<[Mat4]>>,
     shot: Shot,
     size: egui::Vec2,
 }
@@ -283,11 +302,14 @@ pub(crate) fn tab(
     scene3d.draw_controls(state, &mut orbit_slot, ui);
     state.orbit = orbit_slot;
     let shown_mesh = scene3d.effective_mesh(&mesh);
+    let pose = scene3d.active_pose();
     let (outcome, _) = show_mesh(
         &mut state.orbit,
         &shown_mesh,
         None,
         &mut state.look,
+        &mut state.material_variant,
+        pose,
         drawing,
         (None, None),
         false,
@@ -341,12 +363,15 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
     let corners = visible_picked.and_then(|at| crate::stage_scene::placed_corners(&stage.plan, at));
     let bounds = corners.and_then(Bounds::of);
     let mut new_look = look;
+    let mut new_variant = state.material_variant;
     let user_controlled = stage.is_user_controlled();
     let (outcome, bar_moved) = show_mesh(
         &mut stage.orbit,
         &mesh,
         instanced,
         &mut new_look,
+        &mut new_variant,
+        None,
         drawing,
         (bounds, corners),
         user_controlled,
@@ -364,6 +389,7 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
             crate::stage_scene::pick(&stage.plan, &stage.showing, &orbit_snapshot, aspect, cursor);
     }
     state.look = new_look;
+    state.material_variant = new_variant;
 }
 
 /// Draws controls and 3D canvas for `mesh`, managing view preferences and viewport-aspect fit.
@@ -376,6 +402,8 @@ fn show_mesh(
     mesh: &Arc<Mesh>,
     instanced: Option<Arc<InstancedStage>>,
     look: &mut ddon_render::Look,
+    variant: &mut Option<usize>,
+    pose: Option<Arc<[Mat4]>>,
     drawing: &Drawing,
     selection: (Option<Bounds>, Option<[ddon_render::glam::Vec3; 8]>),
     user_controlled: bool,
@@ -387,7 +415,8 @@ fn show_mesh(
         .as_mut()
         .is_some_and(|orbit| ViewMemory::sync(ui.ctx(), mesh, orbit));
     let canvas_look = *look;
-    let (frame_action, bar_moved) = controls(look, orbit_slot.as_mut(), mesh, selection.0, ui);
+    let (frame_action, bar_moved) =
+        controls(look, variant, orbit_slot.as_mut(), mesh, selection.0, ui);
     let aspect = valid_aspect(ui.available_size().x / ui.available_size().y);
     let mut framed = false;
     if let Some(action) = frame_action {
@@ -413,6 +442,8 @@ fn show_mesh(
         Arc::clone(mesh),
         instanced,
         canvas_look,
+        *variant,
+        pose,
         drawing,
         selection.1,
         overlay,
@@ -451,6 +482,8 @@ fn canvas(
     mesh: Arc<Mesh>,
     instanced: Option<Arc<InstancedStage>>,
     look: ddon_render::Look,
+    variant: Option<usize>,
+    pose: Option<Arc<[Mat4]>>,
     drawing: &Drawing,
     selection_corners: Option<[ddon_render::glam::Vec3; 8]>,
     overlay: Option<&mut Scene3dState>,
@@ -519,6 +552,8 @@ fn canvas(
                 Paint {
                     mesh,
                     instanced,
+                    variant,
+                    pose,
                     shot,
                     size: rect.size(),
                 },
@@ -693,6 +728,7 @@ impl ViewMemory {
 /// The frame-all and frame-selection buttons, shading toggles, and camera controls.
 fn controls(
     look: &mut ddon_render::Look,
+    variant: &mut Option<usize>,
     orbit: Option<&mut Orbit>,
     mesh: &Mesh,
     selection: Option<Bounds>,
@@ -730,6 +766,7 @@ fn controls(
         {
             look.proxies = pick_flag(show_proxies, ShadowProxies::Show, ShadowProxies::Hide);
         }
+        variant_selector(variant, mesh, ui);
         if let Some(orbit) = orbit {
             camera_moved = camera_controls(orbit, ui);
         }

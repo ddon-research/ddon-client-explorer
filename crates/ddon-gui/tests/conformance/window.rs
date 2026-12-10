@@ -199,9 +199,11 @@ fn three_d(state: &mut State) {
         let built = pass.elapsed().as_millis();
         let drawn = match &renderer {
             Ok(renderer) => {
+                let draw_start = Instant::now();
                 let image = renderer
                     .draw(&mesh.scene, &View::square(256))
                     .expect("the mesh draws");
+                let draw_ms = draw_start.elapsed().as_millis();
                 let background = image.pixel(0, 0).expect("a corner");
                 let covered = image
                     .pixels
@@ -209,7 +211,10 @@ fn three_d(state: &mut State) {
                     .filter(|pixel| *pixel != background)
                     .count();
                 assert!(covered > 0, "{entry}: nothing drawn");
-                format!("{covered} of 65536 pixels drawn on {}", renderer.adapter())
+                format!(
+                    "{covered} of 65536 pixels drawn in {draw_ms} ms on {}",
+                    renderer.adapter()
+                )
             }
             Err(why) => format!("drawing unavailable ({why})"),
         };

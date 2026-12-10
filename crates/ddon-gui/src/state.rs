@@ -190,6 +190,8 @@ pub struct State {
     pub orbit: Option<Orbit>,
     /// How the 3D tab draws the mesh.
     pub look: Look,
+    /// Active material variant index (`KHR_materials_variants`) in the 3D view (`None` = default).
+    pub material_variant: Option<usize>,
     /// The selected record's sounds for the sound tab.
     pub sounds: Asked<Vec<Clip>>,
     /// The sound tab's player.
@@ -262,6 +264,7 @@ impl State {
             mesh: Asked::No,
             orbit: None,
             look: crate::ux::Look3dSettings::default().to_look(),
+            material_variant: None,
             sounds: Asked::No,
             player: Player::default(),
             translating: Translating::None,
@@ -481,6 +484,7 @@ impl State {
                     Some(Ok(mesh)) => Some(Orbit::fitting(mesh.framing())),
                     Some(Err(_)) | None => None,
                 };
+                self.material_variant = None;
                 self.mesh = Asked::Built(mesh);
             }
             Message::Sounds(selection, sounds) if selection == self.selection => {
@@ -587,6 +591,7 @@ impl State {
         self.view = View::default();
         self.mesh = Asked::No;
         self.orbit = None;
+        self.material_variant = None;
         self.sounds = Asked::No;
         self.player.choose(0);
         self.view_state.clear_selection();

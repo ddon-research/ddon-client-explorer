@@ -4,7 +4,9 @@
 mod build;
 
 use crate::camera::Bounds;
-use glam::Vec3;
+use crate::skinning::{DrawSkin, Skin, deform_vertices};
+use glam::{Mat4, Vec3};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -395,6 +397,14 @@ pub struct Scene {
     pub compressed_images: Vec<Option<CompressedImage>>,
     /// Each primitive, texture or image that is not drawn, and why.
     pub notes: Vec<String>,
+    /// Material variant names (`KHR_materials_variants`) in document order.
+    pub variants: Vec<String>,
+    /// Per-draw variant material index overrides (`variant_index -> material_index`), parallel to [`Self::draws`].
+    pub variant_materials: Vec<BTreeMap<usize, usize>>,
+    /// Document skins (`joints`, `inverseBindMatrices`, bind world transforms).
+    pub skins: Vec<Skin>,
+    /// Per-draw skinning weights, parallel to [`Self::draws`].
+    pub draw_skins: Vec<Option<DrawSkin>>,
 }
 
 /// Why a document could not be read at all.
@@ -432,5 +442,148 @@ impl Scene {
                 .flat_map(|draw| draw.vertices.iter())
                 .map(|vertex| Vec3::from(vertex.position)),
         )
+    }
+
+    /// Material variant names (`KHR_materials_variants`) declared in the document.
+    #[must_use]
+    pub fn variants(&self) -> &[String] {
+        &self.variants
+    }
+
+    /// Sets material variant names and per-draw `(variant_index -> material_index)` overrides.
+    pub fn set_variants(
+        &mut self,
+        variants: Vec<String>,
+        variant_materials: Vec<BTreeMap<usize, usize>>,
+    ) {
+        self.variants = variants;
+        self.variant_materials = variant_materials;
+    }
+
+    /// Returns the material index used by `draw` under `variant` (`None` for the default
+    /// material), or `None` if `draw` is out of range.
+    #[must_use]
+    pub fn draw_variant_material(&self, draw: usize, variant: Option<usize>) -> Option<usize> {
+        let base = self.draws.get(draw)?.material;
+        let Some(variant) = variant else {
+            return Some(base);
+        };
+        let mapped = self
+            .variant_materials
+            .get(draw)
+            .and_then(|map| map.get(&variant).copied())
+            .unwrap_or(base);
+        Some(mapped)
+    }
+
+    /// Returns a clone of this scene with each draw's active material switched to `variant`
+    /// (`None` keeps the default material).
+    #[must_use]
+    pub fn with_variant(&self, variant: Option<usize>) -> Self {
+        let mut cloned = self.clone();
+        if let Some(variant) = variant {
+            for (idx, draw) in cloned.draws.iter_mut().enumerate() {
+                if let Some(mapped) = self
+                    .variant_materials
+                    .get(idx)
+                    .and_then(|map| map.get(&variant).copied())
+                {
+                    draw.material = mapped;
+                }
+            }
+        }
+        cloned
+    }
+
+    /// Skins loaded from the document.
+    #[must_use]
+    pub fn skins(&self) -> &[Skin] {
+        &self.skins
+    }
+
+    /// Per-vertex skinning binding for `draw`, if skinned.
+    #[must_use]
+    pub fn draw_skin(&self, draw: usize) -> Option<&DrawSkin> {
+        self.draw_skins.get(draw).and_then(Option::as_ref)
+    }
+
+    /// Whether any draw in this scene carries skinning weights.
+    #[must_use]
+    pub fn has_skin(&self) -> bool {
+        self.draw_skins.iter().any(Option::is_some)
+    }
+
+    /// Replaces this scene's skins and per-draw skinning bindings.
+    pub fn set_skins(&mut self, skins: Vec<Skin>, draw_skins: Vec<Option<DrawSkin>>) {
+        self.skins = skins;
+        self.draw_skins = draw_skins;
+    }
+
+    /// Returns a clone of this scene with skin `0` deformed into `joint_worlds`.
+    #[must_use]
+    pub fn posed(&self, joint_worlds: &[Mat4]) -> Self {
+        self.posed_skin(0, joint_worlds)
+    }
+
+    /// Returns a clone of this scene with `skin_index` deformed into `joint_worlds`.
+    #[must_use]
+    pub fn posed_skin(&self, skin_index: usize, joint_worlds: &[Mat4]) -> Self {
+        let mut cloned = self.clone();
+        let Some(skin) = self.skins.get(skin_index) else {
+            return cloned;
+        };
+        let skin_matrices = skin.skin_matrices(joint_worlds);
+        let mut scratch = Vec::new();
+        for (idx, draw) in cloned.draws.iter_mut().enumerate() {
+            let Some(Some(binding)) = self.draw_skins.get(idx) else {
+                continue;
+            };
+            if binding.skin != skin_index {
+                continue;
+            }
+            deform_vertices(
+                &draw.vertices,
+                &binding.vertices,
+                &skin_matrices,
+                &mut scratch,
+            );
+            std::mem::swap(&mut draw.vertices, &mut scratch);
+        }
+        cloned
+    }
+
+    /// Returns a clone keeping only draws for which `keep` returns `true`, preserving
+    /// aligned variant mappings and skin bindings.
+    #[must_use]
+    pub fn retain_draws(&self, mut keep: impl FnMut(&Draw) -> bool) -> Self {
+        let mut draws = Vec::new();
+        let mut variant_materials = Vec::new();
+        let mut draw_skins = Vec::new();
+        for (idx, draw) in self.draws.iter().enumerate() {
+            if keep(draw) {
+                draws.push(draw.clone());
+                if let Some(map) = self.variant_materials.get(idx) {
+                    variant_materials.push(map.clone());
+                } else if !self.variant_materials.is_empty() {
+                    variant_materials.push(BTreeMap::new());
+                }
+                if let Some(binding) = self.draw_skins.get(idx) {
+                    draw_skins.push(binding.clone());
+                } else if !self.draw_skins.is_empty() {
+                    draw_skins.push(None);
+                }
+            }
+        }
+        Self {
+            draws,
+            materials: self.materials.clone(),
+            images: self.images.clone(),
+            compressed_images: self.compressed_images.clone(),
+            notes: self.notes.clone(),
+            variants: self.variants.clone(),
+            variant_materials,
+            skins: self.skins.clone(),
+            draw_skins,
+        }
     }
 }

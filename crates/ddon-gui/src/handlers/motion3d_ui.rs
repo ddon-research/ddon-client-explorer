@@ -6,7 +6,7 @@ use super::motion3d::{
     Active3d, CameraPlayer, CollisionOverlay, ModelOverlay, MotionPlayer, NavOverlay,
     ObjCollisionOverlay, Scene3dState,
 };
-use crate::model3d::part_colour;
+use crate::model3d::{Mesh, part_colour};
 use crate::orbit::{AxisView, Orbit};
 use crate::state::State;
 use ddon_client::pose::{Mirror, RootMode};
@@ -170,8 +170,9 @@ pub(crate) fn draw_controls(
     }
     if let Some((entry_idx, label)) = bind_request
         && let Some(records) = &state.records
+        && let Some(framing) = scene3d.bind_model_from_tree(entry_idx, label, &state.tree, records)
     {
-        scene3d.bind_model_from_tree(entry_idx, label, &state.tree, records);
+        *orbit = Some(Orbit::fitting(framing));
     }
     if changed {
         scene3d.mark_filter_dirty();
@@ -664,6 +665,34 @@ fn draw_nav_controls(nav: &mut NavOverlay, ui: &mut Ui) -> bool {
             .changed();
     });
     changed
+}
+
+/// Renders a `KHR_materials_variants` selector in the 3D toolbar when `mesh` declares variants.
+pub(crate) fn variant_selector(variant: &mut Option<usize>, mesh: &Mesh, ui: &mut Ui) {
+    let variants = mesh.scene.variants();
+    if variants.is_empty() {
+        return;
+    }
+    if variant.is_some_and(|idx| idx >= variants.len()) {
+        *variant = None;
+    }
+    let selected = variant
+        .and_then(|idx| variants.get(idx).map(String::as_str))
+        .unwrap_or("Default")
+        .to_owned();
+    ui.separator();
+    egui::ComboBox::from_label("Variant")
+        .selected_text(selected)
+        .show_ui(ui, |ui| {
+            if ui.selectable_label(variant.is_none(), "Default").clicked() {
+                *variant = None;
+            }
+            for (idx, name) in variants.iter().enumerate() {
+                if ui.selectable_label(*variant == Some(idx), name).clicked() {
+                    *variant = Some(idx);
+                }
+            }
+        });
 }
 
 #[expect(
