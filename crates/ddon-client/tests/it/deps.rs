@@ -260,3 +260,92 @@ fn scheduler_unit_draw_modes_reads_mdrawmode_and_omits_default_units() {
     assert_eq!(modes.get("default_unit"), Some(&7));
     assert!(!modes.contains_key("implicit_unit"));
 }
+
+#[test]
+fn scheduler_maps_r_movie_on_disk_to_loose_wmv_and_skips_empty_paths() {
+    use ddon_client::core::RelOffset;
+    use ddon_client::scheduler::{
+        Key, MetaText, Name, Resource as SdlResource, Schedule, Scheduler, Track, Value,
+    };
+
+    const MOVIE_ON_DISK: u32 = 0x31f6_93d6;
+    let unit_track = Track {
+        track_type: 2,
+        prop_type: 2,
+        key_num: Some(0),
+        parent_index: 0,
+        name: Name::Meta(MetaText {
+            at: None,
+            text: Text::from("movie01"),
+        }),
+        prop_index: ddon_client::dti::class_id("uMovie"),
+        unit_group: 0,
+        key_frame: RelOffset(None),
+        key_value: RelOffset(None),
+        keys: Vec::new(),
+    };
+    let resource_track = Track {
+        track_type: 13,
+        prop_type: 13,
+        key_num: Some(2),
+        parent_index: 0,
+        name: Name::Meta(MetaText {
+            at: None,
+            text: Text::from("mpMovie"),
+        }),
+        prop_index: 0,
+        unit_group: 0,
+        key_frame: RelOffset(None),
+        key_value: RelOffset(Some(0)),
+        keys: vec![
+            Key {
+                frame: None,
+                mode: None,
+                value: Value::Resource(Some(SdlResource::new(
+                    None,
+                    MOVIE_ON_DISK,
+                    Text::from("movie\\intro"),
+                ))),
+            },
+            Key {
+                frame: None,
+                mode: None,
+                value: Value::Resource(Some(SdlResource::new(None, MOVIE_ON_DISK, Text::from("")))),
+            },
+        ],
+    };
+    let schedule = Schedule {
+        crc: 0,
+        frame_max: 0,
+        floor_frame: false,
+        reserved: 0,
+        base_track: 0,
+        meta_data: RelOffset(Some(8)),
+        tracks: vec![unit_track, resource_track],
+    };
+    let bytes = Scheduler::V22(schedule)
+        .write(Layout::Pc)
+        .expect("scheduler writes");
+    let named = Named {
+        type_id: ddon_client::dti::type_id_of_class(Scheduler::CLASS).expect("rScheduler id"),
+        path: "event\\st0100\\ev001\\st0100ev001",
+        bytes: &bytes,
+    };
+    let reading = Reading {
+        layout: Layout::Pc,
+        effect: None,
+        objects: None,
+    };
+    let refs = references(&named, &reading).expect("scheduler refs read");
+    assert_eq!(
+        refs,
+        vec![Reference {
+            edge: Edge::SchedulerUnit {
+                name: "movie01".to_owned(),
+                prop: "mpMovie".to_owned(),
+            },
+            key: ResourceKey::File("movie/intro.wmv".to_owned()),
+            need: Need::Required,
+        }]
+    );
+}

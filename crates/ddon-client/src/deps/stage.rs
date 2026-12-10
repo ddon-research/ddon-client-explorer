@@ -243,6 +243,25 @@ pub(super) fn stage_info(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>,
     Ok(references)
 }
 
+/// `rMovieOnDisk`'s DTI id (`class_id("rMovieOnDisk")`): loose `.wmv` files under the native
+/// folder.
+const MOVIE_ON_DISK_DTI: u32 = 0x31f6_93d6;
+
+/// Maps a scheduler resource track entry to its [`ResourceKey`], turning `rMovieOnDisk` into a
+/// loose `.wmv` file key and skipping empty paths.
+pub(crate) fn scheduler_resource_key(type_id: u32, path: String) -> Option<ResourceKey> {
+    if path.is_empty() {
+        return None;
+    }
+    if type_id == MOVIE_ON_DISK_DTI {
+        let file = crate::index::loose_name(&path, "wmv")
+            .unwrap_or_else(|| format!("{}.wmv", path.replace('\\', "/")));
+        Some(ResourceKey::File(file))
+    } else {
+        Some(ResourceKey::Path { type_id, path })
+    }
+}
+
 /// A scheduler's resources: each key's resource of a unit's resource-typed value track.
 pub(super) fn scheduler(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, ReferenceError> {
     let schedule = match Scheduler::read(bytes, layout)? {
@@ -271,15 +290,16 @@ pub(super) fn scheduler(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, 
                 let Value::Resource(Some(resource)) = &key.value else {
                     continue;
                 };
+                let path = String::from_utf8_lossy(resource.path.as_bytes()).into_owned();
+                let Some(resource_key) = scheduler_resource_key(resource.type_id, path) else {
+                    continue;
+                };
                 references.push(Reference {
                     edge: Edge::SchedulerUnit {
                         name: name.clone(),
                         prop: text(track.name_text()),
                     },
-                    key: ResourceKey::Path {
-                        type_id: resource.type_id,
-                        path: String::from_utf8_lossy(resource.path.as_bytes()).into_owned(),
-                    },
+                    key: resource_key,
                     need: Need::Required,
                 });
             }

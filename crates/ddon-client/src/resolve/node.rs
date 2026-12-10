@@ -30,7 +30,8 @@ pub struct Node {
 }
 
 /// A node's status.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Status {
     /// Found, read where it names others, and wholly used.
     Resolved,
@@ -61,7 +62,7 @@ pub struct Placed<'a> {
 }
 
 /// How many of a tree's nodes have each status.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Completeness {
     /// Found, read where they name others, and wholly used.
     pub resolved: usize,

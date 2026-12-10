@@ -36,6 +36,7 @@ pub use gui::{
     LANGUAGE_SHORT_NAMES, PLATFORM_NAMES, language_path, loaded_variant, platform_name,
     platform_path,
 };
+pub(crate) use stage::scheduler_resource_key;
 pub use stage::{MODE_DEFAULT, OM_PARAM, record_references, scheduler_unit_draw_modes};
 
 use crate::core::Resource;

@@ -117,7 +117,7 @@ enum Command {
     /// client's archives alone.
     #[command(subcommand)]
     Enemy(enemy::EnemyCommand),
-    /// List the client's events and their archives.
+    /// List the client's events and their archives, or resolve an event's dependencies.
     #[command(subcommand)]
     Event(event::EventCommand),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
