@@ -88,7 +88,7 @@ fn normal_coloured([r, g, b, _]: [u8; 4]) -> bool {
 }
 
 #[rstest]
-#[case::normals_as_colours(Look { shading: Shading::Normals, fill: Fill::Faces, proxies: ShadowProxies::Hide })]
+#[case::normals_as_colours(Look { shading: Shading::Normals, fill: Fill::Faces, proxies: ShadowProxies::Hide, ..Look::default() })]
 fn a_quad_is_drawn_with_its_normals_as_colours(#[case] look: Look) {
     let Some(renderer) = renderer() else { return };
     let scene = support::read(&Quad::default().document()).expect("the document reads");
@@ -107,6 +107,7 @@ fn a_quad_drawn_by_its_edges_shows_the_edges_over_the_background() {
         shading: Shading::Lit,
         fill: Fill::Edges,
         proxies: ShadowProxies::Hide,
+        ..Look::default()
     };
     let image = renderer
         .draw(&scene, &View { look, ..view() })

@@ -33,6 +33,7 @@ families!(
     motion,
     motion_relayout,
     scheduler,
+    stage,
     texture_paths,
 );
 

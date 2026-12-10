@@ -284,3 +284,89 @@ fn plan_with_draw_modes_separates_shadow_proxies_from_scenery() {
     assert!(!Layer::ALL.contains(&Layer::ShadowProxy));
     assert!(Layer::ALL_WITH_PROXIES.contains(&Layer::ShadowProxy));
 }
+
+#[test]
+fn plan_separates_auxiliary_non_geometry_from_not_applied() {
+    use ddon_client::core::Resource;
+    use ddon_client::deps::{Edge, ResourceKey};
+    use ddon_client::grass::Grass;
+    use ddon_client::navigation::NavigationMesh;
+    use ddon_client::resolve::{Node, Origin};
+    use ddon_client::scheduler::Scheduler;
+    use ddon_export::stage::{self, PlacementSkipKind};
+
+    let origin = Origin::Loose {
+        file: "test".to_owned(),
+    };
+    let node = |edge: Edge, key: ResourceKey, children: Vec<Node>| Node {
+        edge: Some(edge),
+        key,
+        origin: origin.clone(),
+        unreadable: None,
+        not_applied: Vec::new(),
+        children,
+    };
+    let sched_key = ResourceKey::of_class(Scheduler::CLASS, "scr\\test").expect("scheduler");
+    let grass_key = ResourceKey::of_class(Grass::CLASS, "scr\\grass00").expect("grass");
+    let nav_key = ResourceKey::of_class(NavigationMesh::CLASS, "scr\\nav").expect("nav");
+    let om_res_key = ResourceKey::File("obj\\om\\aux.mot".to_owned());
+    let mut tree = Node {
+        edge: None,
+        key: ResourceKey::File("stage".to_owned()),
+        origin: origin.clone(),
+        unreadable: None,
+        not_applied: Vec::new(),
+        children: vec![
+            node(
+                Edge::Scheduler {
+                    role: "model".to_owned(),
+                },
+                sched_key,
+                vec![node(
+                    Edge::SchedulerUnit {
+                        name: "SkyGrass".to_owned(),
+                        prop: "mpGrass".to_owned(),
+                    },
+                    grass_key,
+                    Vec::new(),
+                )],
+            ),
+            node(Edge::NaviMesh, nav_key, Vec::new()),
+            node(
+                Edge::LayoutFile {
+                    archive: "lot.arc".to_owned(),
+                },
+                ResourceKey::File("lot.lot".to_owned()),
+                vec![node(
+                    Edge::LayoutUnit { id: 1 },
+                    ResourceKey::File("pmparam.omp #1".to_owned()),
+                    vec![node(
+                        Edge::OmResource {
+                            member: "mrMotionList".to_owned(),
+                        },
+                        om_res_key,
+                        Vec::new(),
+                    )],
+                )],
+            ),
+        ],
+    };
+
+    let planned = stage::plan(&mut tree, &|_| -> stage::LayoutRead<()> {
+        Ok((Vec::new(), ()))
+    });
+    assert_eq!(planned.auxiliary_count(), 3);
+    assert_eq!(planned.missing_count(), 0);
+    assert!(
+        planned
+            .skipped
+            .iter()
+            .all(|s| s.kind == PlacementSkipKind::AuxiliaryNonGeometry)
+    );
+    assert!(
+        tree.walk()
+            .iter()
+            .all(|placed| placed.node.not_applied.is_empty()),
+        "auxiliary entries must not pollute node.not_applied"
+    );
+}

@@ -10,9 +10,11 @@ use super::stage::{layouts, object_table, stage_infos};
 use super::{ArchiveIndex, ByteSource, Holder};
 use crate::Layout;
 use crate::core::Resource;
-use crate::deps::{Edge, Reading, ResourceKey};
+use crate::deps::{Edge, Need, Reading, Reference, ResourceKey};
+use crate::dti::type_id_of_class;
 use crate::gui_message::GuiMessage;
 use crate::resolve::{ClientArchives, Node, Resolver};
+use crate::scheduler::Scheduler;
 use crate::shader::Effect;
 use crate::stage_info::StageInfo;
 use crate::stage_list::{Info, StageList};
@@ -108,6 +110,10 @@ pub fn stage_tree_with(
         }
         StageLayouts::Skip => (Vec::new(), None),
     };
+    let sectors = sibling_sector_archives(index, own);
+    let mut more = layout_refs;
+    more.extend(sector_scheduler_refs(index, &sectors));
+    resolver.loaded = sectors;
     if let Some(archives) = &mut resolver.archives {
         archives.own = Some(own);
     }
@@ -118,7 +124,7 @@ pub fn stage_tree_with(
     };
     let root = ResourceKey::of_class(StageInfo::CLASS, &info.info.path_text())
         .ok_or_else(|| format!("{} has no DTI id", StageInfo::CLASS))?;
-    let tree = resolver.tree_with(&root, layout_refs, &reading);
+    let tree = resolver.tree_with(&root, more, &reading);
     Ok(StageTree {
         number,
         name,
@@ -149,6 +155,7 @@ pub fn resolve_stage_layouts(
     };
     let objects =
         object_table(&resolver).map_err(|why| format!("the object parameter table: {why}"))?;
+    resolver.loaded = sibling_sector_archives(index, &tree.own);
     if let Some(archives) = &mut resolver.archives {
         archives.own = Some(&tree.own);
     }
@@ -229,4 +236,90 @@ fn name(resolver: &Resolver<'_>, message_id: u32) -> Option<String> {
     };
     let message = package.messages.get(usize::try_from(message_id).ok()?)?;
     Some(String::from_utf8_lossy(message.as_bytes()).into_owned())
+}
+
+/// Discovers sibling sector archives (`<stem>_<digits>.arc`) in the same folder as `own`.
+fn sibling_sector_archives(index: &ArchiveIndex, own: &str) -> Vec<String> {
+    let split = |archive: &str| -> (String, String) {
+        let norm = archive.replace('\\', "/");
+        let (folder, file) = norm.rsplit_once('/').unwrap_or(("", &norm));
+        let stem = file
+            .strip_suffix(".arc")
+            .or_else(|| file.strip_suffix(".ARC"))
+            .unwrap_or(file);
+        (folder.to_ascii_lowercase(), stem.to_owned())
+    };
+    let (own_folder, own_stem) = split(own);
+    let prefix = format!("{}_", own_stem.to_ascii_lowercase());
+    let mut found: Vec<(Option<u32>, String)> = index
+        .archives()
+        .iter()
+        .filter_map(|archive| {
+            let (folder, stem) = split(archive);
+            if folder != own_folder {
+                return None;
+            }
+            let lower_stem = stem.to_ascii_lowercase();
+            let suffix = lower_stem.strip_prefix(&prefix)?;
+            if suffix.is_empty() || !suffix.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            Some((suffix.parse::<u32>().ok(), (*archive).to_owned()))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().map(|(_, archive)| archive).collect()
+}
+
+/// Collects `rScheduler` references from sibling sector archives (`*_m*.sdl` -> `model`,
+/// `*_l*.sdl` -> `light`, `*_f*.sdl` -> `filter`).
+fn sector_scheduler_refs(index: &ArchiveIndex, sectors: &[String]) -> Vec<Reference> {
+    let Some(scheduler_type) = type_id_of_class(Scheduler::CLASS) else {
+        return Vec::new();
+    };
+    let sector_indices: Vec<usize> = index
+        .archives()
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| sectors.iter().any(|sector| sector == *name))
+        .map(|(idx, _)| idx)
+        .collect();
+    if sector_indices.is_empty() {
+        return Vec::new();
+    }
+    let role_of = |path: &str| -> &'static str {
+        let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
+        if let Some((_, tag)) = stem.rsplit_once('_') {
+            let bytes = tag.as_bytes();
+            if bytes.first().is_some_and(|b| matches!(b, b'l' | b'L'))
+                && bytes[1..].iter().all(u8::is_ascii_digit)
+            {
+                return "light";
+            }
+            if bytes.first().is_some_and(|b| matches!(b, b'f' | b'F'))
+                && bytes[1..].iter().all(u8::is_ascii_digit)
+            {
+                return "filter";
+            }
+        }
+        "model"
+    };
+    index
+        .entries()
+        .filter(|holder| {
+            holder.info.type_id == scheduler_type && sector_indices.contains(&holder.archive)
+        })
+        .map(|holder| {
+            let path = holder.info.path_text();
+            let role = role_of(&path).to_owned();
+            Reference {
+                edge: Edge::Scheduler { role },
+                key: ResourceKey::Path {
+                    type_id: holder.info.type_id,
+                    path,
+                },
+                need: Need::Required,
+            }
+        })
+        .collect()
 }
