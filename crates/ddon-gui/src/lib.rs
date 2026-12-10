@@ -35,6 +35,7 @@ pub mod handlers;
 mod map2d;
 pub mod model3d;
 pub mod objects;
+pub mod objects_panel;
 mod objects_view;
 pub mod orbit;
 pub mod palette;

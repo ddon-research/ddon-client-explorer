@@ -59,7 +59,8 @@ impl Family {
 }
 
 /// The content tabs, in the order the dock shows them.
-pub const CONTENT: [Pane; 10] = [
+pub const CONTENT: [Pane; 11] = [
+    Pane::ObjectDetails,
     Pane::Text,
     Pane::Table,
     Pane::Inspector,
@@ -88,6 +89,7 @@ pub const fn applies(family: Option<Family>, pane: Pane) -> bool {
         return true;
     };
     match pane {
+        Pane::ObjectDetails => false,
         Pane::Picture => matches!(family, Family::Picture),
         Pane::Model => matches!(family, Family::Mesh),
         Pane::Sound => matches!(family, Family::Sound),
@@ -105,6 +107,7 @@ pub fn applies_class(class: Option<&str>, pane: Pane) -> bool {
         return matches!(pane, Pane::Changes);
     };
     match pane {
+        Pane::ObjectDetails => false,
         Pane::Picture => picture::shows(class),
         Pane::Model => model3d::shows(class),
         Pane::Sound => sound::plays(class),
@@ -139,6 +142,8 @@ pub enum ContentMode<'a> {
     MapPreview,
     /// A selected record of `class` is active.
     Record(&'a str),
+    /// A rich domain object panel is active in [`Pane::ObjectDetails`].
+    ObjectDetails,
 }
 
 /// Whether `pane` applies under `mode`.
@@ -148,6 +153,7 @@ pub fn applies_mode(mode: ContentMode<'_>, pane: Pane) -> bool {
         ContentMode::StagePreview => matches!(pane, Pane::Model | Pane::Changes),
         ContentMode::MapPreview => applies_class(Some("rTexture"), pane),
         ContentMode::Record(class) => applies_class(Some(class), pane),
+        ContentMode::ObjectDetails => matches!(pane, Pane::ObjectDetails | Pane::Changes),
     }
 }
 
@@ -158,6 +164,7 @@ pub fn main_for_mode(mode: ContentMode<'_>) -> Pane {
         ContentMode::StagePreview => Pane::Model,
         ContentMode::MapPreview => Pane::Picture,
         ContentMode::Record(class) => main_for_class(Some(class)),
+        ContentMode::ObjectDetails => Pane::ObjectDetails,
     }
 }
 
@@ -180,8 +187,27 @@ pub fn arrange_for_class(dock: &mut DockState<Pane>, class: Option<&str>) {
 
 /// Arranges the primary content leaf's tabs for `mode`.
 pub fn arrange_for_mode(dock: &mut DockState<Pane>, mode: ContentMode<'_>) {
+    arrange_for_mode_with(dock, mode, false, false);
+}
+
+/// Arranges the primary content leaf's tabs for `mode`, keeping [`Pane::ObjectDetails`] when
+/// `object_details` is true and [`Pane::Picture`] when `has_map` is true.
+pub fn arrange_for_mode_with(
+    dock: &mut DockState<Pane>,
+    mode: ContentMode<'_>,
+    object_details: bool,
+    has_map: bool,
+) {
     let target = main_for_mode(mode);
-    arrange_with(dock, |pane| applies_mode(mode, pane), target);
+    arrange_with(
+        dock,
+        |pane| {
+            applies_mode(mode, pane)
+                || (object_details && pane == Pane::ObjectDetails)
+                || (has_map && pane == Pane::Picture)
+        },
+        target,
+    );
 }
 
 fn arrange_with(dock: &mut DockState<Pane>, keeps: impl Fn(Pane) -> bool, fallback: Pane) {

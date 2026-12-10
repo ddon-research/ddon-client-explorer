@@ -3,6 +3,7 @@
 //! `rPawnQuestTalk` + `.gmd` interactive node-graph viewer.
 
 mod fixtures;
+pub(crate) use fixtures::build_complex_fsm;
 
 use crate::common::{BUILD, at_once, client_of, no_repaint};
 use ddon_client::BuildNumber;
@@ -21,8 +22,8 @@ use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use fixtures::{
-    build_branching_scenario, build_complex_fsm, build_event_scheduler, build_gmd_bytes,
-    build_pqt_bytes, event_timeline_client,
+    build_branching_scenario, build_event_scheduler, build_gmd_bytes, build_pqt_bytes,
+    event_timeline_client,
 };
 use rstest::rstest;
 use std::sync::{Arc, Mutex};

@@ -212,7 +212,7 @@ pub(super) fn link(kind: Kind, id: String, label: String) -> ObjectLink {
     ObjectLink { kind, id, label }
 }
 
-pub(super) fn read_res<T: Resource>(records: &Records, path: &str) -> Option<T> {
+pub(crate) fn read_res<T: Resource>(records: &Records, path: &str) -> Option<T> {
     T::read(&records.file(path)?, Layout::Pc).ok()
 }
 

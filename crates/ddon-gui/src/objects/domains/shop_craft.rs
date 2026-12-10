@@ -211,7 +211,7 @@ fn shop_files(
     let mut details = vec![format!("Shop {stem}: {} goods records", body.records.len())];
     let mut links = Vec::new();
     let mut seen_items = BTreeSet::new();
-    for row in body.records.iter().take(25) {
+    for row in &body.records {
         let name = item_names
             .get(&row.id)
             .filter(|s| !s.is_empty())
@@ -228,9 +228,6 @@ fn shop_files(
                 format!("Item: {name}"),
             ));
         }
-    }
-    if body.records.len() > 25 {
-        details.push(format!("  ... and {} more goods", body.records.len() - 25));
     }
 
     let mut out = summed(files);
@@ -301,7 +298,7 @@ fn collect_craft_details(
                 return Err(format!("{} failed to read", entry.slashed()));
             };
             details.push(format!("CraftCapPass: {} records", body.records.len()));
-            for r in body.records.iter().take(20) {
+            for r in &body.records {
                 details.push(format!(
                     "  Recipe {} | Lv {}-{} | Ver {} | Round {} | Type {}",
                     r.recipe_id, r.start_lv, r.lv_cap, r.ver, r.round, r.type_
@@ -313,7 +310,7 @@ fn collect_craft_details(
                 return Err(format!("{} failed to read", entry.slashed()));
             };
             details.push(format!("CraftElementExp: {} records", body.records.len()));
-            for (i, r) in body.records.iter().enumerate().take(20) {
+            for (i, r) in body.records.iter().enumerate() {
                 details.push(format!("  Lv {}: exp {}, price {}", i + 1, r.exp, r.price));
             }
         }
@@ -322,7 +319,7 @@ fn collect_craft_details(
                 return Err(format!("{} failed to read", entry.slashed()));
             };
             details.push(format!("CraftUpGradeExp: {} records", body.records.len()));
-            for (i, r) in body.records.iter().enumerate().take(20) {
+            for (i, r) in body.records.iter().enumerate() {
                 details.push(format!("  Lv {}: exp_max {}", i + 1, r.exp_max));
             }
         }
@@ -331,7 +328,7 @@ fn collect_craft_details(
                 return Err(format!("{} failed to read", entry.slashed()));
             };
             details.push(format!("CraftSkillCost: {} records", body.records.len()));
-            for (i, r) in body.records.iter().enumerate().take(20) {
+            for (i, r) in body.records.iter().enumerate() {
                 details.push(format!(
                     "  Row {i}: total {}, rates [{}, {}, {}, {}]",
                     r.total, r.cost_rate1.0, r.cost_rate2.0, r.cost_rate3.0, r.cost_rate4.0
@@ -343,7 +340,7 @@ fn collect_craft_details(
                 return Err(format!("{} failed to read", entry.slashed()));
             };
             details.push(format!("CraftSkillSpd: {} records", body.records.len()));
-            for (i, r) in body.records.iter().enumerate().take(20) {
+            for (i, r) in body.records.iter().enumerate() {
                 details.push(format!(
                     "  Row {i}: spd1 {}, spd2 {}",
                     r.spd_rate1, r.spd_rate2
@@ -356,7 +353,7 @@ fn collect_craft_details(
             };
             details.push(format!("CraftQuality: {} records", body.records.len()));
             let mut seen = BTreeSet::new();
-            for r in body.records.iter().take(25) {
+            for r in &body.records {
                 let name = item_names
                     .get(&r.item_no)
                     .filter(|s| !s.is_empty())
