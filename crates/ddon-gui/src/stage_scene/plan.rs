@@ -13,7 +13,7 @@ use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::plan::SceneLight;
 use std::collections::BTreeMap;
 
-/// Additional Wave 14 planning metadata returned alongside [`StagePlan`].
+/// Additional stage planning metadata returned alongside [`StagePlan`].
 #[derive(Debug, Clone, Default)]
 pub struct StagePlanMeta {
     /// Sibling sector archives discovered alongside the stage's own archive.
@@ -30,7 +30,7 @@ pub struct StagePlanMeta {
     pub deferred_lines: Vec<String>,
 }
 
-/// Maps a [`StageLight`] into a [`ddon_render::SceneLight`].
+/// Maps a [`StageLight`] into a [`SceneLight`].
 #[must_use]
 pub fn stage_light_to_scene_light(light: &StageLight) -> SceneLight {
     match light.kind {
