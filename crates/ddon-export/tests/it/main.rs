@@ -24,6 +24,8 @@ mod font;
 mod gui_doc;
 #[cfg(feature = "gui")]
 mod gui_raster;
+#[cfg(feature = "gui")]
+mod map_stitch;
 #[cfg(feature = "model")]
 mod material_status_infection;
 #[cfg(feature = "document")]
@@ -48,6 +50,8 @@ mod model_skin;
 mod models;
 #[cfg(feature = "model")]
 mod motion;
+#[cfg(feature = "model")]
+mod navmesh;
 #[cfg(feature = "model")]
 mod npc;
 #[cfg(feature = "model")]

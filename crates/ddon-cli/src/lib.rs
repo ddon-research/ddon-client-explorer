@@ -11,6 +11,8 @@ mod font;
 mod gui;
 mod index;
 mod inputs;
+mod map;
+mod navmesh;
 mod npc;
 mod pack;
 mod render;
@@ -56,6 +58,7 @@ Modding:
   motion     Convert motion lists to glTF animations and back
   camera     Convert camera lists to glTF cameras and back
   collision  Convert collision meshes and object collisions to glTF and back
+  navmesh    Convert navigation meshes to glTF and back
   stage      Inspect, export, or import a stage through the client's archives
   npc        Export an NPC as the game draws it, from the client's archives
   enemy      Export an enemy with its motions, from the client's archives
@@ -65,6 +68,7 @@ Modding:
   texture    Convert rTexture files to DDS or PNG, and back
   font       Convert GUI and browser fonts to BMFont descriptors with PNG pages, and back
   gui        Inspect, render, export, or import GUI screens
+  map        Export stitched 2D floor maps to PNG with optional markers
   sound      Convert sound waves to WAV or FLAC, and back
   shader     Extract, pack, replace, or translate shader package programs
 
@@ -139,6 +143,9 @@ enum Command {
     /// Convert collision meshes and object collisions to glTF.
     #[command(subcommand)]
     Collision(collision::CollisionCommand),
+    /// Convert navigation meshes to glTF and back.
+    #[command(subcommand)]
+    Navmesh(navmesh::NavmeshCommand),
     /// A stage's dependency tree through the client's archives.
     #[command(subcommand)]
     Stage(stage::StageCommand),
@@ -163,6 +170,9 @@ enum Command {
     /// A screen's dependency tree through the client's archives.
     #[command(subcommand)]
     Gui(gui::GuiCommand),
+    /// Export stitched 2D floor maps to PNG with optional spot and point markers.
+    #[command(subcommand)]
+    Map(map::MapCommand),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
@@ -329,9 +339,11 @@ where
         Command::Motion(command) => motion::run(&command, context, out)?,
         Command::Camera(command) => camera::run(&command, context, out)?,
         Command::Collision(command) => collision::run(&command, out)?,
+        Command::Navmesh(command) => navmesh::run(&command, context, out)?,
         Command::Event(command) => event::run(&command, context, out)?,
         Command::Stage(command) => stage::run(&command, context, given, out)?,
         Command::Gui(command) => gui::run(&command, context, out)?,
+        Command::Map(command) => map::run(&command, context, out)?,
         Command::Npc(command) => npc::run(&command, context, out)?,
         Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,

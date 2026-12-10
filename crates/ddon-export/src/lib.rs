@@ -59,6 +59,8 @@ pub mod gltf_read;
 pub mod gui;
 #[cfg(feature = "gui")]
 pub mod gui_raster;
+#[cfg(feature = "gui")]
+pub mod map_stitch;
 #[cfg(feature = "document")]
 pub mod mod_manifest;
 #[cfg(all(feature = "document", feature = "model"))]
@@ -69,6 +71,8 @@ pub mod model;
 #[cfg(feature = "model")]
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod motion;
+#[cfg(feature = "model")]
+pub mod navmesh;
 #[cfg(feature = "model")]
 pub mod npc;
 #[cfg(feature = "model")]
