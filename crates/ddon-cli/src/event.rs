@@ -1,6 +1,7 @@
-//! `event list`: the client's event register, each event with its id, name, type, flags, file
-//! path and whether its archive is under `rom/event`; then the archives no record names, and
-//! the totals.
+//! `event list` and `event resolve`: the client's event register and event dependency
+//! resolution.
+
+mod resolve;
 
 use crate::{Context, Failure};
 use clap::{Args, Subcommand};
@@ -19,6 +20,9 @@ pub(crate) enum EventCommand {
     /// Print each event of the client's register: its id, name, type, flags, file path and
     /// whether its archive is there; then each event archive no record names, and the totals.
     List(ListArgs),
+    /// Resolve an event's `.sdl` timelines, units, and resource dependencies through the client's
+    /// archives and native folder.
+    Resolve(resolve::ResolveArgs),
 }
 
 /// `event list`'s arguments.
@@ -38,6 +42,7 @@ pub(crate) fn run(
 ) -> Result<(), Failure> {
     match command {
         EventCommand::List(args) => list(args, context, out),
+        EventCommand::Resolve(args) => resolve::run(args, context, out),
     }
 }
 
