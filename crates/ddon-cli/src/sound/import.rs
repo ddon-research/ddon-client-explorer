@@ -25,7 +25,7 @@ pub(crate) struct ImportArgs {
     #[arg(long)]
     like: PathBuf,
     /// The file to write.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout the files are in.
     #[arg(long, default_value = "pc")]

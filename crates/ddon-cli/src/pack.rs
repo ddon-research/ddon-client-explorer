@@ -41,7 +41,7 @@ pub(crate) struct PackArgs {
     #[arg(long)]
     manifest: PathBuf,
     /// The archive to write.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
 }
 
@@ -56,7 +56,7 @@ pub(crate) struct ReplaceArgs {
     /// The entry's new content.
     file: PathBuf,
     /// The archive to write.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
 }
 

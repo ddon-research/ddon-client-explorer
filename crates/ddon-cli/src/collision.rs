@@ -47,7 +47,7 @@ pub(crate) struct ExportArgs {
     #[arg(long, default_value = "pc")]
     layout: Layout,
     /// The file to write: `.gltf` or `.glb`.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
 }
 

@@ -28,7 +28,7 @@ pub(crate) struct ExportArgs {
     #[arg(value_name = "EVENT")]
     event: Option<String>,
     /// Output directory, `.gltf` path, or `.glb` path.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The client folder (its native folder or `rom`); without it, the one `DDON_CLIENT_DIR`
     /// names.

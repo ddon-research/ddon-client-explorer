@@ -1,10 +1,12 @@
 //! `ddon-client-explorer`'s commands, run over arguments and an output so the binary only
 //! forwards: data goes to the output (stdout), diagnostics to stderr.
 
+mod archive_input;
 mod enemy;
 mod event;
 mod export;
 mod extract;
+mod find;
 mod font;
 mod gui;
 mod index;
@@ -38,9 +40,53 @@ mod modding;
 mod model;
 mod motion;
 
+const GROUPED_HELP: &str = "\
+Modding:
+  mod        Build, initialize, update, check, or diff a mod
+  extract    Inflate archive entries into folders and manifests for `pack`
+  pack       Write an archive from an extracted folder and its manifest
+  replace    Write an archive with one entry's content replaced by a file's
+  export     Export schema-readable files as JSON or YAML documents
+  import     Write exported JSON or YAML documents back to binary files
+  check      Validate exported JSON or YAML documents in memory
+
+3D & Scenes:
+  model      Convert models to glTF and back
+  render     Draw a model or glTF document into a PNG image
+  motion     Convert motion lists to glTF animations and back
+  camera     Convert camera lists to glTF cameras and back
+  collision  Convert collision meshes and object collisions to glTF and back
+  stage      Inspect, export, or import a stage through the client's archives
+  npc        Export an NPC as the game draws it, from the client's archives
+  enemy      Export an enemy with its motions, from the client's archives
+  event      List, resolve, or export client events
+
+2D, GUI & Audio:
+  texture    Convert rTexture files to DDS or PNG, and back
+  font       Convert GUI and browser fonts to BMFont descriptors with PNG pages, and back
+  gui        Inspect, render, export, or import GUI screens
+  sound      Convert sound waves to WAV or FLAC, and back
+  shader     Extract, pack, replace, or translate shader package programs
+
+Inspection & Server:
+  find       Search the client's archive index for matching entries [aliases: list]
+  client     Print the client folder this run would read, or why there is none
+  layouts    Print the client layouts every reader and writer takes
+  fields     Print each class's field table from the schema
+  catalog    Export or check the server's catalogue of static tables
+  names      Export or compare the names of the client's ids
+  index      Index every archive's table under the client's `rom` folder
+  verify     Read, write back, and compare loose files and archives
+  help       Print this message or the help of the given subcommand(s)";
+
 /// Reads, writes and exports the files of a Dragon's Dogma Online client folder.
 #[derive(Parser, Debug)]
-#[command(name = "ddon-client-explorer", version)]
+#[command(
+    name = "ddon-client-explorer",
+    version,
+    help_template = "{before-help}{about-with-newline}\n{usage-heading} {usage}\n\n{after-help}\n\nOptions:\n{options}",
+    after_help = GROUPED_HELP
+)]
 struct Cli {
     /// The client build the files are of, as the client folder's `dlinfo/versionlist` records
     /// it (`02030004`): refused where it disagrees with the client folder's.
@@ -52,14 +98,11 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    /// Print the client folder this run would read, or why there is none.
-    Client {
-        /// The folder; without it, the `DDON_CLIENT_DIR` environment variable's.
-        #[arg(long)]
-        dir: Option<PathBuf>,
-    },
-    /// Print the client layouts every reader and writer takes, one per line.
-    Layouts,
+    /// Build a mod's archives from its edited files, initialize or update a mod manifest, check
+    /// the built archives against the mod and the client, or write the mod that rebuilds edited
+    /// archives.
+    #[command(next_help_heading = "Modding")]
+    Mod(modding::ModArgs),
     /// Inflate every archive entry under a folder, or of one archive, into another folder:
     /// one folder per archive, and beside it the archive's manifest for `pack`.
     Extract(extract::ExtractArgs),
@@ -70,12 +113,6 @@ enum Command {
     /// Write an archive with one entry's content replaced by a file's, laid out again under
     /// its own cipher.
     Replace(pack::ReplaceArgs),
-    /// Build a mod's archives from its edited files, check the built archives against the
-    /// mod and the client, or write the mod that rebuilds edited archives.
-    Mod(modding::ModArgs),
-    /// Convert rTexture files to DDS, or to PNG with the channel transform MT's own formats
-    /// need; then list the converted files per format and each that failed.
-    Texture(texture::TextureArgs),
     /// Write each file of a class the schema reads as a JSON or YAML document naming its class
     /// and layout (a texture's pixels in a sidecar file); then list the documents per class
     /// and each file that failed.
@@ -87,11 +124,9 @@ enum Command {
     /// makes; then print how many documents are clean, and each problem with the place in the
     /// document it is at. Exits 1 when a document has one.
     Check(export::CheckArgs),
-    /// Convert GUI and browser fonts to BMFont descriptors with PNG pages, and back.
-    #[command(subcommand)]
-    Font(font::FontCommand),
+
     /// Convert models to glTF.
-    #[command(subcommand)]
+    #[command(subcommand, next_help_heading = "3D & Scenes")]
     Model(model::ModelCommand),
     /// Draw a model or a glTF document into a PNG image, through a camera fitted to its bounds.
     Render(render::RenderArgs),
@@ -107,9 +142,6 @@ enum Command {
     /// A stage's dependency tree through the client's archives.
     #[command(subcommand)]
     Stage(stage::StageCommand),
-    /// A screen's dependency tree through the client's archives.
-    #[command(subcommand)]
-    Gui(gui::GuiCommand),
     /// Export a non-player character as the game draws it, from the client's archives alone.
     #[command(subcommand)]
     Npc(npc::NpcCommand),
@@ -120,11 +152,34 @@ enum Command {
     /// List the client's events and their archives, or resolve an event's dependencies.
     #[command(subcommand)]
     Event(event::EventCommand),
+
+    /// Convert rTexture files to DDS, or to PNG with the channel transform MT's own formats
+    /// need; then list the converted files per format and each that failed.
+    #[command(next_help_heading = "2D, GUI & Audio")]
+    Texture(texture::TextureArgs),
+    /// Convert GUI and browser fonts to BMFont descriptors with PNG pages, and back.
+    #[command(subcommand)]
+    Font(font::FontCommand),
+    /// A screen's dependency tree through the client's archives.
+    #[command(subcommand)]
+    Gui(gui::GuiCommand),
     /// Convert sound waves to WAV or FLAC; then list the converted files per encoding and each
     /// that failed.
     Sound(sound::SoundArgs),
     /// A shader package's programs as files, with their constants and disassembly, and back.
     Shader(shader::ShaderArgs),
+
+    /// Search the client's archive index for matching entries (`<archive>\t<entry>\t<class>\t<size>`).
+    #[command(visible_alias = "list", next_help_heading = "Inspection & Server")]
+    Find(find::FindArgs),
+    /// Print the client folder this run would read, or why there is none.
+    Client {
+        /// The folder; without it, the `DDON_CLIENT_DIR` environment variable's.
+        #[arg(long, visible_alias = "client")]
+        dir: Option<PathBuf>,
+    },
+    /// Print the client layouts every reader and writer takes, one per line.
+    Layouts,
     /// Print each class's field table from the schema: each field's record, name, type, offset
     /// and width in both layouts, its order in the file and the source it is cited to.
     Fields(fields::FieldsArgs),
@@ -262,17 +317,17 @@ where
         Command::Pack(args) => pack::pack(&args, out)?,
         Command::Replace(args) => pack::replace(&args, out)?,
         Command::Mod(args) => modding::run(&args, context, given, out)?,
-        Command::Texture(args) => texture::run(&args, out)?,
+        Command::Texture(args) => texture::run(&args, context, out)?,
         Command::Export(args) => export::export(&args, given, out)?,
         Command::Import(args) => export::import(&args, out)?,
         Command::Check(args) => export::check(&args, out)?,
-        Command::Sound(args) => sound::run(&args, out)?,
+        Command::Sound(args) => sound::run(&args, context, out)?,
         Command::Shader(args) => shader::run(&args, context, out)?,
-        Command::Font(command) => font::run(&command, out)?,
+        Command::Font(command) => font::run(&command, context, out)?,
         Command::Model(command) => model::run(&command, context, out)?,
         Command::Render(args) => render::run(&args, context, out)?,
-        Command::Motion(command) => motion::run(&command, out)?,
-        Command::Camera(command) => camera::run(&command, out)?,
+        Command::Motion(command) => motion::run(&command, context, out)?,
+        Command::Camera(command) => camera::run(&command, context, out)?,
         Command::Collision(command) => collision::run(&command, out)?,
         Command::Event(command) => event::run(&command, context, out)?,
         Command::Stage(command) => stage::run(&command, context, given, out)?,
@@ -280,6 +335,7 @@ where
         Command::Npc(command) => npc::run(&command, context, out)?,
         Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
+        Command::Find(args) => find::run(&args, context, out)?,
         Command::Index(args) => index::run(&args, context, out)?,
         Command::Catalog(command) => catalog::run(&command, context, out)?,
         Command::Names(command) => names::run(&command, context, out)?,
