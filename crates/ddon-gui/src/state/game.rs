@@ -6,14 +6,12 @@ pub use super::stage::StageView;
 pub(super) use super::stage::{CameraControl, CombineState};
 use super::{Message, State};
 use crate::content::Records;
-use crate::objects::{
-    self, Catalogue, Files, Kind, build_enemy_mesh_with_erosion, build_entry_mesh, build_npc_mesh,
-};
+use crate::objects::{self, Catalogue, Files, Kind, build_enemy_mesh_with_erosion, build_npc_mesh};
 use crate::stage_scene;
 use crate::ux::CancelToken;
 use crate::ux::history::{NavTarget, ObjectViewMode};
 use ddon_client::Layout;
-use ddon_export::{enemy, npc, stage::Layer};
+use ddon_export::{enemy, stage::Layer};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};

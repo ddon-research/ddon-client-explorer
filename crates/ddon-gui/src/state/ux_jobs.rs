@@ -10,7 +10,7 @@ use crate::orbit::Orbit;
 use crate::pick::Choices;
 use crate::picture;
 use crate::search::{ContentIndex, ContentIndexProgress, ContentIndexState};
-use crate::stage_scene::{Showing, StagePlan};
+use crate::stage_scene::{SectorFilter, Showing, StagePlan};
 use crate::ux::{CancelToken, text_nav};
 use ddon_client::dti::type_id_of_class;
 use ddon_client::index::{ArchiveIndex, Held};
@@ -188,6 +188,14 @@ impl State {
             plan,
             showing: Showing::default(),
             layouts,
+            sectors: Vec::new(),
+            sector_choices: Choices::new(Vec::new()),
+            sector_filter: SectorFilter::default(),
+            lights: Vec::new(),
+            auxiliary_count: 0,
+            deferred_count: 0,
+            auxiliary_lines: Vec::new(),
+            deferred_lines: Vec::new(),
             mesh: Some(Ok(Arc::new(mesh))),
             instanced: None,
             stage_tree: None,
