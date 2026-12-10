@@ -12,7 +12,7 @@ use ddon_client::archive_list::{
 use ddon_client::core::{JAMCRC, RelOffset, Resource};
 use ddon_client::dti::{ResPathId, type_id_of_class};
 use ddon_client::gui_message::{GuiMessage, Index, Package};
-use ddon_client::map::spot::{MapSpotData, Spot, Spots};
+use ddon_client::map::spot::{MapSpotData, MapSpotStageList, Spot, SpotStage, SpotStages, Spots};
 use ddon_client::map::{
     FieldMapData, FieldMapPoint, FieldMapPoints, GuiMapSetting, MapData, MapSetting,
 };
@@ -26,6 +26,7 @@ use ddon_gui::field_map::{
     self, IdTexture, LANDS, MapPlan, Screen, TileAt, floor_count, map_name, map_point, tile_name,
 };
 use ddon_gui::objects::{self, Kind};
+use ddon_gui::state::MapFocusPin;
 use ddon_gui::ui::Explorer;
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -371,6 +372,10 @@ fn info(another: &str, model: Option<&str>) -> Info {
 #[rstest]
 #[case::another_map_s_name("rm000_m01", Some("scr\\lb\\lb000\\sdl\\lb000_m00"), Some("rm000_m01"))]
 #[case::the_model_s_file_name("", Some("scr\\lb\\lb000\\sdl\\lb000_m00"), Some("lb000_m00"))]
+#[case::lestania_fd000_alias("", Some("scr\\fd\\sdl\\fd000_m00"), Some("field000_m00"))]
+#[case::lestania_sfd000_m00("", Some("scr\\sfd\\sfd000\\sdl\\sfd000_m00"), Some("sfield000_m00"))]
+#[case::lestania_sfd000_m01("", Some("scr\\sfd\\sfd000\\sdl\\sfd000_m01"), Some("sfield000_m00"))]
+#[case::lestania_sfd000_m02("", Some("scr\\sfd\\sfd000\\sdl\\sfd000_m02"), Some("sfield000_m00"))]
 #[case::neither("", None, None)]
 fn a_stage_s_map_is_its_other_map_or_its_model_s_name(
     #[case] another: &str,
@@ -426,12 +431,13 @@ fn a_map_s_floors_tiles_spots_and_points_are_planned() {
         [("floor 0".to_owned(), 2), ("floor 1".to_owned(), 1)]
     );
     assert!(
-        plan.lines
+        plan.notes
             .iter()
-            .any(|line| line == "floor 1, variant 0: 1 of 2 tiles not in the archive lists"),
+            .any(|note| note == "Floor 1: 1/2 client tiles present"),
         "{:?}",
-        plan.lines
+        plan.notes
     );
+    assert!(plan.lines.is_empty(), "{:?}", plan.lines);
     let names: Vec<&str> = plan.marks.iter().map(|mark| mark.name.as_str()).collect();
     assert_eq!(names, ["Well", "Gate", "spot 9"]);
     let gate = &plan.marks[1];
@@ -525,8 +531,159 @@ fn a_map_chosen_in_the_objects_pane_is_drawn_in_the_2d_tab() {
     harness.state_mut().state.show_floor(1);
     harness.run_steps(4);
     harness.get_by_label_contains("2 marks on this floor");
+    harness.get_by_label_contains("Floor 1: 1/2 client tiles present");
     harness.state_mut().state.pick_mark(Some(2));
     harness.run_steps(4);
     harness.get_by_label_contains("Picked: spot 9");
     harness.get_by_label_contains("mFloorNo 1");
+}
+
+#[test]
+fn map_plan_ids_are_monotonic_across_reallocated_plans() {
+    let (records, tree) = records_of(&map_client(&[0, 1]));
+    let first = field_map::plan(&records, &tree, MAP, &[STAGE]).expect("first plan");
+    let first_id = first.plan_id;
+    drop(first);
+    let second = field_map::plan(&records, &tree, MAP, &[STAGE]).expect("second plan");
+    assert!(
+        second.plan_id > first_id,
+        "expected monotonic plan_id, got {} then {}",
+        first_id,
+        second.plan_id
+    );
+}
+
+#[test]
+fn map_spot_stage_list_filters_unlisted_stages_and_reports_listed_missing() {
+    let msl = MapSpotStageList::V0(SpotStages {
+        data: List(vec![SpotStage {
+            stage_no: i32::try_from(STAGE).expect("fits"),
+        }]),
+    })
+    .write(Layout::Pc)
+    .expect("msl writes");
+    let client = map_client(&[0]).archive_bytes(
+        "ui/gui_cmn.arc",
+        archive(&[(
+            "scr\\msd\\mapSpotStageList",
+            class("rMapSpotStageList"),
+            msl,
+        )]),
+    );
+    let (records, tree) = records_of(&client);
+    let plan = field_map::plan(&records, &tree, MAP, &[STAGE, 202]).expect("plan succeeds");
+    assert!(
+        plan.lines.is_empty(),
+        "unlisted stage 202 must be skipped silently: {:?}",
+        plan.lines
+    );
+    assert!(plan.marks.iter().any(|m| m.name == "Gate"));
+
+    let msl_with_202 = MapSpotStageList::V0(SpotStages {
+        data: List(vec![SpotStage { stage_no: 202 }]),
+    })
+    .write(Layout::Pc)
+    .expect("msl writes");
+    let client_missing =
+        map_client(&[0]).loose("ui/gui_cmn/scr/msd/mapSpotStageList.msl", msl_with_202);
+    let (records, tree) = records_of(&client_missing);
+    let plan = field_map::plan(&records, &tree, MAP, &[202]).expect("plan succeeds");
+    assert!(
+        plan.lines
+            .iter()
+            .any(|line| line.contains("stage 202's spots")),
+        "listed stage with missing msd should report: {:?}",
+        plan.lines
+    );
+}
+
+#[test]
+fn lestania_fallback_names_merge_into_land_map_without_duplicates() {
+    let mut land_names = BTreeMap::new();
+    land_names.insert(1, "Lestania".to_owned());
+    let stages = vec![
+        (100, "fd000_m00".to_owned()),
+        (101, "field000_m00".to_owned()),
+        (110, "sfd000_m00".to_owned()),
+        (111, "sfd000_m01".to_owned()),
+        (112, "sfd000_m02".to_owned()),
+    ];
+    let objects = field_map::objects(&stages, &BTreeMap::new(), &land_names);
+    assert_eq!(objects.len(), 2 * LANDS.len());
+    assert!(objects.iter().all(|o| !o.id.contains("fd000")));
+    assert!(
+        objects
+            .iter()
+            .any(|o| o.id == "field000_m00" && o.name == "Lestania")
+    );
+}
+
+#[test]
+fn live_markers_toggle_and_focus_pin_center_in_2d_tab() {
+    let mut explorer = Explorer::new(at_once(), no_repaint()).expect("the cipher keys");
+    explorer.state.open(client_of(
+        Arc::new(map_client(&[0, 1]).source()),
+        VersionList::Absent,
+        None,
+    ));
+    let mut harness = Harness::builder()
+        .with_size(eframe::egui::vec2(1200.0, 900.0))
+        .with_accessibility_check(false)
+        .build_ui_state(|ui, explorer: &mut Explorer| explorer.ui(ui), explorer);
+    harness.run_steps(8);
+    harness.get_by_role_and_label(Role::Tab, "Objects").click();
+    harness.run_steps(4);
+    harness.get_by_label_contains("Maps 7").click();
+    harness.run_steps(4);
+    harness
+        .get_by_label_contains(&format!("{STAGE_NAME} ({MAP}, stage {STAGE})"))
+        .click();
+    harness.run_steps(8);
+    harness.get_by_role_and_label(Role::Tab, "2D").click();
+    harness.run_steps(6);
+
+    assert!(
+        harness
+            .state()
+            .state
+            .game
+            .map
+            .as_ref()
+            .expect("planned")
+            .show_markers
+    );
+    harness.get_by_label("Show Markers").click();
+    harness.run_steps(4);
+    assert!(
+        !harness
+            .state()
+            .state
+            .game
+            .map
+            .as_ref()
+            .expect("planned")
+            .show_markers
+    );
+
+    harness.state_mut().state.focus_map_pin(MapFocusPin {
+        map_pos_x: 120.0,
+        map_pos_y: 80.0,
+        label: "Warp Target".to_owned(),
+    });
+    harness.run_steps(6);
+    let map = harness.state().state.game.map.as_ref().expect("planned");
+    assert!(!map.focus_pending, "focus_pending must clear after framing");
+    assert!(map.view.zoom >= 0.5, "zoom was {}", map.view.zoom);
+    let expected_pan_x = (512.0 - 120.0) * map.view.zoom;
+    let expected_pan_y = (256.0 - 80.0) * map.view.zoom;
+    assert!(
+        (map.view.pan[0] - expected_pan_x).abs() < 1.0,
+        "pan x {} vs {expected_pan_x}",
+        map.view.pan[0]
+    );
+    assert!(
+        (map.view.pan[1] - expected_pan_y).abs() < 1.0,
+        "pan y {} vs {expected_pan_y}",
+        map.view.pan[1]
+    );
 }

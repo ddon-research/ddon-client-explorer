@@ -159,15 +159,25 @@ pub(super) fn map_controls(
     ));
     let mut export_png = false;
     let mut show_2d = false;
+    let mut markers_changed = false;
     ui.horizontal_wrapped(|ui| {
         if state.game.flat == Flat::File && ui.button("Show the map in 2D").clicked() {
             show_2d = true;
         }
-        ui.checkbox(&mut state.game.map_export_markers, "Markers");
+        if ui
+            .checkbox(&mut state.game.map_export_markers, "Markers")
+            .on_hover_text("Include markers in PNG export and 2D view")
+            .changed()
+        {
+            markers_changed = true;
+        }
         if ui.button("Export Stitched Map PNG...").clicked() {
             export_png = true;
         }
     });
+    if markers_changed && let Some(map) = &mut state.game.map {
+        map.show_markers = state.game.map_export_markers;
+    }
     if show_2d {
         state.view_map();
     }

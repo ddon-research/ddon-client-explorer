@@ -15,7 +15,7 @@ use ddon_client::enemy;
 use ddon_client::enrich::{Enricher, NameKind};
 use ddon_client::gui_message::GuiMessage;
 use ddon_client::index::{ByteSource, stage_infos};
-use ddon_client::map::spot::MapSpotData;
+use ddon_client::map::spot::{MapSpotData, MapSpotStageList};
 use ddon_client::map::{FieldMapData, GuiMapSetting, MapSetting};
 use ddon_client::resolve::{ClientArchives, Resolver};
 use ddon_client::stage_info::{Info, StageInfo};
@@ -25,7 +25,7 @@ use ddon_export::map_stitch::{
     tile_name,
 };
 use image::RgbaImage;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::PathBuf;
 
@@ -33,6 +33,7 @@ const LAST_VARIANT: u32 = 99;
 const TILE_TEXTURE: &str = "RES_ID_MAP00_TEX";
 const TILE_POINTS: &str = "RES_ID_MAP00_FMD";
 const STAGE_SPOTS: &str = "RES_ID_SPOT_NAME_MSD";
+const MAP_SPOT_STAGE_LIST: &str = "ui/gui_cmn/scr/msd/mapSpotStageList";
 
 /// `map`'s subcommands.
 #[derive(Subcommand, Debug)]
@@ -214,6 +215,14 @@ fn strip_suffix_ci<'a>(text: &'a str, suffix: &str) -> &'a str {
     }
 }
 
+fn canonical_map_name(name: &str) -> &str {
+    match name {
+        "fd000_m00" => "field000_m00",
+        "sfd000_m00" | "sfd000_m01" | "sfd000_m02" => "sfield000_m00",
+        _ => name,
+    }
+}
+
 fn stage_map_name(info: &Info) -> Option<String> {
     let another = String::from_utf8_lossy(info.another_map_name.as_bytes()).into_owned();
     if !another.is_empty() {
@@ -222,7 +231,7 @@ fn stage_map_name(info: &Info) -> Option<String> {
     let model = info.model.0.as_ref()?;
     let path = String::from_utf8_lossy(model.path.as_bytes()).into_owned();
     let name = path.rsplit(['\\', '/']).next().unwrap_or(&path);
-    (!name.is_empty()).then(|| name.to_owned())
+    (!name.is_empty()).then(|| canonical_map_name(name).to_owned())
 }
 
 fn collect_stage_maps(client: &Client, cipher: &Cipher, layout: Layout) -> Vec<(u32, String)> {
@@ -281,10 +290,11 @@ fn resolve_target(
         }
         return Ok((map_name, stages));
     }
+    let target_name = canonical_map_name(target);
     let canonical = stage_maps
         .iter()
-        .find(|(_, name)| name.eq_ignore_ascii_case(target))
-        .map_or_else(|| target.to_owned(), |(_, name)| name.clone());
+        .find(|(_, name)| name.eq_ignore_ascii_case(target_name))
+        .map_or_else(|| target_name.to_owned(), |(_, name)| name.clone());
     let stages = stage_maps
         .iter()
         .filter(|(_, name)| name.eq_ignore_ascii_case(&canonical))
@@ -408,7 +418,14 @@ fn collect_markers(
         }
     }
 
+    let allowed_spot_stages = spot_stage_filter(&resolver, lookup.layout);
     for &stage in stages {
+        if allowed_spot_stages
+            .as_ref()
+            .is_some_and(|allowed| !allowed.contains(&stage))
+        {
+            continue;
+        }
         let arc_name = spots_archive(stage);
         if let Ok(tagged) = lookup.archive(&arc_name)
             && let Ok(bytes) = lookup.resource_bytes(&tagged, STAGE_SPOTS)
@@ -429,6 +446,21 @@ fn collect_markers(
         }
     }
     markers
+}
+
+fn spot_stage_filter(resolver: &Resolver<'_>, layout: Layout) -> Option<BTreeSet<u32>> {
+    let key = ResourceKey::of_class(MapSpotStageList::CLASS, MAP_SPOT_STAGE_LIST)?;
+    let bytes = resolver.lookup(&key).bytes.ok()?;
+    let MapSpotStageList::V0(list) = MapSpotStageList::read(&bytes, layout).ok()? else {
+        return None;
+    };
+    Some(
+        list.data
+            .0
+            .iter()
+            .filter_map(|row| u32::try_from(row.stage_no).ok())
+            .collect(),
+    )
 }
 
 fn spot_label<R: Fn(&str) -> Option<Vec<u8>> + Sync>(

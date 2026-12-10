@@ -11,7 +11,7 @@ use crate::state::{MapView, State};
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
     self, Align2, Color32, ColorImage, FontId, Pos2, Rect, Sense, Stroke, TextureHandle,
-    TextureOptions, Ui, Vec2, WidgetInfo,
+    TextureOptions, TextureWrapMode, Ui, Vec2, WidgetInfo,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -20,12 +20,14 @@ use std::sync::Arc;
 const NAMED_ZOOM: f32 = 0.25;
 /// A marker's radius, in screen pixels.
 const MARKER: f32 = 5.0;
+/// Minimum zoom used when centering the map onto a focus pin.
+const FOCUS_MIN_ZOOM: f32 = 0.5;
 
-/// The tiles uploaded, by their plan, floor and place; and how many were.
+/// The tiles uploaded, by their plan id, floor and place; and how many were.
 #[derive(Default)]
 pub(crate) struct Tiles {
-    uploaded: HashMap<(usize, usize, usize), TextureHandle>,
-    plan: usize,
+    uploaded: HashMap<(u64, usize, usize), TextureHandle>,
+    plan: u64,
     count: usize,
 }
 
@@ -35,12 +37,12 @@ impl Tiles {
         self.count
     }
 
-    /// The texture of `image`, tile `tile` of floor `floor` of the plan at `plan`, uploaded
+    /// The texture of `image`, tile `tile` of floor `floor` of the plan `plan`, uploaded
     /// where it is not yet; a plan's tiles drop another's.
     fn texture(
         &mut self,
         ui: &Ui,
-        plan: usize,
+        plan: u64,
         (floor, tile): (usize, usize),
         image: &Rgba,
     ) -> TextureHandle {
@@ -56,11 +58,13 @@ impl Tiles {
             usize::try_from(image.height).unwrap_or(0),
         ];
         let colour = ColorImage::from_rgba_unmultiplied(size, &image.pixels);
-        let handle = ui.ctx().load_texture(
-            format!("map tile {floor} {tile}"),
-            colour,
-            TextureOptions::LINEAR,
-        );
+        let options = TextureOptions {
+            wrap_mode: TextureWrapMode::ClampToEdge,
+            ..TextureOptions::LINEAR
+        };
+        let handle =
+            ui.ctx()
+                .load_texture(format!("map tile {plan} {floor} {tile}"), colour, options);
         self.count += 1;
         self.uploaded.insert((plan, floor, tile), handle.clone());
         handle
@@ -126,7 +130,15 @@ fn controls(map: &mut MapView, plan: &MapPlan, ui: &mut Ui) -> (Option<usize>, b
             "{} on this floor",
             crate::field_map::counted(plan.marks_on(map.floor).len(), "mark")
         ));
+        ui.checkbox(&mut map.show_markers, "Show Markers");
     });
+    if let Some(note) = plan
+        .floors
+        .get(map.floor)
+        .and_then(crate::field_map::Floor::note)
+    {
+        ui.weak(note);
+    }
     if !plan.lines.is_empty() {
         egui::CollapsingHeader::new(format!(
             "{} not found",
@@ -209,6 +221,20 @@ fn canvas(
         );
         map.fitted = true;
     }
+    if map.focus_pending
+        && rect.width() > 0.0
+        && rect.height() > 0.0
+        && let Some(pin) = &map.focus_pin
+    {
+        map.view.zoom = map.view.zoom.max(FOCUS_MIN_ZOOM);
+        let zoom = map.view.zoom;
+        map.view.pan = [
+            (size[0] * 0.5 - pin.map_pos_x) * zoom,
+            (size[1] * 0.5 - pin.map_pos_y) * zoom,
+        ];
+        map.fitted = true;
+        map.focus_pending = false;
+    }
     if response.dragged() {
         let delta = response.drag_delta();
         map.view.pan = [map.view.pan[0] + delta.x, map.view.pan[1] + delta.y];
@@ -228,10 +254,17 @@ fn canvas(
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 0.0, Color32::from_gray(24));
     draw_tiles(map, plan, tiles, placing, (&painter, rect), ui);
-    let hovered = response
-        .hover_pos()
-        .and_then(|at| plan.mark_at(map.floor, placing.on_map(at), MARKER * 2.0 / zoom));
-    draw_marks(map, plan, placing, hovered, (&painter, rect));
+    let hovered = if map.show_markers {
+        response
+            .hover_pos()
+            .and_then(|at| plan.mark_at(map.floor, placing.on_map(at), MARKER * 2.0 / zoom))
+    } else {
+        None
+    };
+    if map.show_markers {
+        draw_marks(map, plan, placing, hovered, (&painter, rect));
+    }
+    draw_focus_pin(map, placing, (&painter, rect));
     if let Some(mark) = hovered.and_then(|at| plan.marks.get(at)) {
         response.clone().on_hover_ui_at_pointer(|ui| {
             ui.strong(&mark.name);
@@ -257,7 +290,6 @@ fn draw_tiles(
     let Some(floor) = plan.floors.get(map.floor) else {
         return;
     };
-    let plan_key = std::ptr::from_ref(plan).addr();
     for (at, tile) in floor.tiles.iter().enumerate() {
         let [min, max] = tile.corners();
         let placed = Rect::from_min_max(placing.on_screen(min), placing.on_screen(max));
@@ -266,7 +298,7 @@ fn draw_tiles(
         }
         match map.images.get(map.floor).and_then(|images| images.get(at)) {
             Some(Some(Ok(image))) => {
-                let texture = tiles.texture(ui, plan_key, (map.floor, at), image);
+                let texture = tiles.texture(ui, plan.plan_id, (map.floor, at), image);
                 painter.image(
                     texture.id(),
                     placed,
@@ -281,6 +313,46 @@ fn draw_tiles(
                 painter.rect_filled(placed, 0.0, Color32::from_gray(48));
             }
         }
+    }
+}
+
+/// Draws the active focus pin target reticle and label if set.
+fn draw_focus_pin(map: &MapView, placing: Placing, (painter, rect): (&egui::Painter, Rect)) {
+    let Some(pin) = &map.focus_pin else {
+        return;
+    };
+    let centre = placing.on_screen([pin.map_pos_x, pin.map_pos_y]);
+    if !rect.expand(24.0).contains(centre) {
+        return;
+    }
+    let accent = Color32::from_rgb(255, 96, 48);
+    let outline = Stroke::new(3.0, Color32::BLACK);
+    let ring = Stroke::new(2.0, accent);
+    let radius = 11.0;
+    let tick = 5.0;
+    painter.circle_stroke(centre, radius, outline);
+    painter.circle_stroke(centre, radius, ring);
+    for dir in [
+        Vec2::new(1.0, 0.0),
+        Vec2::new(-1.0, 0.0),
+        Vec2::new(0.0, 1.0),
+        Vec2::new(0.0, -1.0),
+    ] {
+        let start = centre + dir * (radius - 3.0);
+        let end = centre + dir * (radius + tick);
+        painter.line_segment([start, end], outline);
+        painter.line_segment([start, end], ring);
+    }
+    painter.circle_filled(centre, 3.5, accent);
+    if !pin.label.is_empty() {
+        let font = FontId::proportional(13.0);
+        painter.text(
+            centre + Vec2::new(radius + tick + 4.0, 0.0),
+            Align2::LEFT_CENTER,
+            &pin.label,
+            font,
+            Color32::from_rgb(255, 224, 160),
+        );
     }
 }
 

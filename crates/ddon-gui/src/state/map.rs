@@ -20,6 +20,17 @@ pub enum Flat {
 /// A tile's image: `None` until it is decoded, then the image or why there is none.
 pub type TileImage = Option<Result<Arc<Rgba>, String>>;
 
+/// A target pin overlaid on the 2D map.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MapFocusPin {
+    /// Horizontal position in map pixels.
+    pub map_pos_x: f32,
+    /// Vertical position in map pixels.
+    pub map_pos_y: f32,
+    /// Display label drawn beside the target reticle.
+    pub label: String,
+}
+
 /// A map chosen, drawn whole in the 2D tab.
 pub struct MapView {
     /// What it draws.
@@ -32,6 +43,12 @@ pub struct MapView {
     pub images: Vec<Vec<TileImage>>,
     /// The mark picked, by its place in the plan's marks.
     pub picked: Option<usize>,
+    /// Whether spot and field-point markers are rendered and interactive in the 2D view.
+    pub show_markers: bool,
+    /// Optional target pin overlaid on the 2D map.
+    pub focus_pin: Option<MapFocusPin>,
+    /// Whether the view should center/frame [`Self::focus_pin`] on the next layout pass.
+    pub focus_pending: bool,
     /// The zoom and pan.
     pub view: View,
     /// Whether the view was fitted to the map once.
@@ -53,9 +70,24 @@ impl MapView {
             floors,
             images,
             picked: None,
+            show_markers: true,
+            focus_pin: None,
+            focus_pending: false,
             view: View::default(),
             fitted: false,
         }
+    }
+
+    /// Sets [`Self::focus_pin`] and schedules centering the map view on it.
+    pub fn focus_on(&mut self, pin: MapFocusPin) {
+        self.focus_pin = Some(pin);
+        self.focus_pending = true;
+    }
+
+    /// Clears any active [`Self::focus_pin`].
+    pub fn clear_focus_pin(&mut self) {
+        self.focus_pin = None;
+        self.focus_pending = false;
     }
 }
 
@@ -68,6 +100,8 @@ impl State {
         };
         let tree = Arc::clone(&self.tree);
         let choice = self.game.choice;
+        let repaint = Arc::clone(&self.repaint);
+        let cancel = self.client_cancel.clone();
         self.game.flat = Flat::Map;
         self.run(move |sender| {
             let plan = match field_map::plan(&records, &tree, &name, &stages) {
@@ -75,6 +109,7 @@ impl State {
                 Err(why) => {
                     let _ = sender.send(Message::ObjectFiles(choice, Err(why.clone())));
                     let _ = sender.send(Message::MapPlanned(choice, Err(why)));
+                    repaint();
                     return;
                 }
             };
@@ -91,9 +126,14 @@ impl State {
                 })
                 .collect();
             let _ = sender.send(Message::MapPlanned(choice, Ok(Box::new(plan))));
+            repaint();
             for (floor, at, tile) in tiles {
+                if cancel.is_cancelled() {
+                    break;
+                }
                 let image = field_map::tile_image(&records, &tile).map(Arc::new);
                 let _ = sender.send(Message::MapTile(choice, floor, at, image));
+                repaint();
             }
         });
     }
@@ -119,6 +159,13 @@ impl State {
     pub fn pick_mark(&mut self, at: Option<usize>) {
         if let Some(map) = &mut self.game.map {
             map.picked = at;
+        }
+    }
+
+    /// Sets the focus pin on the active map and schedules centering the view on it.
+    pub fn focus_map_pin(&mut self, pin: MapFocusPin) {
+        if let Some(map) = &mut self.game.map {
+            map.focus_on(pin);
         }
     }
 

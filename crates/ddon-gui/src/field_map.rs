@@ -142,7 +142,18 @@ pub fn map_point(setting: &MapSetting, screen: Screen, world: [f32; 3]) -> [f32;
     [(x * scale + centre_x) as f32, (z * scale + centre_y) as f32]
 }
 
-/// The map a stage's `info` names: its `mAnotherMapName`, or else its `mprModel`'s file name.
+/// Resolves a stage's fallback `mprModel` stem to its real map archive name when the model
+/// stem does not name a map archive of its own.
+pub fn canonical_map_name(name: &str) -> &str {
+    match name {
+        "fd000_m00" => "field000_m00",
+        "sfd000_m00" | "sfd000_m01" | "sfd000_m02" => "sfield000_m00",
+        _ => name,
+    }
+}
+
+/// The map a stage's `info` names: its `mAnotherMapName`, or else its `mprModel`'s file name
+/// resolved through [`canonical_map_name`].
 pub fn map_name(info: &Info) -> Option<String> {
     let another = String::from_utf8_lossy(info.another_map_name.as_bytes()).into_owned();
     if !another.is_empty() {
@@ -151,7 +162,7 @@ pub fn map_name(info: &Info) -> Option<String> {
     let model = info.model.0.as_ref()?;
     let path = String::from_utf8_lossy(model.path.as_bytes()).into_owned();
     let name = path.rsplit(['\\', '/']).next().unwrap_or(&path);
-    (!name.is_empty()).then(|| name.to_owned())
+    (!name.is_empty()).then(|| canonical_map_name(name).to_owned())
 }
 
 /// The maps of the catalogue: each stage map by the stages that name it, under the first
@@ -164,7 +175,10 @@ pub fn objects(
 ) -> Vec<Object> {
     let mut by_map: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
     for (stage, map) in stages {
-        by_map.entry(map).or_default().push(*stage);
+        let canonical = canonical_map_name(map);
+        if screen_of(canonical) == Screen::Stage {
+            by_map.entry(canonical).or_default().push(*stage);
+        }
     }
     let mut objects: Vec<Object> = by_map
         .into_iter()
