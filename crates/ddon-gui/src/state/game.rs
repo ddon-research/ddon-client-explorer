@@ -295,7 +295,7 @@ impl State {
         self.game.preview_kind = match object.kind {
             Kind::Npc => PreviewKind::Npc,
             Kind::Enemy => PreviewKind::Enemy,
-            Kind::Equipment => PreviewKind::Equipment,
+            Kind::Equipment | Kind::Item => PreviewKind::Equipment,
             _ => PreviewKind::Stage,
         };
         let choice = self.game.choice;
@@ -311,7 +311,7 @@ impl State {
             }
             Kind::Npc => self.choose_npc(records, tree, choice, &object),
             Kind::Enemy => self.choose_enemy(records, tree, choice, &object),
-            Kind::Equipment => self.choose_equipment(records, tree, choice, &object),
+            Kind::Equipment | Kind::Item => self.choose_equipment(records, tree, choice, &object),
             Kind::Audio => self.choose_audio(records, tree, choice, &object),
             Kind::Gui => {
                 self.choose_entry_object(
@@ -365,7 +365,7 @@ impl State {
             self.game.stage_refused = Some(format!("{}: not an NPC's numeric id", object.id));
             return;
         };
-        let looks = npc::looks(&records.index, npc_id);
+        let (looks, _) = crate::objects::item_npc_3d::resolve_npc_looks(&records, npc_id);
         let first_look = looks.first().copied();
         if looks.is_empty() {
             self.game.viewing = Viewing::File;
@@ -591,7 +591,10 @@ impl State {
                     format!("equipment {}", object.id),
                 );
                 let _ = sender.send(Message::StagePlanned(choice, Ok(Box::new(plan))));
-                let mesh = build_entry_mesh(&records, &tree, first_idx).map(Arc::new);
+                let mesh = crate::objects::item_npc_3d::build_equip_mesh(
+                    &records, &tree, None, item_id, first_idx,
+                )
+                .map(Arc::new);
                 let _ = sender.send(Message::StageMesh(choice, mesh));
             }
         });
@@ -613,13 +616,17 @@ impl State {
         let choice = self.game.choice;
         self.game.stage_refused = None;
         self.game.viewing = Viewing::Stage;
+        let item_id = stage.plan.number;
         stage.mesh = None;
         stage.orbit = None;
         stage.camera_control = CameraControl::Auto;
         stage.combining = true;
         let tree = Arc::clone(&self.tree);
         self.run(move |sender| {
-            let mesh = build_entry_mesh(&records, &tree, entry_idx).map(Arc::new);
+            let mesh = crate::objects::item_npc_3d::build_equip_mesh(
+                &records, &tree, None, item_id, entry_idx,
+            )
+            .map(Arc::new);
             let _ = sender.send(Message::StageMesh(choice, mesh));
         });
     }

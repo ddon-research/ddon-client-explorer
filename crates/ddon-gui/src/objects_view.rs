@@ -347,6 +347,7 @@ fn chosen_object(
         Kind::Npc => npc_controls(state, &object.id, request, ui),
         Kind::Enemy => enemy_controls(state, &object.id, request, ui),
         Kind::Equipment => equipment_controls(state, ui),
+        Kind::Item => crate::objects::item_npc_3d::item_controls(state, ui),
         Kind::Event => event_controls(state, &object.id, request, ui),
         Kind::Audio => audio_controls(state, &object.id, ui),
         _ => {}
