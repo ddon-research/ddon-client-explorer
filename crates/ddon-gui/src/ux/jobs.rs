@@ -328,6 +328,11 @@ pub fn active_jobs(state: &State, catalogue_loading: bool) -> Vec<JobProgress> {
     if state.is_rastering_screen() {
         jobs.push(JobProgress::new("Rastering screen", 0, 1));
     }
+    if let crate::search::ContentIndexState::Building(progress) = &state.content_index {
+        let done = progress.done.load(Ordering::Acquire);
+        let total = progress.total.load(Ordering::Acquire).max(1);
+        jobs.push(JobProgress::new("Content index", done, total));
+    }
     jobs
 }
 

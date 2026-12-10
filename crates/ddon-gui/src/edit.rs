@@ -720,7 +720,7 @@ impl State {
             .as_ref()
             .ok_or_else(|| "no client open".to_owned())?;
         if let Some(index) = self.find_tree_entry(key)
-            && let Some(entry) = self.tree.entries.get(index)
+            && let Some(entry) = self.tree.entry(index)
         {
             return records.read_held(&entry.held).map(Arc::new);
         }
@@ -736,12 +736,16 @@ impl State {
     }
 
     pub(crate) fn find_tree_entry(&self, key: &EditKey) -> Option<usize> {
-        self.tree.entries.iter().position(|entry| {
-            let archive = entry.archive.map_or_else(
-                || LOOSE.to_owned(),
-                |idx| self.tree.archives.get(idx).cloned().unwrap_or_default(),
-            );
-            archive == key.archive && entry.slashed() == key.entry && entry.type_id == key.type_id
+        (0..self.tree.total_entries()).find(|&idx| {
+            self.tree.entry(idx).is_some_and(|entry| {
+                let archive = entry.archive.map_or_else(
+                    || LOOSE.to_owned(),
+                    |idx| self.tree.archives.get(idx).cloned().unwrap_or_default(),
+                );
+                archive == key.archive
+                    && entry.slashed() == key.entry
+                    && entry.type_id == key.type_id
+            })
         })
     }
 

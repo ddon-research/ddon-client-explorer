@@ -30,7 +30,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 /// Classes routed to the Table pane in addition to every `Family::Tbl2` and `Family::Xfs` class.
-pub const TABLE_CLASSES: [&str; 23] = [
+pub const TABLE_CLASSES: [&str; 24] = [
     "rGUIMessage",
     "rMsgSet",
     "rQuestTextData",
@@ -38,6 +38,7 @@ pub const TABLE_CLASSES: [&str; 23] = [
     "rStageList",
     "rStageInfo",
     "rStageAdjoinList",
+    "rLayout",
     "rItemList",
     "rNpcLedgerList",
     "rOmParamTable",
@@ -397,8 +398,13 @@ pub(crate) fn ogg_loop_range(ogg: &[u8]) -> Option<(usize, usize)> {
 }
 
 /// Renders the Table pane for the currently selected record.
-pub fn table_tab(state: &mut State, handlers: &mut HandlerState, ui: &mut Ui) {
-    table_ui::tab(state, &mut handlers.table, ui);
+pub fn table_tab(
+    state: &mut State,
+    handlers: &mut HandlerState,
+    request: &mut Option<crate::ui::Request>,
+    ui: &mut Ui,
+) {
+    table_ui::tab(state, &mut handlers.table, request, ui);
 }
 
 /// Renders the Inspector pane for the currently selected record.

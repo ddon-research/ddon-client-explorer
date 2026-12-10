@@ -41,6 +41,7 @@ pub mod palette;
 pub mod pick;
 pub mod picture;
 pub mod screen2d;
+pub mod search;
 pub mod sound;
 pub mod stage_scene;
 pub mod state;

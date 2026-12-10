@@ -4,9 +4,10 @@
 use super::io_dispatch;
 use super::{Explorer, Pane, Request};
 use crate::palette::{
-    self, Action, ExportAction, FileShown, ImportAction, Item, Line, Searched, Selection,
+    self, Action, ExportAction, FileShown, ImportAction, Item, Line, Mode, Searched, Selection,
     StageShown,
 };
+use crate::search::{ContentIndexState, ContentSearchResult};
 use crate::state::State;
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, ScrollArea, TextEdit, Ui};
 
@@ -19,6 +20,8 @@ pub(super) struct PaletteShown {
     /// The lines listed, and what they were listed for: the query, the tree's and the
     /// catalogue's sizes.
     lines: Option<((String, usize, usize), Vec<Line>)>,
+    /// Cached global content search hits for `Mode::Content`.
+    content_hits: Option<((String, usize), Vec<ContentSearchResult>)>,
     /// The line Enter runs, by its place in the lines.
     highlight: usize,
     /// Whether the query input should take focus on the next frame (set once on open).
@@ -28,9 +31,15 @@ pub(super) struct PaletteShown {
 impl PaletteShown {
     /// A freshly opened palette requesting input focus once.
     pub(super) const fn open() -> Self {
+        Self::with_query(String::new())
+    }
+
+    /// A freshly opened palette prefilled with `query`.
+    pub(super) const fn with_query(query: String) -> Self {
         Self {
-            query: String::new(),
+            query,
             lines: None,
+            content_hits: None,
             highlight: 0,
             needs_focus: true,
         }
@@ -38,7 +47,25 @@ impl PaletteShown {
 
     /// The lines of the query: listed again where the query, the tree or the catalogue
     /// changed, each action's refusal taken anew.
-    fn list(&mut self, state: &State) {
+    fn list(&mut self, state: &mut State) {
+        let (mode, text) = palette::mode(&self.query);
+        if mode == Mode::Content {
+            state.ensure_content_index();
+            let count = match &state.content_index {
+                ContentIndexState::Ready(idx) => idx.len(),
+                _ => 0,
+            };
+            let key = (text.to_owned(), count);
+            if self.content_hits.as_ref().is_none_or(|(k, _)| *k != key) {
+                let results = match &state.content_index {
+                    ContentIndexState::Ready(idx) => idx.search(text, LISTED),
+                    _ => Vec::new(),
+                };
+                self.content_hits = Some((key, results));
+                self.highlight = 0;
+            }
+            return;
+        }
         let key = (
             self.query.clone(),
             state.tree.entries.len(),
@@ -100,7 +127,7 @@ fn selection(state: &State) -> Selection<'_> {
         } else {
             StageShown::None
         },
-        filtered: !state.filter.is_empty(),
+        filtered: !state.filter.is_empty() || state.include_other_files,
         text_read: matches!(state.text, Some(Ok(_))),
     }
 }
@@ -134,6 +161,9 @@ impl Explorer {
         }
         if self.palette.is_none() {
             self.navigation_shortcuts(ui);
+            if self.try_scoped_text_find(ui) {
+                return;
+            }
         }
         // A shortcut matches with more modifiers held than it names, so those naming more
         // are taken first.
@@ -195,18 +225,41 @@ impl Explorer {
         if ui.input(|input| input.key_pressed(Key::Escape)) {
             if self.show_shortcuts_help {
                 self.show_shortcuts_help = false;
-            } else if !self.state.filter.is_empty() {
+            } else if self.state.view_state.text_search_open {
+                self.state.view_state.text_search_open = false;
+            } else if !self.state.filter.is_empty() || self.state.include_other_files {
                 self.clear_filters();
             }
         }
+    }
+
+    fn try_scoped_text_find(&mut self, ui: &Ui) -> bool {
+        let active_is_text = active_focused_pane(&self.dock) == Some(Pane::Text);
+        let text_ready = self.state.selected.is_some()
+            && (self.state.edits.draft.is_some() || matches!(self.state.text, Some(Ok(_))));
+        if !(active_is_text && text_ready) {
+            return false;
+        }
+        let find = KeyboardShortcut::new(Modifiers::COMMAND, Key::F);
+        if ui.input_mut(|input| input.consume_shortcut(&find)) {
+            self.state.view_state.text_search_open = true;
+            self.state.view_state.text_search_focus = true;
+            return true;
+        }
+        false
     }
 
     pub(super) fn show_palette(&mut self) {
         self.palette = Some(PaletteShown::open());
     }
 
+    pub(super) fn show_content_search_palette(&mut self) {
+        self.palette = Some(PaletteShown::with_query("? ".to_owned()));
+    }
+
     pub(super) fn clear_filters(&mut self) {
         self.state.filter = crate::tree::Filter::default();
+        self.state.include_other_files = false;
         self.search_debounce.cancel();
         self.state.lay_out();
     }
@@ -215,24 +268,23 @@ impl Explorer {
         let Some(shown) = &mut self.palette else {
             return;
         };
+        shown.list(&mut self.state);
+        let is_content_mode = palette::mode(&shown.query).0 == Mode::Content;
+        if is_content_mode {
+            self.draw_content_palette_window(ui);
+            return;
+        }
         let mut chosen = None;
         let mut close = false;
-        shown.list(&self.state);
         let PaletteShown {
             query,
             lines,
             highlight,
             needs_focus,
+            ..
         } = shown;
         let lines: &[Line] = lines.as_ref().map_or(&[], |(_, lines)| lines);
-        let (up, down, enter, escape) = ui.input(|input| {
-            (
-                input.key_pressed(Key::ArrowUp),
-                input.key_pressed(Key::ArrowDown),
-                input.key_pressed(Key::Enter),
-                input.key_pressed(Key::Escape),
-            )
-        });
+        let (up, down, enter, escape) = palette_keys(ui);
         let moved = up || down;
         if down && *highlight + 1 < lines.len() {
             *highlight += 1;
@@ -245,7 +297,8 @@ impl Explorer {
             .collapsible(false)
             .show(ui.ctx(), |ui| {
                 let edit = ui.add(
-                    TextEdit::singleline(query).hint_text("A path, > an action, @ a game object"),
+                    TextEdit::singleline(query)
+                        .hint_text("A path, > an action, @ a game object, ? content string"),
                 );
                 edit.clone().accessible_name("Palette query");
                 if *needs_focus {
@@ -298,6 +351,73 @@ impl Explorer {
         }
     }
 
+    fn draw_content_palette_window(&mut self, ui: &Ui) {
+        let Some(shown) = &mut self.palette else {
+            return;
+        };
+        let (up, down, enter, escape) = palette_keys(ui);
+        let moved = up || down;
+        let hits: Vec<ContentSearchResult> = shown
+            .content_hits
+            .as_ref()
+            .map_or_else(Vec::new, |(_, r)| r.clone());
+        if down && shown.highlight + 1 < hits.len() {
+            shown.highlight += 1;
+        }
+        if up {
+            shown.highlight = shown.highlight.saturating_sub(1);
+        }
+        let highlight = shown.highlight;
+        let mut picked: Option<ContentSearchResult> = None;
+        egui::Window::new("Command palette")
+            .collapsible(false)
+            .show(ui.ctx(), |ui| {
+                let edit = ui.add(
+                    TextEdit::singleline(&mut shown.query)
+                        .hint_text("A path, > an action, @ a game object, ? content string"),
+                );
+                edit.clone().accessible_name("Palette query");
+                if shown.needs_focus {
+                    edit.request_focus();
+                    shown.needs_focus = false;
+                }
+                draw_content_palette_body(
+                    &self.state.content_index,
+                    &shown.query,
+                    &hits,
+                    highlight,
+                    moved,
+                    &mut picked,
+                    ui,
+                );
+                if enter
+                    && picked.is_none()
+                    && let Some(hit) = hits.get(highlight)
+                {
+                    picked = Some(hit.clone());
+                }
+            });
+        if let Some(hit) = picked {
+            self.palette = None;
+            self.jump_to_content_hit(&hit);
+        } else if escape {
+            self.palette = None;
+        }
+    }
+
+    fn jump_to_content_hit(&mut self, hit: &ContentSearchResult) {
+        self.state.reveal(hit.entry_index);
+        self.state.select(hit.entry_index);
+        if crate::handlers::shows_table(hit.class) {
+            self.handlers
+                .table
+                .request_row_jump(hit.entry_path.clone(), hit.row_index);
+            self.show_pane(Pane::Table);
+        } else {
+            self.show_pane(Pane::Text);
+        }
+    }
+
     /// Runs `item`, and takes it as the latest run.
     fn run(&mut self, item: Item, ctx: &egui::Context) {
         self.state.recent.ran(item);
@@ -325,6 +445,7 @@ impl Explorer {
                 self.show_pane(Pane::Tree);
                 self.find_path = true;
             }
+            Action::SearchContent => self.show_content_search_palette(),
             Action::Show(pane) => self.show_pane(pane),
             Action::ShowStage => {
                 self.state.view_stage();
@@ -390,9 +511,82 @@ impl Explorer {
         }
     }
 
-    fn show_pane(&mut self, pane: Pane) {
+    pub(super) fn show_pane(&mut self, pane: Pane) {
         if let Some(found) = self.dock.find_tab(&pane) {
             let _ = self.dock.set_active_tab(found);
+        }
+    }
+}
+
+fn palette_keys(ui: &Ui) -> (bool, bool, bool, bool) {
+    ui.input(|input| {
+        (
+            input.key_pressed(Key::ArrowUp),
+            input.key_pressed(Key::ArrowDown),
+            input.key_pressed(Key::Enter),
+            input.key_pressed(Key::Escape),
+        )
+    })
+}
+
+fn active_focused_pane(dock: &egui_dock::DockState<Pane>) -> Option<Pane> {
+    let leaf_loc = dock.focused_leaf()?;
+    let leaf = dock[leaf_loc.surface][leaf_loc.node].get_leaf()?;
+    leaf.tabs.get(leaf.active.0).copied()
+}
+
+fn draw_content_palette_body(
+    index_state: &ContentIndexState,
+    query: &str,
+    hits: &[ContentSearchResult],
+    highlight: usize,
+    moved: bool,
+    picked: &mut Option<ContentSearchResult>,
+    ui: &mut Ui,
+) {
+    match index_state {
+        ContentIndexState::Idle => {
+            ui.label("Open a client to search content strings.");
+        }
+        ContentIndexState::Building(progress) => {
+            let done = progress.done.load(std::sync::atomic::Ordering::Acquire);
+            let total = progress.total.load(std::sync::atomic::Ordering::Acquire);
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(format!("Indexing content strings ({done}/{total})..."));
+            });
+        }
+        ContentIndexState::Ready(index) => {
+            let (_, term) = palette::mode(query);
+            if term.is_empty() {
+                ui.label(format!(
+                    "{} indexed strings across {} files; type to search",
+                    index.indexed_strings, index.scanned_files
+                ));
+                return;
+            }
+            if hits.is_empty() {
+                ui.label("No indexed content matches");
+                return;
+            }
+            ScrollArea::vertical()
+                .id_salt("palette_content_results")
+                .max_height(360.0)
+                .show(ui, |ui| {
+                    for (at, hit) in hits.iter().enumerate() {
+                        let line = format!(
+                            "{} | {} | {}",
+                            hit.entry_path, hit.key_or_index, hit.snippet
+                        );
+                        let resp = ui.selectable_label(at == highlight, line);
+                        if moved && at == highlight {
+                            resp.scroll_to_me(None);
+                        }
+                        if resp.clicked() {
+                            *picked = Some(hit.clone());
+                        }
+                    }
+                });
         }
     }
 }

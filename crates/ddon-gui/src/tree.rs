@@ -8,6 +8,9 @@ use ddon_client::index::{ArchiveIndex, Held};
 use globset::{Glob, GlobMatcher};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+/// Fallback class label assigned to loose or archived files whose extension has no catalog class.
+pub const OTHER_CLASS: &str = "Other";
+
 /// One record of the tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Entry {
@@ -46,10 +49,15 @@ pub struct Tree {
     /// The records and loose files whose extension names a class, sorted by path, extension
     /// and archive, the loose files first.
     pub entries: Vec<Entry>,
+    /// Records and loose files whose extension has no catalog class, sorted by path,
+    /// extension and archive.
+    pub other_entries: Vec<Entry>,
     /// Every archive of the index, by name.
     pub archives: Vec<String>,
-    /// The records left out, counted by extension.
+    /// The archive records left out, counted by extension.
     pub skipped: BTreeMap<String, usize>,
+    /// Loose non-class files left out by default, counted by extension.
+    pub loose_skipped: BTreeMap<String, usize>,
     /// Each record's place in `entries`, by its archive's place in `archives` and its place
     /// in the archive's table.
     records: BTreeMap<(usize, usize), usize>,
@@ -67,86 +75,106 @@ enum TypeClass {
     },
 }
 
+fn sort_entries(entries: &mut [Entry]) {
+    entries.sort_by(|a, b| {
+        (&a.path, &a.extension, a.archive)
+            .cmp(&(&b.path, &b.extension, b.archive))
+            .then_with(|| match (&a.held, &b.held) {
+                (Held::Record(ha), Held::Record(hb)) => {
+                    (ha.archive, ha.record).cmp(&(hb.archive, hb.record))
+                }
+                _ => std::cmp::Ordering::Equal,
+            })
+    });
+}
+
+fn classify_type(by_type: &mut HashMap<u32, TypeClass>, type_id: u32) -> &mut TypeClass {
+    by_type.entry(type_id).or_insert_with(|| {
+        if let Some(dti_class) = dti::class_of(type_id)
+            && let Some(info) = catalog::by_extension(dti_class.extension)
+        {
+            return TypeClass::Kept {
+                extension: info.extension,
+                class: info.class,
+            };
+        }
+        let extension = dti::extension_of(type_id);
+        if let Some(info) = catalog::by_extension(&extension) {
+            TypeClass::Kept {
+                extension: info.extension,
+                class: info.class,
+            }
+        } else {
+            TypeClass::Skipped {
+                extension,
+                count: 0,
+            }
+        }
+    })
+}
+
 impl Tree {
     /// The tree of `index`.
     pub fn of(index: &ArchiveIndex) -> Self {
         let archives: Vec<String> = index.archives().into_iter().map(str::to_owned).collect();
         let archive_count = archives.len();
         let mut entries = Vec::with_capacity(index.records() + index.loose().len());
+        let mut other_entries = Vec::new();
         let mut by_type: HashMap<u32, TypeClass> = HashMap::new();
         for holder in index.entries() {
             let type_id = holder.info.type_id;
-            let kind = by_type.entry(type_id).or_insert_with(|| {
-                if let Some(dti_class) = dti::class_of(type_id)
-                    && let Some(info) = catalog::by_extension(dti_class.extension)
-                {
-                    return TypeClass::Kept {
-                        extension: info.extension,
-                        class: info.class,
-                    };
-                }
-                let extension = dti::extension_of(type_id);
-                if let Some(info) = catalog::by_extension(&extension) {
-                    TypeClass::Kept {
-                        extension: info.extension,
-                        class: info.class,
-                    }
-                } else {
-                    TypeClass::Skipped {
-                        extension,
-                        count: 0,
-                    }
-                }
-            });
-            match kind {
-                TypeClass::Kept { extension, class } => {
-                    entries.push(Entry {
+            let archive = (holder.archive < archive_count).then_some(holder.archive);
+            match classify_type(&mut by_type, type_id) {
+                TypeClass::Kept { extension, class } => entries.push(Entry {
+                    path: holder.info.path_text(),
+                    extension: (*extension).to_owned(),
+                    class,
+                    type_id,
+                    archive,
+                    held: Held::Record(*holder),
+                }),
+                TypeClass::Skipped { extension, count } => {
+                    *count += 1;
+                    other_entries.push(Entry {
                         path: holder.info.path_text(),
-                        extension: (*extension).to_owned(),
-                        class,
+                        extension: extension.clone(),
+                        class: OTHER_CLASS,
                         type_id,
-                        archive: (holder.archive < archive_count).then_some(holder.archive),
+                        archive,
                         held: Held::Record(*holder),
                     });
                 }
-                TypeClass::Skipped { count, .. } => {
-                    *count += 1;
-                }
             }
         }
-        let mut skipped: BTreeMap<String, usize> = BTreeMap::new();
-        for kind in by_type.into_values() {
-            if let TypeClass::Skipped { extension, count } = kind
-                && count > 0
-            {
-                *skipped.entry(extension).or_default() += count;
-            }
-        }
-        entries.extend(index.loose().iter().filter_map(|name| loose(name)));
-        entries.sort_by(|a, b| {
-            (&a.path, &a.extension, a.archive)
-                .cmp(&(&b.path, &b.extension, b.archive))
-                .then_with(|| match (&a.held, &b.held) {
-                    (Held::Record(ha), Held::Record(hb)) => {
-                        (ha.archive, ha.record).cmp(&(hb.archive, hb.record))
-                    }
-                    _ => std::cmp::Ordering::Equal,
-                })
-        });
-        let records = entries
-            .iter()
-            .enumerate()
-            .filter_map(|(at, entry)| match &entry.held {
-                Held::Record(holder) => Some(((holder.archive, holder.record), at)),
-                Held::Loose(_) => None,
-            })
-            .collect();
+        let skipped = collect_skipped_counts(by_type);
+        let loose_skipped = collect_loose(index.loose(), &mut entries, &mut other_entries);
+        sort_entries(&mut entries);
+        sort_entries(&mut other_entries);
+        let records = index_records(&entries);
         Self {
             entries,
+            other_entries,
             archives,
             skipped,
+            loose_skipped,
             records,
         }
+    }
+
+    /// Returns the entry at `index`, spanning [`Tree::entries`] followed by [`Tree::other_entries`].
+    #[must_use]
+    pub fn entry(&self, index: usize) -> Option<&Entry> {
+        if index < self.entries.len() {
+            self.entries.get(index)
+        } else {
+            self.other_entries.get(index - self.entries.len())
+        }
+    }
+
+    /// Total number of entries across class-known and non-class entries.
+    #[must_use]
+    pub const fn total_entries(&self) -> usize {
+        self.entries.len() + self.other_entries.len()
     }
 
     /// The place in [`Tree::entries`] of record `record` of the archive `archive`, where the
@@ -201,14 +229,59 @@ impl Tree {
     ///
     /// The filter's glob does not parse.
     pub fn matching(&self, filter: &Filter) -> Result<Vec<usize>, globset::Error> {
+        self.matching_with(filter, false)
+    }
+
+    /// The records `filter` keeps, optionally including non-class entries from
+    /// [`Tree::other_entries`] (sorted into unified path order).
+    ///
+    /// # Errors
+    ///
+    /// The filter's glob does not parse.
+    pub fn matching_with(
+        &self,
+        filter: &Filter,
+        include_other: bool,
+    ) -> Result<Vec<usize>, globset::Error> {
         let matcher = Matcher::of(filter, &self.archives)?;
-        Ok(self
+        let mut kept: Vec<usize> = self
             .entries
             .iter()
             .enumerate()
             .filter(|(_, entry)| matcher.keeps(entry))
             .map(|(at, _)| at)
-            .collect())
+            .collect();
+        if include_other {
+            let offset = self.entries.len();
+            kept.extend(
+                self.other_entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, entry)| matcher.keeps(entry))
+                    .map(|(at, _)| offset + at),
+            );
+            kept.sort_by(|&a, &b| {
+                let ea = self.entry(a);
+                let eb = self.entry(b);
+                ea.map(|e| (&e.path, &e.extension, e.archive))
+                    .cmp(&eb.map(|e| (&e.path, &e.extension, e.archive)))
+            });
+        }
+        Ok(kept)
+    }
+
+    /// All entry indices in `matching` located inside `folder` (backslash-delimited path prefix).
+    #[must_use]
+    pub fn entries_under_folder(&self, matching: &[usize], folder: &str) -> Vec<usize> {
+        let prefix = format!("{folder}\\");
+        matching
+            .iter()
+            .copied()
+            .filter(|&at| {
+                self.entry(at)
+                    .is_some_and(|entry| entry.path.starts_with(&prefix))
+            })
+            .collect()
     }
 
     /// The rows of the records `matching` keeps: each folder once, before its contents, and a
@@ -218,7 +291,7 @@ impl Tree {
         let mut rows = Vec::new();
         let mut stack: Vec<&str> = Vec::new();
         for &at in matching {
-            let Some(entry) = self.entries.get(at) else {
+            let Some(entry) = self.entry(at) else {
                 continue;
             };
             let parts: Vec<&str> = entry.path.split('\\').collect();
@@ -267,6 +340,66 @@ fn loose(name: &str) -> Option<Entry> {
         archive: None,
         held: Held::Loose(name.to_owned()),
     })
+}
+
+fn loose_other(name: &str) -> Entry {
+    let (stem, extension) = name
+        .rsplit_once('.')
+        .map_or((name, ""), |(stem, ext)| (stem, ext));
+    Entry {
+        path: stem.replace('/', "\\"),
+        extension: extension.to_owned(),
+        class: OTHER_CLASS,
+        type_id: 0,
+        archive: None,
+        held: Held::Loose(name.to_owned()),
+    }
+}
+
+fn collect_skipped_counts(by_type: HashMap<u32, TypeClass>) -> BTreeMap<String, usize> {
+    let mut skipped = BTreeMap::new();
+    for kind in by_type.into_values() {
+        if let TypeClass::Skipped { extension, count } = kind
+            && count > 0
+        {
+            *skipped.entry(extension).or_default() += count;
+        }
+    }
+    skipped
+}
+
+fn collect_loose(
+    loose_names: &[String],
+    entries: &mut Vec<Entry>,
+    other_entries: &mut Vec<Entry>,
+) -> BTreeMap<String, usize> {
+    let mut loose_skipped = BTreeMap::new();
+    for name in loose_names {
+        if let Some(entry) = loose(name) {
+            entries.push(entry);
+        } else {
+            let entry = loose_other(name);
+            let ext = if entry.extension.is_empty() {
+                "(none)".to_owned()
+            } else {
+                entry.extension.clone()
+            };
+            *loose_skipped.entry(ext).or_default() += 1;
+            other_entries.push(entry);
+        }
+    }
+    loose_skipped
+}
+
+fn index_records(entries: &[Entry]) -> BTreeMap<(usize, usize), usize> {
+    entries
+        .iter()
+        .enumerate()
+        .filter_map(|(at, entry)| match &entry.held {
+            Held::Record(holder) => Some(((holder.archive, holder.record), at)),
+            Held::Loose(_) => None,
+        })
+        .collect()
 }
 
 /// Which folders are open.

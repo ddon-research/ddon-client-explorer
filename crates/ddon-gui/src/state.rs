@@ -23,6 +23,7 @@ mod game;
 mod map;
 mod opener;
 mod stage;
+mod ux_jobs;
 use ddon_client::Platform;
 use ddon_client::container::Cipher;
 use ddon_client::index::ClientBuild;
@@ -98,6 +99,10 @@ pub enum Message {
     MapTile(u64, usize, usize, Result<Arc<picture::Rgba>, String>),
     /// An edit-buffer I/O or file-import message from the composition root.
     Edit(crate::edit::EditMessage),
+    /// Completed background global content search index.
+    ContentIndexed(u64, Arc<crate::search::ContentIndex>),
+    /// Completed background item icon thumbnail decode.
+    ItemIcon(u64, u16, Option<Arc<picture::Rgba>>),
 }
 
 /// The records a filter keeps and the rows they make.
@@ -129,6 +134,13 @@ enum CatalogueLoad {
     Running,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum TextAsk {
+    #[default]
+    Idle,
+    Asked,
+}
+
 /// What the window holds, apart from its docking.
 pub struct State {
     pub(super) spawn: Spawn,
@@ -158,6 +170,8 @@ pub struct State {
     client_build: ClientBuild,
     /// The tree's filter.
     pub filter: Filter,
+    /// Whether non-class client files (`Tree::other_entries`) are shown in the tree.
+    pub include_other_files: bool,
     /// The folders open while no filter is set.
     pub open_folders: BTreeSet<String>,
     /// The records the filter keeps.
@@ -167,12 +181,15 @@ pub struct State {
     /// Why the filter does not apply, where it does not.
     pub filter_error: Option<String>,
     laid: u64,
+    /// Global content search index state.
+    pub content_index: crate::search::ContentIndexState,
+    content_index_cancel: CancelToken,
     /// The record selected.
     pub selected: Option<Selected>,
     selection: u64,
     /// The selected record's text, once read.
     pub text: Option<Result<String, String>>,
-    text_asked: bool,
+    text_asked: TextAsk,
     text_ask: u64,
     /// The hex tab's page.
     pub hex_page: usize,
@@ -250,15 +267,18 @@ impl State {
                 number: None,
             },
             filter: Filter::default(),
+            include_other_files: false,
             open_folders: BTreeSet::new(),
             matching: Vec::new(),
             rows: Vec::new(),
             filter_error: None,
             laid: 0,
+            content_index: crate::search::ContentIndexState::Idle,
+            content_index_cancel: CancelToken::new(),
             selected: None,
             selection: 0,
             text: None,
-            text_asked: false,
+            text_asked: TextAsk::Idle,
             text_ask: 0,
             hex_page: 0,
             dependencies: None,
@@ -320,6 +340,14 @@ impl State {
     pub fn cancel_jobs(&mut self) {
         self.client_cancel.cancel();
         self.client_cancel = CancelToken::new();
+        self.content_index_cancel.cancel();
+        self.content_index_cancel = CancelToken::new();
+        if matches!(
+            self.content_index,
+            crate::search::ContentIndexState::Building(_)
+        ) {
+            self.content_index = crate::search::ContentIndexState::Idle;
+        }
         self.screen_rastering = Arc::new(AtomicUsize::new(0));
         self.rescanning = false;
         self.catalogue_load = CatalogueLoad::Idle;
@@ -367,6 +395,10 @@ impl State {
     pub fn open(&mut self, client: Client) {
         self.client_cancel.cancel();
         self.client_cancel = CancelToken::new();
+        self.content_index_cancel.cancel();
+        self.content_index_cancel = CancelToken::new();
+        self.content_index = crate::search::ContentIndexState::Idle;
+        self.include_other_files = false;
         self.screen_rastering = Arc::new(AtomicUsize::new(0));
         self.generation += 1;
         let generation = self.generation;
@@ -447,14 +479,9 @@ impl State {
                 self.rescanning = false;
                 self.indexed(indexed, true);
             }
-            Message::Filtered(laid, result) if laid == self.laid => match result {
-                Ok(laid) => {
-                    self.matching = laid.matching;
-                    self.rows = laid.rows;
-                    self.filter_error = None;
-                }
-                Err(why) => self.filter_error = Some(why),
-            },
+            Message::Filtered(laid, result) if laid == self.laid => {
+                self.take_filtered(result);
+            }
             Message::Read(selection, selected) if selection == self.selection => {
                 let key = content::key_of(&selected.entry);
                 let own = selected.own_archive();
@@ -497,6 +524,9 @@ impl State {
             }
             Message::Sounds(selection, sounds) if selection == self.selection => {
                 self.sounds = Asked::Built(sounds);
+            }
+            Message::ContentIndexed(generation, index) if generation == self.generation => {
+                self.content_index = crate::search::ContentIndexState::Ready(index);
             }
             _ => {}
         }
@@ -550,6 +580,7 @@ impl State {
         let laid = self.laid;
         let tree = Arc::clone(&self.tree);
         let filter = self.filter.clone();
+        let include_other = self.include_other_files;
         let folders = if filter.is_empty() {
             Folders::Open(self.open_folders.clone())
         } else {
@@ -557,7 +588,7 @@ impl State {
         };
         self.run(move |sender| {
             let result = tree
-                .matching(&filter)
+                .matching_with(&filter, include_other)
                 .map(|matching| Laid {
                     rows: tree.rows(&matching, &folders),
                     matching,
@@ -577,7 +608,7 @@ impl State {
 
     /// Opens every folder above the record `entry`, so its row shows.
     pub fn reveal(&mut self, entry: usize) {
-        let Some(found) = self.tree.entries.get(entry) else {
+        let Some(found) = self.tree.entry(entry) else {
             return;
         };
         let parts: Vec<&str> = found.path.split('\\').collect();
@@ -610,13 +641,13 @@ impl State {
     pub(crate) fn forget_text(&mut self) {
         self.text_ask += 1;
         self.text = None;
-        self.text_asked = false;
+        self.text_asked = TextAsk::Idle;
     }
 
     /// Selects the record `entry` and records it in navigation history: its bytes are read
     /// once, on a worker.
     pub fn select(&mut self, entry: usize) {
-        if self.records.is_none() || self.tree.entries.get(entry).is_none() {
+        if self.records.is_none() || self.tree.entry(entry).is_none() {
             return;
         }
         self.edits.pending_reselect = None;
@@ -641,8 +672,7 @@ impl State {
     }
 
     pub(crate) fn select_entry(&mut self, entry: usize) {
-        let (Some(records), Some(found)) =
-            (self.records.clone(), self.tree.entries.get(entry).cloned())
+        let (Some(records), Some(found)) = (self.records.clone(), self.tree.entry(entry).cloned())
         else {
             return;
         };
@@ -674,13 +704,13 @@ impl State {
 
     /// Asks for the selected record's text, where it is not asked yet.
     pub fn want_text(&mut self) {
-        if self.text_asked {
+        if self.text_asked == TextAsk::Asked {
             return;
         }
         let (Some(selected), Some(records)) = (self.selected.clone(), self.records.clone()) else {
             return;
         };
-        self.text_asked = true;
+        self.text_asked = TextAsk::Asked;
         let ask = self.text_ask;
         let build = self.client_build;
         let translating = self.translating.clone();
@@ -763,35 +793,6 @@ impl State {
         self.run(move |sender| {
             let images = picture.images(level).map(Arc::new);
             let _ = sender.send(Message::Level(selection, level, images));
-        });
-    }
-
-    /// Reads the references of the dependency at `path` (child places from the root) on a
-    /// worker. The root's come from the selected record's bytes; any other's from one read
-    /// of its file.
-    pub fn expand(&mut self, path: &[usize]) {
-        let (Some(records), Some(root)) = (self.records.clone(), self.dependencies.as_ref()) else {
-            return;
-        };
-        let Some(dependency) = content::at_path_ref(root, path) else {
-            return;
-        };
-        if dependency.children.is_some() {
-            return;
-        }
-        let key = dependency.node.key.clone();
-        let selection = self.selection;
-        let own = content::expand_own(self.selected.as_ref(), path, dependency);
-        let path = path.to_vec();
-        let layout = self.client_build().layout();
-        let bytes = path
-            .is_empty()
-            .then(|| self.selected.as_ref().and_then(|s| s.bytes.clone().ok()))
-            .flatten();
-        self.run(move |sender| {
-            let slice = bytes.as_deref().map(Vec::as_slice);
-            let children = content::expand_node(&records, &key, slice, own.as_deref(), layout);
-            let _ = sender.send(Message::Children(selection, path, children));
         });
     }
 }

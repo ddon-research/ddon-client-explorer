@@ -5,9 +5,10 @@ use crate::client::BuildShown;
 use crate::content::{self, Dependency};
 use crate::state::{State, Translating};
 use crate::tree::{self, Row};
-use crate::ux::{self, ErrorBanner, Severity};
+use crate::ux::{self, ErrorBanner, Severity, text_nav};
 use crate::view3d::Drawing;
-use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
+use eframe::egui::text::LayoutJob;
+use eframe::egui::{self, Color32, FontId, Key, ScrollArea, TextEdit, TextFormat, Ui};
 
 /// The status bar: build, counts, cache, translation, selected record info, GPU adapter and
 /// active job progress.
@@ -202,29 +203,169 @@ fn nothing_selected(ui: &mut Ui) {
     ui.label("No record selected");
 }
 
-/// The Text tab.
+/// The Text tab with line numbers, virtualized scrolling, and scoped search highlight.
 pub(crate) fn text(state: &mut State, ui: &mut Ui) {
     if state.selected.is_none() {
         nothing_selected(ui);
         return;
     }
     state.want_text();
-    match &state.text {
-        None => {
-            ui.spinner();
-        }
-        Some(Ok(text)) => {
+    let Some(result) = state.text.clone() else {
+        ui.spinner();
+        return;
+    };
+    match result {
+        Ok(text) => {
             if ui.button("Copy text").clicked() {
                 ui.ctx().copy_text(text.clone());
             }
-            ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-                ui.monospace(text.as_str());
-            });
+            draw_numbered_text(state, &text, ui);
         }
-        Some(Err(why)) => {
+        Err(why) => {
             ErrorBanner::show(ui, Severity::Error, &format!("Refused: {why}"));
         }
     }
+}
+
+fn draw_numbered_text(state: &mut State, text: &str, ui: &mut Ui) {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let matches =
+        if state.view_state.text_search_open && !state.view_state.text_search_query.is_empty() {
+            text_nav::find_text_matches(text, &state.view_state.text_search_query)
+        } else {
+            Vec::new()
+        };
+    let active_match_idx =
+        (!matches.is_empty()).then(|| state.view_state.text_search_current.min(matches.len() - 1));
+    let row_height = ui.text_style_height(&egui::TextStyle::Monospace).max(16.0);
+    let digits = lines.len().max(1).to_string().len().max(3);
+    let mut scroll_target = state.view_state.text_jump_line.take();
+    if scroll_target.is_some() {
+        state.view_state.text_highlighted_line = scroll_target;
+    }
+    if std::mem::take(&mut state.view_state.text_search_scroll) == crate::ux::PendingScroll::ToMatch
+        && let Some(m_idx) = active_match_idx
+        && let Some(m) = matches.get(m_idx)
+    {
+        scroll_target = Some(m.line);
+        state.view_state.text_highlighted_line = Some(m.line);
+    }
+    let mut scroll = ScrollArea::both()
+        .id_salt("text_doc_scroll")
+        .auto_shrink(false);
+    if let Some(target_line) = scroll_target {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "bounded pixel scroll offset for line index"
+        )]
+        let offset = (target_line as f32) * (row_height + ui.spacing().item_spacing.y);
+        scroll = scroll.vertical_scroll_offset(offset.max(0.0));
+    }
+    let highlighted_line = state.view_state.text_highlighted_line;
+    let font_id = egui::TextStyle::Monospace.resolve(ui.style());
+    let text_color = ui.visuals().text_color();
+    let gutter_color = ui.visuals().weak_text_color();
+    scroll.show_rows(ui, row_height, lines.len(), |ui, range| {
+        for line_idx in range {
+            let line = lines
+                .get(line_idx)
+                .map_or("", |s| s.strip_suffix('\r').unwrap_or(s));
+            let line_bg = if highlighted_line == Some(line_idx) {
+                Some(Color32::from_rgba_unmultiplied(70, 125, 210, 45))
+            } else {
+                None
+            };
+            let job = build_text_line_job(
+                line_idx,
+                digits,
+                line,
+                &matches,
+                active_match_idx,
+                &font_id,
+                text_color,
+                gutter_color,
+                line_bg,
+            );
+            ui.label(job);
+        }
+    });
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "per-line LayoutJob formatting for line gutter and search highlights"
+)]
+fn build_text_line_job(
+    line_idx: usize,
+    digits: usize,
+    line: &str,
+    matches: &[text_nav::TextMatch],
+    active_match_idx: Option<usize>,
+    font_id: &FontId,
+    text_color: Color32,
+    gutter_color: Color32,
+    line_bg: Option<Color32>,
+) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    let gutter = format!("{:>digits$} | ", line_idx + 1);
+    job.append(
+        &gutter,
+        0.0,
+        TextFormat {
+            font_id: font_id.clone(),
+            color: gutter_color,
+            background: line_bg.unwrap_or(Color32::TRANSPARENT),
+            ..Default::default()
+        },
+    );
+    let mut cursor = 0usize;
+    for (m_idx, m) in matches.iter().enumerate() {
+        if m.line != line_idx || m.line_byte_start < cursor || m.line_byte_end > line.len() {
+            continue;
+        }
+        if m.line_byte_start > cursor {
+            job.append(
+                &line[cursor..m.line_byte_start],
+                0.0,
+                TextFormat {
+                    font_id: font_id.clone(),
+                    color: text_color,
+                    background: line_bg.unwrap_or(Color32::TRANSPARENT),
+                    ..Default::default()
+                },
+            );
+        }
+        let is_active = active_match_idx == Some(m_idx);
+        let bg = if is_active {
+            Color32::from_rgb(225, 135, 35)
+        } else {
+            Color32::from_rgb(160, 140, 40)
+        };
+        job.append(
+            &line[m.line_byte_start..m.line_byte_end],
+            0.0,
+            TextFormat {
+                font_id: font_id.clone(),
+                color: Color32::BLACK,
+                background: bg,
+                ..Default::default()
+            },
+        );
+        cursor = m.line_byte_end;
+    }
+    if cursor < line.len() {
+        job.append(
+            &line[cursor..],
+            0.0,
+            TextFormat {
+                font_id: font_id.clone(),
+                color: text_color,
+                background: line_bg.unwrap_or(Color32::TRANSPARENT),
+                ..Default::default()
+            },
+        );
+    }
+    job
 }
 
 /// The Fields tab, showing PC and PS4 layouts with live field search.
