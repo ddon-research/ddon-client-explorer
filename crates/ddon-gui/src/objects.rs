@@ -22,12 +22,15 @@ mod preview_mesh;
 
 pub(crate) use domains::audio::first_playable as first_audio_entry;
 pub(crate) use domains::equipment::model_entries as equipment_models;
-pub(super) use domains::{append_stage_extras, warp_location_count};
-pub(crate) use files::summed;
+pub(crate) use domains::{append_stage_extras, warp_location_count};
+pub(crate) use domains::{
+    entries_by_ext, find_by_suffix, read_entry, read_gmd_keyed, read_gmd_messages, read_item_names,
+};
 pub use files::{
     File, Files, ObjectLink, entry_of, files, npc_files, stage, stage_files_from_tree, stage_with,
     tree_files,
 };
+pub(crate) use files::{read_res, summed};
 pub(crate) use preview_mesh::{build_enemy_mesh_with_erosion, build_entry_mesh, build_npc_mesh};
 
 use crate::content::Records;
@@ -413,7 +416,7 @@ fn named_by_number(names: &Names, space: Space) -> BTreeMap<u32, String> {
 }
 
 /// Each stage's number and the map its stage info names.
-fn stage_maps(records: &Records) -> Vec<(u32, String)> {
+pub(crate) fn stage_maps(records: &Records) -> Vec<(u32, String)> {
     let mut maps: Vec<(u32, String)> = stage_infos(&records.index)
         .into_iter()
         .filter_map(|holder| {
@@ -609,7 +612,7 @@ fn quest_tree_links(
     (stages, npcs)
 }
 
-pub(super) fn read_gmd(bytes: &[u8]) -> Option<Vec<String>> {
+pub(crate) fn read_gmd(bytes: &[u8]) -> Option<Vec<String>> {
     let GuiMessage::V10302(package) = GuiMessage::read(bytes, Layout::Pc).ok()? else {
         return None;
     };

@@ -92,9 +92,60 @@ impl MapView {
 }
 
 impl State {
+    /// Applies rich-panel focus and Area/Warp 2D map pin pre-planning after choosing `object`.
+    pub(super) fn after_choose_object(&mut self, object: &crate::objects::Object) {
+        if !crate::objects_panel::supports_rich_panel(object.kind) {
+            return;
+        }
+        self.game.pending_focus = super::PendingTabFocus::ObjectDetails;
+        if object.kind == crate::objects::Kind::Area
+            && let Some(records) = &self.records
+            && let Ok(detail) = crate::objects_panel::data_areas::load_area_warp(
+                records,
+                &self.tree,
+                self.game.catalogue.as_deref(),
+                object,
+            )
+            && let (Some(map_id), Some(x), Some(y)) =
+                (detail.map_id, detail.map_pos_x, detail.map_pos_y)
+        {
+            let pin = MapFocusPin {
+                map_pos_x: x,
+                map_pos_y: y,
+                label: detail.label,
+            };
+            self.plan_map_with_pin(map_id, detail.map_stages, Some(pin), false);
+        }
+    }
+
+    /// Focuses `pin` on `map_id` in the 2D tab, planning the map first if needed.
+    pub fn focus_area_on_map(&mut self, map_id: String, stages: Vec<u32>, pin: MapFocusPin) {
+        if self
+            .game
+            .map
+            .as_ref()
+            .is_some_and(|m| m.plan.name == map_id)
+        {
+            self.focus_map_pin(pin);
+            self.view_map();
+        } else {
+            self.plan_map_with_pin(map_id, stages, Some(pin), true);
+        }
+    }
+
     /// Plans the map `name` on a worker, its spots those of `stages`; then decodes its tiles,
     /// each sent as it is decoded.
     pub(super) fn plan_map(&mut self, name: String, stages: Vec<u32>) {
+        self.plan_map_with_pin(name, stages, None, true);
+    }
+
+    pub(super) fn plan_map_with_pin(
+        &mut self,
+        name: String,
+        stages: Vec<u32>,
+        pin: Option<MapFocusPin>,
+        show_2d: bool,
+    ) {
         let Some(records) = self.records.clone() else {
             return;
         };
@@ -102,18 +153,24 @@ impl State {
         let choice = self.game.choice;
         let repaint = Arc::clone(&self.repaint);
         let cancel = self.client_cancel.clone();
-        self.game.flat = Flat::Map;
+        if show_2d {
+            self.game.flat = Flat::Map;
+        }
         self.run(move |sender| {
             let plan = match field_map::plan(&records, &tree, &name, &stages) {
                 Ok(plan) => plan,
                 Err(why) => {
-                    let _ = sender.send(Message::ObjectFiles(choice, Err(why.clone())));
+                    if show_2d {
+                        let _ = sender.send(Message::ObjectFiles(choice, Err(why.clone())));
+                    }
                     let _ = sender.send(Message::MapPlanned(choice, Err(why)));
                     repaint();
                     return;
                 }
             };
-            let _ = sender.send(Message::ObjectFiles(choice, Ok(plan.files.clone())));
+            if show_2d {
+                let _ = sender.send(Message::ObjectFiles(choice, Ok(plan.files.clone())));
+            }
             let tiles: Vec<(usize, usize, field_map::Tile)> = plan
                 .floors
                 .iter()
@@ -126,6 +183,9 @@ impl State {
                 })
                 .collect();
             let _ = sender.send(Message::MapPlanned(choice, Ok(Box::new(plan))));
+            if let Some(pin) = pin {
+                let _ = sender.send(Message::FocusMapPin(choice, pin));
+            }
             repaint();
             for (floor, at, tile) in tiles {
                 if cancel.is_cancelled() {
@@ -189,6 +249,13 @@ impl State {
                         .and_then(|images| images.get_mut(tile))
                 {
                     *slot = Some(image);
+                }
+            }
+            Message::FocusMapPin(choice, pin) => {
+                if choice == self.game.choice
+                    && let Some(map) = &mut self.game.map
+                {
+                    map.focus_on(pin);
                 }
             }
             other => return Some(other),

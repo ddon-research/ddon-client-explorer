@@ -95,6 +95,8 @@ pub enum Message {
     MapPlanned(u64, Result<Box<crate::field_map::MapPlan>, String>),
     /// One tile of the map chosen, by its floor's place and its own, decoded.
     MapTile(u64, usize, usize, Result<Arc<picture::Rgba>, String>),
+    /// Focus pin to apply once the current choice's map plan finishes loading.
+    FocusMapPin(u64, MapFocusPin),
     /// An edit-buffer I/O or file-import message from the composition root.
     Edit(crate::edit::EditMessage),
     /// Completed background global content search index.

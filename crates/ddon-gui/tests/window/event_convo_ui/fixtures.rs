@@ -542,7 +542,7 @@ fn build_fsm_processes(ids: &mut IdGen) -> (TypedClass, TypedClass) {
     (call_proc, wait_proc)
 }
 
-pub(super) fn build_complex_fsm() -> Vec<u8> {
+pub(crate) fn build_complex_fsm() -> Vec<u8> {
     let mut ids = IdGen(1);
     let (call_proc, wait_proc) = build_fsm_processes(&mut ids);
 

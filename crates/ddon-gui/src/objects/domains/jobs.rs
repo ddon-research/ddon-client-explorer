@@ -254,13 +254,16 @@ fn job_files(records: &Records, tree: &Tree, nn: &str) -> Result<Files, String> 
         "/job_info.gmd",
         &format!("/normal_skill_data_{nn}.nsd"),
         &format!("/normal_skill_name_{nn}.gmd"),
+        &format!("/normal_skill_info_{nn}.gmd"),
         &format!("/costom_skill_data_{nn}.csd"),
         &format!("/custom_skill_name_{nn}.gmd"),
+        &format!("/custom_skill_info_{nn}.gmd"),
     ] {
         if let Some((lbl, idx)) = suffix_entry(tree, suffix, None) {
             files.push(file(lbl, Some(idx)));
         }
     }
+    append_job_skill_links(records, tree, nn, &mut links);
     for (_, entry) in entries_by_ext(tree, "jmc") {
         if let Some(idx) = tree.entries.iter().position(|e| e == entry) {
             files.push(file(entry.slashed(), Some(idx)));
@@ -314,6 +317,40 @@ fn job_files(records: &Records, tree: &Tree, nn: &str) -> Result<Files, String> 
     Ok(out)
 }
 
+fn append_job_skill_links(
+    records: &Records,
+    tree: &Tree,
+    nn: &str,
+    links: &mut Vec<crate::objects::files::ObjectLink>,
+) {
+    let nsd_names = skill_gmd_messages(records, tree, &format!("/normal_skill_name_{nn}.gmd"));
+    if let Some(idx) = find_by_suffix(tree, &format!("/normal_skill_data_{nn}.nsd"), None)
+        && let Some(AcquirementNormalSkillData::V5(body)) = read_entry(records, &tree.entries[idx])
+    {
+        for (i, row) in body.records.iter().enumerate() {
+            let name = nsd_names
+                .get(usize::from(row.msg_index))
+                .filter(|s| !s.trim().is_empty())
+                .cloned()
+                .unwrap_or_else(|| format!("Normal Skill #{}", row.skill_no));
+            links.push(link(Kind::JobSkill, format!("nsd:{nn}:{i}"), name));
+        }
+    }
+    let csd_names = skill_gmd_messages(records, tree, &format!("/custom_skill_name_{nn}.gmd"));
+    if let Some(idx) = find_by_suffix(tree, &format!("/costom_skill_data_{nn}.csd"), None)
+        && let Some(AcquirementCustomSkillData::V1(body)) = read_entry(records, &tree.entries[idx])
+    {
+        for row in &body.records {
+            let name = csd_names
+                .get(usize::from(row.msg_name_index))
+                .filter(|s| !s.trim().is_empty())
+                .cloned()
+                .unwrap_or_else(|| format!("Custom Skill #{}", row.id));
+            links.push(link(Kind::JobSkill, format!("csd:{nn}:{}", row.id), name));
+        }
+    }
+}
+
 fn normal_skill_files(
     records: &Records,
     tree: &Tree,
@@ -343,6 +380,14 @@ fn normal_skill_files(
     ) {
         files.push(file(lbl, Some(idx)));
     }
+    if let Some((lbl, idx)) = suffix_entry(
+        tree,
+        &format!("/normal_skill_info_{nn}.gmd"),
+        Some(GuiMessage::CLASS),
+    ) {
+        files.push(file(lbl, Some(idx)));
+    }
+    let info_msgs = skill_gmd_messages(records, tree, &format!("/normal_skill_info_{nn}.gmd"));
     push_archive_prefix(tree, &format!("job{nn}"), &mut files);
 
     let mut out = summed(files);
@@ -354,6 +399,15 @@ fn normal_skill_files(
         "Need Lv {}, Need JP {}, Icon {}",
         row.need_lv, row.need_jp, row.icon_id
     ));
+    if let Some(desc) = info_msgs
+        .get(usize::from(row.msg_index))
+        .filter(|s| !s.trim().is_empty())
+    {
+        out.details.push(format!(
+            "Description: {}",
+            desc.replace("\r\n", " ").replace('\n', " ")
+        ));
+    }
     out.links.push(link(
         Kind::JobSkill,
         format!("job:{nn}"),
@@ -392,6 +446,14 @@ fn custom_skill_files(
     ) {
         files.push(file(lbl, Some(idx)));
     }
+    if let Some((lbl, idx)) = suffix_entry(
+        tree,
+        &format!("/custom_skill_info_{nn}.gmd"),
+        Some(GuiMessage::CLASS),
+    ) {
+        files.push(file(lbl, Some(idx)));
+    }
+    let info_msgs = skill_gmd_messages(records, tree, &format!("/custom_skill_info_{nn}.gmd"));
     push_archive_prefix(tree, &format!("job{nn}_cs"), &mut files);
 
     let mut out = summed(files);
@@ -402,13 +464,25 @@ fn custom_skill_files(
         row.lv_array.0.len()
     ));
     for (lv_i, lv) in row.lv_array.0.iter().enumerate() {
-        out.details.push(format!(
-            "  Lv {}: need player lv {}, need JP {}, exp msg {}",
-            lv_i + 1,
-            lv.need_lv,
-            lv.need_jp,
-            lv.msg_exp_index
-        ));
+        let exp = info_msgs
+            .get(usize::from(lv.msg_exp_index))
+            .map(|s| s.replace("\r\n", " ").replace('\n', " "))
+            .filter(|s| !s.trim().is_empty());
+        match exp {
+            Some(text) => out.details.push(format!(
+                "  Lv {}: need player lv {}, need JP {} — {text}",
+                lv_i + 1,
+                lv.need_lv,
+                lv.need_jp
+            )),
+            None => out.details.push(format!(
+                "  Lv {}: need player lv {}, need JP {}, exp msg {}",
+                lv_i + 1,
+                lv.need_lv,
+                lv.need_jp,
+                lv.msg_exp_index
+            )),
+        }
     }
     out.links.push(link(
         Kind::JobSkill,

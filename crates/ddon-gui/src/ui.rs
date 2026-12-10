@@ -3,6 +3,7 @@
 
 use crate::changes_view;
 use crate::handlers::{self, HandlerState};
+use crate::objects_panel::{self, RichPanelState};
 use crate::objects_view::{self, IconCache};
 use crate::state::{Flat, Opening, PendingTabFocus, Repaint, Spawn, State, Translating};
 use crate::tabs::{self, ContentMode};
@@ -40,6 +41,7 @@ pub struct Explorer {
     pub state: State,
     /// Specialized format handler state (tables, shader/material/effect inspectors, 3D players).
     pub handlers: HandlerState,
+    rich_panel: RichPanelState,
     item_icons: IconCache,
     /// Persisted window preferences and recent clients.
     pub settings: Settings,
@@ -96,6 +98,7 @@ impl Explorer {
             dock,
             state,
             handlers: HandlerState::default(),
+            rich_panel: RichPanelState::default(),
             item_icons: IconCache::default(),
             settings,
             palette: None,
@@ -206,6 +209,7 @@ impl Explorer {
         let mut viewer = Viewer {
             state: &mut self.state,
             handlers: &mut self.handlers,
+            rich_panel: &mut self.rich_panel,
             item_icons: &mut self.item_icons,
             request: &mut self.request,
             upload: &mut self.upload,
@@ -267,19 +271,39 @@ impl Explorer {
     }
 
     fn sync_tabs(&mut self) {
+        let has_object_details = self
+            .state
+            .game
+            .chosen
+            .and_then(|at| {
+                self.state
+                    .game
+                    .catalogue
+                    .as_ref()?
+                    .objects
+                    .get(at)
+                    .map(|o| objects_panel::supports_rich_panel(o.kind))
+            })
+            .unwrap_or(false);
+        let has_map = self.state.game.map.is_some();
         let mode = if self.state.game.stage_shown().is_some() {
             ContentMode::StagePreview
         } else if self.state.game.flat == Flat::Map {
             ContentMode::MapPreview
         } else if let Some(selected) = &self.state.selected {
             ContentMode::Record(selected.entry.class)
+        } else if has_object_details {
+            ContentMode::ObjectDetails
         } else {
             ContentMode::Empty
         };
-        let next_key = TabsKey::from_mode(mode);
+        let next_key = TabsKey::from_mode(mode, has_object_details, has_map);
         if self.tabs_for.as_ref() != Some(&next_key) {
-            let was_empty = matches!(self.tabs_for, None | Some(TabsKey::Empty));
-            tabs::arrange_for_mode(&mut self.dock, mode);
+            let was_empty = matches!(
+                self.tabs_for.as_ref().map(|k| &k.mode),
+                None | Some(types::TabsMode::Empty)
+            );
+            tabs::arrange_for_mode_with(&mut self.dock, mode, has_object_details, has_map);
             self.tabs_for = Some(next_key);
             if let ContentMode::Record(cls) = mode {
                 self.focus_record_main_if_needed(cls, was_empty);
@@ -305,12 +329,19 @@ impl Explorer {
     }
 
     fn apply_pending_tab_focus(&mut self) {
-        if self.state.selected.is_some() && self.state.game.pending_focus != PendingTabFocus::None {
+        if self.state.game.pending_focus != PendingTabFocus::None {
             let target = match self.state.game.pending_focus {
-                PendingTabFocus::None => None,
-                PendingTabFocus::Picture => Some(Pane::Picture),
-                PendingTabFocus::Model => Some(Pane::Model),
-                PendingTabFocus::Inspector => Some(Pane::Inspector),
+                PendingTabFocus::ObjectDetails => Some(Pane::ObjectDetails),
+                PendingTabFocus::Picture
+                    if self.state.selected.is_some() || self.state.game.flat == Flat::Map =>
+                {
+                    Some(Pane::Picture)
+                }
+                PendingTabFocus::Model if self.state.selected.is_some() => Some(Pane::Model),
+                PendingTabFocus::Inspector if self.state.selected.is_some() => {
+                    Some(Pane::Inspector)
+                }
+                _ => None,
             };
             if let Some(pane) = target
                 && self.dock.find_tab(&pane).is_some()
@@ -565,6 +596,7 @@ fn menu_choices<T: Copy + PartialEq>(
 struct Viewer<'a> {
     state: &'a mut State,
     handlers: &'a mut HandlerState,
+    rich_panel: &'a mut RichPanelState,
     item_icons: &'a mut IconCache,
     request: &'a mut Option<Request>,
     upload: &'a mut Upload,
@@ -627,6 +659,9 @@ impl TabViewer for Viewer<'_> {
                 if changes_view::changes_tab(self.state, self.request, ui) {
                     *self.jump_to_text = true;
                 }
+            }
+            Pane::ObjectDetails => {
+                objects_panel::tab(self.state, self.rich_panel, self.item_icons, ui);
             }
         }
     }

@@ -30,6 +30,8 @@ pub enum Pane {
     Dependencies,
     /// Staged in-memory edits, diffs, validation findings, and save/build actions.
     Changes,
+    /// Rich interactive panel for the object chosen in the Objects pane.
+    ObjectDetails,
 }
 
 impl Pane {
@@ -48,6 +50,7 @@ impl Pane {
             Self::Hex => "Hex",
             Self::Dependencies => "Dependencies",
             Self::Changes => "Changes",
+            Self::ObjectDetails => "Details",
         }
     }
 }
@@ -91,20 +94,38 @@ pub(super) enum MapDrawn {
 
 /// Last arranged content tab mode in [`Explorer`].
 #[derive(Clone, PartialEq, Eq)]
-pub(super) enum TabsKey {
+pub(super) struct TabsKey {
+    pub(super) mode: TabsMode,
+    pub(super) object_details: bool,
+    pub(super) has_map: bool,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(super) enum TabsMode {
     Empty,
     StagePreview,
     MapPreview,
     Record(String),
+    ObjectDetails,
 }
 
 impl TabsKey {
-    pub(super) fn from_mode(mode: crate::tabs::ContentMode<'_>) -> Self {
-        match mode {
-            crate::tabs::ContentMode::Empty => Self::Empty,
-            crate::tabs::ContentMode::StagePreview => Self::StagePreview,
-            crate::tabs::ContentMode::MapPreview => Self::MapPreview,
-            crate::tabs::ContentMode::Record(class) => Self::Record(class.to_owned()),
+    pub(super) fn from_mode(
+        mode: crate::tabs::ContentMode<'_>,
+        object_details: bool,
+        has_map: bool,
+    ) -> Self {
+        let mode = match mode {
+            crate::tabs::ContentMode::Empty => TabsMode::Empty,
+            crate::tabs::ContentMode::StagePreview => TabsMode::StagePreview,
+            crate::tabs::ContentMode::MapPreview => TabsMode::MapPreview,
+            crate::tabs::ContentMode::Record(class) => TabsMode::Record(class.to_owned()),
+            crate::tabs::ContentMode::ObjectDetails => TabsMode::ObjectDetails,
+        };
+        Self {
+            mode,
+            object_details,
+            has_map,
         }
     }
 }

@@ -8,7 +8,9 @@ use crate::objects::files::{File, Files, file, summed};
 use crate::objects::{Kind, Object};
 use crate::tree::Tree;
 use ddon_client::core::Resource;
-use ddon_client::enrich::{ACHIEVEMENT_NAMES, TUTORIAL_GUIDE};
+use ddon_client::enrich::{
+    ACHIEVEMENT_INFO, ACHIEVEMENT_NAMES, TUTORIAL_GUIDE, TUTORIAL_GUIDE_CATEGORY,
+};
 use ddon_client::framed::TutorialDialogMessage;
 use ddon_client::gui_message::GuiMessage;
 use ddon_client::tbl2::Achievement;
@@ -40,6 +42,8 @@ fn append_achievements(
                 .and_then(|e| read_gmd_messages(records, e))
         })
         .unwrap_or_default();
+    let infos = load_achievement_infos(records, tree);
+    let categories = load_achievement_categories(records, tree);
     for (_, entry) in entries_by_ext(tree, "acv") {
         let Some(Achievement::V2(body)) = read_entry(records, entry) else {
             unread.push((
@@ -49,15 +53,25 @@ fn append_achievements(
             continue;
         };
         for row in &body.records {
-            let name = usize::try_from(row.message_index)
-                .ok()
-                .and_then(|i| msgs.get(i))
+            let idx = usize::try_from(row.message_index).ok();
+            let name = idx.and_then(|i| msgs.get(i)).cloned().unwrap_or_default();
+            let cat = categories
+                .get(usize::from(row.category))
+                .filter(|s| !s.trim().is_empty())
                 .cloned()
-                .unwrap_or_default();
-            let detail = format!(
-                "Achievement | Cat {} | Target {} | Trophy {}",
-                row.category, row.target_num, row.trophy
+                .unwrap_or_else(|| format!("Cat {}", row.category));
+            let mut detail = format!(
+                "Achievement | {cat} | Target {} | Trophy {}",
+                row.target_num, row.trophy
             );
+            if let Some(info) = idx.and_then(|i| infos.get(i)) {
+                let clean = info.replace("\r\n", " ").replace('\n', " ");
+                if !clean.trim().is_empty() {
+                    let snippet: String = clean.chars().take(48).collect();
+                    detail.push_str(" | ");
+                    detail.push_str(&snippet);
+                }
+            }
             objects.push(Object::new(
                 Kind::Achievement,
                 format!("acv:{}", row.id),
@@ -66,6 +80,41 @@ fn append_achievements(
             ));
         }
     }
+}
+
+pub(crate) fn load_achievement_infos(records: &Records, tree: &Tree) -> Vec<String> {
+    records
+        .file(ACHIEVEMENT_INFO)
+        .and_then(|b| crate::objects::read_gmd(&b))
+        .or_else(|| {
+            find_by_suffix(tree, "/achievement_info.gmd", Some(GuiMessage::CLASS))
+                .and_then(|idx| tree.entries.get(idx))
+                .and_then(|e| read_gmd_messages(records, e))
+        })
+        .unwrap_or_default()
+}
+
+pub(crate) fn load_achievement_categories(records: &Records, tree: &Tree) -> Vec<String> {
+    find_by_suffix(tree, "/achievement_category.gmd", Some(GuiMessage::CLASS))
+        .and_then(|idx| tree.entries.get(idx))
+        .and_then(|e| read_gmd_messages(records, e))
+        .unwrap_or_default()
+}
+
+pub(crate) fn load_tutorial_categories(records: &Records, tree: &Tree) -> Vec<String> {
+    records
+        .file(TUTORIAL_GUIDE_CATEGORY)
+        .and_then(|b| crate::objects::read_gmd(&b))
+        .or_else(|| {
+            find_by_suffix(
+                tree,
+                "/tutorial_guide_category.gmd",
+                Some(GuiMessage::CLASS),
+            )
+            .and_then(|idx| tree.entries.get(idx))
+            .and_then(|e| read_gmd_messages(records, e))
+        })
+        .unwrap_or_default()
 }
 
 fn append_emotes(records: &Records, tree: &Tree, objects: &mut Vec<Object>) {
@@ -159,6 +208,7 @@ fn append_tutorials(
         })
         .unwrap_or_default();
 
+    let categories = load_tutorial_categories(records, tree);
     for (_, entry) in entries_by_ext(tree, "tdm") {
         let stem = entry.path.rsplit('\\').next().unwrap_or(&entry.path);
         let Some(TutorialDialogMessage::V2(body)) = read_entry(records, entry) else {
@@ -178,11 +228,19 @@ fn append_tutorials(
             })
             .cloned()
             .unwrap_or_default();
+        let cat = usize::try_from(body.category_gmd_idx)
+            .ok()
+            .and_then(|i| categories.get(i))
+            .filter(|s| !s.trim().is_empty());
+        let detail = match cat {
+            Some(c) => format!("Tutorial | {c} | {} pages", body.page_info.0.len()),
+            None => format!("Tutorial | {} pages", body.page_info.0.len()),
+        };
         objects.push(Object::new(
             Kind::Achievement,
             format!("tut:{stem}"),
             title,
-            format!("Tutorial | {} pages", body.page_info.0.len()),
+            detail,
         ));
     }
 }
@@ -218,11 +276,36 @@ fn achievement_files(records: &Records, tree: &Tree, id_str: &str) -> Result<Fil
     if let Some((lbl, idx)) = suffix_entry(tree, "/achievement_name.gmd", Some(GuiMessage::CLASS)) {
         files.push(file(lbl, Some(idx)));
     }
+    if let Some((lbl, idx)) = suffix_entry(tree, "/achievement_info.gmd", Some(GuiMessage::CLASS)) {
+        files.push(file(lbl, Some(idx)));
+    }
+    if let Some((lbl, idx)) =
+        suffix_entry(tree, "/achievement_category.gmd", Some(GuiMessage::CLASS))
+    {
+        files.push(file(lbl, Some(idx)));
+    }
+    let infos = load_achievement_infos(records, tree);
+    let categories = load_achievement_categories(records, tree);
+    let cat = categories
+        .get(usize::from(row.category))
+        .filter(|s| !s.trim().is_empty())
+        .cloned()
+        .unwrap_or_else(|| row.category.to_string());
     let mut out = summed(files);
     out.details.push(format!(
         "Achievement {}: category {}, target {}, trophy {}, msg_index {}",
-        row.id, row.category, row.target_num, row.trophy, row.message_index
+        row.id, cat, row.target_num, row.trophy, row.message_index
     ));
+    if let Some(info) = usize::try_from(row.message_index)
+        .ok()
+        .and_then(|i| infos.get(i))
+        .filter(|s| !s.trim().is_empty())
+    {
+        out.details.push(format!(
+            "Description: {}",
+            info.replace("\r\n", " ").replace('\n', " ")
+        ));
+    }
     Ok(out)
 }
 
@@ -271,6 +354,13 @@ fn tutorial_files(records: &Records, tree: &Tree, stem: &str) -> Result<Files, S
     let mut files = vec![file(entry.slashed(), Some(idx))];
     if let Some((lbl, gmd_idx)) = suffix_entry(tree, "/tutorial_guide.gmd", Some(GuiMessage::CLASS))
     {
+        files.push(file(lbl, Some(gmd_idx)));
+    }
+    if let Some((lbl, gmd_idx)) = suffix_entry(
+        tree,
+        "/tutorial_guide_category.gmd",
+        Some(GuiMessage::CLASS),
+    ) {
         files.push(file(lbl, Some(gmd_idx)));
     }
     let step_msgs = tutorial_step_messages(records, tree, stem, &mut files);

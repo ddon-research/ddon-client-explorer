@@ -131,7 +131,7 @@ impl Shortcut {
 }
 
 /// The panes the palette shows, in the order of their Alt shortcuts.
-pub const PANES: [Pane; 12] = [
+pub const PANES: [Pane; 13] = [
     Pane::Tree,
     Pane::Objects,
     Pane::Text,
@@ -144,9 +144,12 @@ pub const PANES: [Pane; 12] = [
     Pane::Table,
     Pane::Inspector,
     Pane::Changes,
+    Pane::ObjectDetails,
 ];
 
-const PANE_KEYS: [&str; 12] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "T", "I", "C"];
+const PANE_KEYS: [&str; 13] = [
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "T", "I", "C", "D",
+];
 
 impl Action {
     /// Every action, in the palette's order.
@@ -257,6 +260,14 @@ impl Action {
 fn pane_refusal(pane: Pane, selection: &Selection<'_>) -> Option<String> {
     if pane == Pane::Changes || !tabs::CONTENT.contains(&pane) {
         return None;
+    }
+    if pane == Pane::ObjectDetails {
+        return (!selection
+            .object
+            .is_some_and(|(kind, _)| crate::objects_panel::supports_rich_panel(kind)))
+        .then(|| {
+            "no Dialog, Job/Skill, Area/Warp, Shop/Craft, Award, or Quest is chosen".to_owned()
+        });
     }
     if selection.stage == StageShown::Shown && pane == Pane::Model {
         return None;

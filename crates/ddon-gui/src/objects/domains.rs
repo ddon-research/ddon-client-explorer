@@ -98,7 +98,7 @@ pub(crate) fn files(records: &Records, tree: &Tree, object: &Object) -> Result<F
     }
 }
 
-fn read_item_names(records: &Records, tree: &Tree) -> BTreeMap<u32, String> {
+pub(crate) fn read_item_names(records: &Records, tree: &Tree) -> BTreeMap<u32, String> {
     let mut map = BTreeMap::new();
     let Some(ddon_client::item_list::ItemList::V58(list)) =
         super::files::read_res(records, ddon_client::enrich::ITEM_LIST)
@@ -126,12 +126,12 @@ fn read_item_names(records: &Records, tree: &Tree) -> BTreeMap<u32, String> {
     map
 }
 
-pub(super) fn read_entry<T: Resource>(records: &Records, entry: &Entry) -> Option<T> {
+pub(crate) fn read_entry<T: Resource>(records: &Records, entry: &Entry) -> Option<T> {
     let bytes = records.read_held(&entry.held).ok()?;
     T::read(&bytes, Layout::Pc).ok()
 }
 
-pub(super) fn entries_by_ext<'a>(tree: &'a Tree, ext: &str) -> Vec<(usize, &'a Entry)> {
+pub(crate) fn entries_by_ext<'a>(tree: &'a Tree, ext: &str) -> Vec<(usize, &'a Entry)> {
     tree.entries
         .iter()
         .enumerate()
@@ -139,7 +139,7 @@ pub(super) fn entries_by_ext<'a>(tree: &'a Tree, ext: &str) -> Vec<(usize, &'a E
         .collect()
 }
 
-pub(super) fn find_by_suffix(tree: &Tree, suffix: &str, class: Option<&str>) -> Option<usize> {
+pub(crate) fn find_by_suffix(tree: &Tree, suffix: &str, class: Option<&str>) -> Option<usize> {
     let lower = suffix.to_ascii_lowercase();
     tree.entries.iter().position(|entry| {
         entry.slashed().to_ascii_lowercase().ends_with(&lower)
@@ -156,12 +156,12 @@ pub(super) fn suffix_entry(
     Some((tree.entries[idx].slashed(), idx))
 }
 
-pub(super) fn read_gmd_messages(records: &Records, entry: &Entry) -> Option<Vec<String>> {
+pub(crate) fn read_gmd_messages(records: &Records, entry: &Entry) -> Option<Vec<String>> {
     let bytes = records.read_held(&entry.held).ok()?;
     super::read_gmd(&bytes)
 }
 
-pub(super) fn read_gmd_keyed(bytes: &[u8]) -> Option<(Vec<String>, BTreeMap<String, String>)> {
+pub(crate) fn read_gmd_keyed(bytes: &[u8]) -> Option<(Vec<String>, BTreeMap<String, String>)> {
     let GuiMessage::V10302(package) = GuiMessage::read(bytes, Layout::Pc).ok()? else {
         return None;
     };

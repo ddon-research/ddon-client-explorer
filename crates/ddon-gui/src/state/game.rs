@@ -78,6 +78,8 @@ pub enum PendingTabFocus {
     Model,
     /// Focus `Pane::Inspector`.
     Inspector,
+    /// Focus `Pane::ObjectDetails`.
+    ObjectDetails,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -103,7 +105,7 @@ pub struct Game {
     pub chosen: Option<usize>,
     /// Keyboard highlight in the list, by its place in the catalogue.
     pub cursor: Option<usize>,
-    pub(super) choice: u64,
+    pub(crate) choice: u64,
     /// Its files, once found, or why they are not.
     pub files: Option<Result<Files, String>>,
     /// The stage (or NPC/enemy 3D preview) chosen.
@@ -311,25 +313,13 @@ impl State {
             Kind::Enemy => self.choose_enemy(records, tree, choice, &object),
             Kind::Equipment | Kind::Item => self.choose_equipment(records, tree, choice, &object),
             Kind::Audio => self.choose_audio(records, tree, choice, &object),
-            Kind::Gui => {
-                self.choose_entry_object(
-                    records,
-                    tree,
-                    choice,
-                    &object,
-                    "rGUI",
-                    PendingTabFocus::Picture,
-                );
-            }
-            Kind::Scene => {
-                self.choose_entry_object(
-                    records,
-                    tree,
-                    choice,
-                    &object,
-                    "rScenario",
-                    PendingTabFocus::Inspector,
-                );
+            Kind::Gui | Kind::Scene => {
+                let (cls, focus) = if object.kind == Kind::Gui {
+                    ("rGUI", PendingTabFocus::Picture)
+                } else {
+                    ("rScenario", PendingTabFocus::Inspector)
+                };
+                self.choose_entry_object(records, tree, choice, &object, cls, focus);
             }
             Kind::Effect => {
                 self.game.auto_select_effect = EffectAutoSelect::Pending;
@@ -343,6 +333,7 @@ impl State {
                 self.choose_stage(&object, choice);
             }
             _ => {
+                self.after_choose_object(&object);
                 self.run(move |sender| {
                     let found = objects::files(&records, &tree, &object);
                     let _ = sender.send(Message::ObjectFiles(choice, found));
