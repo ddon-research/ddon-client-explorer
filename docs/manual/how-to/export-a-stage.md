@@ -21,21 +21,21 @@ The output prints each `drawn` file, each `layer` count, any `not-applied` lines
 Open `work\stage\st<NNNN>\st<NNNN>.gltf` in Blender.
 
 - **Move, turn or scale placed objects:** transform instance nodes under `st<NNNN> objects` and export the scene over `st<NNNN>.gltf` with **Custom Properties** turned on, so each node keeps its `extras.file` and `extras.id`. Adding or deleting object nodes, placing the same record twice, or moving objects in a parts layout (listed under `not-applied` on export) is refused on import.
-- **Edit a scenery or object model's mesh:** do not overwrite a model by exporting the whole scene. Instead, select that model's objects in Blender and export **Selected Objects** (with **Attributes**, **Tangents** and **Include All Bone Influences**, as in [Export a model to glTF](export-a-model.md#2-edit-in-blender)) directly over that model's own `.gltf` in its subfolder under `--out`. Collision files are read-only; editing them is refused on import.
+- **Edit a scenery, object or collision file:** do not overwrite a model or collision mesh by exporting the whole scene. Instead, select that model's or collision's objects in Blender and export **Selected Objects** (for models, with **Attributes**, **Tangents** and **Include All Bone Influences**, as in [Export a model to glTF](export-a-model.md#2-edit-in-blender)) directly over that file's own `.gltf` in its subfolder under `--out`.
 
 ## 3. Import the stage as a mod
 
 ```powershell
-ddon-client-explorer stage import work\stage\st<NNNN>\st<NNNN>.gltf --client "$env:DDON_CLIENT_DIR\rom" --client-build 02030004 --out work\mod
+ddon-client-explorer stage import work\stage\st<NNNN>\st<NNNN>.gltf --client "$env:DDON_CLIENT_DIR\rom" --client-build 02030004 -o work\mod
 ```
 
-Pass your [client build](../../reference/glossary.md#client-build) with `--client-build` (shown in the window's status bar). `stage import` reads `st<NNNN>.ddon-stage.json` beside the scene, checks that the client's entries still match the hashes recorded at export, writes JSON [documents](../../reference/glossary.md#document) for layouts with moved, turned or scaled objects (leaving unchanged layouts out of the mod), copies any edited scenery or object models with their sidecars, and writes `mod.json` into `work\mod`.
+Pass your [client build](../../reference/glossary.md#client-build) with `--client-build` (shown in the window's status bar). `stage import` reads `st<NNNN>.ddon-stage.json` beside the scene, checks that the client's entries still match the hashes recorded at export, writes JSON [documents](../../reference/glossary.md#document) for layouts with moved, turned or scaled objects (leaving unchanged layouts out of the mod), copies any edited scenery, object or collision files with their sidecars, and writes `mod.json` into `work\mod`.
 
 ## 4. Build and check the archives
 
 ```powershell
-ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" --out work\built
+ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" -o work\built
 ddon-client-explorer mod check work\mod work\built --client "$env:DDON_CLIENT_DIR\rom"
 ```
 
-`mod build` writes the changed archives into `work\built`, and `mod check` verifies every edited entry and confirms every unchanged entry matches the client's byte for byte. You can also inspect a stage and export it directly with **Export Stage glTF…** in [the window's Objects pane](../reference/window.md#game-objects). [The commands](../reference/commands.md#models-scenes-and-animation) list all options of `stage deps`, `stage export` and `stage import`.
+`mod build` writes the changed archives into `work\built`, and `mod check` verifies every edited entry and confirms every unchanged entry matches the client's byte for byte. You can also inspect a stage, edit picked object placements live, export a stage scene, and stage edits with **Export Stage glTF…** and **Import Stage glTF…** in [the window's Objects pane](../reference/window.md#game-objects). [The commands](../reference/commands.md#3d-and-scenes) list all options of `stage deps`, `stage export`, `stage import` and `stage events`.
