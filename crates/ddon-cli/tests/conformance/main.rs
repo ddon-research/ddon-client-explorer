@@ -35,6 +35,7 @@ families!(
     texture,
     dependencies,
     stage_deps,
+    stage_events,
     gui_deps,
     gui_render,
     xfs,

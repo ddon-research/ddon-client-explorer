@@ -12,6 +12,7 @@
 //! - [`names`], the names of the client's ids, a row per id
 //! - [`resolve`], where a resource another names is found, and the tree of what a file names
 //! - [`source`], archives and loose files held in memory
+//! - [`stage_events`], event calls extracted from a stage's AI FSMs
 //!
 //! An archive written with one entry and read back:
 //!
@@ -50,6 +51,7 @@ pub mod resolve;
 pub mod server_catalog;
 pub mod shader_reach;
 pub mod source;
+pub mod stage_events;
 
 pub use ddon_schema::core;
 pub use ddon_schema::*;

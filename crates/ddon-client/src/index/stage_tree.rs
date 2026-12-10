@@ -190,6 +190,12 @@ fn is_stage(
     )
 }
 
+/// The stage's name in the stage names' messages, where the stage list and message file read.
+pub(crate) fn stage_name(resolver: &Resolver<'_>, number: u32) -> Option<String> {
+    let stage = listed(resolver, number).ok()?;
+    name(resolver, stage.message_id)
+}
+
 /// The record of stage `number` in the stage list.
 fn listed(resolver: &Resolver<'_>, number: u32) -> Result<Info, String> {
     let key = ResourceKey::of_class(StageList::CLASS, STAGE_LIST)

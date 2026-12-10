@@ -48,6 +48,7 @@ mod shader_reach;
 mod shader_source;
 mod sounds;
 mod stage_deps;
+mod stage_events;
 mod stage_export;
 mod stage_import;
 mod stage_scene_meshes;
