@@ -5,12 +5,15 @@
 //! indices in brackets, an enum's variant as a key (`data.tbl2.event_param.V18.records[0].stage`).
 //! A list's elements are held by the field that holds the list.
 
+use super::enum_rules::ENUM_RULES;
+use super::rules::RULES;
 use serde::Serialize;
 use serde::ser::{
     self, SerializeMap, SerializeSeq, SerializeStruct, SerializeStructVariant, SerializeTuple,
     SerializeTupleStruct, SerializeTupleVariant,
 };
 use std::fmt;
+use std::ops::Range;
 
 /// The struct field an integer is written under: the struct's type name and the field's key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,15 +32,28 @@ pub(crate) struct Leaf {
 
 /// Every integer `value` holds, in the order it writes them, under the place `root`.
 pub(crate) fn leaves<T: Serialize + ?Sized>(value: &T, root: &str) -> Vec<Leaf> {
-    let mut leaves = Vec::new();
+    let mut out = Out::default();
     let walk = Walk {
-        leaves: &mut leaves,
+        out: &mut out,
         path: root.to_owned(),
         holder: None,
     };
     // The walk itself never fails; a model's own `Serialize` refusing ends it where it stops.
     let _ = value.serialize(walk);
-    leaves
+    out.leaves
+}
+
+#[derive(Default)]
+struct Out {
+    leaves: Vec<Leaf>,
+    claimed: Vec<bool>,
+}
+
+impl Out {
+    fn push(&mut self, leaf: Leaf, claimed: bool) {
+        self.leaves.push(leaf);
+        self.claimed.push(claimed);
+    }
 }
 
 /// The walk's error: a model's `Serialize` refusing a value.
@@ -60,18 +76,22 @@ impl ser::Error for Refused {
 
 /// The walk at one place.
 struct Walk<'a> {
-    leaves: &'a mut Vec<Leaf>,
+    out: &'a mut Out,
     path: String,
     holder: Option<Holder>,
 }
 
 impl<'a> Walk<'a> {
     fn integer(self, value: i128) {
-        self.leaves.push(Leaf {
-            path: self.path,
-            holder: self.holder,
-            value,
-        });
+        let claimed = self.holder.is_some();
+        self.out.push(
+            Leaf {
+                path: self.path,
+                holder: self.holder,
+                value,
+            },
+            claimed,
+        );
     }
 
     /// The place `key` under this one.
@@ -85,19 +105,21 @@ impl<'a> Walk<'a> {
 
     fn compound(self, path: String, record: &'static str) -> Compound<'a> {
         Compound {
-            leaves: self.leaves,
+            out: self.out,
             path,
             record,
             holder: self.holder,
             index: 0,
             key: None,
+            map_class: None,
+            unresolved: Vec::new(),
         }
     }
 }
 
 /// A sequence, a map or a struct being walked.
 struct Compound<'a> {
-    leaves: &'a mut Vec<Leaf>,
+    out: &'a mut Out,
     path: String,
     /// The struct's type name, or a struct variant's name.
     record: &'static str,
@@ -105,12 +127,16 @@ struct Compound<'a> {
     index: usize,
     /// A map's last key, for its value.
     key: Option<String>,
+    /// An XFS object map's `$class` value once seen.
+    map_class: Option<String>,
+    /// Map entries walked before `$class` was seen: `(leaf range, key)`.
+    unresolved: Vec<(Range<usize>, String)>,
 }
 
 impl Compound<'_> {
     fn at(&mut self, path: String, holder: Option<Holder>) -> Walk<'_> {
         Walk {
-            leaves: self.leaves,
+            out: self.out,
             path,
             holder,
         }
@@ -221,7 +247,7 @@ impl<'a> ser::Serializer for Walk<'a> {
     ) -> Result<(), Refused> {
         let path = self.key(variant);
         value.serialize(Walk {
-            leaves: self.leaves,
+            out: self.out,
             path,
             holder: self.holder,
         })
@@ -338,17 +364,240 @@ impl SerializeMap for Compound<'_> {
 
     fn serialize_value<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Refused> {
         let key = self.key.take().unwrap_or_else(|| "?".to_owned());
+        if key == "$class" {
+            if let Ok(class) = value.serialize(StringText) {
+                self.map_class = Some(class);
+            }
+            return Ok(());
+        }
+        if is_xfs_meta_key(&key) {
+            return Ok(());
+        }
         let path = if self.path.is_empty() {
-            key
+            key.clone()
         } else {
             format!("{}.{key}", self.path)
         };
-        let holder = self.holder;
-        value.serialize(self.at(path, holder))
+        if let Some(class) = &self.map_class {
+            let holder = xfs_holder(class, &key);
+            let start = self.out.leaves.len();
+            value.serialize(self.at(path, holder))?;
+            let end = self.out.leaves.len();
+            for claimed in &mut self.out.claimed[start..end] {
+                *claimed = true;
+            }
+            return Ok(());
+        }
+        let start = self.out.leaves.len();
+        value.serialize(self.at(path, None))?;
+        let end = self.out.leaves.len();
+        if start < end {
+            self.unresolved.push((start..end, key));
+        }
+        Ok(())
     }
 
     fn end(self) -> Result<(), Refused> {
+        if let Some(class) = self.map_class {
+            for (range, key) in self.unresolved {
+                let holder = xfs_holder(&class, &key);
+                for index in range {
+                    if !self.out.claimed[index] {
+                        self.out.claimed[index] = true;
+                        self.out.leaves[index].holder = holder;
+                    }
+                }
+            }
+        } else if let Some(parent) = self.holder {
+            for (range, _) in self.unresolved {
+                for index in range {
+                    if !self.out.claimed[index] {
+                        self.out.leaves[index].holder = Some(parent);
+                    }
+                }
+            }
+        }
         Ok(())
+    }
+}
+
+/// Whether `key` is an XFS readable document metadata key whose own numbers are not property
+/// values.
+fn is_xfs_meta_key(key: &str) -> bool {
+    matches!(
+        key,
+        "$id" | "$ref" | "$null" | "$raw" | "$properties" | "$custom"
+    )
+}
+
+/// The static `(record, field)` rule holder for an XFS object property `(class, field)`, if any
+/// rule names it.
+fn xfs_holder(class: &str, field: &str) -> Option<Holder> {
+    RULES
+        .iter()
+        .chain(ENUM_RULES.iter())
+        .find(|rule| rule.record == class && rule.field == field)
+        .map(|rule| Holder {
+            record: rule.record,
+            field: rule.field,
+        })
+}
+
+/// A string value's text; any non-string value is refused.
+struct StringText;
+
+impl ser::Serializer for StringText {
+    type Ok = String;
+    type Error = Refused;
+    type SerializeSeq = ser::Impossible<String, Refused>;
+    type SerializeTuple = ser::Impossible<String, Refused>;
+    type SerializeTupleStruct = ser::Impossible<String, Refused>;
+    type SerializeTupleVariant = ser::Impossible<String, Refused>;
+    type SerializeMap = ser::Impossible<String, Refused>;
+    type SerializeStruct = ser::Impossible<String, Refused>;
+    type SerializeStructVariant = ser::Impossible<String, Refused>;
+
+    fn serialize_bool(self, _: bool) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_i8(self, _: i8) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_i16(self, _: i16) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_i32(self, _: i32) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_i64(self, _: i64) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_u8(self, _: u8) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_u16(self, _: u16) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_u32(self, _: u32) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_u64(self, _: u64) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_f32(self, _: f32) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_f64(self, _: f64) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_char(self, _: char) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_str(self, value: &str) -> Result<String, Refused> {
+        Ok(value.to_owned())
+    }
+
+    fn serialize_bytes(self, _: &[u8]) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_none(self) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_some<T: Serialize + ?Sized>(self, value: &T) -> Result<String, Refused> {
+        value.serialize(self)
+    }
+
+    fn serialize_unit(self) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_unit_struct(self, _: &'static str) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_unit_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+    ) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_newtype_struct<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        value: &T,
+    ) -> Result<String, Refused> {
+        value.serialize(self)
+    }
+
+    fn serialize_newtype_variant<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: &T,
+    ) -> Result<String, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_seq(self, _: Option<usize>) -> Result<Self::SerializeSeq, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_tuple(self, _: usize) -> Result<Self::SerializeTuple, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_tuple_struct(
+        self,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeTupleStruct, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_tuple_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeTupleVariant, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_map(self, _: Option<usize>) -> Result<Self::SerializeMap, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_struct(self, _: &'static str, _: usize) -> Result<Self::SerializeStruct, Refused> {
+        Err(Refused("not a string".to_owned()))
+    }
+
+    fn serialize_struct_variant(
+        self,
+        _: &'static str,
+        _: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self::SerializeStructVariant, Refused> {
+        Err(Refused("not a string".to_owned()))
     }
 }
 
