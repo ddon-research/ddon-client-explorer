@@ -297,7 +297,12 @@ pub(crate) fn tab(
         Asked::Built(Some(Ok(mesh))) => Arc::clone(mesh),
     };
     scene3d.ensure(&selected);
-    crate::ui::export_bar_3d(state, &mesh, state.orbit, ui.available_size(), request, ui);
+    let sz = ui.available_size();
+    let bm = match scene3d.active.as_ref() {
+        Some(crate::handlers::motion3d::Active3d::Motion(p)) => p.bound_model,
+        _ => None,
+    };
+    crate::ui::export_bar_3d(state, &mesh, state.orbit, sz, bm, request, ui);
     let mut orbit_slot = state.orbit;
     scene3d.draw_controls(state, &mut orbit_slot, ui);
     state.orbit = orbit_slot;
@@ -349,7 +354,8 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
         }
         Some(Ok(mesh)) => mesh,
     };
-    crate::ui::export_bar_3d(state, &mesh, orbit_before, ui.available_size(), request, ui);
+    let sz = ui.available_size();
+    crate::ui::export_bar_3d(state, &mesh, orbit_before, sz, None, request, ui);
     let Some(stage) = state.game.stage.as_mut() else {
         return;
     };

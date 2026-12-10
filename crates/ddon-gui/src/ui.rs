@@ -18,12 +18,13 @@ use crate::view3d::{self, Drawing};
 use crate::viewsound;
 use eframe::egui::{self, Key, ScrollArea, TextEdit, Ui};
 use egui_dock::{DockArea, DockState, TabViewer};
+pub(crate) use io_dispatch::export_bar_3d;
 use launcher::PaletteShown;
-pub(crate) use launcher::export_bar_3d;
 use std::time::Duration;
 use types::MapDrawn;
 pub use types::{Pane, Request};
 
+mod io_dispatch;
 mod launcher;
 mod types;
 
@@ -185,11 +186,13 @@ impl Explorer {
             .show(ui, |ui| views::status(&mut self.state, &self.drawing, ui));
         self.palette_window(ui);
         changes_view::replace_modal(&mut self.state, &mut self.request, ui);
+        changes_view::stage_import_modal(&mut self.state, ui);
         ShortcutsHelp::show(ui.ctx(), &mut self.show_shortcuts_help);
         self.sync_tabs();
         let tree_keys = self.palette.is_none()
             && !self.show_shortcuts_help
-            && self.state.edits.pending_replace.is_none();
+            && self.state.edits.pending_replace.is_none()
+            && self.state.edits.pending_stage_import.is_none();
         let mut viewer = Viewer {
             state: &mut self.state,
             handlers: &mut self.handlers,
@@ -494,7 +497,7 @@ impl TabViewer for Viewer<'_> {
             Pane::Objects => objects_view::tab(self.state, self.request, ui),
             Pane::Text => changes_view::text_tab(self.state, self.request, ui),
             Pane::Table => handlers::table_tab(self.state, self.handlers, ui),
-            Pane::Inspector => handlers::inspector_tab(self.state, self.handlers, ui),
+            Pane::Inspector => handlers::inspector_tab(self.state, self.handlers, self.request, ui),
             Pane::Picture => view2d::tab(
                 self.state,
                 self.upload,
@@ -577,12 +580,7 @@ impl Viewer<'_> {
         if let Some(entry) = chosen {
             self.state.select(entry);
         }
-        launcher::apply_tree_context(
-            self.state,
-            self.request,
-            &self.handlers.view2d_extra,
-            context_act,
-        );
+        io_dispatch::apply_tree_context(self.state, self.request, self.handlers, context_act);
     }
 
     /// The four filters; whether one changed immediately. Search edits are debounced via
@@ -695,7 +693,7 @@ fn tree_rows(
                             *chosen = Some(*entry);
                         }
                         resp.context_menu(|ui| {
-                            launcher::entry_context_menu(found.class, *entry, context_act, ui);
+                            io_dispatch::entry_context_menu(found.class, *entry, context_act, ui);
                         });
                     }
                 }

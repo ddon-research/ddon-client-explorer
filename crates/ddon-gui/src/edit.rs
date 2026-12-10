@@ -1,6 +1,8 @@
 //! GUI in-memory edit buffer, live read overlay, undo/redo stacks, validation, and safe
 //! out-of-place or guarded direct-archive write planning.
 
+mod stage_import;
+
 use crate::client::BuildShown;
 use crate::content::Selected;
 use crate::state::{LOOSE, Message, Opener, State};
@@ -20,9 +22,11 @@ pub use ddon_export::modding::buffer::{
 use ddon_export::modding::diff::diff_document_bytes;
 pub use ddon_export::modding::validate::EditValidation;
 use ddon_export::modding::validate::{
-    EntryValidationContext, ValidationError, extract_texture_pixels, sha256_hex,
-    validate_edited_bytes, validate_edited_document,
+    EntryValidationContext, extract_texture_pixels, sha256_hex, validate_edited_bytes,
+    validate_edited_document,
 };
+use stage_import::error_validation;
+pub(crate) use stage_import::first_validation_failure;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -58,6 +62,8 @@ pub enum EditMessage {
         /// File bytes.
         bytes: Vec<u8>,
     },
+    /// Validated stage-import summary ready for confirmation before staging.
+    StageImportReady(crate::export_io::StageImportOutcome),
 }
 
 /// Active inline JSON/YAML draft being edited in the Text tab before applying to the buffer.
@@ -108,6 +114,8 @@ pub struct EditBuffer {
     pub draft: Option<DraftEdit>,
     /// Open confirmation modal for guarded `Replace in Archive…`.
     pub pending_replace: Option<ReplaceConfirmation>,
+    /// Open confirmation modal for validated stage glTF/GLB imports.
+    pub pending_stage_import: Option<crate::export_io::StageImportOutcome>,
     /// Dismissible status/error notice from the last save/build/replace/import action.
     pub last_io_notice: Option<IoNotice>,
     /// Currently inspected entry in the Changes tab.
@@ -142,6 +150,7 @@ impl EditBuffer {
         self.stack.clear_untracked();
         self.draft = None;
         self.pending_replace = None;
+        self.pending_stage_import = None;
         self.last_io_notice = None;
         self.selected_change = None;
         self.pending_reselect = None;
@@ -222,6 +231,7 @@ impl State {
                 file_name,
                 bytes,
             } => self.apply_imported_file(&key, class, &file_name, bytes),
+            EditMessage::StageImportReady(outcome) => self.on_stage_import_ready(outcome),
         }
         None
     }
@@ -263,10 +273,14 @@ impl State {
     ) {
         let ext = file_name.rsplit('.').next().unwrap_or_default();
         let result = if let Some(form) = TextForm::of_extension(ext) {
-            let text = String::from_utf8_lossy(&bytes).into_owned();
-            self.stage_document_edit(key.clone(), class, &text, form)
-                .map(|()| format!("Staged document `{file_name}` for {}", key.entry))
-                .map_err(|v| format!("Refused `{file_name}`: {}", first_validation_failure(&v)))
+            if class == "rGUI" {
+                self.try_stage_gui_document(key, file_name, &bytes)
+            } else {
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                self.stage_document_edit(key.clone(), class, &text, form)
+                    .map(|()| format!("Staged document `{file_name}` for {}", key.entry))
+                    .map_err(|v| format!("Refused `{file_name}`: {}", first_validation_failure(&v)))
+            }
         } else {
             let meta = InterchangeMetadata {
                 document_name: file_name.to_owned(),
@@ -763,28 +777,5 @@ impl State {
             ));
             self.expand(&[]);
         }
-    }
-}
-
-/// Returns the first blocking failure reason from `validation`: an error message, then a
-/// class load finding, then a round-trip tolerance failure, falling back to `"validation failed"`.
-#[must_use]
-pub(crate) fn first_validation_failure(validation: &EditValidation) -> &str {
-    validation
-        .errors
-        .first()
-        .map(|e| e.message.as_str())
-        .or_else(|| validation.findings.first().map(String::as_str))
-        .or(validation.round_trip_exceeded.as_deref())
-        .unwrap_or("validation failed")
-}
-
-fn error_validation(message: String) -> EditValidation {
-    EditValidation {
-        errors: vec![ValidationError {
-            pointer: None,
-            message,
-        }],
-        ..EditValidation::default()
     }
 }

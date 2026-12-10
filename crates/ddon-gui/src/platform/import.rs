@@ -66,10 +66,11 @@ fn dispatch_import(request: ImportRequest, opener: &Opener) {
             layout,
             original,
         } => import_sound(key, class, layout, &original, opener),
+        other => super::import_extra::dispatch_extra(other, opener),
     }
 }
 
-fn pick(title: &str, filter: &str, exts: &[&str]) -> Option<std::path::PathBuf> {
+pub(super) fn pick(title: &str, filter: &str, exts: &[&str]) -> Option<std::path::PathBuf> {
     rfd::FileDialog::new()
         .set_title(title)
         .add_filter(filter, exts)
@@ -262,7 +263,10 @@ fn read_and_import_collision(
     )
 }
 
-fn deliver_staged(result: Result<Vec<export_io::StagedImport>, String>, opener: &Opener) {
+pub(super) fn deliver_staged(
+    result: Result<Vec<export_io::StagedImport>, String>,
+    opener: &Opener,
+) {
     match result {
         Ok(items) => {
             for item in items {
