@@ -2,23 +2,22 @@
 //! the object chosen and its files, and a chosen stage, NPC look, or enemy montage drawn in the
 //! 3D tab. Each read runs as a job, as the window's others do.
 
+pub use super::stage::StageView;
+pub(super) use super::stage::{CameraControl, CombineState};
 use super::{Message, State};
 use crate::content::Records;
-use crate::model3d::Mesh;
 use crate::objects::{
     self, Catalogue, Files, Kind, build_enemy_mesh_with_erosion, build_entry_mesh, build_npc_mesh,
 };
 use crate::orbit::Orbit;
-use crate::pick::Choices;
-use crate::stage_scene::{self, InstancedStage, Showing, StagePlan};
+use crate::stage_scene;
 use crate::ux::CancelToken;
 use ddon_client::Layout;
-use ddon_client::index::StageTree;
 use ddon_export::{enemy, npc, stage::Layer};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Minimum interval between intermediate `stage_scene::combine` runs while shown layers are
 /// still building.
@@ -59,77 +58,6 @@ pub struct NpcPreview {
     pub selected: usize,
 }
 
-/// Whether the stage camera follows automatic initial framing or stays under user control.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum CameraControl {
-    /// No user camera action yet; late scroll-collision bounds may re-frame the stage.
-    #[default]
-    Auto,
-    /// The user moved or framed the camera; automatic ground arrival must not overwrite it.
-    User,
-}
-
-/// Whether the stage's combined mesh matches the built files or needs a rebuild.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum CombineState {
-    /// Combined mesh matches the built files and showing flags.
-    #[default]
-    Clean,
-    /// Built files arrived while shown layers are building; debounce intermediate combines.
-    Debounced,
-    /// Explicit showing change, ground arrival, or initial plan; combine as soon as idle.
-    Immediate,
-}
-
-/// A stage (or NPC/enemy preview) chosen, drawn in the 3D tab.
-pub struct StageView {
-    /// Stable identifier for this stage selection.
-    pub stage_id: u64,
-    /// What it draws, each file's scene as it is built.
-    pub plan: StagePlan,
-    /// The layers and the layout shown.
-    pub showing: Showing,
-    /// Choices for the combo box (stage layouts, NPC looks, or enemy spawn montages).
-    pub layouts: Choices,
-    /// The mesh of the places shown, once combined, or why there is none.
-    pub mesh: Option<Result<Arc<Mesh>, String>>,
-    /// Instanced stage representation used by the GPU viewport (`None` for previews).
-    pub instanced: Option<Arc<InstancedStage>>,
-    /// Underlying stage dependency tree retained for on-demand layout loading.
-    pub(super) stage_tree: Option<StageTree>,
-    /// Whether deferred layouts are currently being resolved on a worker.
-    pub layouts_loading: bool,
-    /// The camera the 3D tab looks at it through.
-    pub orbit: Option<Orbit>,
-    /// The place picked in the view, by its place in the plan's places.
-    pub picked: Option<usize>,
-    /// The layers whose files are asked for.
-    pub(super) asked: BTreeSet<Layer>,
-    /// Whether a file was built, or the showing changed, since the mesh was combined.
-    pub(super) combine: CombineState,
-    /// Whether a job combines or builds the mesh.
-    pub(super) combining: bool,
-    /// When the last `combine_stage` job was dispatched.
-    pub(super) last_combine: Option<Instant>,
-    /// Whether the camera framed the stage's ground, its scroll collision built.
-    pub(super) grounded: bool,
-    /// Whether the user has manually moved or framed the camera.
-    pub(super) camera_control: CameraControl,
-}
-
-impl StageView {
-    /// Marks the stage camera as user-controlled so late scroll-collision framing does not
-    /// overwrite [`Self::orbit`].
-    pub fn take_camera_control(&mut self) {
-        self.camera_control = CameraControl::User;
-    }
-
-    /// Whether the user has manually moved or framed [`Self::orbit`].
-    pub fn is_user_controlled(&self) -> bool {
-        self.camera_control == CameraControl::User
-    }
-}
-
 /// The Objects pane's state.
 #[derive(Default)]
 pub struct Game {
@@ -165,6 +93,8 @@ pub struct Game {
     pub event_stage: bool,
     /// Decode audio cues to WAV files when exporting a chosen [`Kind::Event`].
     pub event_audio: bool,
+    /// Include spot and field-point markers when exporting a stitched map PNG.
+    pub map_export_markers: bool,
     /// Linked `.mod` entries `(label, tree_entry)` when [`Kind::Equipment`] is chosen.
     pub equipment_models: Vec<(String, usize)>,
     /// Index into `equipment_models` currently previewed.

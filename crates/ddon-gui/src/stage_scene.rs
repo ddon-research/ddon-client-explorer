@@ -23,16 +23,23 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+mod edit;
 mod images;
 mod instanced;
 mod pick;
 mod plan;
+mod zone_overlay;
 
+pub use edit::{
+    PlacedTransform, apply_placed_transform, compose_stage_matrix, decompose_stage_matrix,
+    draw_picked_transform_ui, update_placed_transform_live, write_transform_to_coord,
+};
 use images::Images;
 pub use images::{STAGE_IMAGE_SIDE, fit_images, fitted};
 pub use instanced::{InstancedStage, StageInstance};
 pub use pick::pick;
 pub use plan::{load_layouts, plan, plan_with};
+pub use zone_overlay::{build_zone_wire_overlay, load_stage_zones};
 
 /// The stage's frame: its centimetres scaled to metres.
 pub const FRAME: f32 = 0.01;

@@ -520,6 +520,8 @@ pub struct NavOverlay {
     pub show_disconnected: bool,
 }
 
+pub use super::effects_3d::EffectPlayer;
+
 /// Active 3D handler overlay for the selected record.
 #[derive(Debug, Clone)]
 pub enum Active3d {
@@ -535,6 +537,8 @@ pub enum Active3d {
     ObjCollision(Box<ObjCollisionOverlay>),
     /// `rNavigationMesh` summary and layer toggles.
     Navigation(Box<NavOverlay>),
+    /// Effect billboard/emitter player.
+    Effect(Box<EffectPlayer>),
 }
 
 /// Persistent 3D overlay/player state owned by [`super::HandlerState`].
@@ -603,6 +607,11 @@ impl Scene3dState {
                         show_disconnected: true,
                     }))
                 }),
+            "rEffectList" | "rEffectProvider" | "rEffectAnim" | "rEffect2D" | "rEffectStrip" => {
+                EffectPlayer::from_bytes(selected.entry.class, Arc::clone(bytes))
+                    .ok()
+                    .map(|p| Active3d::Effect(Box::new(p)))
+            }
             _ => None,
         };
     }
@@ -642,6 +651,16 @@ impl Scene3dState {
     pub fn active_pose(&mut self) -> Option<Arc<[Mat4]>> {
         if let Some(Active3d::Motion(player)) = &mut self.active {
             player.current_pose_worlds()
+        } else {
+            None
+        }
+    }
+
+    /// Active 3D billboard batch when previewing an effect resource.
+    #[must_use]
+    pub fn active_billboards(&self) -> Option<Arc<ddon_render::BillboardBatch>> {
+        if let Some(Active3d::Effect(player)) = &self.active {
+            Some(Arc::clone(&player.batch))
         } else {
             None
         }

@@ -12,6 +12,8 @@ use std::sync::Arc;
 /// One placed instance referencing a prototype file in [`InstancedStage::prototypes`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct StageInstance {
+    /// Index into `StagePlan::placed`.
+    pub placed_index: usize,
     /// Index into [`InstancedStage::prototypes`].
     pub prototype: usize,
     /// Stage layer of this placement.
@@ -101,7 +103,7 @@ impl InstancedStage {
         let mut instances = Vec::with_capacity(plan.placed.len());
         let mut waiting_by_layer: BTreeMap<Layer, usize> = BTreeMap::new();
         let mut refused_by_layer: BTreeMap<Layer, usize> = BTreeMap::new();
-        for placed in &plan.placed {
+        for (placed_index, placed) in plan.placed.iter().enumerate() {
             let Some(file) = plan.files.get(placed.file) else {
                 continue;
             };
@@ -116,6 +118,7 @@ impl InstancedStage {
                         .as_deref()
                         .and_then(|path| layout_map.get(path).copied());
                     instances.push(StageInstance {
+                        placed_index,
                         prototype: placed.file,
                         layer: placed.layer,
                         layout_id,
@@ -238,6 +241,22 @@ impl InstancedStage {
             }
         }
         out
+    }
+
+    /// Updates the model matrix and world bounds for `placed_index` in-place.
+    pub fn update_placed_matrix(&mut self, placed_index: usize, model: Mat4) {
+        for inst in &mut self.instances {
+            if inst.placed_index != placed_index {
+                continue;
+            }
+            inst.model = model;
+            inst.world_bounds = self
+                .prototypes
+                .get(inst.prototype)
+                .and_then(Option::as_ref)
+                .and_then(|scene| scene.bounds())
+                .map(|b| b.transformed(model));
+        }
     }
 
     #[inline]

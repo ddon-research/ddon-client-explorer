@@ -34,6 +34,12 @@ pub enum ExportAction {
     CameraGltf,
     /// Export the selected `rCameraList` as GLB + `.ddon-camera.json` sidecar.
     CameraGlb,
+    /// Export the selected `rNavigationMesh` as glTF + `.ddon-navmesh.json` sidecar.
+    NavmeshGltf,
+    /// Export the selected `rNavigationMesh` as GLB + `.ddon-navmesh.json` sidecar.
+    NavmeshGlb,
+    /// Export the chosen `Objects -> Maps` floor stitched as a PNG.
+    StitchedMapPng,
     /// Export the chosen `Event` bundle (timeline JSON, glTF, subtitles, audio cues/WAV).
     EventBundle,
     /// Render the active 3D viewport shot offscreen to a PNG screenshot.
@@ -56,7 +62,7 @@ pub enum ExportAction {
 
 impl ExportAction {
     /// Every export action, in palette order.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 26] = [
         Self::Raw,
         Self::Json,
         Self::Yaml,
@@ -71,6 +77,9 @@ impl ExportAction {
         Self::MotionGlb,
         Self::CameraGltf,
         Self::CameraGlb,
+        Self::NavmeshGltf,
+        Self::NavmeshGlb,
+        Self::StitchedMapPng,
         Self::EventBundle,
         Self::Screenshot3d,
         Self::SoundWav,
@@ -99,6 +108,9 @@ impl ExportAction {
             Self::MotionGlb => "Export Motion GLB + Sidecar...",
             Self::CameraGltf => "Export Camera glTF + Sidecar...",
             Self::CameraGlb => "Export Camera GLB + Sidecar...",
+            Self::NavmeshGltf => "Export Navmesh glTF + Sidecar...",
+            Self::NavmeshGlb => "Export Navmesh GLB + Sidecar...",
+            Self::StitchedMapPng => "Export Stitched Map PNG...",
             Self::EventBundle => "Export Event Bundle...",
             Self::Screenshot3d => "Save 3D Screenshot PNG...",
             Self::SoundWav => "Export WAV...",
@@ -113,7 +125,6 @@ impl ExportAction {
 
     /// Why this export does not apply to `selection`; `None` when applicable.
     pub fn refusal(self, selection: &Selection<'_>) -> Option<String> {
-        let refused = |why: &str| Some(why.to_owned());
         match self {
             Self::Raw | Self::Json | Self::Yaml => selection
                 .file
@@ -128,36 +139,18 @@ impl ExportAction {
                 "rGUIFont or rBrowserFont",
             ),
             Self::ScreenPng | Self::GuiDocSprites => require_class(selection, &["rGUI"], "rGUI"),
-            Self::ModelGltf | Self::ModelGlb => {
-                if selection.stage == StageShown::Shown
-                    || matches!(
-                        selection.object,
-                        Some((Kind::Stage | Kind::Npc | Kind::Enemy, _))
-                    )
-                {
-                    None
-                } else {
-                    require_class(
-                        selection,
-                        &["rModel", "rCollision", "rObjCollision"],
-                        "rModel, rCollision, or a Stage/NPC/Enemy",
-                    )
-                }
-            }
+            Self::ModelGltf | Self::ModelGlb => model_refusal(selection),
             Self::MotionGltf | Self::MotionGlb => {
                 require_class(selection, &["rMotionList"], "rMotionList")
             }
             Self::CameraGltf | Self::CameraGlb => {
                 require_class(selection, &["rCameraList"], "rCameraList")
             }
-            Self::EventBundle => match selection.object {
-                Some((Kind::Event, _)) => None,
-                Some((other, _)) => Some(format!(
-                    "event export requires an Event in Objects, not {}",
-                    other.title()
-                )),
-                None => refused("no event is chosen in the Objects pane"),
-            },
+            Self::NavmeshGltf | Self::NavmeshGlb => {
+                require_class(selection, &["rNavigationMesh"], "rNavigationMesh")
+            }
+            Self::StitchedMapPng => object_refusal(selection, Kind::Map, "map"),
+            Self::EventBundle => object_refusal(selection, Kind::Event, "event"),
             Self::Screenshot3d => {
                 if selection.stage == StageShown::Shown {
                     None
@@ -170,7 +163,7 @@ impl ExportAction {
                 }
             }
             Self::SoundWav | Self::SoundFlac => match &selection.file {
-                None => refused("no file is selected"),
+                None => Some("no file is selected".to_owned()),
                 Some(file) if crate::sound::plays(file.class) => None,
                 Some(file) => Some(format!(
                     "sound export applies to sound resources, not {}",
@@ -193,6 +186,35 @@ impl ExportAction {
     }
 }
 
+fn model_refusal(selection: &Selection<'_>) -> Option<String> {
+    if selection.stage == StageShown::Shown
+        || matches!(
+            selection.object,
+            Some((Kind::Stage | Kind::Npc | Kind::Enemy, _))
+        )
+    {
+        None
+    } else {
+        require_class(
+            selection,
+            &["rModel", "rCollision", "rObjCollision"],
+            "rModel, rCollision, or a Stage/NPC/Enemy",
+        )
+    }
+}
+
+fn object_refusal(selection: &Selection<'_>, expected: Kind, noun: &str) -> Option<String> {
+    match selection.object {
+        Some((kind, _)) if kind == expected => None,
+        Some((other, _)) => Some(format!(
+            "{noun} export requires a {} in Objects, not {}",
+            expected.title(),
+            other.title()
+        )),
+        None => Some(format!("no {noun} is chosen in the Objects pane")),
+    }
+}
+
 /// An import action staging external media or documents into the edit buffer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImportAction {
@@ -212,6 +234,8 @@ pub enum ImportAction {
     MotionGltf,
     /// Import a glTF/GLB + `.ddon-camera.json` sidecar into the selected `rCameraList`.
     CameraGltf,
+    /// Import a glTF/GLB + `.ddon-navmesh.json` sidecar into the selected `rNavigationMesh`.
+    NavmeshGltf,
     /// Import an exported stage glTF/GLB + `stNNNN.ddon-stage.json` sidecar into staged edits.
     StageGltf,
     /// Import a WAV, FLAC, or OGG file into the selected wave or stream.
@@ -224,7 +248,7 @@ pub enum ImportAction {
 
 impl ImportAction {
     /// Every import action, in palette order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Document,
         Self::Texture,
         Self::FontBmfont,
@@ -233,6 +257,7 @@ impl ImportAction {
         Self::CollisionGltf,
         Self::MotionGltf,
         Self::CameraGltf,
+        Self::NavmeshGltf,
         Self::StageGltf,
         Self::Sound,
         Self::ShaderReplace,
@@ -250,6 +275,7 @@ impl ImportAction {
             Self::CollisionGltf => "Import Collision glTF / GLB...",
             Self::MotionGltf => "Import Motion glTF / GLB...",
             Self::CameraGltf => "Import Camera glTF / GLB...",
+            Self::NavmeshGltf => "Import Navmesh glTF / GLB...",
             Self::StageGltf => "Import Stage glTF / GLB...",
             Self::Sound => "Import WAV / FLAC / OGG...",
             Self::ShaderReplace => "Replace Shader Program...",
@@ -279,6 +305,7 @@ impl ImportAction {
             ),
             Self::MotionGltf => require_class(selection, &["rMotionList"], "rMotionList"),
             Self::CameraGltf => require_class(selection, &["rCameraList"], "rCameraList"),
+            Self::NavmeshGltf => require_class(selection, &["rNavigationMesh"], "rNavigationMesh"),
             Self::StageGltf => selection
                 .client
                 .is_none()

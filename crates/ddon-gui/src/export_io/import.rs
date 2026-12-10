@@ -110,6 +110,16 @@ pub enum ImportRequest {
         /// Client layout.
         layout: Layout,
     },
+    /// Pick a `.gltf` or `.glb` navmesh document beside its `.ddon-navmesh.json` sidecar and
+    /// `.bin` buffers, and compile back into `rNavigationMesh`.
+    Navmesh {
+        /// Target entry key.
+        key: EditKey,
+        /// Client layout.
+        layout: Layout,
+        /// Original `.nav` bytes used as template.
+        original: Arc<Vec<u8>>,
+    },
     /// Pick an edited `.gui.json` or `.gui.yaml` document and compile back into `rGUI`.
     GuiDocument {
         /// Target entry key.

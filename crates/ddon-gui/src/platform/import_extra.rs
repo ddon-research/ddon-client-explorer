@@ -9,6 +9,32 @@ pub(super) fn dispatch_extra(request: ImportRequest, opener: &Opener) {
     match request {
         ImportRequest::Motion { key, layout } => import_motion(key, layout, opener),
         ImportRequest::Camera { key, layout } => import_camera(key, layout, opener),
+        ImportRequest::Navmesh {
+            key,
+            layout,
+            original,
+        } => {
+            if let Some(p) = pick(
+                "Import Navmesh glTF / GLB",
+                "glTF Navmesh",
+                &["gltf", "glb"],
+            ) {
+                let res = parent_of(&p, "navmesh").and_then(|dir| {
+                    let doc = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+                    let sc = std::fs::read(p.with_extension("ddon-navmesh.json")).ok();
+                    export_io::import_navmesh_files(
+                        key,
+                        layout,
+                        &original,
+                        &file_name_of(&p),
+                        &doc,
+                        sc.as_deref(),
+                        &|r| read_relative(dir, r),
+                    )
+                });
+                deliver_staged(res.map(|s| vec![s]), opener);
+            }
+        }
         ImportRequest::GuiDocument {
             key,
             layout,
