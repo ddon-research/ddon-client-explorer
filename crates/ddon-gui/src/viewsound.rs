@@ -8,9 +8,186 @@ use crate::sound::{self, Clip, Sound, Status};
 use crate::state::{Asked, State};
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
+use ddon_export::sound::Pcm;
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Color32, Key, Pos2, Sense, Stroke, Ui, Vec2, WidgetInfo};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
+
+/// Channel-mix mode used when playing multi-channel (`channels > 2`) audio through a stereo
+/// output device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AudioMixMode {
+    /// Folds all channels into a balanced stereo mix with peak normalization.
+    #[default]
+    StereoDownmix,
+    /// Plays channels 1 and 2 (`c0`, `c1`) directly as stereo.
+    Pair1_2,
+    /// Plays channels 3 and 4 (`c2`, `c3`) directly as stereo.
+    Pair3_4,
+    /// Plays channels 5 and 6 (`c4`, `c5`) directly as stereo.
+    Pair5_6,
+}
+
+impl AudioMixMode {
+    /// Human-readable label shown in the sound player's mix selector.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::StereoDownmix => "All / Downmix",
+            Self::Pair1_2 => "Ch 1-2",
+            Self::Pair3_4 => "Ch 3-4",
+            Self::Pair5_6 => "Ch 5-6",
+        }
+    }
+
+    /// Whether selecting this mode makes sense for an audio stream with `channels` channels.
+    #[must_use]
+    pub const fn available_for(self, channels: u16) -> bool {
+        match self {
+            Self::StereoDownmix | Self::Pair1_2 => true,
+            Self::Pair3_4 => channels >= 4,
+            Self::Pair5_6 => channels >= 6,
+        }
+    }
+}
+
+/// Converts interleaved `samples` of `channels` channels into 2-channel interleaved stereo
+/// according to `mode`.
+///
+/// Streams with `channels <= 2` are returned unchanged. For 6-channel streams in
+/// [`AudioMixMode::StereoDownmix`], the three stereo stem pairs `(0, 1)`, `(2, 3)`, and
+/// `(4, 5)` are summed with equal-power gain (`1 / sqrt(3)`) so no channel is dropped; for any
+/// other `channels > 2`, even channels fold into left and odd channels fold into right. Any
+/// output exceeding `1.0` amplitude is peak-normalized across the buffer to prevent clipping.
+#[must_use]
+pub fn downmix_to_stereo(channels: u16, samples: &[f32], mode: AudioMixMode) -> Vec<f32> {
+    if channels == 0 {
+        return Vec::new();
+    }
+    if channels <= 2 {
+        return samples.to_vec();
+    }
+    let ch = usize::from(channels);
+    let frames = samples.len() / ch;
+    let mut out = Vec::with_capacity(frames * 2);
+    let mut peak = 0.0_f32;
+    let gain = if channels == 6 {
+        1.0 / 3.0_f32.sqrt()
+    } else {
+        1.0
+    };
+
+    for frame in samples.chunks_exact(ch) {
+        let (left, right) = match mode {
+            AudioMixMode::StereoDownmix => {
+                let mut l = 0.0_f32;
+                let mut r = 0.0_f32;
+                for (index, &sample) in frame.iter().enumerate() {
+                    if index % 2 == 0 {
+                        l += sample;
+                    } else {
+                        r += sample;
+                    }
+                }
+                (l * gain, r * gain)
+            }
+            AudioMixMode::Pair1_2 => (
+                frame.first().copied().unwrap_or(0.0),
+                frame.get(1).copied().unwrap_or(0.0),
+            ),
+            AudioMixMode::Pair3_4 => (
+                frame.get(2).copied().unwrap_or(0.0),
+                frame.get(3).copied().unwrap_or(0.0),
+            ),
+            AudioMixMode::Pair5_6 => (
+                frame.get(4).copied().unwrap_or(0.0),
+                frame.get(5).copied().unwrap_or(0.0),
+            ),
+        };
+        peak = peak.max(left.abs()).max(right.abs());
+        out.push(left);
+        out.push(right);
+    }
+
+    if peak > 1.0 {
+        let scale = 1.0 / peak;
+        for sample in &mut out {
+            *sample *= scale;
+        }
+    }
+    out
+}
+
+#[derive(Clone)]
+struct MixedSoundCache {
+    source: Weak<Sound>,
+    mode: AudioMixMode,
+    mixed: Arc<Sound>,
+}
+
+fn downmix_sound(sound: &Sound, mode: AudioMixMode) -> Sound {
+    let raw: Vec<f32> = sound
+        .pcm
+        .samples
+        .iter()
+        .map(|&sample| f32::from(sample) / 32768.0)
+        .collect();
+    let stereo = downmix_to_stereo(sound.pcm.channels, &raw, mode);
+    let samples = stereo
+        .into_iter()
+        .map(|sample| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "clamped within i16::MIN..=i16::MAX"
+            )]
+            let quantized = (sample * 32768.0)
+                .round()
+                .clamp(f32::from(i16::MIN), f32::from(i16::MAX)) as i16;
+            quantized
+        })
+        .collect();
+    Sound {
+        pcm: Pcm {
+            encoding: sound.pcm.encoding,
+            channels: 2,
+            sample_rate: sound.pcm.sample_rate,
+            samples,
+        },
+        waveform: sound.waveform.clone(),
+        loop_range: sound.loop_range,
+    }
+}
+
+fn mixed_sound(sound: &Arc<Sound>, mode: AudioMixMode, ui: &Ui) -> Arc<Sound> {
+    if sound.pcm.channels <= 2 {
+        return Arc::clone(sound);
+    }
+    let cache_id = egui::Id::unique("viewsound_mixed_sound");
+    let cached = ui
+        .ctx()
+        .data(|data| data.get_temp::<MixedSoundCache>(cache_id));
+    if let Some(entry) = cached
+        && entry.mode == mode
+        && entry
+            .source
+            .upgrade()
+            .is_some_and(|s| Arc::ptr_eq(&s, sound))
+    {
+        return entry.mixed;
+    }
+    let mixed = Arc::new(downmix_sound(sound, mode));
+    ui.ctx().data_mut(|data| {
+        data.insert_temp(
+            cache_id,
+            MixedSoundCache {
+                source: Arc::downgrade(sound),
+                mode,
+                mixed: Arc::clone(&mixed),
+            },
+        );
+    });
+    mixed
+}
 
 /// The sound tab.
 pub(crate) fn tab(state: &mut State, request: &mut Option<Request>, ui: &mut Ui) {
@@ -142,86 +319,127 @@ fn list(state: &mut State, clips: &[Clip], ui: &mut Ui) {
 }
 
 /// The chosen sound's buttons, position and waveform.
-fn player(state: &mut State, sound: &Sound, ui: &mut Ui) {
-    let player = &mut state.player;
-    player.tick(sound);
+fn player(state: &mut State, sound: &Arc<Sound>, ui: &mut Ui) {
+    if sound.pcm.channels > 2 && !state.audio_mix_mode.available_for(sound.pcm.channels) {
+        state.audio_mix_mode = AudioMixMode::StereoDownmix;
+    }
+    let mut playback = mixed_sound(sound, state.audio_mix_mode, ui);
+    state.player.tick(&playback);
     if !ui.ctx().text_edit_focused()
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Space))
     {
-        if player.status == Status::Playing {
-            player.pause(sound);
+        if state.player.status == Status::Playing {
+            state.player.pause(&playback);
         } else {
-            player.play(sound);
+            state.player.play(&playback);
         }
     }
     ui.horizontal_wrapped(|ui| {
         if ui.button("Play").clicked() {
-            player.play(sound);
+            state.player.play(&playback);
         }
         if ui.button("Pause").clicked() {
-            player.pause(sound);
+            state.player.pause(&playback);
         }
         if ui.button("Stop").clicked() {
-            player.stop();
+            state.player.stop();
         }
-        ui.checkbox(&mut player.looping, "Loop");
-        let mute_label = if player.muted { "Unmute" } else { "Mute" };
-        if ui.button(mute_label).clicked() {
-            let next = !player.muted;
-            player.set_muted(next);
-            if player.status == Status::Playing {
-                let pos = player.position(sound);
-                player.seek(sound, pos);
-            }
-        }
-        let mut vol_pct = player.volume * 100.0;
-        if ui
-            .add(
-                egui::Slider::new(&mut vol_pct, 0.0..=100.0)
-                    .suffix("%")
-                    .max_decimals(0)
-                    .text("Volume"),
-            )
-            .changed()
-        {
-            player.set_volume(vol_pct / 100.0);
-            if player.status == Status::Playing {
-                let pos = player.position(sound);
-                player.seek(sound, pos);
-            }
-        }
-        let length = sound.seconds(sound.frames());
-        let mut seconds = sound.seconds(player.position(sound));
+        ui.checkbox(&mut state.player.looping, "Loop");
+        volume_controls(state, &playback, ui);
+        let length = playback.seconds(playback.frames());
+        let mut seconds = playback.seconds(state.player.position(&playback));
         let slider = egui::Slider::new(&mut seconds, 0.0..=length)
             .suffix(" s")
             .fixed_decimals(2)
             .text("Position");
         let moved = ui.add(slider);
         if moved.changed() {
-            player.seek(sound, sound.frame_at(seconds));
+            state.player.seek(&playback, playback.frame_at(seconds));
         }
-        ui.label(match player.status {
+        ui.label(match state.player.status {
             Status::Stopped => "Stopped",
             Status::Playing => "Playing",
             Status::Paused => "Paused",
         });
     });
-    if let Some((start, end)) = sound.loop_range {
+    if sound.pcm.channels > 2 {
+        mix_controls(state, sound, &mut playback, ui);
+    }
+    if let Some((start, end)) = playback.loop_range {
         ui.weak(format!(
             "Loop markers: {:.2} s .. {:.2} s (frames {start}..{end})",
-            sound.seconds(start),
-            sound.seconds(end)
+            playback.seconds(start),
+            playback.seconds(end)
         ));
     }
-    if let Some(why) = &player.refused {
+    if let Some(why) = &state.player.refused {
         ErrorBanner::show(ui, Severity::Warning, &format!("Not played: {why}"));
     }
-    if player.status == Status::Playing {
+    if state.player.status == Status::Playing {
         ui.ctx().request_repaint();
     }
-    let at = player.position(sound);
-    if let Some(frame) = waveform(sound, at, ui) {
-        player.seek(sound, frame);
+    let at = state.player.position(&playback);
+    if let Some(frame) = waveform(&playback, at, ui) {
+        state.player.seek(&playback, frame);
+    }
+}
+
+fn volume_controls(state: &mut State, playback: &Sound, ui: &mut Ui) {
+    let mute_label = if state.player.muted { "Unmute" } else { "Mute" };
+    if ui.button(mute_label).clicked() {
+        let next = !state.player.muted;
+        state.player.set_muted(next);
+        if state.player.status == Status::Playing {
+            let pos = state.player.position(playback);
+            state.player.seek(playback, pos);
+        }
+    }
+    let mut vol_pct = state.player.volume * 100.0;
+    if ui
+        .add(
+            egui::Slider::new(&mut vol_pct, 0.0..=100.0)
+                .suffix("%")
+                .max_decimals(0)
+                .text("Volume"),
+        )
+        .changed()
+    {
+        state.player.set_volume(vol_pct / 100.0);
+        if state.player.status == Status::Playing {
+            let pos = state.player.position(playback);
+            state.player.seek(playback, pos);
+        }
+    }
+}
+
+fn mix_controls(state: &mut State, sound: &Arc<Sound>, playback: &mut Arc<Sound>, ui: &mut Ui) {
+    let mut next_mode = state.audio_mix_mode;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(format!("Mix ({} ch):", sound.pcm.channels));
+        for mode in [
+            AudioMixMode::StereoDownmix,
+            AudioMixMode::Pair1_2,
+            AudioMixMode::Pair3_4,
+            AudioMixMode::Pair5_6,
+        ] {
+            if mode.available_for(sound.pcm.channels) {
+                ui.selectable_value(&mut next_mode, mode, mode.label());
+            }
+        }
+    });
+    if next_mode != state.audio_mix_mode {
+        let pos = state.player.position(playback);
+        let status = state.player.status;
+        state.audio_mix_mode = next_mode;
+        *playback = mixed_sound(sound, next_mode, ui);
+        match status {
+            Status::Playing => state.player.seek(playback, pos),
+            Status::Paused => {
+                state.player.stop();
+                state.player.seek(playback, pos);
+            }
+            Status::Stopped => {}
+        }
     }
 }
 

@@ -26,7 +26,7 @@ use ddon_gui::state::{LOOSE, State};
     reason = "unit tests exercise platform disk helpers directly without spawning GUI pickers"
 )]
 #[path = "../../src/platform.rs"]
-mod platform;
+pub(crate) mod platform;
 
 const ARCHIVE: &str = "obj/pack.arc";
 const ADJUST_ENTRY: &str = "param/adjust.ajp";

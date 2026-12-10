@@ -36,6 +36,7 @@ mod pick;
 mod picture;
 mod reads;
 mod sound;
+mod sound_multichannel;
 mod stage_drawn;
 mod stage_instanced;
 mod steer;
