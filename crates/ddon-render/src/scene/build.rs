@@ -4,6 +4,7 @@ use super::{
     Alpha, DecodedImage, Draw, Image, Input, Material, Sampler, Scene, SceneError, Texture,
     UvTransform, Vertex, Wrap,
 };
+use crate::skinning::{DrawSkin, Skin, SkinVertex};
 use glam::{Mat3, Mat4, Vec3};
 use gltf::Gltf;
 use gltf::mesh::Mode;
@@ -23,6 +24,13 @@ struct Builder<'a> {
     scene: Scene,
     materials: BTreeMap<Option<usize>, usize>,
     images: BTreeMap<usize, Option<usize>>,
+    node_worlds: BTreeMap<usize, Mat4>,
+}
+
+struct BuiltPrimitive {
+    draw: Draw,
+    variant_materials: BTreeMap<usize, usize>,
+    draw_skin: Option<DrawSkin>,
 }
 
 pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
@@ -54,7 +62,11 @@ pub(super) fn read_decoded(
         scene: Scene::default(),
         materials: BTreeMap::new(),
         images: BTreeMap::new(),
+        node_worlds: BTreeMap::new(),
     };
+    if let Some(variants) = gltf.document.variants() {
+        builder.scene.variants = variants.map(|v| v.name().to_owned()).collect();
+    }
     let scene = gltf
         .document
         .default_scene()
@@ -70,6 +82,7 @@ pub(super) fn read_decoded(
             .notes
             .push("the document has no scene".to_owned()),
     }
+    builder.scene.skins = read_skins(&gltf.document, &buffers, &builder.node_worlds);
     Ok(builder.scene)
 }
 
@@ -112,16 +125,22 @@ impl Builder<'_> {
     /// pose, where its vertices already are: its node's transform does not apply.
     fn node(&mut self, node: &gltf::Node<'_>, parent: Mat4) {
         let world = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
+        self.node_worlds.insert(node.index(), world);
+        let skin_index = node.skin().map(|skin| skin.index());
         if let Some(mesh) = node.mesh() {
-            let transform = if node.skin().is_some() {
+            let transform = if skin_index.is_some() {
                 Mat4::IDENTITY
             } else {
                 world
             };
             for primitive in mesh.primitives() {
                 let place = format!("mesh {} primitive {}", mesh.index(), primitive.index());
-                match self.primitive(&primitive, mesh.index(), transform) {
-                    Ok(Some(draw)) => self.scene.draws.push(draw),
+                match self.primitive(&primitive, mesh.index(), transform, skin_index) {
+                    Ok(Some(built)) => {
+                        self.scene.draws.push(built.draw);
+                        self.scene.variant_materials.push(built.variant_materials);
+                        self.scene.draw_skins.push(built.draw_skin);
+                    }
                     Ok(None) => {}
                     Err(why) => self.scene.notes.push(format!("{place}: {why}")),
                 }
@@ -138,7 +157,8 @@ impl Builder<'_> {
         primitive: &gltf::Primitive<'_>,
         mesh: usize,
         transform: Mat4,
-    ) -> Result<Option<Draw>, String> {
+        skin_index: Option<usize>,
+    ) -> Result<Option<BuiltPrimitive>, String> {
         let buffers = self.buffers;
         let reader = primitive.reader(|buffer| buffers.0.get(buffer.index()).map(Vec::as_slice));
         let positions = reader.read_positions().ok_or("no POSITION attribute")?;
@@ -154,23 +174,53 @@ impl Builder<'_> {
             return Ok(None);
         }
         let material = self.material(&primitive.material());
-        let tex_coord = self.scene.materials.get(material).map_or(0, |material| {
-            if material.texture.is_some()
-                || material.normal_texture.is_some()
-                || material.specular_texture.is_some()
-                || material.emissive_texture.is_some()
-            {
-                texture_coordinate(primitive)
-            } else {
-                0
+        let mut variant_materials = BTreeMap::new();
+        for mapping in primitive.mappings() {
+            let mat_idx = self.material(&mapping.material());
+            for &variant_idx in mapping.variants() {
+                if let Ok(variant) = usize::try_from(variant_idx) {
+                    variant_materials.insert(variant, mat_idx);
+                }
             }
-        });
+        }
+        let has_any_texture = |mat: usize| {
+            self.scene.materials.get(mat).is_some_and(|m| {
+                m.texture.is_some()
+                    || m.normal_texture.is_some()
+                    || m.specular_texture.is_some()
+                    || m.emissive_texture.is_some()
+            })
+        };
+        let tex_coord = if has_any_texture(material)
+            || variant_materials.values().any(|&m| has_any_texture(m))
+        {
+            texture_coordinate(primitive)
+        } else {
+            0
+        };
         let vertices = build_vertices(positions, &reader, &indices, tex_coord, transform);
-        Ok(Some(Draw {
-            vertices,
-            indices,
-            material,
-            mesh,
+        let draw_skin = skin_index.and_then(|skin| {
+            let joints = reader.read_joints(0)?;
+            let weights = reader.read_weights(0)?;
+            let influences: Vec<SkinVertex> = joints
+                .into_u16()
+                .zip(weights.into_f32())
+                .map(|(joints, weights)| SkinVertex { joints, weights })
+                .collect();
+            (influences.len() == vertices.len()).then_some(DrawSkin {
+                skin,
+                vertices: influences,
+            })
+        });
+        Ok(Some(BuiltPrimitive {
+            draw: Draw {
+                vertices,
+                indices,
+                material,
+                mesh,
+            },
+            variant_materials,
+            draw_skin,
         }))
     }
 
@@ -547,6 +597,38 @@ fn accumulate_face_normals(vertices: &mut [Vertex], indices: &[u32]) {
             }
         }
     }
+}
+
+fn read_skins(
+    document: &gltf::Document,
+    buffers: &Buffers,
+    node_worlds: &BTreeMap<usize, Mat4>,
+) -> Vec<Skin> {
+    document
+        .skins()
+        .map(|skin| {
+            let joints: Vec<usize> = skin.joints().map(|node| node.index()).collect();
+            let joint_names: Vec<Option<String>> = skin
+                .joints()
+                .map(|node| node.name().map(str::to_owned))
+                .collect();
+            let reader = skin.reader(|buffer| buffers.0.get(buffer.index()).map(Vec::as_slice));
+            let mut inverse_bind_matrices: Vec<Mat4> = reader
+                .read_inverse_bind_matrices()
+                .map_or_default(|iter| iter.map(|m| Mat4::from_cols_array_2d(&m)).collect());
+            inverse_bind_matrices.resize(joints.len(), Mat4::IDENTITY);
+            let bind_worlds = joints
+                .iter()
+                .map(|node| node_worlds.get(node).copied().unwrap_or(Mat4::IDENTITY))
+                .collect();
+            Skin {
+                joints,
+                joint_names,
+                inverse_bind_matrices,
+                bind_worlds,
+            }
+        })
+        .collect()
 }
 
 fn wrap(mode: WrappingMode) -> Wrap {

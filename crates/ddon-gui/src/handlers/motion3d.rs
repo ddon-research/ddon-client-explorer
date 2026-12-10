@@ -6,7 +6,7 @@ use super::SelectionKey;
 use super::geom3d::{TriangleHit, pick_triangle};
 use super::motion3d_ui;
 use crate::content::{Records, Selected};
-use crate::model3d::{self, Mesh};
+use crate::model3d::{self, Framing, Mesh};
 use crate::orbit::Orbit;
 use crate::state::State;
 use ddon_client::Layout;
@@ -18,8 +18,8 @@ use ddon_client::motion_list::{MotionList, Motions};
 use ddon_client::navigation::NavigationMesh;
 use ddon_client::obj_collision::{ObjCollision, Shape};
 use ddon_client::pose::{self, FRAMES_PER_SECOND, Mirror, PoseOptions, RootMode, Skeleton};
+use ddon_render::Camera;
 use ddon_render::glam::{Mat4, Vec2, Vec3};
-use ddon_render::{Camera, Scene};
 use eframe::egui::{Painter, Rect, Ui};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -40,6 +40,20 @@ pub struct MotionClipInfo {
     pub tracks: usize,
     /// Joint numbers referenced by this clip's tracks.
     pub joint_nos: Vec<u8>,
+}
+
+/// Cached evaluated pose segments and world matrices for [`MotionPlayer`].
+#[derive(Debug, Clone)]
+struct CachedPose {
+    clip: usize,
+    frame_bits: u32,
+    root_mode: RootMode,
+    mirror: Mirror,
+    bound_model: Option<usize>,
+    segments: Vec<(Vec3, Vec3)>,
+    root_pos: Vec3,
+    unmatched: usize,
+    worlds: Arc<[Mat4]>,
 }
 
 /// Interactive motion list player state.
@@ -65,6 +79,8 @@ pub struct MotionPlayer {
     pub bound_model: Option<usize>,
     /// Label of the bound skeleton.
     pub bound_label: String,
+    /// Bound `.mod` render mesh deformed by the active skeleton pose, if available.
+    pub bound_mesh: Option<Arc<Mesh>>,
     /// Active skeleton joints.
     pub joints: Vec<Joint>,
     /// Checked `ddon_client::pose::Skeleton`.
@@ -73,6 +89,7 @@ pub struct MotionPlayer {
     pub model_filter: String,
     /// Last pose evaluation error, if any.
     pub pose_error: Option<String>,
+    cached_pose: Option<CachedPose>,
 }
 
 impl MotionPlayer {
@@ -117,10 +134,12 @@ impl MotionPlayer {
             mirror: Mirror::Off,
             bound_model: None,
             bound_label: "Synthetic track skeleton".to_owned(),
+            bound_mesh: None,
             joints: Vec::new(),
             skeleton: None,
             model_filter: String::new(),
             pose_error: None,
+            cached_pose: None,
         };
         player.rebuild_synthetic_skeleton();
         Ok(player)
@@ -157,9 +176,23 @@ impl MotionPlayer {
     pub fn bind_joints(&mut self, entry: Option<usize>, label: String, joints: Vec<Joint>) {
         self.bound_model = entry;
         self.bound_label = label;
+        self.bound_mesh = None;
         self.skeleton = Skeleton::new(&joints).ok();
         self.joints = joints;
         self.pose_error = None;
+        self.cached_pose = None;
+    }
+
+    /// Binds a `.mod` skeleton and its optional renderable mesh.
+    pub fn bind_model(
+        &mut self,
+        entry: usize,
+        label: String,
+        joints: Vec<Joint>,
+        mesh: Option<Arc<Mesh>>,
+    ) {
+        self.bind_joints(Some(entry), label, joints);
+        self.bound_mesh = mesh;
     }
 
     /// Rebuilds a synthetic hierarchical skeleton from the active clip's joint numbers so
@@ -194,9 +227,22 @@ impl MotionPlayer {
         self.bind_joints(None, "Synthetic track skeleton".to_owned(), joints);
     }
 
-    /// Evaluates the current pose's world-space bone segments `(parent_pos, child_pos)` and
-    /// root placement matrix.
-    pub fn evaluate_segments(&mut self) -> Option<PoseSegments> {
+    /// Evaluates and caches the current pose's bone segments, root placement, and joint world
+    /// matrices.
+    pub fn evaluate_pose(&mut self) -> Option<(PoseSegments, Arc<[Mat4]>)> {
+        let frame_bits = self.frame.to_bits();
+        if let Some(cached) = &self.cached_pose
+            && cached.clip == self.active_clip
+            && cached.frame_bits == frame_bits
+            && cached.root_mode == self.root_mode
+            && cached.mirror == self.mirror
+            && cached.bound_model == self.bound_model
+        {
+            return Some((
+                (cached.segments.clone(), cached.root_pos, cached.unmatched),
+                Arc::clone(&cached.worlds),
+            ));
+        }
         let clip = self.current_clip()?;
         let skeleton = self.skeleton.as_ref()?;
         let motion = match self.motions.motion(clip.index) {
@@ -228,17 +274,39 @@ impl MotionPlayer {
                         segments.push((evaluated.placement.translation, pos));
                     }
                 }
-                Some((
-                    segments,
-                    evaluated.placement.translation,
-                    evaluated.unmatched.len(),
-                ))
+                let root_pos = evaluated.placement.translation;
+                let unmatched = evaluated.unmatched.len();
+                let worlds: Arc<[Mat4]> = Arc::from(evaluated.worlds);
+                self.cached_pose = Some(CachedPose {
+                    clip: self.active_clip,
+                    frame_bits,
+                    root_mode: self.root_mode,
+                    mirror: self.mirror,
+                    bound_model: self.bound_model,
+                    segments: segments.clone(),
+                    root_pos,
+                    unmatched,
+                    worlds: Arc::clone(&worlds),
+                });
+                Some(((segments, root_pos, unmatched), worlds))
             }
             Err(error) => {
                 self.pose_error = Some(error.to_string());
                 None
             }
         }
+    }
+
+    /// Evaluates the current pose's world-space bone segments `(parent_pos, child_pos)` and
+    /// root placement matrix.
+    pub fn evaluate_segments(&mut self) -> Option<PoseSegments> {
+        self.evaluate_pose().map(|(segments, _)| segments)
+    }
+
+    /// World-space joint matrices for deforming [`Self::bound_mesh`], if a model is bound.
+    pub fn current_pose_worlds(&mut self) -> Option<Arc<[Mat4]>> {
+        self.bound_mesh.as_ref()?;
+        self.evaluate_pose().map(|(_, worlds)| worlds)
     }
 }
 
@@ -539,9 +607,15 @@ impl Scene3dState {
         };
     }
 
-    /// Returns `base` or a cached filtered copy reflecting part/node visibility toggles.
+    /// Returns `base`, a bound motion model mesh, or a cached filtered copy reflecting part/node
+    /// visibility toggles.
     #[must_use]
     pub fn effective_mesh(&mut self, base: &Arc<Mesh>) -> Arc<Mesh> {
+        if let Some(Active3d::Motion(player)) = &self.active
+            && let Some(bound) = &player.bound_mesh
+        {
+            return Arc::clone(bound);
+        }
         let hidden = self.hidden_mesh_ids();
         if hidden.is_empty() {
             return Arc::clone(base);
@@ -551,20 +625,7 @@ impl Scene3dState {
         {
             return Arc::clone(cached);
         }
-        let filtered_draws: Vec<_> = base
-            .scene
-            .draws
-            .iter()
-            .filter(|d| !hidden.contains(&d.mesh))
-            .cloned()
-            .collect();
-        let scene = Scene {
-            draws: filtered_draws,
-            materials: base.scene.materials.clone(),
-            images: base.scene.images.clone(),
-            compressed_images: base.scene.compressed_images.clone(),
-            notes: base.scene.notes.clone(),
-        };
+        let scene = base.scene.retain_draws(|d| !hidden.contains(&d.mesh));
         let mesh = Arc::new(Mesh {
             kind: base.kind,
             scene,
@@ -574,6 +635,16 @@ impl Scene3dState {
         });
         self.filtered_mesh = Some((self.filter_rev, Arc::clone(&mesh)));
         mesh
+    }
+
+    /// World-space joint transforms for the active skinned pose, if a motion player has a
+    /// bound model mesh.
+    pub fn active_pose(&mut self) -> Option<Arc<[Mat4]>> {
+        if let Some(Active3d::Motion(player)) = &mut self.active {
+            player.current_pose_worlds()
+        } else {
+            None
+        }
     }
 
     fn hidden_mesh_ids(&self) -> BTreeSet<usize> {
@@ -625,26 +696,28 @@ impl Scene3dState {
         self.filter_rev = self.filter_rev.wrapping_add(1);
     }
 
-    /// Loads an `rModel` from `tree` and binds its joints to the active motion player.
+    /// Loads an `rModel` from `tree` and binds its joints and renderable mesh to the active
+    /// motion player, returning the bound mesh's framing when built.
     pub fn bind_model_from_tree(
         &mut self,
         entry_idx: usize,
         label: String,
         tree: &crate::tree::Tree,
         records: &Records,
-    ) {
-        let Some(entry) = tree.entries.get(entry_idx) else {
-            return;
+    ) -> Option<Framing> {
+        let entry = tree.entries.get(entry_idx)?;
+        let bytes = records.read_held(&entry.held).ok()?;
+        let ModelFile::V210(model) = ModelFile::read(&bytes, Layout::Pc).ok()? else {
+            return None;
         };
-        let Ok(bytes) = records.read_held(&entry.held) else {
-            return;
-        };
-        let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc) else {
-            return;
-        };
+        let mesh = crate::objects::build_entry_mesh(records, tree, entry_idx)
+            .ok()
+            .map(Arc::new);
+        let framing = mesh.as_ref().map(|m| m.framing());
         if let Some(Active3d::Motion(player)) = &mut self.active {
-            player.bind_joints(Some(entry_idx), label, model.joints);
+            player.bind_model(entry_idx, label, model.joints, mesh);
         }
+        framing
     }
 
     /// Renders compact controls above the 3D canvas and advances animation clocks when playing.

@@ -243,12 +243,31 @@ fn a_document_that_does_not_read_is_refused(#[case] document: Vec<u8>, #[case] m
 #[case::identity(UvTransform::IDENTITY, [0.25, 0.75], [0.25, 0.75])]
 #[case::an_offset(UvTransform::new([0.5, -0.25], 0.0, [1.0, 1.0]), [0.25, 0.75], [0.75, 0.5])]
 #[case::a_scale(UvTransform::new([0.0, 0.0], 0.0, [2.0, 4.0]), [0.25, 0.75], [0.5, 3.0])]
+#[case::positive_quarter_turn_rotates_uv_ccw_in_y_down_space(
+    UvTransform::new([0.0, 1.0], std::f32::consts::FRAC_PI_2, [1.0, 1.0]),
+    [0.25, 0.25],
+    [0.25, 0.75]
+)]
+#[case::negative_quarter_turn_rotates_uv_cw_in_y_down_space(
+    UvTransform::new([1.0, 0.0], -std::f32::consts::FRAC_PI_2, [1.0, 1.0]),
+    [0.25, 0.25],
+    [0.75, 0.25]
+)]
+#[case::scale_then_rotate_then_offset(
+    UvTransform::new([0.1, 0.5], std::f32::consts::FRAC_PI_2, [2.0, 4.0]),
+    [0.25, 0.125],
+    [0.6, 0.0]
+)]
 fn a_texture_transform_moves_a_coordinate(
     #[case] transform: UvTransform,
     #[case] uv: [f32; 2],
     #[case] expected: [f32; 2],
 ) {
-    assert_eq!(transform.apply(uv), expected);
+    let actual = transform.apply(uv);
+    assert!(
+        (actual[0] - expected[0]).abs() < 1.0e-5 && (actual[1] - expected[1]).abs() < 1.0e-5,
+        "{actual:?} vs {expected:?}"
+    );
 }
 
 fn reference_half(image: &Image) -> Image {
@@ -422,4 +441,168 @@ fn tangents_are_read_and_mirrored_determinant_flips_handedness() {
     .expect("reads");
     let t = scene.draws[0].vertices[0].tangent;
     assert_eq!(t, [0.0, 1.0, 0.0, -1.0]);
+}
+
+#[test]
+fn texture_transform_rotation_is_read_with_gltf_ccw_sign() {
+    let json = r#"{
+        "name":"rotated",
+        "pbrMetallicRoughness":{"baseColorTexture":{"index":0,
+            "extensions":{"KHR_texture_transform":{"offset":[0.0,1.0],"rotation":1.5707963,"scale":[1.0,1.0]}}}}
+    }"#;
+    let quad = Quad {
+        material: Some(json),
+        ..Quad::default()
+    };
+    let scene = support::read(quad.json().as_bytes()).expect("reads");
+    let transform = scene.materials[0].texture.expect("texture").transform;
+    let mapped = transform.apply([0.25, 0.25]);
+    assert!(
+        (mapped[0] - 0.25).abs() < 1.0e-5 && (mapped[1] - 0.75).abs() < 1.0e-5,
+        "{mapped:?}"
+    );
+}
+
+#[test]
+fn khr_materials_variants_reads_and_switches_materials() {
+    let mut json = Quad {
+        material: Some(
+            r#"{"name":"default","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}"#,
+        ),
+        ..Quad::default()
+    }
+    .json();
+    let end = json.rfind('}').expect("closing brace");
+    json.truncate(end);
+    json.push_str(
+        r#","extensionsUsed":["KHR_materials_variants"],
+"extensions":{"KHR_materials_variants":{"variants":[{"name":"color 0"},{"name":"color 1"}]}}}"#,
+    );
+    json = json
+        .replace(
+            r#""materials":[{"name":"default","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}]"#,
+            r#""materials":[
+                {"name":"default","pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}},
+                {"name":"alt_green","pbrMetallicRoughness":{"baseColorFactor":[0,1,0,1]}},
+                {"name":"alt_blue","pbrMetallicRoughness":{"baseColorFactor":[0,0,1,1]}}
+            ]"#,
+        )
+        .replace(
+            r#""material":0}]"#,
+            r#""material":0,"extensions":{"KHR_materials_variants":{"mappings":[{"material":1,"variants":[0]},{"material":2,"variants":[1]}]}}}]"#,
+        );
+    let scene = support::read(json.as_bytes()).expect("reads");
+    assert_eq!(scene.variants(), ["color 0", "color 1"]);
+    assert_eq!(scene.draws[0].material, 0);
+    assert_eq!(scene.draw_variant_material(0, None), Some(0));
+    assert_eq!(scene.draw_variant_material(0, Some(0)), Some(1));
+    assert_eq!(scene.draw_variant_material(0, Some(1)), Some(2));
+
+    let v0 = scene.with_variant(Some(0));
+    assert_eq!(v0.draws[0].material, 1);
+    assert_eq!(
+        v0.materials[v0.draws[0].material].base_color,
+        [0.0, 1.0, 0.0, 1.0]
+    );
+
+    let retained = scene.retain_draws(|_| true);
+    assert_eq!(retained.draw_variant_material(0, Some(1)), Some(2));
+}
+
+fn skinned_doc() -> (Vec<u8>, Vec<u8>) {
+    let mut bin = support::buffer();
+    let joints_ofs = bin.len();
+    // 4 vertices: v0,v3 bound 100% to joint 0; v1 bound 100% to joint 1; v2 bound 50/50 to joints 0,1.
+    let joints: [[u16; 4]; 4] = [[0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 0]];
+    for j in joints.iter().flatten() {
+        bin.extend(j.to_le_bytes());
+    }
+    let weights_ofs = bin.len();
+    let weights: [[f32; 4]; 4] = [
+        [1.0, 0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+        [0.5, 0.5, 0.0, 0.0],
+        [1.0, 0.0, 0.0, 0.0],
+    ];
+    for w in weights.iter().flatten() {
+        bin.extend(w.to_le_bytes());
+    }
+    let ibm_ofs = bin.len();
+    let ibm0 = ddon_render::glam::Mat4::IDENTITY;
+    let ibm1 = ddon_render::glam::Mat4::from_translation(Vec3::new(-1.0, 0.0, 0.0));
+    for m in [ibm0, ibm1] {
+        for f in m.to_cols_array() {
+            bin.extend(f.to_le_bytes());
+        }
+    }
+    let json = format!(
+        r#"{{"asset":{{"version":"2.0"}},"scene":0,"scenes":[{{"nodes":[0,1]}}],
+"nodes":[
+ {{"children":[2],"name":"root"}},
+ {{"mesh":0,"skin":0}},
+ {{"translation":[1,0,0],"name":"tip"}}
+],
+"skins":[{{"joints":[0,2],"inverseBindMatrices":7}}],
+"meshes":[{{"primitives":[{{"attributes":{{"POSITION":0,"NORMAL":1,"JOINTS_0":5,"WEIGHTS_0":6}},"indices":4,"mode":4}}]}}],
+"buffers":[{{"byteLength":{},"uri":"mesh.bin"}}],
+"bufferViews":[
+ {{"buffer":0,"byteOffset":0,"byteLength":48}},
+ {{"buffer":0,"byteOffset":48,"byteLength":48}},
+ {{"buffer":0,"byteOffset":96,"byteLength":32}},
+ {{"buffer":0,"byteOffset":128,"byteLength":64}},
+ {{"buffer":0,"byteOffset":192,"byteLength":12}},
+ {{"buffer":0,"byteOffset":{joints_ofs},"byteLength":32}},
+ {{"buffer":0,"byteOffset":{weights_ofs},"byteLength":64}},
+ {{"buffer":0,"byteOffset":{ibm_ofs},"byteLength":128}}
+],
+"accessors":[
+ {{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[-1,-1,0],"max":[1,1,0]}},
+ {{"bufferView":1,"componentType":5126,"count":4,"type":"VEC3"}},
+ {{"bufferView":2,"componentType":5126,"count":4,"type":"VEC2"}},
+ {{"bufferView":3,"componentType":5126,"count":4,"type":"VEC4"}},
+ {{"bufferView":4,"componentType":5123,"count":6,"type":"SCALAR"}},
+ {{"bufferView":5,"componentType":5123,"count":4,"type":"VEC4"}},
+ {{"bufferView":6,"componentType":5126,"count":4,"type":"VEC4"}},
+ {{"bufferView":7,"componentType":5126,"count":2,"type":"MAT4"}}
+]}}"#,
+        bin.len()
+    );
+    (json.into_bytes(), bin)
+}
+
+#[test]
+fn skinning_reads_joints_and_ibm_and_deforms_by_lbs() {
+    use ddon_render::glam::Mat4;
+    let (json, bin) = skinned_doc();
+    let scene = ddon_render::Scene::read(&ddon_render::Input {
+        document: &json,
+        file: &|uri| match uri {
+            "mesh.bin" => Ok(bin.clone()),
+            other => Err(other.to_owned()),
+        },
+        decode: &support::decode,
+    })
+    .expect("reads");
+    assert!(scene.has_skin());
+    assert_eq!(scene.skins().len(), 1);
+    assert_eq!(scene.skins()[0].joints, [0, 2]);
+    assert_eq!(
+        scene.skins()[0].bind_worlds[1],
+        Mat4::from_translation(Vec3::new(1.0, 0.0, 0.0))
+    );
+
+    // Bind pose leaves vertices untouched.
+    let bind_posed = scene.posed(&scene.skins()[0].bind_worlds);
+    assert_eq!(bind_posed.draws[0].vertices, scene.draws[0].vertices);
+
+    // Move joint 1 from (1,0,0) to (1,2,0) and rotate +90° around Z around (1,0,0).
+    let j0 = Mat4::IDENTITY;
+    let j1 = Mat4::from_translation(Vec3::new(1.0, 2.0, 0.0));
+    let posed = scene.posed(&[j0, j1]);
+    // v0 (100% joint 0) stays at (-1, -1, 0)
+    assert_eq!(posed.draws[0].vertices[0].position, [-1.0, -1.0, 0.0]);
+    // v1 (100% joint 1) moves by (0, +2, 0): (1, -1, 0) -> (1, 1, 0)
+    assert_eq!(posed.draws[0].vertices[1].position, [1.0, 1.0, 0.0]);
+    // v2 (50% j0, 50% j1) moves by (0, +1, 0): (1, 1, 0) -> (1, 2, 0)
+    assert_eq!(posed.draws[0].vertices[2].position, [1.0, 2.0, 0.0]);
 }

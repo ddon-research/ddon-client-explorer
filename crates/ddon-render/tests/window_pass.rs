@@ -472,6 +472,7 @@ fn bcn_texture_falls_back_to_rgba8_when_device_lacks_bc_feature() {
             })),
         })],
         notes: Vec::new(),
+        ..Scene::default()
     };
     let drawn = opened
         .renderer

@@ -12,6 +12,7 @@ use crate::plan::{
     InstancedPlan, MeshSlice, ReadbackLayout, ScenePlan, fitted_shot, image_kinds, validate_size,
 };
 use crate::scene::{Image, Scene};
+use glam::Mat4;
 use std::sync::OnceLock;
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureView};
 
@@ -41,6 +42,7 @@ pub struct Uploaded {
     surfaces: Vec<BindGroup>,
     batches: Vec<Batch>,
     plan: ScenePlan,
+    variant_meshes: Vec<Vec<MeshSlice>>,
 }
 
 impl Uploaded {
@@ -186,10 +188,14 @@ impl Renderer {
                 edges: OnceLock::new(),
             })
             .collect();
+        let variant_meshes = (0..scene.variants().len())
+            .map(|variant| plan.meshes_for_variant(scene, variant))
+            .collect();
         Ok(Uploaded {
             surfaces,
             batches,
             plan,
+            variant_meshes,
         })
     }
 
@@ -230,8 +236,24 @@ impl Renderer {
         target: &Target,
         encoder: &mut CommandEncoder,
     ) {
+        self.encode_variant(uploaded, None, shot, target, encoder);
+    }
+
+    /// One frame of `uploaded` using material `variant` (`None` for the default materials) as
+    /// `shot` shows it, encoded into `encoder` to draw into `target`.
+    pub fn encode_variant(
+        &self,
+        uploaded: &Uploaded,
+        variant: Option<usize>,
+        shot: &Shot,
+        target: &Target,
+        encoder: &mut CommandEncoder,
+    ) {
+        let meshes = variant
+            .and_then(|idx| uploaded.variant_meshes.get(idx))
+            .map_or(uploaded.plan.meshes.as_slice(), Vec::as_slice);
         let draw_list = DrawList::build(
-            &uploaded.plan.meshes,
+            meshes,
             uploaded.surfaces.len(),
             uploaded.batches.len(),
             shot,
@@ -264,6 +286,37 @@ impl Renderer {
         pass.set_bind_group(0, &frame, &[]);
         pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
         self.encode_steps(uploaded, &draw_list, &mut pass);
+    }
+
+    /// Updates `uploaded`'s vertex buffers with `scene` deformed into `joint_worlds` (or reset
+    /// to bind pose when `joint_worlds` is empty) without re-uploading textures or index buffers.
+    pub fn update_pose(&self, uploaded: &Uploaded, scene: &Scene, joint_worlds: &[Mat4]) {
+        if !scene.has_skin() {
+            return;
+        }
+        let posed = uploaded.plan.pack_posed_batches(scene, joint_worlds);
+        for (batch, bytes) in uploaded.batches.iter().zip(&posed) {
+            if !bytes.is_empty() {
+                self.queue.write_buffer(&batch.vertices, 0, bytes);
+            }
+        }
+    }
+
+    /// `scene` drawn with material `variant` into an image of `view`'s size, through a camera
+    /// fitted to its bounds.
+    pub fn draw_variant(
+        &self,
+        scene: &Scene,
+        variant: Option<usize>,
+        view: &View,
+    ) -> Result<Image, RenderError> {
+        validate_size(
+            view.width,
+            view.height,
+            self.device.limits().max_texture_dimension_2d,
+        )?;
+        let shot = fitted_shot(scene, view);
+        draw_shot_variant(self, scene, variant, &shot, view.width, view.height)
     }
 
     /// Encodes an instanced frame over `prototypes` with `instances`, applying reversed-Z frustum
@@ -492,6 +545,17 @@ pub(super) fn draw_shot(
     width: u32,
     height: u32,
 ) -> Result<Image, RenderError> {
+    draw_shot_variant(renderer, scene, None, shot, width, height)
+}
+
+fn draw_shot_variant(
+    renderer: &Renderer,
+    scene: &Scene,
+    variant: Option<usize>,
+    shot: &Shot,
+    width: u32,
+    height: u32,
+) -> Result<Image, RenderError> {
     validate_size(
         width,
         height,
@@ -507,7 +571,7 @@ pub(super) fn draw_shot(
         .create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("ddon-render"),
         });
-    renderer.encode(&uploaded, shot, &target, &mut encoder);
+    renderer.encode_variant(&uploaded, variant, shot, &target, &mut encoder);
     let layout = ReadbackLayout::new(width, height, wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let readback = copy(renderer, &target.resolved, layout, &mut encoder);
     renderer.queue.submit([encoder.finish()]);

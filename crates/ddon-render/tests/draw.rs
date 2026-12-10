@@ -527,6 +527,7 @@ fn bc1_red_quad_scene(fallback_called: std::sync::Arc<std::sync::atomic::AtomicB
             })),
         })],
         notes: Vec::new(),
+        ..Scene::default()
     }
 }
 
@@ -560,4 +561,174 @@ fn bcn_compressed_texture_uploads_directly_with_mips_and_srgb() {
     );
     let px = center(&rendered).expect("center");
     assert!(px[0] > 220 && px[1] < 20 && px[2] < 20, "red BC1: {px:?}");
+}
+
+#[rstest]
+#[case::identity(UvTransform::IDENTITY, [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0])]
+#[case::plus_quarter_turn_rotates_image_cw(
+    UvTransform::new([0.0, 1.0], std::f32::consts::FRAC_PI_2, [1.0, 1.0]),
+    [0, 0, 255],
+    [255, 0, 0],
+    [255, 255, 0],
+    [0, 255, 0]
+)]
+#[case::minus_quarter_turn_rotates_image_ccw(
+    UvTransform::new([1.0, 0.0], -std::f32::consts::FRAC_PI_2, [1.0, 1.0]),
+    [0, 255, 0],
+    [255, 255, 0],
+    [255, 0, 0],
+    [0, 0, 255]
+)]
+fn gpu_texture_transform_rotation_matches_gltf_spec(
+    #[case] transform: UvTransform,
+    #[case] tl_rgb: [u8; 3],
+    #[case] tr_rgb: [u8; 3],
+    #[case] bl_rgb: [u8; 3],
+    #[case] br_rgb: [u8; 3],
+) {
+    let Some(renderer) = renderer() else { return };
+    // 2x2 asymmetric texture: TL=red, TR=green, BL=blue, BR=yellow.
+    let img = Image {
+        width: 2,
+        height: 2,
+        pixels: vec![
+            255, 0, 0, 255, // (0, 0) red
+            0, 255, 0, 255, // (1, 0) green
+            0, 0, 255, 255, // (0, 1) blue
+            255, 255, 0, 255, // (1, 1) yellow
+        ],
+    };
+    let mut draw = sub_quad(-1.0, -1.0, 1.0, 1.0, 0);
+    // Use UVs matching texel centers near each corner so nearest sampling hits exact texels.
+    draw.vertices[0].uv = [0.0, 1.0];
+    draw.vertices[1].uv = [1.0, 1.0];
+    draw.vertices[2].uv = [1.0, 0.0];
+    draw.vertices[3].uv = [0.0, 0.0];
+    let scene = Scene {
+        draws: vec![draw],
+        materials: vec![Material {
+            texture: Some(Texture {
+                image: 0,
+                sampler: Sampler {
+                    wrap_u: Wrap::Repeat,
+                    wrap_v: Wrap::Repeat,
+                    linear: false,
+                },
+                transform,
+            }),
+            ..Material::default()
+        }],
+        images: vec![img],
+        ..Scene::default()
+    };
+    let shot = ddon_render::Shot {
+        camera: ddon_render::Camera {
+            eye: ddon_render::glam::Vec3::new(0.0, 0.0, 3.0),
+            target: ddon_render::glam::Vec3::ZERO,
+            up: ddon_render::glam::Vec3::Y,
+            fov_y: std::f32::consts::FRAC_PI_3,
+            aspect: 1.0,
+            near: 0.1,
+            far: 10.0,
+            projection: ddon_render::Projection::Perspective,
+        },
+        look: Look {
+            shading: Shading::Unlit,
+            ..Look::default()
+        },
+        background: [0.0, 0.0, 0.0, 1.0],
+    };
+    let rendered = renderer
+        .draw_shot(&scene, &shot, SIZE, SIZE)
+        .expect("draws");
+    let check = |x: u32, y: u32, expected: [u8; 3], label: &str| {
+        let px = rendered.pixel(x, y).expect(label);
+        let close = |a: u8, b: u8| a.abs_diff(b) <= 8;
+        assert!(
+            close(px[0], expected[0]) && close(px[1], expected[1]) && close(px[2], expected[2]),
+            "{label}: got {px:?}, expected {expected:?}"
+        );
+    };
+    check(SIZE * 3 / 8, SIZE * 3 / 8, tl_rgb, "top-left");
+    check(SIZE * 5 / 8, SIZE * 3 / 8, tr_rgb, "top-right");
+    check(SIZE * 3 / 8, SIZE * 5 / 8, bl_rgb, "bottom-left");
+    check(SIZE * 5 / 8, SIZE * 5 / 8, br_rgb, "bottom-right");
+}
+
+#[test]
+fn draw_variant_and_update_pose_render_distinct_outputs() {
+    use ddon_render::glam::{Mat4, Vec3};
+    use ddon_render::{DrawSkin, Skin, SkinVertex};
+    use std::collections::BTreeMap;
+
+    let Some(renderer) = renderer() else { return };
+    let mut scene = Scene {
+        draws: vec![sub_quad(-0.5, -0.5, 0.5, 0.5, 0)],
+        materials: vec![
+            Material {
+                base_color: [1.0, 0.0, 0.0, 1.0],
+                ..Material::default()
+            },
+            Material {
+                base_color: [0.0, 1.0, 0.0, 1.0],
+                ..Material::default()
+            },
+        ],
+        ..Scene::default()
+    };
+    scene.set_variants(
+        vec!["green".to_owned()],
+        vec![BTreeMap::from([(0usize, 1usize)])],
+    );
+    scene.set_skins(
+        vec![Skin {
+            joints: vec![0],
+            joint_names: vec![Some("root".to_owned())],
+            inverse_bind_matrices: vec![Mat4::IDENTITY],
+            bind_worlds: vec![Mat4::IDENTITY],
+        }],
+        vec![Some(DrawSkin {
+            skin: 0,
+            vertices: vec![
+                SkinVertex {
+                    joints: [0, 0, 0, 0],
+                    weights: [1.0, 0.0, 0.0, 0.0],
+                };
+                4
+            ],
+        })],
+    );
+    let unlit = View {
+        look: Look {
+            shading: Shading::Unlit,
+            ..Look::default()
+        },
+        ..view()
+    };
+    let default_img = renderer
+        .draw_variant(&scene, None, &unlit)
+        .expect("default");
+    let variant_img = renderer
+        .draw_variant(&scene, Some(0), &unlit)
+        .expect("variant");
+    let dp = center(&default_img).expect("center");
+    let vp = center(&variant_img).expect("center");
+    assert!(dp[0] > 220 && dp[1] < 20, "default red: {dp:?}");
+    assert!(vp[1] > 220 && vp[0] < 20, "variant green: {vp:?}");
+
+    // Pose joint 0 far to the right with the bind camera: center becomes background blue.
+    let shot = ddon_render::plan::fitted_shot(&scene, &unlit);
+    let posed = scene.posed(&[Mat4::from_translation(Vec3::new(10.0, 0.0, 0.0))]);
+    let posed_img = renderer
+        .draw_shot(&posed, &shot, SIZE, SIZE)
+        .expect("posed draw");
+    assert_eq!(center(&posed_img), Some(BLUE));
+
+    // Also exercise in-place vertex buffer update on Uploaded without re-uploading textures.
+    let uploaded = renderer.upload(&scene).expect("upload");
+    renderer.update_pose(
+        &uploaded,
+        &scene,
+        &[Mat4::from_translation(Vec3::new(10.0, 0.0, 0.0))],
+    );
 }

@@ -643,6 +643,7 @@ impl State {
                         }
                     }
                     stage.mesh = Some(mesh);
+                    self.material_variant = None;
                 }
             }
             other => return Some(other),

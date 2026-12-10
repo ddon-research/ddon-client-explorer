@@ -2,6 +2,8 @@
 
 use super::VERTEX_BYTES;
 use crate::scene::{Alpha, Draw, Material, Scene, Vertex};
+use crate::skinning::deform_vertices;
+use glam::Mat4;
 
 /// Limits governing how scene draws are merged into vertex and index buffers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,6 +115,70 @@ impl ScenePlan {
             batches.push(flush_batch(&pending, batch_idx, &mut meshes));
         }
         Self { batches, meshes }
+    }
+
+    /// Returns a per-draw slice list with material flags overridden for `variant`.
+    #[must_use]
+    pub fn meshes_for_variant(&self, scene: &Scene, variant: usize) -> Vec<MeshSlice> {
+        let mut out = self.meshes.clone();
+        let draw_indices = scene
+            .draws
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.material < scene.materials.len())
+            .map(|(idx, _)| idx);
+        for (slice, draw_idx) in out.iter_mut().zip(draw_indices) {
+            if let Some(mat_idx) = scene.draw_variant_material(draw_idx, Some(variant))
+                && let Some(material) = scene.materials.get(mat_idx)
+            {
+                slice.material = mat_idx;
+                slice.blend = material.alpha == Alpha::Blend;
+                slice.double_sided = material.double_sided;
+                slice.is_helper = material.is_helper;
+            }
+        }
+        out
+    }
+
+    /// Packs deformed vertex buffers for each batch in `self` using `joint_worlds` on skin `0`
+    /// (or bind-pose vertices when `joint_worlds` is empty or the scene has no skin).
+    #[must_use]
+    pub fn pack_posed_batches(&self, scene: &Scene, joint_worlds: &[Mat4]) -> Vec<Vec<u8>> {
+        let mut out: Vec<Vec<u8>> = self
+            .batches
+            .iter()
+            .map(|b| Vec::with_capacity(b.vertices.len()))
+            .collect();
+        let skin_matrices = (!joint_worlds.is_empty())
+            .then(|| {
+                scene
+                    .skins()
+                    .first()
+                    .map(|skin| skin.skin_matrices(joint_worlds))
+            })
+            .flatten();
+        let mut scratch = Vec::new();
+        let draw_indices = scene
+            .draws
+            .iter()
+            .enumerate()
+            .filter(|(_, d)| d.material < scene.materials.len());
+        for ((draw_idx, draw), slice) in draw_indices.zip(&self.meshes) {
+            let Some(dst) = out.get_mut(slice.batch) else {
+                continue;
+            };
+            let vertices = match (skin_matrices.as_deref(), scene.draw_skin(draw_idx)) {
+                (Some(mats), Some(binding)) if binding.skin == 0 => {
+                    deform_vertices(&draw.vertices, &binding.vertices, mats, &mut scratch);
+                    scratch.as_slice()
+                }
+                _ => draw.vertices.as_slice(),
+            };
+            for vertex in vertices {
+                push_vertex(dst, vertex);
+            }
+        }
+        out
     }
 }
 

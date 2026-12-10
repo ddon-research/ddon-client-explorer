@@ -650,10 +650,14 @@ fn motion_camera_col_nav_sbc_and_model_3d_tabs_render_headlessly() {
         h.run();
     }
     select_and_tab(&mut h, "rMotionList", "3D");
-    for lbl in ["Bind .mod skeleton", "obj/pl/pl000.mod", "Use synthetic"] {
+    for lbl in ["Bind .mod skeleton", "obj/pl/pl000.mod"] {
         h.get_by_label(lbl).click();
         h.run();
     }
+    assert!(h.state_mut().handlers.scene3d.active_pose().is_some());
+    h.get_by_label("Use synthetic").click();
+    h.run();
+    assert!(h.state_mut().handlers.scene3d.active_pose().is_none());
     h.get_by_label("Play").click();
     h.run_steps(2);
     h.get_by_label("In-Place").click();
