@@ -26,6 +26,6 @@ ddon-client-explorer enemy export 0x010100 --montage 0 --out work\enemy\em010100
 `<id>` accepts `0x010100`, `em010100` or decimal. `enemy export` resolves the enemy's `EM%06X` archive list, its model, montage bit table, spawn status changes and motion lists, and writes:
 
 - the enemy's model in its own folder with its `.ddon.json` sidecar;
-- `<out>/em<id>.gltf` beside its `.ddon-motion.json` sidecar, with visible parts for the chosen spawn `--montage` and every motion list baked as animations.
+- `<out>/em<id>.gltf` beside its `.ddon-motion.json` sidecar, with visible parts for the chosen spawn `--montage`, optional `--erosion active` root scaling, and every motion list baked as animations.
 
 Pass `--strict` on either command to exit 1 if any non-run-time resource is missing, or `--strict-applied` to also exit 1 on resources not applied. In [the window's Objects pane](../reference/window.md#game-objects), the **NPCs** and **Enemies** tabs let you switch looks or spawn montages, preview in 3D, and run **Export NPC glTF…** or **Export Enemy glTF…**. [The commands](../reference/commands.md#models-scenes-and-animation) lists all options.

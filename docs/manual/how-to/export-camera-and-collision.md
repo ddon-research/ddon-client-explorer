@@ -20,12 +20,13 @@ ddon-client-explorer camera import work\cam\<name>.gltf --sidecar work\cam\<name
 
 Each track reports `kept` (byte-identical), `re-encoded` or `not-applied`. To place an edited camera list into an archive and check it within tolerance (0.5 degrees rotation, 0.01 cm translation), list `<name>.gltf` in a [mod's](../../reference/glossary.md#mod) manifest and run `mod build` and `mod check` ([your first edit](../tutorials/first-edit.md#5-write-the-mods-manifest-and-build-the-archive)).
 
-## 2. Export a collision file
+## 2. Export and import a collision file
 
 ```powershell
 ddon-client-explorer collision export work\files\<archive>\<file>.sbc --out work\col\<name>.gltf
+ddon-client-explorer collision import work\files\<archive>\<file>.sbc work\col\<name>.gltf -o work\new\<file>.sbc
 ```
 
-For `.sbc` meshes, each part is a glTF mesh with one flat-coloured primitive per collision material in centimetres (`y` up); `_h` meshes are tagged as scroll collision and `_e` meshes as effect collision, and triangle corners carry `_MATERIAL` and `_ATTRIBUTE` vertex attributes with `adjustParam` codes in primitive `extras`. For `.col` files, each geometry record becomes a node with its shape kind, radius, offsets, extent and joints in `extras`.
+For `.sbc` meshes, each part is a glTF mesh with one flat-coloured primitive per collision material in centimetres (`y` up); `_h` meshes are tagged as scroll collision and `_e` meshes as effect collision, and triangle corners carry `_MATERIAL` and `_ATTRIBUTE` vertex attributes with `adjustParam` codes in primitive `extras`. `collision import` keeps unedited files byte-identical and rebuilds bounds and `NodeQuad` BVH trees when geometry changes. For `.col` files, each geometry record becomes a node with its shape kind, radius, offsets, extent and joints in `extras`.
 
-In [the window's 3D pane](../reference/window.md#the-panes), selecting `.lcm`, `.sbc` or `.col` files previews camera cuts, triangle picking and collision shapes, and offers **Export glTF + Sidecar…** and **Export GLB + Sidecar…**. [The commands](../reference/commands.md#models-scenes-and-animation) lists all options.
+In [the window's 3D pane](../reference/window.md#the-panes), selecting `.lcm`, `.sbc` or `.col` files previews camera cuts, triangle picking and collision shapes, and offers **Export glTF + Sidecar…**, **Export GLB + Sidecar…** and **Import Collision glTF / GLB…**. [The commands](../reference/commands.md#models-scenes-and-animation) lists all options.

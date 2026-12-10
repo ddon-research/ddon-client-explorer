@@ -26,4 +26,13 @@ Useful options when rendering dynamic screens:
 
 Beside `damage.png`, the explorer writes `damage.png.report.json` listing each drawn node, blend state, bounds, skipped nodes, drawn strings, and unsupported features.
 
+## 3. Export and import a screen document
+
+```powershell
+ddon-client-explorer gui export ui\01_hud\damage --sprites --out work\gui
+ddon-client-explorer gui import work\files\<archive>\damage.gui work\gui\damage.gui.json -o work\new\damage.gui
+```
+
+`gui export` writes an editable JSON (or `--yaml`) document with resolved paths and optional atlas sprite cuts under `sprites/`; `gui import` builds the `.gui` binary back, recalculating sequence pools and resource counters when entries are added or removed.
+
 In [the window's 2D pane](../reference/window.md#the-panes), selecting any `rGUI` file lets you switch **Sequence** and **Language**, scrub or play frames (`Space`), toggle **GUI Nodes**, and click **Export Screen PNG…**. [The commands](../reference/commands.md#screens-events-and-shaders) lists all options.
