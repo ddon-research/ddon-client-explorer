@@ -17,21 +17,24 @@ pub(crate) struct Distance {
     pub(crate) largest: u8,
 }
 
-/// The first layer of `texture` beside the PNG file `png`.
-pub(crate) fn distance(png: &[u8], texture: &Texture, layout: Layout) -> Result<Distance, String> {
-    let wanted = decode_png(png).map_err(|error| error.to_string())?;
+/// Every array layer of `texture` beside the corresponding PNG file in `pngs`.
+pub(crate) fn distance_layers(
+    pngs: &[&[u8]],
+    texture: &Texture,
+    layout: Layout,
+) -> Result<Distance, String> {
     let image = image_of(texture).map_err(|error| error.to_string())?;
     let shown = Pixels::of(image, layout)
         .and_then(|pixels| pixels.images_as(0, Coverage::Colour))
         .map_err(|error| error.to_string())?;
-    let found = shown.first().ok_or("the texture has no layer")?;
-    if found.dimensions() != wanted.dimensions() {
+    if shown.is_empty() {
+        return Err("the texture has no layer".to_owned());
+    }
+    if pngs.len() != shown.len() {
         return Err(format!(
-            "the image is {} by {}, the texture {} by {}",
-            wanted.width(),
-            wanted.height(),
-            found.width(),
-            found.height()
+            "{} PNGs for the texture's {} layers",
+            pngs.len(),
+            shown.len()
         ));
     }
     let mut distance = Distance {
@@ -39,17 +42,29 @@ pub(crate) fn distance(png: &[u8], texture: &Texture, layout: Layout) -> Result<
         differing: 0,
         largest: 0,
     };
-    for (wanted, found) in wanted.pixels().zip(found.pixels()) {
-        let apart = wanted
-            .0
-            .iter()
-            .zip(found.0)
-            .map(|(a, b)| a.abs_diff(b))
-            .max()
-            .unwrap_or(0);
-        distance.texels += 1;
-        distance.differing += usize::from(apart != 0);
-        distance.largest = distance.largest.max(apart);
+    for (png, found) in pngs.iter().zip(&shown) {
+        let wanted = decode_png(png).map_err(|error| error.to_string())?;
+        if found.dimensions() != wanted.dimensions() {
+            return Err(format!(
+                "the image is {} by {}, the texture {} by {}",
+                wanted.width(),
+                wanted.height(),
+                found.width(),
+                found.height()
+            ));
+        }
+        for (wanted, found) in wanted.pixels().zip(found.pixels()) {
+            let apart = wanted
+                .0
+                .iter()
+                .zip(found.0)
+                .map(|(a, b)| a.abs_diff(b))
+                .max()
+                .unwrap_or(0);
+            distance.texels += 1;
+            distance.differing += usize::from(apart != 0);
+            distance.largest = distance.largest.max(apart);
+        }
     }
     Ok(distance)
 }

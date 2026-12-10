@@ -58,7 +58,7 @@ pub(crate) struct RenderArgs {
     #[arg(long, value_parser = parse_colour, default_value = "00000000")]
     background: [u8; 4],
     /// The PNG to write; the report goes beside it as `<out>.report.json`.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
 }
 

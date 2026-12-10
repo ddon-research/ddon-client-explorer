@@ -23,7 +23,7 @@ pub(crate) struct ExportArgs {
     #[command(flatten)]
     screen: ScreenArgs,
     /// Directory where the exported document (and `sprites/` with `--sprites`) is written.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// Cut referenced texture atlas rectangles into view-only PNGs under `<out>/sprites/`.
     #[arg(long)]
@@ -197,7 +197,11 @@ fn serialize_doc(doc: &GuiDocument, form: TextForm) -> Result<Vec<u8>, Failure> 
     }
 }
 
-fn deserialize_doc(bytes: &[u8], form: TextForm, path: &Path) -> Result<GuiDocument, Failure> {
+pub(crate) fn deserialize_doc(
+    bytes: &[u8],
+    form: TextForm,
+    path: &Path,
+) -> Result<GuiDocument, Failure> {
     match form {
         TextForm::Json => {
             let mut de = serde_json::Deserializer::from_slice(bytes);

@@ -56,7 +56,7 @@ pub(crate) struct ExportArgs {
     #[arg(long)]
     client: Option<PathBuf>,
     /// The folder to write the scene and its files in.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     #[command(flatten)]
     strict: StrictArgs,

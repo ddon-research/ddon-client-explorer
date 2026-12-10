@@ -26,7 +26,7 @@ pub(crate) struct ExportArgs {
     /// The client's native folder (`nativePC`) or its `rom` folder.
     native: PathBuf,
     /// The catalogue's folder.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// Read the client again and compare the catalogue with the one in `--out` by value,
     /// writing nothing; exits 1 on any difference.

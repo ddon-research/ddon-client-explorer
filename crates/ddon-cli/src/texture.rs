@@ -14,16 +14,17 @@
 mod distance;
 mod recorded;
 
-use crate::Failure;
 use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_suffix};
+use crate::{Context, Failure};
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
+use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::texture::Texture;
 pub(crate) use ddon_export::texture::{
     Coverage, Imported, Picture, PixelHash, Pixels, Pngs, decode_png, encode_png, image_of, import,
 };
-pub(crate) use distance::{Distance, distance};
+pub(crate) use distance::{Distance, distance_layers};
 use rayon::prelude::*;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -63,11 +64,22 @@ pub(crate) struct TextureArgs {
     /// Where the files go: `<name>.dds`, `<name>.png`, or `<name>.<layer>.png` for each layer
     /// of a cube map or array, each PNG with its pixel hash in `<png>.json`; a folder's files
     /// keep their path under it. With `--from`, the `.tex` file to write.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout the files are in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
+    /// Looks an entry path that is not a local file up in the client's archives: the client
+    /// folder (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
+    #[arg(long, num_args = 0..=1)]
+    #[expect(
+        clippy::option_option,
+        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
+    )]
+    client: Option<Option<PathBuf>>,
+    /// An archive under `rom` to look an entry up in first.
+    #[arg(long, alias = "arc")]
+    archive: Option<String>,
 }
 
 /// `texture`'s files: `.tex` under a folder, each output named without its extension.
@@ -95,17 +107,59 @@ fn coverage_parser() -> impl clap::builder::TypedValueParser<Value = Coverage> {
     })
 }
 
-pub(crate) fn run(args: &TextureArgs, out: &mut impl Write) -> Result<(), Failure> {
+pub(crate) fn run(
+    args: &TextureArgs,
+    context: &Context,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
     if let (Some(from), Some(like)) = (args.from, &args.like) {
-        return run_import(args, from, like, out);
+        return run_import(args, from, like, context, out);
     }
-    let plan = inputs::plan(&args.inputs, &args.out, &NAMING).map_err(Failure::Input)?;
-    let results: Vec<(PathBuf, Converted)> = plan
-        .jobs
-        .par_iter()
+    let (local_inputs, archive_inputs): (Vec<PathBuf>, Vec<PathBuf>) =
+        args.inputs.iter().cloned().partition(|path| path.exists());
+    let mut results: Vec<(PathBuf, Converted)> = Vec::new();
+    let mut refused = Vec::new();
+    if archive_inputs.is_empty() {
+        let plan = inputs::plan(&local_inputs, &args.out, &NAMING).map_err(Failure::Input)?;
+        refused = plan.refused;
+        results.extend(run_local_jobs(&plan.jobs, args));
+    } else if let Some(client) = crate::archive_input::open_client(args.client.as_ref(), context)? {
+        if !local_inputs.is_empty() {
+            let plan = inputs::plan(&local_inputs, &args.out, &NAMING).map_err(Failure::Input)?;
+            refused = plan.refused;
+            results.extend(run_local_jobs(&plan.jobs, args));
+        }
+        let cipher = Cipher::pc().map_err(Failure::Container)?;
+        for input in &archive_inputs {
+            let normalized = input.to_string_lossy().replace('\\', "/");
+            let file_name = Path::new(&normalized)
+                .file_name()
+                .unwrap_or(input.as_os_str());
+            let output = args.out.join(Path::new(file_name).with_extension(""));
+            let outcome = match crate::archive_input::read_entry(
+                &client,
+                &cipher,
+                input,
+                &[Texture::CLASS],
+                args.archive.as_deref(),
+            ) {
+                Ok(resolved) => convert_bytes(&resolved.bytes, &output, args),
+                Err(failure) => Err(failure.to_string()),
+            };
+            results.push((input.clone(), outcome));
+        }
+    } else {
+        let plan = inputs::plan(&args.inputs, &args.out, &NAMING).map_err(Failure::Input)?;
+        refused = plan.refused;
+        results.extend(run_local_jobs(&plan.jobs, args));
+    }
+    Summary::of(refused, results).print("format", "converted", out)
+}
+
+fn run_local_jobs(jobs: &[Job], args: &TextureArgs) -> Vec<(PathBuf, Converted)> {
+    jobs.par_iter()
         .map(|job| (job.input.clone(), convert(job, args)))
-        .collect();
-    Summary::of(plan.refused, results).print("format", "converted", out)
+        .collect()
 }
 
 /// `--from`: one texture written from the inputs; then `pixels\t<fidelity>`, its format and
@@ -114,10 +168,11 @@ fn run_import(
     args: &TextureArgs,
     from: Target,
     like: &Path,
+    context: &Context,
     out: &mut impl Write,
 ) -> Result<(), Failure> {
     let input = args.inputs.first().cloned().unwrap_or_default();
-    let result = imported(args, from, like);
+    let result = imported(args, from, like, context);
     if let Ok(imported) = &result {
         writeln!(out, "pixels\t{}", imported.fidelity)?;
     }
@@ -178,8 +233,31 @@ pub(crate) fn import_files(
     Ok((imported, bytes))
 }
 
-fn imported(args: &TextureArgs, from: Target, like: &Path) -> Result<Imported, String> {
-    let like = Texture::read(&read_file(like)?, args.layout).map_err(|error| error.to_string())?;
+fn imported(
+    args: &TextureArgs,
+    from: Target,
+    like: &Path,
+    context: &Context,
+) -> Result<Imported, String> {
+    let like_bytes = if like.is_file() {
+        read_file(like)?
+    } else if let Some(client) = crate::archive_input::open_client(args.client.as_ref(), context)
+        .map_err(|failure| failure.to_string())?
+    {
+        let cipher = Cipher::pc().map_err(|error| error.to_string())?;
+        crate::archive_input::read_entry(
+            &client,
+            &cipher,
+            like,
+            &[Texture::CLASS],
+            args.archive.as_deref(),
+        )
+        .map_err(|failure| failure.to_string())?
+        .bytes
+    } else {
+        read_file(like)?
+    };
+    let like = Texture::read(&like_bytes, args.layout).map_err(|error| error.to_string())?;
     let files = PictureFiles {
         inputs: &args.inputs,
         from,
@@ -193,18 +271,22 @@ fn imported(args: &TextureArgs, from: Target, like: &Path) -> Result<Imported, S
 
 fn convert(job: &Job, args: &TextureArgs) -> Converted {
     let bytes = std::fs::read(&job.input).map_err(|error| format!("not read: {error}"))?;
-    let texture = Texture::read(&bytes, args.layout).map_err(|error| error.to_string())?;
+    convert_bytes(&bytes, &job.output, args)
+}
+
+fn convert_bytes(bytes: &[u8], output: &Path, args: &TextureArgs) -> Converted {
+    let texture = Texture::read(bytes, args.layout).map_err(|error| error.to_string())?;
     let image = image_of(&texture).map_err(|error| error.to_string())?;
     let (format, files) = if let Some(Target::Png) = args.to {
         let (format, images) = Pixels::decode_mip(image, args.layout, args.mip, args.coverage)
             .map_err(|error| error.to_string())?;
-        (format, png_files(&job.output, images))
+        (format, png_files(output, images))
     } else {
         let pixels = Pixels::of(image, args.layout).map_err(|error| error.to_string())?;
         (
             pixels.format,
             vec![(
-                with_suffix(&job.output, "dds"),
+                with_suffix(output, "dds"),
                 pixels.dds().map_err(|error| error.to_string()),
             )],
         )

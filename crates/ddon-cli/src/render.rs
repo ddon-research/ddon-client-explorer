@@ -18,7 +18,7 @@ pub(crate) struct RenderArgs {
     /// The `.mod` file, or a `.gltf` or `.glb` document.
     input: PathBuf,
     /// The PNG file to write.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The image's width and height, in pixels.
     #[arg(long, default_value_t = 512)]

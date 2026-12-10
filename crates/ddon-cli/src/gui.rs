@@ -17,7 +17,7 @@
 //! and the `completeness` line. `--strict` counts each missing node but one drawn at run time as
 //! a finding, `--strict-applied` each node not applied too; a finding exits 1.
 
-mod doc;
+pub(crate) mod doc;
 mod render;
 
 use crate::model::lookup::{self, Client};

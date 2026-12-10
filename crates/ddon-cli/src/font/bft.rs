@@ -7,17 +7,31 @@ use ddon_client::browser_font::BrowserFont;
 use ddon_client::core::Resource;
 use ddon_export::font::browser::{BrowserFile, FONT_NAME, counts, export, file_index, import};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// `font export` of `.bft` files: the files written, then `font\t<name>`,
 /// `characters\t<n>`, `codes\t<n>` (the codes in the sidecar) and `pages\t<n>`; with
 /// `--pages`, the pages alone and `pages\t<n>`.
 pub(super) fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let stem = |path: &Path| {
-        path.file_stem()
-            .map_or_default(|stem| stem.to_string_lossy().into_owned())
-    };
-    let names: Vec<String> = args.inputs.iter().map(|path| stem(path)).collect();
+    let loaded = args
+        .inputs
+        .iter()
+        .map(|path| {
+            let name = path
+                .file_stem()
+                .map_or_default(|stem| stem.to_string_lossy().into_owned());
+            Ok((name, read(path)?, path.as_path()))
+        })
+        .collect::<Result<Vec<_>, Failure>>()?;
+    export_loaded(args, &loaded, out)
+}
+
+pub(super) fn export_loaded(
+    args: &ExportArgs,
+    loaded: &[(String, Vec<u8>, &Path)],
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let names: Vec<String> = loaded.iter().map(|(name, _, _)| name.clone()).collect();
     let indices = match (args.file, names.as_slice()) {
         (Some(_), [_, _]) => {
             return Err(Failure::Refused(
@@ -27,8 +41,8 @@ pub(super) fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), 
         (Some(index), _) => vec![index],
         (None, names) => names
             .iter()
-            .zip(&args.inputs)
-            .map(|(name, path)| {
+            .zip(loaded)
+            .map(|(name, (_, _, path))| {
                 file_index(name).ok_or_else(|| {
                     Failure::Refused(format!(
                         "{}: not fontjpn00 or fontjpn01: name its place with --file 0 or 1",
@@ -38,11 +52,10 @@ pub(super) fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), 
             })
             .collect::<Result<_, _>>()?,
     };
-    let fonts = args
-        .inputs
+    let fonts = loaded
         .iter()
-        .map(|path| {
-            BrowserFont::read(&read(path)?, args.layout)
+        .map(|(_, bytes, path)| {
+            BrowserFont::read(bytes, args.layout)
                 .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -56,7 +69,7 @@ pub(super) fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), 
         [one] => one.clone(),
         _ => FONT_NAME.to_owned(),
     };
-    let first = args.inputs.first().map_or(Path::new(""), PathBuf::as_path);
+    let first = loaded.first().map_or(Path::new(""), |(_, _, p)| p);
     let exported = export(&files, &name).map_err(refused(first))?;
     for page in &exported.pages {
         write(&args.out.join(&page.file), &page.png)?;

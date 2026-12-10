@@ -2,7 +2,7 @@
 //! mod and the client.
 
 use super::diff::key;
-use super::edited::{Edited, Tools};
+use super::edited::{Edited, Tools, font_archive_pages};
 use super::references::{ClientLookup, Compared};
 use super::{ModFile, by_archive, print_findings, read_manifest, read_resources};
 use crate::pack::entry_named;
@@ -13,7 +13,7 @@ use ddon_client::container::ResourceArchive;
 use ddon_client::dti::class_of;
 use ddon_client_fs::{Finding, relative_path};
 use ddon_export::modding::archive::{verify_read_back, verify_unchanged};
-use ddon_export::modding::validate::{Tolerances, judge};
+use ddon_export::modding::validate::Tolerances;
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::PathBuf;
@@ -185,20 +185,27 @@ fn check_file(
 ) -> Result<Checked, String> {
     let (args, tools) = (checking.args, checking.tools);
     let in_archive = |what: String| format!("{} in {}: {what}", file.entry, file.archive);
-    let before = entry_named(client, &file.entry).map_err(in_archive)?;
-    let class = class_of(before.info().type_id).map(|class| class.name);
-    let (type_id, path) = (before.info().type_id, before.info().path_text());
-    let base = before
-        .inflate()
-        .map_err(|error| in_archive(error.to_string()))?
-        .data;
-    let entry = entry_named(built, &file.entry).map_err(in_archive)?;
-    let content = entry
-        .inflate()
-        .map_err(|error| in_archive(error.to_string()))?;
+    let (type_id, path, class, base) = {
+        let before = entry_named(client, &file.entry).map_err(in_archive)?;
+        let class = class_of(before.info().type_id).map(|class| class.name);
+        let (type_id, path) = (before.info().type_id, before.info().path_text());
+        let base = before
+            .inflate()
+            .map_err(|error| in_archive(error.to_string()))?
+            .data;
+        (type_id, path, class, base)
+    };
+    let content = {
+        let entry = entry_named(built, &file.entry).map_err(in_archive)?;
+        entry
+            .inflate()
+            .map_err(|error| in_archive(error.to_string()))?
+    };
+    let archive_pages = font_archive_pages(&base, class, &[built, client], Layout::Pc);
     let edited = Edited::open(&args.folder, file, class, tools)?;
-    let measured = edited.measure(file, &content.data).map_err(in_archive)?;
-    let judgment = judge(&args.tolerances(), &measured);
+    let judgment = edited
+        .judge_built(file, &content.data, &args.tolerances(), &archive_pages)
+        .map_err(in_archive)?;
     let archive = relative_path(&file.archive).map_err(|error| in_archive(error.to_string()))?;
     let archive = crate::archive_name(&archive);
     let missing = checking

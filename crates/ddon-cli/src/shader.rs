@@ -78,7 +78,7 @@ struct ExtractArgs {
     /// The `.spkg` file.
     package: PathBuf,
     /// The folder the programs and `programs.json` go to.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// Also write each program's disassembly beside it (`.asm`), through `fxc /dumpbin`.
     #[arg(long)]
@@ -107,7 +107,7 @@ struct PackArgs {
     /// The folder `extract` wrote.
     folder: PathBuf,
     /// The package to write.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout the package is in.
     #[arg(long, default_value = "pc")]
@@ -124,7 +124,7 @@ struct ReplaceArgs {
     /// The program's new bytes.
     file: PathBuf,
     /// The package to write.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout the package is in.
     #[arg(long, default_value = "pc")]
@@ -542,30 +542,77 @@ fn extract(args: &ExtractArgs, context: &Context, out: &mut impl Write) -> Resul
 }
 
 fn pack(args: &PackArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let mut package = read_package(&args.package, args.layout)?;
-    let listing_path = args.folder.join("programs.json");
-    let text = std::fs::read(&listing_path).map_err(Failure::Input)?;
+    let bytes = std::fs::read(&args.package).map_err(Failure::Input)?;
+    let (packed, count) = pack_folder(&bytes, &args.folder, args.layout)
+        .map_err(|what| Failure::Refused(format!("{}: {what}", args.package.display())))?;
+    inputs::write(&args.out, &packed).map_err(Failure::Output)?;
+    writeln!(out, "wrote {} ({count} programs)", args.out.display())?;
+    Ok(())
+}
+
+/// Packs `base` (an `.spkg` shader package) with the programs listed in `<folder>/programs.json`.
+pub(crate) fn pack_folder(
+    base: &[u8],
+    folder: &Path,
+    layout: Layout,
+) -> Result<(Vec<u8>, usize), String> {
+    let mut package = ShaderPackage::read(base, layout).map_err(|error| error.to_string())?;
+    let listing_path = folder.join("programs.json");
+    let text = std::fs::read(&listing_path)
+        .map_err(|error| format!("{}: {error}", listing_path.display()))?;
     let listing: PackListing = serde_json::from_slice(&text)
-        .map_err(|error| Failure::Refused(format!("{}: {error}", listing_path.display())))?;
-    let count = programs_of(&package)?.listed().len();
+        .map_err(|error| format!("{}: {error}", listing_path.display()))?;
+    let core = package
+        .package_mut()
+        .ok_or_else(|| "the package's version is kept as bytes".to_owned())?;
+    let count = core.listed().len();
     let indexes: Vec<usize> = listing.programs.iter().map(|entry| entry.index).collect();
     if indexes != (0..count).collect::<Vec<_>>() {
-        return Err(Failure::Refused(format!(
+        return Err(format!(
             "{}: lists programs {}; the package has {count}, each once in order",
             listing_path.display(),
             indexes.len()
-        )));
+        ));
     }
-    let core = package
-        .package_mut()
-        .ok_or_else(|| Failure::Refused("the package's version is kept as bytes".into()))?;
     for entry in &listing.programs {
-        let path = args.folder.join(&entry.file);
-        let code = std::fs::read(&path).map_err(Failure::Input)?;
+        let path = folder.join(&entry.file);
+        let code = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         core.replace(entry.index, code)
-            .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))?;
+            .map_err(|error| format!("{}: {error}", path.display()))?;
     }
-    write_package(&package, args.layout, &args.out, out)
+    let bytes = package.write(layout).map_err(|error| error.to_string())?;
+    Ok((bytes, count))
+}
+
+/// Verifies every program in `built` matches the file listed in `<folder>/programs.json`.
+pub(crate) fn verify_packed_folder(
+    built: &[u8],
+    folder: &Path,
+    layout: Layout,
+) -> Result<(bool, usize), String> {
+    let package = ShaderPackage::read(built, layout).map_err(|error| error.to_string())?;
+    let core = package
+        .package()
+        .ok_or_else(|| "the package's version is kept as bytes".to_owned())?;
+    let listed = core.listed();
+    let listing_path = folder.join("programs.json");
+    let text = std::fs::read(&listing_path)
+        .map_err(|error| format!("{}: {error}", listing_path.display()))?;
+    let listing: PackListing = serde_json::from_slice(&text)
+        .map_err(|error| format!("{}: {error}", listing_path.display()))?;
+    let count = listed.len();
+    let indexes: Vec<usize> = listing.programs.iter().map(|entry| entry.index).collect();
+    if indexes != (0..count).collect::<Vec<_>>() {
+        return Ok((false, count));
+    }
+    for (item, entry) in listed.iter().zip(&listing.programs) {
+        let path = folder.join(&entry.file);
+        let code = std::fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        if item.program.code != code {
+            return Ok((false, count));
+        }
+    }
+    Ok((true, count))
 }
 
 fn replace(args: &ReplaceArgs, out: &mut impl Write) -> Result<(), Failure> {

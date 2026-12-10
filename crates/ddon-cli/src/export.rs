@@ -44,7 +44,7 @@ pub(crate) struct ExportArgs {
     to: TextForm,
     /// Where the documents go: `<file>.json` or `<file>.yaml`, and a texture's pixels in
     /// `<file>.pixels` beside it.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout the files are in.
     #[arg(long, default_value = "pc")]
@@ -57,7 +57,7 @@ pub(crate) struct ExportArgs {
     /// numbers, its quest, item, NPC, enemy, job, area, spot and land ids and its message
     /// indices, in its `enriched` section, with its enum values' enumerators and the resources
     /// its `cResPath`s name in the folder's archives.
-    #[arg(long)]
+    #[arg(long, visible_alias = "client")]
     enrich: Option<PathBuf>,
     /// A translation's CSV whose Japanese and English text go beside each name.
     #[arg(long, requires = "enrich")]
@@ -77,7 +77,7 @@ pub(crate) struct ImportArgs {
     #[arg(required = true)]
     inputs: Vec<PathBuf>,
     /// Where the files go, each named as its document without the document's extension.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout to write; without it, the one each document names.
     #[arg(long)]

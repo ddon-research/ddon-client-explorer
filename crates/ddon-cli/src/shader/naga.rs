@@ -20,7 +20,7 @@ pub(super) struct NagaArgs {
     /// The `.spkg` file.
     package: PathBuf,
     /// The folder each validated program's WGSL goes to, as `<index>_<vs|ps>_<offset>.wgsl`.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: Option<PathBuf>,
     /// The layout the package is in.
     #[arg(long, default_value = "pc")]

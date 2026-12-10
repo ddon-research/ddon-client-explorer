@@ -72,7 +72,7 @@ pub(crate) struct ImportArgs {
     #[arg(long)]
     effect: Option<PathBuf>,
     /// The `.mod` file to write.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
 }
 
@@ -150,7 +150,7 @@ pub(crate) struct ExportArgs {
     #[arg(long, requires = "client")]
     arc: Option<PathBuf>,
     /// The file to write: `.gltf` or `.glb`.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout the files are in.
     #[arg(long, default_value = "pc")]
@@ -431,6 +431,44 @@ fn run_export(
     }
 }
 
+fn load_model_input(
+    args: &ExportArgs,
+    context: &crate::Context,
+    cipher: &ddon_client::container::Cipher,
+    arc: Option<&str>,
+) -> Result<(Vec<u8>, Option<lookup::Client>, lookup::Entry, bool), Failure> {
+    if args.model.is_file() {
+        let bytes = read(&args.model)?;
+        let client = lookup::client(args.client_folder(context))?;
+        let entry = lookup::Entry::of(&args.model, client.as_ref());
+        return Ok((bytes, client, entry, true));
+    }
+    let client = if args.client.is_some() {
+        lookup::client(args.client_folder(context))?
+    } else {
+        crate::archive_input::open_client(None, context)?
+    };
+    let (bytes, entry, pin_model) = if let Some(client_ref) = client.as_ref() {
+        let resolved = crate::archive_input::read_entry(
+            client_ref,
+            cipher,
+            &args.model,
+            &[ModelFile::CLASS],
+            arc,
+        )?;
+        let entry = lookup::Entry {
+            path: resolved.path,
+            archive: arc.map(str::to_owned).or(resolved.archive),
+        };
+        (resolved.bytes, entry, false)
+    } else {
+        let bytes = read(&args.model)?;
+        let entry = lookup::Entry::of(&args.model, None);
+        (bytes, entry, true)
+    };
+    Ok((bytes, client, entry, pin_model))
+}
+
 /// The model `args` names, exported in memory as a document of `container` named `name`;
 /// with a client folder and [`resolved::Dependencies::Tree`], its sidecar holds the model's
 /// dependency tree.
@@ -442,7 +480,11 @@ pub(crate) fn exported(
     dependencies: resolved::Dependencies,
 ) -> Result<Exported, Failure> {
     let refused = |what: String| Failure::Refused(what);
-    let model = match ModelFile::read(&read(&args.model)?, args.layout) {
+    let cipher = ddon_client::container::Cipher::pc().map_err(Failure::Container)?;
+    let arc = args.arc.as_deref().map(crate::archive_name);
+    let (model_bytes, client, entry, pin_model) =
+        load_model_input(args, context, &cipher, arc.as_deref())?;
+    let model = match ModelFile::read(&model_bytes, args.layout) {
         Ok(ModelFile::V210(model)) => model,
         Ok(ModelFile::Unknown { version, .. }) => {
             return Err(refused(format!(
@@ -451,7 +493,6 @@ pub(crate) fn exported(
         }
         Err(error) => return Err(refused(format!("{}: {error}", args.model.display()))),
     };
-    let client = lookup::client(args.client_folder(context))?;
     let dirs = client.as_ref().map(|client| &client.dirs);
     let (effect_path, shader) = effect_file(args.effect.as_deref(), dirs, context, args.layout)?;
     let Some(effect) = shader.effect() else {
@@ -460,15 +501,12 @@ pub(crate) fn exported(
             effect_path.display()
         )));
     };
-    let cipher = ddon_client::container::Cipher::pc().map_err(Failure::Container)?;
-    let entry = lookup::Entry::of(&args.model, client.as_ref());
-    let arc = args.arc.as_deref().map(crate::archive_name);
     let archives = lookup::Archives {
         client: client.as_ref(),
         cipher: &cipher,
         arc: arc.as_deref(),
     };
-    let resolver = lookup::resolver(args, &entry, &effect_path, &archives);
+    let resolver = lookup::resolver(args, &entry, &effect_path, &archives, pin_model);
     let lookups = resolved::Lookups {
         resolver: &resolver,
         path: &entry.path,

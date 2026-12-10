@@ -16,9 +16,12 @@
 pub(crate) use ddon_export::camera::*;
 
 use crate::motion::{ImportFiles, read, stem};
-use crate::{Failure, inputs};
+use crate::{Context, Failure, inputs};
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
+use ddon_client::camera_list::CameraList;
+use ddon_client::container::Cipher;
+use ddon_client::core::Resource;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -44,8 +47,19 @@ pub(crate) struct ExportArgs {
     #[arg(long, default_value = "pc")]
     layout: Layout,
     /// The file to write: `.gltf` or `.glb`.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
+    /// Looks a list path that is not a local file up in the client's archives: the client
+    /// folder (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
+    #[arg(long, num_args = 0..=1)]
+    #[expect(
+        clippy::option_option,
+        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
+    )]
+    client: Option<Option<PathBuf>>,
+    /// An archive under `rom` to look an entry up in first.
+    #[arg(long, alias = "arc")]
+    archive: Option<String>,
 }
 
 /// The arguments of `camera import`.
@@ -61,24 +75,59 @@ pub(crate) struct ImportArgs {
     out_dir: PathBuf,
 }
 
-pub(crate) fn run(command: &CameraCommand, out: &mut impl Write) -> Result<(), Failure> {
+pub(crate) fn run(
+    command: &CameraCommand,
+    context: &Context,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
     match command {
-        CameraCommand::Export(args) => run_export(args, out),
+        CameraCommand::Export(args) => run_export(args, context, out),
         CameraCommand::Import(args) => run_import(args, out),
     }
 }
 
-fn run_export(args: &ExportArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let files: Vec<(PathBuf, Vec<u8>)> = args
+fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
+    let all_local = args.lists.iter().all(|path| path.is_file());
+    let client = if all_local {
+        None
+    } else {
+        crate::archive_input::open_client(args.client.as_ref(), context)?
+    };
+    let cipher = client
+        .as_ref()
+        .map(|_| Cipher::pc().map_err(Failure::Container))
+        .transpose()?;
+    let files: Vec<(String, String, Vec<u8>)> = args
         .lists
         .iter()
-        .map(|path| Ok((path.clone(), read(path)?)))
+        .map(|path| {
+            if path.is_file() {
+                Ok((path.display().to_string(), stem(path), read(path)?))
+            } else if let (Some(client), Some(cipher)) = (client.as_ref(), cipher.as_ref()) {
+                let resolved = crate::archive_input::read_entry(
+                    client,
+                    cipher,
+                    path,
+                    &[CameraList::CLASS],
+                    args.archive.as_deref(),
+                )?;
+                let slashed = resolved.path.replace('\\', "/");
+                let name = stem(Path::new(&slashed));
+                Ok((
+                    format!("{slashed}.{}", CameraList::EXTENSION),
+                    name,
+                    resolved.bytes,
+                ))
+            } else {
+                Ok((path.display().to_string(), stem(path), read(path)?))
+            }
+        })
         .collect::<Result<_, Failure>>()?;
     let lists: Vec<ListSource<'_>> = files
         .iter()
-        .map(|(path, bytes)| ListSource {
-            path: path.display().to_string(),
-            name: stem(path),
+        .map(|(path, name, bytes)| ListSource {
+            path: path.clone(),
+            name: name.clone(),
             bytes,
         })
         .collect();

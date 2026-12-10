@@ -17,6 +17,7 @@
 mod check;
 mod diff;
 mod edited;
+mod init;
 mod references;
 
 use crate::document::TextForm;
@@ -24,6 +25,7 @@ use crate::inputs;
 use crate::pack::{archive_bytes, entry_named};
 use crate::{Context, Failure};
 use clap::{Args, Subcommand};
+use ddon_client::Layout;
 use ddon_client::container::{Cipher, ResourceArchive};
 use ddon_client::dti::class_of;
 use ddon_client_fs::{Finding, relative_path};
@@ -36,7 +38,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) use check::CheckArgs;
 pub(crate) use diff::DiffArgs;
-use edited::{Edited, Tools};
+use edited::{Edited, Tools, font_archive_pages};
 
 /// The manifest's names in a mod's folder, in the order they are looked for.
 const MANIFESTS: [(&str, TextForm); 2] =
@@ -51,6 +53,11 @@ pub(crate) struct ModArgs {
 
 #[derive(Subcommand, Debug)]
 enum ModCommand {
+    /// Create or update `mod.json` in a mod's folder with the client build.
+    Init(init::InitArgs),
+    /// Add or update an edited file entry in a mod's `mod.json` manifest, computing
+    /// `base_sha256` from the client folder when available.
+    Add(init::AddArgs),
     /// Write each archive a mod edits, its entries replaced by the mod's edited files, into a
     /// folder; then print what each import changed beyond its file's values and how many
     /// archives and files. Exits 1 naming each problem, and writes nothing, when a file does
@@ -79,7 +86,7 @@ pub(crate) struct BuildArgs {
     #[arg(long)]
     effect: Option<PathBuf>,
     /// Where the archives go, each at its path under the client folder.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
 }
 
@@ -90,6 +97,8 @@ pub(crate) fn run(
     out: &mut impl Write,
 ) -> Result<(), Failure> {
     match &args.command {
+        ModCommand::Init(args) => init::run_init(args, context, given, out),
+        ModCommand::Add(args) => init::run_add(args, context, given, out),
         ModCommand::Build(args) => build(args, context, out),
         ModCommand::Check(args) => check::run(args, context, out),
         ModCommand::Diff(args) => diff::run(args, given, out),
@@ -202,12 +211,15 @@ fn replace_entry(
     tools: &Tools<'_>,
 ) -> Result<Vec<String>, Vec<String>> {
     let in_archive = |what: String| format!("{} in {}: {what}", file.entry, file.archive);
-    let entry = entry_named(archive, &file.entry).map_err(|what| vec![in_archive(what)])?;
-    let class = class_of(entry.info().type_id).map(|class| class.name);
+    let (class, base) = {
+        let entry = entry_named(archive, &file.entry).map_err(|what| vec![in_archive(what)])?;
+        let class = class_of(entry.info().type_id).map(|class| class.name);
+        let base = entry
+            .inflate()
+            .map_err(|error| vec![in_archive(error.to_string())])?;
+        (class, base)
+    };
     let edited = Edited::open(folder, file, class, tools).map_err(|what| vec![what])?;
-    let base = entry
-        .inflate()
-        .map_err(|error| vec![in_archive(error.to_string())])?;
     let found = sha256(&base.data);
     if !found.eq_ignore_ascii_case(&file.base_sha256) {
         return Err(vec![in_archive(format!(
@@ -215,7 +227,9 @@ fn replace_entry(
             file.base_sha256
         ))]);
     }
-    let content = edited.content(file, &base.data)?;
+    let archive_pages = font_archive_pages(&base.data, class, &[archive], Layout::Pc);
+    let content = edited.content(file, &base.data, &archive_pages)?;
+    let entry = entry_named(archive, &file.entry).map_err(|what| vec![in_archive(what)])?;
     entry
         .set_content(&content.bytes)
         .map_err(|error| vec![in_archive(error.to_string())])?;

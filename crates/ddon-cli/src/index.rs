@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 pub(crate) struct IndexArgs {
     /// The client's native folder or its `rom` folder; without it, the `DDON_CLIENT_DIR`
     /// environment variable's.
-    #[arg(long)]
+    #[arg(long, visible_alias = "client")]
     dir: Option<PathBuf>,
     /// A cache file of the archives' tables: read when it exists, and written with the
     /// index's tables.

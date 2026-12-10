@@ -47,7 +47,7 @@ pub(crate) struct ImportArgs {
     #[arg(long)]
     client: PathBuf,
     /// The mod's folder: its manifest and each edited file.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
 }
 

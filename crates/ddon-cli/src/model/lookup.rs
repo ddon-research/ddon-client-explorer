@@ -118,9 +118,14 @@ impl Entry {
 }
 
 /// The files the arguments give for the model's keys.
-fn pinned(args: &ExportArgs, entry: &Entry, effect: &Path) -> Vec<Pinned<'static>> {
+fn pinned(
+    args: &ExportArgs,
+    entry: &Entry,
+    effect: &Path,
+    pin_model: bool,
+) -> Vec<Pinned<'static>> {
     let given = [
-        (ModelFile::CLASS, Some(&args.model)),
+        (ModelFile::CLASS, pin_model.then_some(&args.model)),
         (Material::CLASS, args.mrl.as_ref()),
         (ModelMontage::CLASS, args.montage.as_ref()),
     ];
@@ -175,10 +180,11 @@ pub(super) fn resolver<'a>(
     entry: &'a Entry,
     effect: &Path,
     archives: &Archives<'a>,
+    pin_model: bool,
 ) -> Resolver<'a> {
     let own = archives.arc.or(entry.archive.as_deref());
     Resolver {
-        pinned: pinned(args, entry, effect),
+        pinned: pinned(args, entry, effect, pin_model),
         roots: roots(args),
         native: archives
             .client

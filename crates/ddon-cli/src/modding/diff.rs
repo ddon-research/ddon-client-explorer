@@ -24,14 +24,14 @@ pub(crate) struct DiffArgs {
     /// `mod build` writes them).
     edited: PathBuf,
     /// The client's `rom` folder, which holds each archive as it was before the edit.
-    #[arg(long)]
+    #[arg(long, visible_alias = "client")]
     base: PathBuf,
     /// For one edited archive: its path under the client folder; without it, its name.
     #[arg(long)]
     archive: Option<PathBuf>,
     /// Where the mod goes: its manifest and its documents, each at
     /// `<archive path without .arc>/<entry>.<json|yaml>`.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The documents' and the manifest's text.
     #[arg(long, default_value = "json", value_parser = crate::text_form::parser())]

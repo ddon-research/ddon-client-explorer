@@ -30,7 +30,7 @@ pub(super) struct SourceArgs {
     /// The effect file (`.mfx`).
     effect: PathBuf,
     /// The `.hlsl` file the functions go to.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout the effect file is in.
     #[arg(long, default_value = "pc")]
@@ -91,7 +91,7 @@ pub(super) struct ProgramsArgs {
     /// The effect file (`.mfx`).
     effect: PathBuf,
     /// The folder the programs, `programs.tsv` and `compiled.tsv` go to.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The layout the effect file and the package are in.
     #[arg(long, default_value = "pc")]

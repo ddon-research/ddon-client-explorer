@@ -34,7 +34,7 @@ pub(crate) enum EventCommand {
 pub(crate) struct ListArgs {
     /// The client folder (its native folder or `rom`); without it, the one `DDON_CLIENT_DIR`
     /// names.
-    #[arg(long)]
+    #[arg(long, visible_alias = "client")]
     rom: Option<PathBuf>,
 }
 

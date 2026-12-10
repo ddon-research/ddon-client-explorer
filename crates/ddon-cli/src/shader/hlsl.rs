@@ -24,7 +24,7 @@ pub(super) struct HlslArgs {
     #[arg(long)]
     program: Option<usize>,
     /// The folder the `.hlsl` files and `hlsl.json` go to.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// The `fxc` that compiles each program back; without it, the one on PATH.
     #[arg(long)]

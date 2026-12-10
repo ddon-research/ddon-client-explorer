@@ -30,7 +30,7 @@ pub(crate) struct ExportArgs {
     /// The client's native folder (`nativePC`) or its `rom` folder.
     native: PathBuf,
     /// The names' folder.
-    #[arg(long)]
+    #[arg(short = 'o', long)]
     out: PathBuf,
     /// Read the client again and compare the names with those in `--out` by value, writing
     /// nothing; exits 1 on any difference.
