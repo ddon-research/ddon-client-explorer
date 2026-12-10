@@ -9,10 +9,11 @@
 
 use ddon_client::core::Resource;
 use ddon_client::enrich::{
-    AREA_NAMES, AREA_STAGES, ENEMY_GROUPS, ENEMY_NAMES, Enricher, Enrichment, FIELD_AREA_LIST,
-    FIELD_AREA_NAMES, ITEM_INFO, ITEM_LIST, ITEM_NAMES, JOB_NAMES, LAND_NAMES, NAMED_PARAMS,
-    NPC_LEDGER, NPC_NAMES, NameKind, Named, SPOT_NAMES, STAGE_LIST, STAGE_NAMES, Translated,
-    Translation, TranslationError, Unnamed, quest_names,
+    ACHIEVEMENT_INFO, ACHIEVEMENT_NAMES, AREA_NAMES, AREA_STAGES, ENEMY_GROUPS, ENEMY_NAMES,
+    Enricher, Enrichment, FIELD_AREA_LIST, FIELD_AREA_NAMES, ITEM_INFO, ITEM_LIST, ITEM_NAMES,
+    JOB_NAMES, LAND_NAMES, NAMED_PARAMS, NPC_LEDGER, NPC_NAMES, NameKind, Named, SPOT_CATEGORY,
+    SPOT_NAMES, STAGE_LIST, STAGE_NAMES, TUTORIAL_GUIDE_CATEGORY, Translated, Translation,
+    TranslationError, Unnamed, quest_names,
 };
 use ddon_client::field_area::FieldAreaList;
 use ddon_client::framed::AreaInfoStage;
@@ -349,6 +350,40 @@ fn tables() -> BTreeMap<String, Vec<u8>> {
     ])
 }
 
+fn extra_tables() -> BTreeMap<String, Vec<u8>> {
+    let mut files = tables();
+    files.extend([
+        (SPOT_CATEGORY.to_owned(), messages(&["Town", "Dungeon"])),
+        (
+            ACHIEVEMENT_NAMES.to_owned(),
+            messages(&["First Step", "Monster Hunter"]),
+        ),
+        (
+            ACHIEVEMENT_INFO.to_owned(),
+            messages(&["Walk once.", "Defeat 10 foes."]),
+        ),
+        (
+            TUTORIAL_GUIDE_CATEGORY.to_owned(),
+            messages(&["Basics", "Combat"]),
+        ),
+        (
+            STAGE_LIST.to_owned(),
+            StageList::V34(Stages {
+                stages: List(vec![Info {
+                    stage_no: 100,
+                    message_id: 1,
+                    ..Info::default()
+                }]),
+            })
+            .write(Layout::Pc)
+            .expect("writes"),
+        ),
+        (STAGE_NAMES.to_owned(), messages(&["", "Hidell Catacombs"])),
+        (quest_names(42), messages(&["Dragon Hunt"])),
+    ]);
+    files
+}
+
 /// `named` with the key it is found by and the description beside it.
 fn found(named: Named, key: Option<&str>, description: Option<&str>) -> Named {
     Named {
@@ -446,6 +481,48 @@ fn found(named: Named, key: Option<&str>, description: Option<&str>) -> Named {
     Ok(named(NameKind::Land, "Bloodbane Isle", LAND_NAMES.to_owned(), 1))
 )]
 #[case::land_zero("rFieldAreaList", "FieldAreaInfo", "land_id", 0, Err(NameKind::Land))]
+#[case::named_param_id(
+    "rNamedParam", "CNamedParam", "id", 47,
+    Ok(found(
+        named(NameKind::NamedEnemy, "Training ", NAMED_PARAMS.to_owned(), 0),
+        Some("namedparam_47"),
+        None
+    ))
+)]
+#[case::area_master_spot_category_one_based(
+    "rAreaMasterSpotData", "CAreaMasterSpotData", "category_no", 2,
+    Ok(named(NameKind::Message, "Dungeon", SPOT_CATEGORY.to_owned(), 1))
+)]
+#[case::area_master_spot_category_zero_is_unnamed(
+    "rAreaMasterSpotData",
+    "CAreaMasterSpotData",
+    "category_no",
+    0,
+    Err(NameKind::Message)
+)]
+#[case::achievement_with_description(
+    "rAchievement", "CAchievementData", "message_index", 1,
+    Ok(found(
+        named(NameKind::Message, "Monster Hunter", ACHIEVEMENT_NAMES.to_owned(), 1),
+        None,
+        Some("Defeat 10 foes.")
+    ))
+)]
+#[case::tutorial_list_category(
+    "rTutorialList", "RTutorialListCTutorialNode", "category", 1,
+    Ok(named(NameKind::Message, "Combat", TUTORIAL_GUIDE_CATEGORY.to_owned(), 1))
+)]
+#[case::quest_sequence_list_quest(
+    "rQuestSequenceList",
+    "CQuestSequence",
+    "qst_id",
+    42,
+    Ok(named(NameKind::Quest, "Dragon Hunt", quest_names(42), 0))
+)]
+#[case::sound_boss_bgm_enemy(
+    "rSoundBossBgm", "BossBgm", "enemy_id", 65792,
+    Ok(named(NameKind::Enemy, "Goblin", ENEMY_NAMES.to_owned(), 1))
+)]
 fn each_kind_is_named_by_its_table(
     #[case] class: &str,
     #[case] shape: &'static str,
@@ -453,7 +530,7 @@ fn each_kind_is_named_by_its_table(
     #[case] value: i64,
     #[case] expected: Result<Named, NameKind>,
 ) {
-    let files = tables();
+    let files = extra_tables();
     let enricher = Enricher::new(|path: &str| files.get(path).cloned(), None);
     let records = vec![Record {
         shape,
@@ -498,5 +575,55 @@ fn a_member_whose_values_are_not_keys_is_left_alone(
     assert_eq!(
         enricher.enrich(class, &records, "data"),
         Enrichment::default()
+    );
+}
+
+#[test]
+fn stage_no_derives_stage_area_from_area_info_stage_and_area_list() {
+    let files = extra_tables();
+    let enricher = Enricher::new(|path: &str| files.get(path).cloned(), None);
+    let records = vec![
+        Record {
+            shape: "CAreaMasterSpotData",
+            field: "stage_no_map",
+            value: 100,
+        },
+        Record {
+            shape: "CAreaMasterSpotData",
+            field: "stage_no_map",
+            value: 999,
+        },
+    ];
+    let enrichment = enricher.enrich("rAreaMasterSpotData", &records, "data");
+    assert_eq!(
+        enrichment.named.get("data[0].stage_no_map"),
+        Some(&named(
+            NameKind::Stage,
+            "Hidell Catacombs",
+            STAGE_NAMES.to_owned(),
+            1,
+        ))
+    );
+    assert_eq!(
+        enrichment.named.get("data[0].stage_no_map.area"),
+        Some(&found(
+            named(
+                NameKind::StageArea,
+                "Hidell Plains",
+                AREA_NAMES.to_owned(),
+                1
+            ),
+            Some("AREA_NAME_1"),
+            None,
+        ))
+    );
+    assert!(!enrichment.named.contains_key("data[1].stage_no_map.area"));
+    assert_eq!(
+        enrichment.unnamed,
+        vec![Unnamed {
+            kind: NameKind::Stage,
+            path: "data[1].stage_no_map".to_owned(),
+            value: 999,
+        }]
     );
 }

@@ -1,8 +1,16 @@
-//! Enum and flag lookups against [`super::enums::ENUMS`].
+//! Enum and flag lookups against [`super::enums::ENUMS`] and [`super::elf_enums::ENUMS`].
 
 use super::rules::Bits;
-use super::{NameKind, Named, enums};
+use super::{NameKind, Named, elf_enums, enums};
 use crate::Text;
+
+fn find_enum(enumeration: &str) -> Option<&'static [(i64, &'static str)]> {
+    enums::ENUMS
+        .iter()
+        .chain(elf_enums::ENUMS.iter())
+        .find(|(name, _)| *name == enumeration)
+        .map(|&(_, enumerators)| enumerators)
+}
 
 fn enum_named(enumeration: &str, names: &[&str]) -> Option<Named> {
     if names.is_empty() {
@@ -26,7 +34,7 @@ fn enum_named(enumeration: &str, names: &[&str]) -> Option<Named> {
 /// The enumerator of `value` in the enum named `enumeration`; where several enumerators have
 /// the value, each of them in their declaration's order, joined by ` / `.
 pub(super) fn enumerator(enumeration: &str, value: i128) -> Option<Named> {
-    let &(_, enumerators) = enums::ENUMS.iter().find(|(name, _)| *name == enumeration)?;
+    let enumerators = find_enum(enumeration)?;
     let names: Vec<&str> = enumerators
         .iter()
         .filter(|(number, _)| i128::from(*number) == value)
@@ -40,7 +48,7 @@ pub(super) fn enumerator(enumeration: &str, value: i128) -> Option<Named> {
 /// has no enumerator or no bit matches.
 pub(super) fn flags(enumeration: &str, bits: Bits, value: i128) -> Option<Named> {
     let raw = u64::try_from(value).ok()?;
-    let &(_, enumerators) = enums::ENUMS.iter().find(|(name, _)| *name == enumeration)?;
+    let enumerators = find_enum(enumeration)?;
     let mut names = Vec::new();
     let mut covered = 0u64;
     if raw == 0 {

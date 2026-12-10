@@ -110,7 +110,56 @@ use tempfile::TempDir;
         (".kind_type", "rItemList::rParam::PARAM_KIND"),
         (".kind_type", "rItemList::rVsEnemyParam::EM_PHYLOGENY_KIND"),
         (".kind_type", "rItemList::KIND_TYPE"),
+        (".is_use_job", "nHuman::JOB_ENUM"),
+        (".flag", "rItemList::rItemParam::FLAG_TYPE"),
     ]
+)]
+#[case::rage_table(
+    "EM/EM015000/obj/em/em015000/params/em015000.rag",
+    "em015000.rag.json",
+    &[(".mind_status", "cRage::MIND_STATUS")]
+)]
+#[case::shop_goods(
+    "sg300000/etc/goods_dogma01.spg_tbl",
+    "goods_dogma01.spg_tbl.json",
+    &[
+        (".category", "cShopGoods::CATEGORY_TYPE"),
+        (".sale_type", "cShopGoods::SALE_TYPE"),
+        (".replenish_type", "cShopGoods::REPLENISH_TYPE"),
+    ]
+)]
+#[case::tex_detail_edit(
+    "base/etc/ddo_texture_detail.tde",
+    "ddo_texture_detail.tde.json",
+    &[(".mType", "rTexDetailEdit::DETAIL_TYPE")]
+)]
+#[case::sound_opt_data(
+    "sound/sound_common/sound/set/option.sot",
+    "option.sot.json",
+    &[(".category", "rSoundRequest::SOUND_REQUEST_CATEGORY")]
+)]
+#[case::ai_pawn_skill_param_tbl(
+    "game_common/pw/pw_skl_prm.aps",
+    "pw_skl_prm.aps.json",
+    &[(".skill_ocd[0]", "nObjCondition::OCD_BAD_TYPE")]
+)]
+#[case::ai_pawn_act_no_switch(
+    "pawn/pw/pw_act_sw_00.pas",
+    "pw_act_sw_00.pas.json",
+    &[(".type_flag[0]", "PW_ACT_SW_TYPE")]
+)]
+#[case::scenario_out_of_closure(
+    "stage/st0100/st0100_00/scr/st0100/etc/st0100_door_00.sce",
+    "st0100_door_00.sce.json",
+    &[
+        (".mCheckType", "SCENARIO_CHECK_ENUM"),
+        (".mStatus", "SCENARIO_STATUS_FLAG"),
+    ]
+)]
+#[case::stage_info_load_flag(
+    "stage/st0100/st0100/scr/st0100/etc/st0100.sti",
+    "st0100.sti.json",
+    &[(".sce_load_flag", "rStageInfo::LOAD_FLAG")]
 )]
 #[case::enemy_status_change(
     "EM/EM100104/obj/em/em020700/params/em020700.est",
@@ -199,6 +248,8 @@ fn plain_export_leaves_no_enriched_section() {
 #[rstest]
 #[case::xfs_scenario("stage/st0200/st0200/scr/st0200/etc/st0200_door.sce", "st0200_door.sce.json", "st0200_door.sce")]
 #[case::tbl2_event_param("base/event/event_list.evp", "event_list.evp.json", "event_list.evp")]
+#[case::area_master_spot("ui/uGUIAreaMaster/ui/00_param/master/am_spot_01.ams", "am_spot_01.ams.json", "am_spot_01.ams")]
+#[case::ai_pawn_act_switch("pawn/pw/pw_act_sw_00.pas", "pw_act_sw_00.pas.json", "pw_act_sw_00.pas")]
 fn import_ignores_enriched_section_byte_for_byte(
     #[case] relative: &str,
     #[case] document_name: &str,
@@ -267,4 +318,67 @@ fn import_ignores_enriched_section_byte_for_byte(
     let enriched_bytes = std::fs::read(enriched_in.join(imported_name)).expect("enriched imported");
     assert_eq!(plain_bytes, original_bytes);
     assert_eq!(enriched_bytes, plain_bytes);
+}
+
+#[rstest]
+#[case::area_master_spot(
+    "ui/uGUIAreaMaster/ui/00_param/master/am_spot_01.ams",
+    "am_spot_01.ams.json",
+    &[
+        (".category_no", "message"),
+        (".stage_no_map", "stage"),
+        (".stage_no_map.area", "stage_area"),
+    ]
+)]
+#[case::named_param(
+    "game_common/param/named_param.ndp",
+    "named_param.ndp.json",
+    &[(".id", "named_enemy")]
+)]
+#[case::stage_info_area(
+    "stage/st0100/st0100/scr/st0100/etc/st0100.sti",
+    "st0100.sti.json",
+    &[
+        (".stage_no", "stage"),
+        (".stage_no.area", "stage_area"),
+    ]
+)]
+fn derived_cross_table_joins_enrich_real_files(
+    #[case] relative: &str,
+    #[case] output_name: &str,
+    #[case] expectations: &[(&str, &str)],
+) {
+    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
+        eprintln!("conformance: enrich: unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let input = rom.join(relative);
+    let root = TempDir::new().expect("temporary folder");
+    let out = root.path().join("out");
+    let (result, printed) = run_cli(&[
+        "export",
+        input.to_str().expect("UTF-8 input path"),
+        "--to",
+        "json",
+        "--out",
+        out.to_str().expect("UTF-8 out path"),
+        "--enrich",
+        rom.to_str().expect("UTF-8 rom path"),
+    ]);
+    assert!(result.is_ok(), "{result:?}\n{printed}");
+
+    let bytes = std::fs::read(out.join(output_name)).expect("exported JSON");
+    let document: Value = serde_json::from_slice(&bytes).expect("valid JSON");
+    let enriched = document["enriched"]
+        .as_object()
+        .expect("enriched section present");
+    for &(suffix, kind) in expectations {
+        let matched = enriched
+            .iter()
+            .any(|(path, entry)| path.ends_with(suffix) && entry["kind"].as_str() == Some(kind));
+        assert!(
+            matched,
+            "expected enriched entry ending with `{suffix}` of kind `{kind}` in {output_name}"
+        );
+    }
 }

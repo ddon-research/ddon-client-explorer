@@ -344,4 +344,157 @@ pub(super) const ENUM_RULES: &[Rule] = &[
         "data_elems_2_enchant_element_type",
         "nDDOGame::ELEMENT_TYPE",
     ),
+    // `cKeyCustom::cKeyCustom` masks `cKeyCustomParam::mKbmFlags` against `cKeyCustomParam::KBM_FLAG_BIT` and `mPadFlags`/`mPadFlags2` against `cKeyCustomParam::PAD_FLAG_BIT`.
+    flags(
+        "rKeyCustomParam",
+        "CKeyCustomParam",
+        "kbm_flags",
+        "cKeyCustomParam::KBM_FLAG_BIT",
+        Bits::Mask,
+    ),
+    flags(
+        "rKeyCustomParam",
+        "CKeyCustomParam",
+        "pad_flags",
+        "cKeyCustomParam::PAD_FLAG_BIT",
+        Bits::Mask,
+    ),
+    flags(
+        "rKeyCustomParam",
+        "CKeyCustomParam",
+        "pad_flags2",
+        "cKeyCustomParam::PAD_FLAG_BIT",
+        Bits::Mask,
+    ),
+    // `cRage::checkRageStatus` compares `cRage::mMindStatus` with `cRage::MIND_STATUS`.
+    enumerated("rRageTable", "CRage", "mind_status", "cRage::MIND_STATUS"),
+    // `cShopGoods::createProperty` exposes `mCategory`, `mSaleType` and `mReplenishType` as `cShopGoods`'s own enums.
+    enumerated(
+        "rShopGoods",
+        "CShopGoods",
+        "category",
+        "cShopGoods::CATEGORY_TYPE",
+    ),
+    enumerated(
+        "rShopGoods",
+        "CShopGoods",
+        "sale_type",
+        "cShopGoods::SALE_TYPE",
+    ),
+    enumerated(
+        "rShopGoods",
+        "CShopGoods",
+        "replenish_type",
+        "cShopGoods::REPLENISH_TYPE",
+    ),
+    // `rTexture::load` reads `HEADER::type` (`nDraw::TEXTURE_TYPE`) and passes `HEADER::format` to `nDraw::Texture::getGPUFormatType`.
+    enumerated("rTexture", "Header", "type", "nDraw::TEXTURE_TYPE"),
+    enumerated("rTexture", "Header", "format", "nDraw::FORMAT_TYPE"),
+    enumerated(
+        "rRenderTargetTexture",
+        "Header",
+        "type",
+        "nDraw::TEXTURE_TYPE",
+    ),
+    enumerated(
+        "rRenderTargetTexture",
+        "Header",
+        "format",
+        "nDraw::FORMAT_TYPE",
+    ),
+    // `rItemList::rItemParam::getUseJob` tests bit `jobType` (`nHuman::JOB_ENUM`) of `mIsUseJob`.
+    flags(
+        "rItemList",
+        "ItemParam",
+        "is_use_job",
+        "nHuman::JOB_ENUM",
+        Bits::Position,
+    ),
+    // `uGUIQuestReward::setupDialog` and `uGUIBazaarItemSearch::createSearchItemList` test bits of `rItemParam::mFlag` by `rItemList::rItemParam::FLAG_TYPE`.
+    flags(
+        "rItemList",
+        "ItemParam",
+        "flag",
+        "rItemList::rItemParam::FLAG_TYPE",
+        Bits::Position,
+    ),
+    // `cPawnActInterActLight::isEnableActInterTarget` passes `cAIPawnSkillParamNode::mSkillOcd` elements to `cpOcdCtrl::isOcdActive` as `nObjCondition::OCD_BAD_TYPE`.
+    enumerated(
+        "rAIPawnSkillParamTbl",
+        "CAIPawnSkillParamNode",
+        "skill_ocd",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    // `uGrass::setupVertices` and `uGrass::drawCommonSetup` dispatch on `rGrass::mGrassType` (`rGrass::GRASSTYPE`).
+    enumerated("rGrass", "Field", "grass_type", "rGrass::GRASSTYPE"),
+    // `rSoundOptData::loadData` reads `cSoundOptData::mCategory` and `rSoundRequest::setup` reads `Element::mCategory` (`rSoundRequest::SOUND_REQUEST_CATEGORY`).
+    enumerated(
+        "rSoundOptData",
+        "CSoundOptData",
+        "category",
+        "rSoundRequest::SOUND_REQUEST_CATEGORY",
+    ),
+    enumerated(
+        "rSoundRequest",
+        "RequestElement",
+        "category",
+        "rSoundRequest::SOUND_REQUEST_CATEGORY",
+    ),
+    // `rSoundStreamRequest::load` reads `Element`'s `mReadType`, `mCategory` and `mCommand`.
+    enumerated(
+        "rSoundStreamRequest",
+        "StreamElement",
+        "read_type",
+        "rSoundStreamRequest::SOUND_STREAM_READ_TYPE",
+    ),
+    enumerated(
+        "rSoundStreamRequest",
+        "StreamElement",
+        "category",
+        "rSoundStreamRequest::SOUND_STREAM_REQUEST_CATEGORY",
+    ),
+    enumerated(
+        "rSoundStreamRequest",
+        "StreamElement",
+        "command",
+        "rSoundStreamRequest::SOUND_STREAM_REQUEST_COMMAND",
+    ),
+    // `aStage::loadStageResource` tests `rStageInfo::mSceLoadFlag` bits against `rStageInfo::LOAD_FLAG`.
+    flags(
+        "rStageInfo",
+        "Info",
+        "sce_load_flag",
+        "rStageInfo::LOAD_FLAG",
+        Bits::Mask,
+    ),
+    // `sSceneExt::loadTxd_0` copies `rTexDetailEdit::DetailParam::mType` (`rTexDetailEdit::DETAIL_TYPE`).
+    enumerated(
+        "rTexDetailEdit",
+        "rTexDetailEdit::DetailParam",
+        "mType",
+        "rTexDetailEdit::DETAIL_TYPE",
+    ),
+    // `cpPawnThink::reqActInterIDEmActNo` tests bits `0..=5` of `cAIPawnActNoSwitch::mTypeFlag` (`PW_ACT_SW_TYPE`).
+    flags(
+        "rAIPawnActNoSwitch",
+        "CAIPawnActNoSwitch",
+        "type_flag",
+        "PW_ACT_SW_TYPE",
+        Bits::Position,
+    ),
+    // `cScenario::isDetect` branches on `cScenarioParam::mCheckType` (`SCENARIO_CHECK_ENUM`).
+    enumerated(
+        "rScenario",
+        "cScenarioParam",
+        "mCheckType",
+        "SCENARIO_CHECK_ENUM",
+    ),
+    // `cScenario::setup` copies `cScenarioParam::mStatus` into `cScenario::mStatus` (`SCENARIO_STATUS_FLAG`).
+    flags(
+        "rScenario",
+        "cScenarioParam",
+        "mStatus",
+        "SCENARIO_STATUS_FLAG",
+        Bits::Mask,
+    ),
 ];

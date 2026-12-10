@@ -4,7 +4,7 @@
 use super::{
     ABILITY_INFO, ABILITY_NAMES, ACHIEVEMENT_NAMES, ENEMY_NAMES, FIELD_AREA_NAMES,
     FURNITURE_GROUP_NAMES, FURNITURE_LAYOUT_NAMES, ITEM_NAMES, NPC_CLASS_NAMES, NPC_NAMES,
-    NameKind, STAGE_NAMES, TUTORIAL_GUIDE,
+    NameKind, SPOT_CATEGORY, STAGE_NAMES, TUTORIAL_GUIDE, TUTORIAL_GUIDE_CATEGORY,
 };
 
 /// One field whose value is looked up: the document's class, the struct's type name and the
@@ -45,6 +45,8 @@ pub(super) enum Bits {
 pub(super) enum MessageFile {
     /// This file, the value its message's index.
     At(&'static str),
+    /// This file, `value - 1` its message's index.
+    OneBasedAt(&'static str),
     /// This file, the value naming the message keyed `<prefix><value>`.
     Keyed(&'static str, &'static str),
     /// The file the document's own path gives, the value its message's index; none for a
@@ -260,6 +262,7 @@ pub(super) const RULES: &[Rule] = &[
         "RTutorialQuestGroupCGroup",
         "quest_ids",
     ),
+    quest("rQuestSequenceList", "CQuestSequence", "qst_id"),
     rule(
         NameKind::Item,
         "rAreaMasterSpotDetailData",
@@ -321,6 +324,7 @@ pub(super) const RULES: &[Rule] = &[
         "CLargeCameraParam",
         "em_id",
     ),
+    rule(NameKind::Enemy, "rSoundBossBgm", "BossBgm", "enemy_id"),
     rule(
         NameKind::EnemyGroup,
         "rAreaMasterSpotDetailData",
@@ -339,6 +343,7 @@ pub(super) const RULES: &[Rule] = &[
         "CSpotEnemyData",
         "enemy_named_id",
     ),
+    rule(NameKind::NamedEnemy, "rNamedParam", "CNamedParam", "id"),
     rule(
         NameKind::Job,
         "rAIPawnSkillParamTbl",
@@ -500,6 +505,18 @@ pub(super) const RULES: &[Rule] = &[
         "RTutorialListCTutorialNode",
         "title_gmd_idx",
         MessageFile::At(TUTORIAL_GUIDE),
+    ),
+    message(
+        "rTutorialList",
+        "RTutorialListCTutorialNode",
+        "category",
+        MessageFile::At(TUTORIAL_GUIDE_CATEGORY),
+    ),
+    message(
+        "rAreaMasterSpotData",
+        "CAreaMasterSpotData",
+        "category_no",
+        MessageFile::OneBasedAt(SPOT_CATEGORY),
     ),
     message(
         "rTutorialDialogMessage",
