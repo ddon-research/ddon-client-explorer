@@ -13,11 +13,19 @@ use crate::tree::Tree;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::enrich::{Enricher, NameKind};
-use ddon_client::map::spot::{MapSpotData, Spot};
+use ddon_client::map::spot::{MapSpotData, MapSpotStageList, Spot};
 use ddon_client::map::{FieldMapData, FieldMapPoint, GuiMapSetting, MapSetting};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Monotonic identifier source for planned maps so GPU tile caches never collide across plans.
+static NEXT_PLAN_ID: AtomicU64 = AtomicU64::new(1);
 
 /// The highest variant a tile's name can hold in its two digits.
 const LAST_VARIANT: u32 = 99;
+
+/// Path of the client's stage-list table for map spot data (`rMapSpotStageList`).
+const MAP_SPOT_STAGE_LIST: &str = "ui/gui_cmn/scr/msd/mapSpotStageList.msl";
 
 /// The tile's texture's `RES_ID_` name.
 const TILE_TEXTURE: &str = "RES_ID_MAP00_TEX";
@@ -62,6 +70,8 @@ pub struct Floor {
     pub floor: u32,
     /// The variant.
     pub variant: u32,
+    /// Total tile slots in the map's grid for one floor (`texture_num_x * texture_num_y`).
+    pub expected_tiles: u32,
     /// Its tiles, each row's from the left, the top row first; those whose archive is found.
     pub tiles: Vec<Tile>,
 }
@@ -72,6 +82,25 @@ impl Floor {
         match self.variant {
             0 => format!("floor {}", self.floor),
             variant => format!("floor {}, variant {variant}", self.floor),
+        }
+    }
+
+    /// Informational note when the client only ships a subset of the floor's tile grid.
+    pub fn note(&self) -> Option<String> {
+        let found = u32::try_from(self.tiles.len()).unwrap_or(u32::MAX);
+        if found < self.expected_tiles {
+            Some(match self.variant {
+                0 => format!(
+                    "Floor {}: {found}/{} client tiles present",
+                    self.floor, self.expected_tiles
+                ),
+                variant => format!(
+                    "Floor {}, variant {variant}: {found}/{} client tiles present",
+                    self.floor, self.expected_tiles
+                ),
+            })
+        } else {
+            None
         }
     }
 }
@@ -95,6 +124,8 @@ pub struct Mark {
 /// A map planned.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MapPlan {
+    /// Unique monotonic identifier for this plan instance.
+    pub plan_id: u64,
     /// The map's name.
     pub name: String,
     /// The kind of map, which sets its scale.
@@ -109,6 +140,8 @@ pub struct MapPlan {
     pub files: Files,
     /// What was not found, and why.
     pub lines: Vec<String>,
+    /// Informational notes about the planned map (such as partial floor tile sets).
+    pub notes: Vec<String>,
 }
 
 impl MapPlan {
@@ -152,6 +185,7 @@ impl MapPlan {
 ///
 /// The map's archive or its setting is not found or does not read.
 pub fn plan(records: &Records, tree: &Tree, name: &str, stages: &[u32]) -> Result<MapPlan, String> {
+    let name = super::canonical_map_name(name);
     let mut lists = ArchiveLists::new(records);
     let own = lists.archive(name)?;
     let setting_found = own.resource(records, tree, &setting_res_id(name))?;
@@ -176,6 +210,8 @@ pub fn plan(records: &Records, tree: &Tree, name: &str, stages: &[u32]) -> Resul
         marks: Vec::new(),
     };
     let mut floors = Vec::new();
+    let mut notes = Vec::new();
+    let all = setting.texture_num_x.saturating_mul(setting.texture_num_y);
     for floor in 0..floor_count(&setting) {
         for variant in 0..=LAST_VARIANT {
             let tiles = planning.tiles(&setting, name, floor, variant);
@@ -187,25 +223,29 @@ pub fn plan(records: &Records, tree: &Tree, name: &str, stages: &[u32]) -> Resul
                 }
                 continue;
             }
-            let all = setting.texture_num_x.saturating_mul(setting.texture_num_y);
-            let found = u32::try_from(tiles.len()).unwrap_or(u32::MAX);
-            if found < all {
-                planning.lines.push(format!(
-                    "floor {floor}, variant {variant}: {} of {all} tiles not in the archive lists",
-                    all - found
-                ));
-            }
-            floors.push(Floor {
+            let floor_entry = Floor {
                 floor,
                 variant,
+                expected_tiles: all,
                 tiles,
-            });
+            };
+            if let Some(note) = floor_entry.note() {
+                notes.push(note);
+            }
+            floors.push(floor_entry);
         }
     }
+    let allowed_spot_stages = spot_stages(records, tree);
     for stage in stages {
-        planning.spots(&setting, *stage);
+        if allowed_spot_stages
+            .as_ref()
+            .is_none_or(|allowed| allowed.contains(stage))
+        {
+            planning.spots(&setting, *stage);
+        }
     }
     Ok(MapPlan {
+        plan_id: NEXT_PLAN_ID.fetch_add(1, Ordering::Relaxed),
         name: name.to_owned(),
         screen: planning.screen,
         setting,
@@ -213,7 +253,32 @@ pub fn plan(records: &Records, tree: &Tree, name: &str, stages: &[u32]) -> Resul
         marks: planning.marks,
         files: summed(planning.files),
         lines: planning.lines,
+        notes,
     })
+}
+
+/// Reads `mapSpotStageList.msl` when present, returning the stage numbers that carry
+/// `stNNNN_msd` spot files.
+fn spot_stages(records: &Records, tree: &Tree) -> Option<BTreeSet<u32>> {
+    let bytes = records.file(MAP_SPOT_STAGE_LIST).or_else(|| {
+        tree.entries
+            .iter()
+            .find(|entry| {
+                entry.class == MapSpotStageList::CLASS
+                    && entry.name().eq_ignore_ascii_case("mapSpotStageList")
+            })
+            .and_then(|entry| records.read_held(&entry.held).ok())
+    })?;
+    let MapSpotStageList::V0(list) = MapSpotStageList::read(&bytes, Layout::Pc).ok()? else {
+        return None;
+    };
+    Some(
+        list.data
+            .0
+            .iter()
+            .filter_map(|row| u32::try_from(row.stage_no).ok())
+            .collect(),
+    )
 }
 
 /// What planning a map gathers as it goes: the files read, what was not found, the marks.

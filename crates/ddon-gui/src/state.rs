@@ -15,7 +15,7 @@ use crate::ux::jobs;
 pub use crate::ux::{Asked, Translating};
 use crate::ux::{CancelToken, History, JobProgress, ViewState};
 pub use game::{Game, InspectorFocus, PreviewKind, StageView, Viewing};
-pub use map::{Flat, MapView, TileImage};
+pub use map::{Flat, MapFocusPin, MapView, TileImage};
 pub use opener::Opener;
 pub use stage::StageLayoutBundle;
 
