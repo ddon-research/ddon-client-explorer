@@ -31,6 +31,7 @@ mod events;
 mod export_extensions;
 mod fonts;
 mod gui_deps;
+mod gui_export;
 mod gui_render;
 mod mod_check;
 mod mod_check_refs;

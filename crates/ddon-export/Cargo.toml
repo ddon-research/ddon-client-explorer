@@ -72,8 +72,8 @@ sound = [
 # A Direct3D 9 shader model 3 program (vs_3_0, ps_3_0) translated into a naga module, checked
 # by naga's validator and written as WGSL.
 shader = ["dep:ddon-client", "dep:naga", "dep:thiserror"]
-# A screen's draw list drawn into an RGBA image (`gui_raster`).
-gui = ["texture", "dep:tiny-skia"]
+# A screen's draw list drawn into an RGBA image (`gui_raster`), and editable screen documents (`gui`).
+gui = ["texture", "dep:tiny-skia", "dep:serde_json"]
 # An rGUIFont or rBrowserFont as a BMFont with PNG pages, and back; its pages as RGBA with
 # their glyphs' rectangles.
 font = ["texture", "dep:bmfont_rs", "dep:encoding_rs", "dep:serde_json"]

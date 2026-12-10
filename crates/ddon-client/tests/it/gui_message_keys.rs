@@ -330,3 +330,55 @@ fn a_document_without_its_derived_fields_imports() {
     ));
     assert_eq!(lookup(&read, b"A"), Some(0));
 }
+
+/// Finds a pair of key names in bucket 0 matching `predicate(first_a, first_b, second_a, second_b)`.
+fn find_bucket_pair(predicate: fn(u32, u32, u32, u32) -> bool) -> Option<(String, String)> {
+    let mut bucket_zero: Vec<(String, u32, u32)> = Vec::new();
+    for i in 0..2000usize {
+        let name = format!("B0_{i}");
+        if bucket(name.as_bytes()) == 0 {
+            let a = jamcrc(name.as_bytes(), 2);
+            let b = jamcrc(name.as_bytes(), 3);
+            if let Some((prev_name, _, _)) = bucket_zero
+                .iter()
+                .find(|(_, prev_a, prev_b)| predicate(*prev_a, *prev_b, a, b))
+            {
+                return Some((prev_name.clone(), name));
+            }
+            bucket_zero.push((name, a, b));
+        }
+    }
+    None
+}
+
+#[rstest]
+#[case::both_ge_walks_past(|a0, b0, a1, b1| a1 >= a0 && b1 >= b0, vec![0, 1])]
+#[case::a_ge_b_lt_inserts_before(|a0, b0, a1, b1| a1 >= a0 && b1 < b0, vec![1, 0])]
+#[case::a_lt_b_ge_inserts_before(|a0, b0, a1, b1| a1 < a0 && b1 >= b0, vec![1, 0])]
+#[case::both_lt_inserts_before(|a0, b0, a1, b1| a1 < a0 && b1 < b0, vec![1, 0])]
+fn compute_chains_uses_both_ge_insertion_order(
+    #[case] predicate: fn(u32, u32, u32, u32) -> bool,
+    #[case] expected_chain: Vec<usize>,
+) {
+    let (first, second) =
+        find_bucket_pair(predicate).expect("bucket 0 pair exists within 2000 keys");
+    let package = Package {
+        language_id: 0,
+        update_time: 0,
+        package_name: Text::from("p"),
+        indices: vec![key(0, &first), key(0, &second)],
+        hash_table: None,
+        messages: vec![Text::from("m")],
+    };
+    let read = package_of(GuiMessage::read(
+        &write(&package).expect("writes"),
+        Layout::Pc,
+    ));
+    let mut chain = Vec::new();
+    let mut next = entry(read.hash_table.as_ref().expect("table")[0].offset.0);
+    while let Some(at) = next {
+        chain.push(at);
+        next = read.indices[at].link.and_then(entry);
+    }
+    assert_eq!(chain, expected_chain);
+}

@@ -17,6 +17,7 @@
 //! and the `completeness` line. `--strict` counts each missing node but one drawn at run time as
 //! a finding, `--strict-applied` each node not applied too; a finding exits 1.
 
+mod doc;
 mod render;
 
 use crate::model::lookup::{self, Client};
@@ -45,6 +46,10 @@ pub(crate) enum GuiCommand {
     /// stencil masks and blend states, with a report beside it (`<out>.report.json`) of what
     /// was drawn, skipped and not read.
     Render(render::RenderArgs),
+    /// Write a screen as an editable JSON or YAML document, with optional view-only sprite PNGs.
+    Export(doc::ExportArgs),
+    /// Compile an edited screen document back into a `.gui` file using its source as template.
+    Import(doc::ImportArgs),
 }
 
 /// The screen a command reads and the archives it is looked up through.
@@ -132,6 +137,8 @@ pub(crate) fn run(
     match command {
         GuiCommand::Deps(args) => deps(args, context, out),
         GuiCommand::Render(args) => render::run(args, context, out),
+        GuiCommand::Export(args) => doc::run_export(args, context, out),
+        GuiCommand::Import(args) => doc::run_import(args, out),
     }
 }
 

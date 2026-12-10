@@ -7,10 +7,11 @@
 //! key is flagged `isSameHashDiffName` when another key of its bucket has both its hashes
 //! under a different name, so the lookup must compare the names too.
 //!
-//! A document may leave each derived field out: the writer then computes it, a bucket's chain
-//! holding its keys by ascending `hashA`, then by their place in the index array. A field the
-//! document gives is checked: a hash or flag must be the name's, and given links must chain
-//! every key into its own bucket exactly once, in whatever order they give.
+//! A document may leave each derived field out: the writer then computes it, chaining each
+//! bucket by inserting entries `0..mIndexNum` in order before the first chain entry where
+//! `new.hashA < cur.hashA || new.hashB < cur.hashB`. A field the document gives is checked: a
+//! hash or flag must be the name's, and given links must chain every key into its own bucket
+//! exactly once, in whatever order they give.
 
 use super::{HashNode, Index, IndexEntry, MAX_HASH};
 use crate::Error;
@@ -193,16 +194,33 @@ fn links(
     }
 }
 
-/// Each bucket's keys chained by ascending `hashA`, then by their place.
+/// Each bucket's keys chained by entry-order insertion: walk from the bucket's head while
+/// `new.hash_a >= cur.hash_a && new.hash_b >= cur.hash_b` and insert before `cur`.
 fn compute_chains(hashes: &[Hashes]) -> Chains {
-    let mut order: Vec<usize> = (0..hashes.len()).collect();
-    order.sort_by_key(|&entry| (hashes[entry].a, entry));
-    let mut heads = vec![None; MAX_HASH];
+    let mut heads: Vec<Option<usize>> = vec![None; MAX_HASH];
+    let mut next_entry: Vec<Option<usize>> = vec![None; hashes.len()];
     let mut links = vec![0; hashes.len()];
-    for &entry in order.iter().rev() {
-        let head = &mut heads[hashes[entry].bucket];
-        links[entry] = link_to(*head);
-        *head = Some(entry);
+    for entry in 0..hashes.len() {
+        let bucket = hashes[entry].bucket;
+        let mut prev: Option<usize> = None;
+        let mut cur = heads[bucket];
+        while let Some(cur_idx) = cur {
+            if hashes[entry].a >= hashes[cur_idx].a && hashes[entry].b >= hashes[cur_idx].b {
+                prev = Some(cur_idx);
+                cur = next_entry[cur_idx];
+            } else {
+                break;
+            }
+        }
+        next_entry[entry] = cur;
+        links[entry] = link_to(cur);
+        match prev {
+            None => heads[bucket] = Some(entry),
+            Some(prev_idx) => {
+                next_entry[prev_idx] = Some(entry);
+                links[prev_idx] = link_to(Some(entry));
+            }
+        }
     }
     let table = if hashes.is_empty() {
         vec![]

@@ -54,6 +54,8 @@ pub mod gltf_builder;
 #[cfg(feature = "model")]
 pub mod gltf_read;
 #[cfg(feature = "gui")]
+pub mod gui;
+#[cfg(feature = "gui")]
 pub mod gui_raster;
 #[cfg(feature = "document")]
 pub mod mod_manifest;
