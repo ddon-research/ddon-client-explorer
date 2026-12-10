@@ -10,23 +10,30 @@ use std::borrow::Cow;
 
 /// How a format's decoded channels become an image's colours.
 ///
-/// `nDraw::Texture::init` (`nDrawTexture.cpp`) sets a decode mode per `BCX_*` format (`0x2000`
-/// for `GRAYSCALE`, `0x9000` for `NM2`, `0x14000` for `NH`, `0x16000` for `YCCA`). `YCbCr`
-/// follows `MtMatrix::YCbCr2RGB` and `MtMatrix::RGB2YCbCr` (`MtMath.cpp`) and the GUI pixel
-/// shaders (`0030_ps_00003cd0`); `Grayscale` and `NormalXy` are `inferred:` from the channels of
-/// the client's own files, and the DDS always keeps the stored blocks.
+/// `nDraw::Texture::init` and `nDraw::Texture::getGPUFormatType` (`nDrawTexture.cpp`) assign
+/// decode modes and GPU block formats per `BCX_*` format: `0x5000` / `0x4000` for `GRAYSCALE`
+/// (25, PC `BC1_UNORM` / PS4 `kSurfaceFormatBc4`), `0x3000` / `0x2000` for `NM2` (31, PC
+/// `BC3_UNORM` / PS4 `kSurfaceFormatBc5`), `0xF000` for `NH` (37, PC `BC3_UNORM` / PS4
+/// `kSurfaceFormatBc3`), and `0x16000` for `YCCA`. `YCbCr` follows `MtMatrix::YCbCr2RGB` and
+/// `MtMatrix::RGB2YCbCr` (`MtMath.cpp`) and GUI pixel shader `0030_ps_00003cd0`; `Grayscale`
+/// and `NormalXy` follow the compiled pixel shaders (`0024_ps_00003084`, `2601_ps_00628d04`,
+/// `3087_ps_0074e07c`). The DDS always keeps the stored blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Transform {
     /// The decoded colours are the image's.
     None,
-    /// `BCX_GRAYSCALE`: inferred, red, green and blue within 8 of each other in every pixel of
-    /// the sampled files, so the grey level is taken from green (BC1's six-bit field) and copied
-    /// to red and blue.
+    /// `BCX_GRAYSCALE` (`nDraw::Texture::init` decode modes `0x5000` / `0x4000`,
+    /// `nDraw::Texture::getGPUFormatType` PC `BC1_UNORM` / PS4 `kSurfaceFormatBc4`,
+    /// `nDrawTexture.cpp`; compiled pixel shaders `0024_ps_00003084` and `2601_ps_00628d04`):
+    /// the grey level is read from `.y` (green, BC1's six-bit field) and copied to red and blue.
     Grayscale,
-    /// `BCX_NM2`: inferred, red and blue 255 everywhere while green and alpha vary around 127,
-    /// and `x² + y²` within the unit circle in 98 to 100% of the pixels when X is alpha and Y is
-    /// green: a DXT5 normal map. Z is rebuilt as `sqrt(1 - x² - y²)` and the image shows the
-    /// normal `(x, y, z)` in red, green and blue, opaque.
+    /// `BCX_NM2` (`nDraw::Texture::init` decode modes `0x3000` / `0x2000`,
+    /// `nDraw::Texture::getGPUFormatType` PC `BC3_UNORM` / PS4 `kSurfaceFormatBc5`,
+    /// `nDrawTexture.cpp`; compiled pixel shader `3087_ps_0074e07c`): a DXT5 normal map storing
+    /// `(X, Y)` in `.wy` (alpha, green), unpacked by subtracting `127.0 / 255.0` (IEEE-754
+    /// `0xbefefeff`), scaling by `255.0 / 127.5`, and rebuilding Z as
+    /// `sqrt(max(1 - x² - y², 0.0001))`. The image shows the normal `(x, y, z)` in red, green
+    /// and blue, opaque.
     NormalXy,
     /// `BCX_YCCA` / `BCX_YCCA_SRGB` (`nDraw::Texture::init` decode mode `0x16000`,
     /// `nDrawTexture.cpp`; `MtMatrix::YCbCr2RGB` / `MtMatrix::RGB2YCbCr`, `MtMath.cpp`; GUI pixel
@@ -86,11 +93,15 @@ const fn mt(code: u8, name: &'static str, image: ImageFormat, transform: Transfo
 }
 
 /// The formats `texture` converts. The names and codes are `nDraw::FORMAT_TYPE`'s
-/// (`nDrawTexture.cpp`); the standard formats are named after DXGI's. The `BCX_*` rows decode
-/// GRAYSCALE as DXT1 and NH, NM2 and YCCA_SRGB as DXT5, the block formats of the block sizes
-/// `nDraw::Texture::calcBufferSize` gives (8 and 16 bytes per block). `BCX_NH` keeps its
-/// decoded channels: red, green and blue hold a unit normal (inferred: blue stays high and most
-/// pixels lie near unit length) and alpha a height, which the PNG keeps as its alpha.
+/// (`nDrawTexture.cpp`); the standard formats are named after DXGI's. `nDraw::Texture::init`
+/// and `nDraw::Texture::getGPUFormatType` (`nDrawTexture.cpp`) map `BCX_GRAYSCALE` (25, decode
+/// modes `0x5000` / `0x4000`) to PC `BC1_UNORM` (PS4 `kSurfaceFormatBc4`), `BCX_NM2` (31,
+/// decode modes `0x3000` / `0x2000`) to PC `BC3_UNORM` (PS4 `kSurfaceFormatBc5`), and `BCX_NH`
+/// (37, decode mode `0xF000`) to PC `BC3_UNORM` (PS4 `kSurfaceFormatBc3`), matching the block
+/// sizes `nDraw::Texture::calcBufferSize` gives (8 and 16 bytes per block). `BCX_NH` keeps its
+/// decoded channels: `DDOShaderPackage.mfx` (`FBumpParallax`, `FBumpParallaxOcclusion`,
+/// `FPrimitiveParallaxDefault`, `FPrimitiveTessellate`) reads `.xyz` as the normal and `.w` as
+/// height, which the PNG keeps as its alpha.
 pub(crate) const FORMATS: [MtFormat; 21] = [
     mt(
         7,
@@ -660,9 +671,8 @@ pub(crate) fn transform(transform: Transform, rgba: [u8; 4]) -> [u8; 4] {
         Transform::Grayscale => [green, green, green, alpha],
         Transform::NormalXy => {
             let (along_x, along_y) = (unit(alpha), unit(green));
-            let along_z = (1.0 - along_x * along_x - along_y * along_y)
-                .max(0.0)
-                .sqrt();
+            let z_sq = 1.0 - along_x * along_x - along_y * along_y;
+            let along_z = if z_sq < 0.0001 { 0.01 } else { z_sq.sqrt() };
             [alpha, green, byte(along_z), u8::MAX]
         }
         Transform::YCbCr => {
@@ -736,14 +746,14 @@ pub(crate) fn unview(transform: Transform, coverage: Coverage, rgba: [u8; 4]) ->
     }
 }
 
-/// A byte as a signed unit value, `0` → -1 and `255` → 1.
+/// A byte as a signed unit value centred on `127` (`-127.0 / 255.0` bias, `127` → 0 and `255` → `128 / 127.5`).
 fn unit(value: u8) -> f32 {
-    f32::from(value) / 127.5 - 1.0
+    (f32::from(value) - 127.0) / 127.5
 }
 
-/// A unit value in `[-1, 1]` back as a byte.
+/// A unit value back as a byte centred on `127`.
 fn byte(value: f32) -> u8 {
-    clamp((value + 1.0) * 127.5)
+    clamp(value * 127.5 + 127.0)
 }
 
 #[expect(

@@ -136,11 +136,7 @@ pub fn import(
                 });
             }
             let image = import::from_png(&images, like_image, layout, pngs.coverage)?;
-            let fidelity = match format.transform {
-                Transform::None | Transform::YCbCr => Fidelity::Encoded,
-                Transform::Grayscale | Transform::NormalXy => Fidelity::Inferred,
-            };
-            (image, fidelity)
+            (image, Fidelity::Encoded)
         }
     };
     let texture = if matches!(like, Texture::Va09d(_)) {

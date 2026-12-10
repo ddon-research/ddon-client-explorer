@@ -30,6 +30,15 @@ fn bc3(alpha: u8, color: u16) -> Vec<u8> {
     block
 }
 
+/// A BC3 block whose sixteen pixels have alpha `127` and green `127` (`(2 * 130 + 121) / 3`).
+fn bc3_neutral_nm2() -> Vec<u8> {
+    let mut block = vec![127, 127, 0, 0, 0, 0, 0, 0];
+    let [low0, high0] = 0x0400_u16.to_le_bytes();
+    let [low1, high1] = 0x03c0_u16.to_le_bytes();
+    block.extend([low0, high0, low1, high1, 0xaa, 0xaa, 0xaa, 0xaa]);
+    block
+}
+
 const RED: u16 = 0xf800;
 const GREEN: u16 = 0x07e0;
 const BLUE: u16 = 0x001f;
@@ -132,6 +141,7 @@ fn png_pixels(texture: &Texture, mip: &str) -> (Result<(), Failure>, String, Vec
 #[case::bc3(24, bc3(77, GREEN), [0, 255, 0, 77], "BC3_UNORM_SRGB")]
 #[case::grayscale_from_green(25, bc1(GREEN), [255, 255, 255, 255], "BCX_GRAYSCALE")]
 #[case::nm2_x_in_alpha_y_in_green(31, bc3(255, RED | BLUE), [255, 0, 128, 255], "BCX_NM2")]
+#[case::nm2_neutral_127(31, bc3_neutral_nm2(), [127, 127, 255, 255], "BCX_NM2")]
 #[case::nh_kept_as_decoded(37, bc3(9, BLUE), [0, 0, 255, 9], "BCX_NH")]
 #[case::ycca_y_in_alpha(43, bc3(200, RED | GREEN), [255, 148, 0, 255], "BCX_YCCA_SRGB")]
 #[case::bgra8(40, [1, 2, 3, 4].repeat(16), [3, 2, 1, 4], "B8G8R8A8_UNORM_SRGB")]
@@ -412,8 +422,8 @@ fn a_texture_comes_back_from_its_dds_byte_for_byte(#[case] source: Texture, #[ca
 #[rstest]
 #[case::bc1_colour(texture(20, 1, 2, &bc1(RED)), "encoded: lossy")]
 #[case::bc2_colour(texture(22, 1, 1, &[0xff; 8].into_iter().chain(bc1(GREEN)).collect::<Vec<_>>()), "encoded: lossy")]
-#[case::grayscale_grey_in_every_channel(texture(25, 1, 1, &bc1(GREEN)), "inferred")]
-#[case::nm2_x_and_y_back_to_alpha_and_green(texture(31, 1, 3, &bc3(200, RED | BLUE)), "inferred")]
+#[case::grayscale_grey_in_every_channel(texture(25, 1, 1, &bc1(GREEN)), "encoded: lossy")]
+#[case::nm2_x_and_y_back_to_alpha_and_green(texture(31, 1, 3, &bc3(200, RED | BLUE)), "encoded: lossy")]
 #[case::nh_as_decoded(texture(37, 1, 1, &bc3(9, BLUE)), "encoded: lossy")]
 #[case::ycca_luma_and_chroma_in_gamut(texture(43, 1, 1, &bc3(200, 0x8410)), "encoded: lossy")]
 #[case::a_cube_map(texture(19, 6, 3, &bc1(BLUE)), "encoded: lossy")]
