@@ -15,7 +15,7 @@ ddon-client-explorer gui deps ui\01_hud\damage --language eng
 ## 2. Render a frame to PNG
 
 ```powershell
-ddon-client-explorer gui render ui\01_hud\damage --language eng --sequence DEFAULT --frame 0 --out work\damage.png
+ddon-client-explorer gui render ui\01_hud\damage --language eng --sequence DEFAULT --frame 0 -o work\damage.png
 ```
 
 Useful options when rendering dynamic screens:
@@ -29,10 +29,10 @@ Beside `damage.png`, the explorer writes `damage.png.report.json` listing each d
 ## 3. Export and import a screen document
 
 ```powershell
-ddon-client-explorer gui export ui\01_hud\damage --sprites --out work\gui
+ddon-client-explorer gui export ui\01_hud\damage --sprites -o work\gui
 ddon-client-explorer gui import work\files\<archive>\damage.gui work\gui\damage.gui.json -o work\new\damage.gui
 ```
 
-`gui export` writes an editable JSON (or `--yaml`) document with resolved paths and optional atlas sprite cuts under `sprites/`; `gui import` builds the `.gui` binary back, recalculating sequence pools and resource counters when entries are added or removed.
+`gui export` writes an editable JSON (or `--yaml`) document with resolved paths and optional atlas sprite cuts under `sprites/`; `gui import` builds the `.gui` binary back, recalculating sequence pools and resource counters when entries are added or removed. You can also add an edited `.gui.json` or `.gui.yaml` document directly to a [mod's](../../reference/glossary.md#mod) manifest (`mod init` / `mod add`) and run `mod build` and `mod check`.
 
-In [the window's 2D pane](../reference/window.md#the-panes), selecting any `rGUI` file lets you switch **Sequence** and **Language**, scrub or play frames (`Space`), toggle **GUI Nodes**, and click **Export Screen PNG…**. [The commands](../reference/commands.md#screens-events-and-shaders) lists all options.
+In [the window's 2D pane](../reference/window.md#the-panes), selecting any `rGUI` file lets you switch **Sequence** and **Language**, scrub or play frames (`Space`), click **Widget boxes** to inspect and edit widget properties, toggle **GUI Nodes**, export/import GUI documents, and click **Export Screen PNG…**. [The commands](../reference/commands.md#2d-gui-and-audio) lists all options.

@@ -17,7 +17,7 @@ ddon-client-explorer client
 
 ## 2. Take the files out of an archive
 
-The game's files sit inside [archives](../../reference/glossary.md#archive) under `rom`. Pick one, and `extract` writes its files into a folder of their own, with the archive's [manifest](../../reference/glossary.md#manifest) beside it:
+The game's files sit inside [archives](../../reference/glossary.md#archive) under `rom`. You can search the archive index with `find` (`ddon-client-explorer find "**/*.mod"` or `--class rItemList`) or browse visually in [the window](../reference/window.md). Pick an archive, and `extract` writes its files into a folder of their own, with the archive's [manifest](../../reference/glossary.md#manifest) beside it:
 
 ```powershell
 ddon-client-explorer extract "$env:DDON_CLIENT_DIR\rom\<archive>.arc" work\files
@@ -28,10 +28,10 @@ Look into `work\files`: each file keeps its path inside the archive, and that pa
 ## 3. Export the file as a document
 
 ```powershell
-ddon-client-explorer export work\files\<archive>\<entry> --to yaml --out work\mod
+ddon-client-explorer export work\files\<archive>\<entry> --to yaml -o work\mod
 ```
 
-The document starts with the file's [class](../../reference/glossary.md#class) and [layout](../../reference/glossary.md#layout), then every value under its name. Add `--enrich "$env:DDON_CLIENT_DIR\rom"` and the explorer also writes, beside each item, stage, quest or NPC number, the name the game shows for it.
+The document starts with the file's [class](../../reference/glossary.md#class) and [layout](../../reference/glossary.md#layout), then every value under its name. Add `--enrich "$env:DDON_CLIENT_DIR\rom"` and the explorer also writes, beside each item, stage, quest or NPC number, enum value and `cResPath` resource, the name or path the game uses for it.
 
 ## 4. Change a value
 
@@ -45,13 +45,14 @@ ddon-client-explorer check work\mod\<the document>
 
 ## 5. Write the mod's manifest and build the archive
 
-A [mod](../../reference/glossary.md#mod) is a folder with your edited files and a manifest, `mod.json`. The manifest names the [client build](../../reference/glossary.md#client-build) the mod is for and, for each edited file, the archive and the entry it replaces and the entry's SHA-256 hash (a fingerprint of its bytes) as `extract` wrote it. The hash lets the explorer tell when the client has changed since. Take the hash:
+A [mod](../../reference/glossary.md#mod) is a folder with your edited files and a manifest, `mod.json`. The manifest names the [client build](../../reference/glossary.md#client-build) the mod is for and, for each edited file, the archive and the entry it replaces and the entry's SHA-256 hash (a fingerprint of its bytes) as `extract` wrote it. The hash lets the explorer tell when the client has changed since. Create `work\mod\mod.json` and add your edited document with `mod init` and `mod add`:
 
 ```powershell
-Get-FileHash work\files\<archive>\<entry>
+ddon-client-explorer mod init -o work\mod
+ddon-client-explorer mod add work\mod --archive <archive>.arc --entry <entry> --file <the document>
 ```
 
-and write `work\mod\mod.json`:
+`mod init` reads the client build from `$env:DDON_CLIENT_DIR`, and `mod add` computes `base_sha256` from the client's archive automatically (or accepts `--base-sha256` when no client folder is present). The generated `work\mod\mod.json` looks like:
 
 ```json
 {
@@ -61,16 +62,16 @@ and write `work\mod\mod.json`:
       "document": "<the document>",
       "archive": "<archive>.arc",
       "entry": "<entry>",
-      "base_sha256": "<the hash Get-FileHash printed>"
+      "base_sha256": "<the client entry's SHA-256>"
     }
   ]
 }
 ```
 
-`client` is the client build. `archive` is the archive's path under `rom` and `entry` the file's path inside the archive's folder, both written with `/`. Then build:
+`archive` is the archive's path under `rom` and `entry` the file's path inside the archive's folder, both written with `/`. Then build:
 
 ```powershell
-ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" --out work\built
+ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" -o work\built
 ```
 
 `mod build` reads each file the manifest names, checks that the client's entry is still the one the mod was made from, and writes each changed archive into `work\built`. It prints a `note` line for each thing an import changed beyond your values, and writes nothing if anything is wrong.

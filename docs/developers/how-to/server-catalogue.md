@@ -32,7 +32,7 @@ ddon-client-explorer catalog export D:\DDON_02030004\nativePC --out catalogue --
 ddon-client-explorer names export D:\DDON_02030004\nativePC --out catalogue --check
 ```
 
-With `--check`, each command reads the client again and compares it with the folder's copy by value, writing nothing. A `differs` line names each file and place that differs, and the command exits 1 on any. A server's build can run this to know its copy is the client's. [The commands](../../manual/reference/commands.md#for-a-game-server) list both commands' options.
+With `--check`, each command reads the client again and compares it with the folder's copy by value, writing nothing. A `differs` line names each file and place that differs, and the command exits 1 on any. A server's build can run this to know its copy is the client's. [The commands](../../manual/reference/commands.md#inspection-and-server) list both commands' options.
 
 ## Read the tables from a server's own code
 

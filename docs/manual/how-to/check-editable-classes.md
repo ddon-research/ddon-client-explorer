@@ -19,7 +19,7 @@ ddon-client-explorer fields --edits <class>
 - **by-files**: kept only for a value that some files hold and the readable form cannot express; the class is editable for the files that do not hold one;
 - **opaque**: kept as the file holds it, with no named values.
 
-Without a class, `fields --edits` lists every class and ends with `classes editable N of M` (with `; by files K` beside it when any class is editable by files). [The commands](../reference/commands.md#documents) list the other options of `fields`.
+Without a class, `fields --edits` lists every class and ends with `classes editable N of M` (with `; by files K` beside it when any class is editable by files). [The commands](../reference/commands.md#inspection-and-server) list the other options of `fields`.
 
 ## 3. Read the answer
 
