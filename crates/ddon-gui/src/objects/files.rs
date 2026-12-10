@@ -107,7 +107,7 @@ pub fn npc_files(
     let npc_id: u32 = id
         .parse()
         .map_err(|_| format!("{id}: not an NPC's numeric id"))?;
-    let looks = ddon_export::npc::looks(&records.index, npc_id);
+    let (looks, enemy_backed) = super::item_npc_3d::resolve_npc_looks(records, npc_id);
     let chosen = look
         .filter(|c| looks.contains(c))
         .or_else(|| looks.first().copied())
@@ -121,10 +121,12 @@ pub fn npc_files(
         chosen,
     )
     .map_err(|e| e.0)?;
-    let mut files = vec![file(
-        format!("look n{npc_id:04}_{chosen:02}.ned"),
-        entry_of(tree, &res.tree.origin),
-    )];
+    let root_label = if enemy_backed {
+        format!("look n{npc_id:04}_{chosen:02}")
+    } else {
+        format!("look n{npc_id:04}_{chosen:02}.ned")
+    };
+    let mut files = vec![file(root_label, entry_of(tree, &res.tree.origin))];
     files.extend(tree_files(tree, &res.tree).files);
     let mut out = summed(files);
     out.details = res.notes;

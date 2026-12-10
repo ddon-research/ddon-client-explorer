@@ -19,6 +19,7 @@ use crate::steer::{self, Moving, Reset};
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::{Mat4, Vec2};
+use ddon_render::plan::LightingTime;
 use ddon_render::{
     BillboardBatch, Blit, Bounds, Fill, Renderer, Shading, ShadowProxies, Shot, Target, Uploaded,
     UploadedBillboards, UploadedOverlays, UploadedWire, View, WireOverlay,
@@ -65,16 +66,15 @@ impl Eq for Refused {}
 impl Refused {
     /// Why the mesh at `key` was not taken, where it was not.
     fn of(&self, key: usize) -> Option<String> {
-        let refused = self.0.lock().ok()?;
-        refused
-            .as_ref()
+        let g = self.0.lock().ok()?;
+        g.as_ref()
             .filter(|(at, _)| *at == key)
-            .map(|(_, why)| why.clone())
+            .map(|(_, w)| w.clone())
     }
 
     fn set(&self, key: usize, why: String) {
-        if let Ok(mut refused) = self.0.lock() {
-            *refused = Some((key, why));
+        if let Ok(mut g) = self.0.lock() {
+            *g = Some((key, why));
         }
     }
 }
@@ -391,12 +391,13 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
     };
     let sz = ui.available_size();
     crate::ui::export_bar_3d(state, &mesh, orbit_before, sz, None, request, ui);
+    let pose = crate::objects::item_npc_3d::stage_npc_motion_panel(state, &mesh, ui);
     let records = state.records.clone();
     let patches = std::mem::take(&mut state.edits.pending_material_patches);
     let Some(stage) = state.game.stage.as_mut() else {
         return;
     };
-    let zone_wire = stage_zone_toggle(stage, records.as_ref(), ui);
+    let zone_wire = crate::objects::item_npc_3d::stage_zone_toggle(stage, records.as_ref(), ui);
     let visible_picked = stage.picked.filter(|&at| {
         stage
             .plan
@@ -418,7 +419,7 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
         patches,
         &mut new_look,
         &mut new_variant,
-        None,
+        pose,
         drawing,
         (bounds, corners),
         user_controlled,
@@ -655,8 +656,15 @@ impl ViewMemory {
     }
 
     fn store(ctx: &egui::Context, mesh: &Arc<Mesh>, prefs: CameraPrefs) {
-        let mesh = Arc::downgrade(mesh);
-        ctx.data_mut(|data| data.insert_temp(Self::id(), Self { mesh, prefs }));
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                Self::id(),
+                Self {
+                    mesh: Arc::downgrade(mesh),
+                    prefs,
+                },
+            )
+        });
     }
 }
 
@@ -688,10 +696,19 @@ fn controls(
             look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
         }
         ui.separator();
-        ui.selectable_value(&mut look.shading, Shading::Unlit, "Unlit");
-        ui.selectable_value(&mut look.shading, Shading::Lit, "Lit");
-        ui.selectable_value(&mut look.shading, Shading::Shaded, "Shaded");
-        ui.selectable_value(&mut look.shading, Shading::Normals, "Normals");
+        for (mode, label) in [
+            (Shading::Unlit, "Unlit"),
+            (Shading::Lit, "Lit"),
+            (Shading::Shaded, "Shaded"),
+            (Shading::Normals, "Normals"),
+        ] {
+            ui.selectable_value(&mut look.shading, mode, label);
+        }
+        ui.separator();
+        ui.selectable_value(&mut look.lighting_time, LightingTime::Day, "Day");
+        ui.selectable_value(&mut look.lighting_time, LightingTime::Night, "Night");
+        ui.checkbox(&mut look.double_sided_override, "Interior 2-sided")
+            .on_hover_text("Draw both faces of single-sided geometry for interior shells");
         ui.separator();
         let mut show_proxies = look.proxies == ShadowProxies::Show;
         if ui
@@ -705,7 +722,7 @@ fn controls(
         if let Some(orbit) = orbit {
             camera_moved = camera_controls(orbit, ui);
         }
-        let hint = match mesh.kind {
+        if let Some(hint) = match mesh.kind {
             Kind::Collision => Some("Each part in a colour of its own; click to pick a triangle"),
             Kind::ObjCollision => Some("Capsules, spheres, and boxes by node"),
             Kind::Navigation => Some("Navigation polygons (walkable / disconnected)"),
@@ -714,35 +731,12 @@ fn controls(
             Kind::Effect => Some("Effect emitter billboards and play/scrub timeline"),
             Kind::Stage => Some("Click a place to pick it"),
             Kind::Model => None,
-        };
-        if let Some(hint) = hint {
+        } {
             ui.separator();
             ui.label(hint);
         }
     });
     (frame, camera_moved)
-}
-
-fn stage_zone_toggle(
-    stage: &mut crate::state::StageView,
-    records: Option<&crate::content::Records>,
-    ui: &mut Ui,
-) -> Option<Arc<WireOverlay>> {
-    let mut zone_toggle = stage.show_zone_bounds;
-    ui.horizontal(|ui| {
-        if ui.checkbox(&mut zone_toggle, "Zone bounds").changed() {
-            stage.show_zone_bounds = zone_toggle;
-        }
-        if stage.show_zone_bounds
-            && let Some(recs) = records
-        {
-            stage.ensure_zone_overlay(recs);
-        }
-    });
-    stage
-        .zone_overlay
-        .clone()
-        .filter(|_| stage.show_zone_bounds)
 }
 
 #[expect(

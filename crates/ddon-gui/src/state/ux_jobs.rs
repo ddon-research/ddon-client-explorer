@@ -1,13 +1,22 @@
 //! Background content-search indexing, item thumbnail decoding, and error-jump helpers on [`State`].
 
-use super::{Message, State};
-use crate::content;
+use super::stage::{CameraControl, CombineState, StageView};
+use super::{Message, PreviewKind, State, Viewing};
+use crate::content::{self, Records};
 use crate::edit::{EditKey, EditPayload};
+use crate::model3d::Mesh;
+use crate::objects::Files;
+use crate::orbit::Orbit;
+use crate::pick::Choices;
 use crate::picture;
 use crate::search::{ContentIndex, ContentIndexProgress, ContentIndexState};
+use crate::stage_scene::{Showing, StagePlan};
 use crate::ux::{CancelToken, text_nav};
+use ddon_client::dti::type_id_of_class;
+use ddon_client::index::{ArchiveIndex, Held};
 use ddon_export::document::TextForm;
-use std::sync::Arc;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 impl State {
     pub(super) fn take_filtered(&mut self, result: Result<super::Laid, String>) {
@@ -91,7 +100,8 @@ impl State {
         });
     }
 
-    /// Requests off-UI-thread decoding of an item icon thumbnail (`icon_itemNNNNNN_ID.tex`).
+    /// Requests off-UI-thread decoding of an item icon thumbnail from `ii{icon_no:06}.arc`
+    /// or `icon_item{icon_no:06}_ID.tex`.
     pub fn request_item_icon(&mut self, icon_no: u16) {
         if self.game.item_icons.contains_key(&icon_no)
             || self.game.item_icons_pending.contains(&icon_no)
@@ -104,10 +114,7 @@ impl State {
         self.game.item_icons_pending.insert(icon_no);
         let generation = self.generation;
         self.run(move |sender| {
-            let primary = format!("ui/00_common/Item/icon_item{icon_no:06}_ID.tex");
-            let bytes = records
-                .file(&primary)
-                .or_else(|| records.file("ui/00_common/icon_item_ID.tex"));
+            let bytes = item_icon_bytes(&records, icon_no);
             let rgba = bytes
                 .and_then(|raw| picture::texture_rgba(&raw).ok())
                 .map(Arc::new);
@@ -160,4 +167,127 @@ impl State {
         self.view_state.text_jump_line = line;
         true
     }
+
+    /// Installs a pre-built 3D preview (`Npc`, `Equipment`, etc.) into [`Game`](super::Game)
+    /// and switches the 3D tab to show it.
+    pub fn open_preview_stage(
+        &mut self,
+        kind: PreviewKind,
+        plan: StagePlan,
+        files: Files,
+        mesh: Mesh,
+    ) {
+        let layouts = Choices::new(plan.layouts.clone());
+        let orbit = Some(Orbit::fitting(mesh.framing()));
+        self.game.preview_kind = kind;
+        self.game.viewing = Viewing::Stage;
+        self.game.stage_refused = None;
+        self.game.files = Some(Ok(files));
+        self.game.stage = Some(StageView {
+            stage_id: self.game.choice.max(1),
+            plan,
+            showing: Showing::default(),
+            layouts,
+            mesh: Some(Ok(Arc::new(mesh))),
+            instanced: None,
+            stage_tree: None,
+            layouts_loading: false,
+            orbit,
+            picked: None,
+            asked: BTreeSet::new(),
+            combine: CombineState::Clean,
+            combining: false,
+            last_combine: None,
+            grounded: false,
+            camera_control: CameraControl::Auto,
+            show_zone_bounds: false,
+            zone_overlay: None,
+        });
+    }
+}
+
+struct ItemIconLookup {
+    index: Weak<ArchiveIndex>,
+    by_icon_no: BTreeMap<u16, Held>,
+}
+
+fn item_icon_cache() -> &'static Mutex<Option<ItemIconLookup>> {
+    static CACHE: OnceLock<Mutex<Option<ItemIconLookup>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn parse_icon_archive_no(path: &str) -> Option<u16> {
+    let normalized = path.replace('\\', "/");
+    let lower = normalized.trim_start_matches('/').to_ascii_lowercase();
+    let rest = lower.strip_prefix("ui/00_common/item/ii")?;
+    let digits = rest.strip_suffix(".arc")?;
+    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| digits.parse().ok())?
+}
+
+fn parse_icon_loose_no(path: &str) -> Option<u16> {
+    let normalized = path.replace('\\', "/");
+    let lower = normalized.trim_start_matches('/').to_ascii_lowercase();
+    let rest = lower.strip_prefix("ui/00_common/item/ii")?;
+    let (digits, tail) = rest.split_once('/')?;
+    let is_tex = std::path::Path::new(tail)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("tex"));
+    if !is_tex || digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+fn build_icon_lookup(index: &ArchiveIndex) -> BTreeMap<u16, Held> {
+    let mut by_icon_no = BTreeMap::new();
+    let arc_to_icon: BTreeMap<usize, u16> = index
+        .archives()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(idx, arc)| parse_icon_archive_no(arc).map(|no| (idx, no)))
+        .collect();
+    if !arc_to_icon.is_empty() {
+        let tex_type = type_id_of_class("rTexture");
+        for holder in index.entries() {
+            if tex_type.is_some_and(|t| holder.info.type_id != t) {
+                continue;
+            }
+            if let Some(&no) = arc_to_icon.get(&holder.archive) {
+                by_icon_no.entry(no).or_insert(Held::Record(*holder));
+            }
+        }
+    }
+    for loose in index.loose() {
+        if let Some(no) = parse_icon_loose_no(loose) {
+            by_icon_no
+                .entry(no)
+                .or_insert_with(|| Held::Loose(loose.clone()));
+        }
+    }
+    by_icon_no
+}
+
+/// Resolves the raw `.tex` bytes of item icon `icon_no` from `icon_itemNNNNNN_ID.tex` or
+/// `ui/00_common/Item/iiNNNNNN.arc`, returning `None` when absent.
+pub(crate) fn item_icon_bytes(records: &Records, icon_no: u16) -> Option<Vec<u8>> {
+    let primary = format!("ui/00_common/Item/icon_item{icon_no:06}_ID.tex");
+    if let Some(raw) = records.file(&primary) {
+        return Some(raw);
+    }
+    let held = {
+        let weak = Arc::downgrade(&records.index);
+        let mut guard = item_icon_cache().lock().ok()?;
+        let reuse = guard
+            .as_ref()
+            .is_some_and(|cached| Weak::ptr_eq(&cached.index, &weak));
+        if !reuse {
+            *guard = Some(ItemIconLookup {
+                index: weak,
+                by_icon_no: build_icon_lookup(&records.index),
+            });
+        }
+        guard.as_ref()?.by_icon_no.get(&icon_no).cloned()
+    }?;
+    records.read_held(&held).ok()
 }
