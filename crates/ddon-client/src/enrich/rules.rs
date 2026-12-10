@@ -25,8 +25,19 @@ pub(super) enum Lookup {
     Message(MessageFile),
     /// A value of the enum of this qualified name.
     Enum(&'static str),
+    /// A bitset whose bits are named by the enum of this qualified name.
+    Flags(&'static str, Bits),
     /// A `cResPath` id, the resource it names.
     Resource,
+}
+
+/// How an enum's enumerator values map to bits in a bitset.
+#[derive(Clone, Copy)]
+pub(super) enum Bits {
+    /// Each enumerator's value is a bitmask.
+    Mask,
+    /// Each enumerator's value is a bit index (`1 << value`).
+    Position,
 }
 
 /// The message file a field's value is a message of.
@@ -77,20 +88,6 @@ const fn message(
     }
 }
 
-const fn enumerated(
-    class: &'static str,
-    record: &'static str,
-    field: &'static str,
-    name: &'static str,
-) -> Rule {
-    Rule {
-        class,
-        record,
-        field,
-        lookup: Lookup::Enum(name),
-    }
-}
-
 const fn resource(class: &'static str, record: &'static str, field: &'static str) -> Rule {
     Rule {
         class,
@@ -98,6 +95,15 @@ const fn resource(class: &'static str, record: &'static str, field: &'static str
         field,
         lookup: Lookup::Resource,
     }
+}
+
+/// Every rule that applies to `class`.
+pub(super) fn rules_for(class: &str) -> Vec<&'static Rule> {
+    RULES
+        .iter()
+        .chain(super::enum_rules::ENUM_RULES.iter())
+        .filter(|rule| rule.class == class)
+        .collect()
 }
 
 /// `normal_skill_data_<job>.nsd`'s skill names: `normal_skill_name_<job>.gmd`.
@@ -537,36 +543,6 @@ pub(super) const RULES: &[Rule] = &[
         "message_id",
         MessageFile::Beside(spot_infos),
     ),
-    enumerated(
-        "rLayoutGroupParamList",
-        "GroupParam",
-        "kill_area_type",
-        "cGroupParam::KILL_AREA_TYPE",
-    ),
-    enumerated(
-        "rGUIFont",
-        "DynamicTextures",
-        "texture_format",
-        "nDraw::FORMAT_TYPE",
-    ),
-    enumerated(
-        "rStaminaDecTbl",
-        "StaminaDecList",
-        "value_type",
-        "nStamina::VALUE_TYPE",
-    ),
-    enumerated(
-        "rStaminaDecTbl",
-        "StaminaDecList",
-        "c_type",
-        "nStamina::CONTINUATION_TYPE",
-    ),
-    enumerated(
-        "rStaminaDecTbl",
-        "StaminaDecList",
-        "execute_type",
-        "nStamina::UPDATE_TYPE",
-    ),
     resource("rOmParam", "OmParam", "model"),
     resource("rOmParam", "OmParam", "obj_collision"),
     resource("rOmParam", "OmParam", "motion_list"),
@@ -610,20 +586,4 @@ pub(super) const RULES: &[Rule] = &[
     resource("rStageJoint", "JointInfo", "light_and_fog_zone"),
     resource("rStageJoint", "JointInfo", "zone_unit_ctrl"),
     resource("rStageJoint", "JointInfo", "zone_status"),
-    // `cChildRegionStatus::setParamFromRes` converts the value to the enum of its own
-    // `mCorePointType`.
-    enumerated(
-        "rChildRegionStatusParam",
-        "CChildRegionStatusParam",
-        "core_point_type",
-        "nRegionStatus::CORE_POINT_TYPE",
-    ),
-    // `uDDOModel::makeOcdAttackInfo` converts the value to the enum
-    // `cOcdDamageInfo::getOcdDataEnchantTarget` takes.
-    enumerated(
-        "rAttackParam",
-        "CAttackParam",
-        "element_type2",
-        "nDDOGame::ELEMENT_TYPE",
-    ),
 ];

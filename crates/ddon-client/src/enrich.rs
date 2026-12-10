@@ -15,6 +15,8 @@
 //! The files come through the caller's reader, each read once and shared by every document
 //! the [`Enricher`] names.
 
+mod enum_lookup;
+mod enum_rules;
 #[rustfmt::skip]
 mod enums;
 mod rules;
@@ -35,7 +37,8 @@ use crate::item_list::ItemList;
 use crate::npc_ledger_list::NpcLedgerList;
 use crate::stage_list::StageList;
 use crate::tbl2::EnemyGroup;
-use rules::{Lookup, MessageFile, RULES};
+use enum_lookup::{enumerator, flags};
+use rules::{Lookup, MessageFile, rules_for};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
@@ -357,40 +360,13 @@ impl Table {
     }
 }
 
-/// The enumerator of `value` in the enum named `enumeration`; where several enumerators have
-/// the value, each of them in their declaration's order, joined by ` / `.
-fn enumerator(enumeration: &str, value: i128) -> Option<Named> {
-    let (_, enumerators) = enums::ENUMS.iter().find(|(name, _)| *name == enumeration)?;
-    let names: Vec<&str> = enumerators
-        .iter()
-        .filter(|(number, _)| i128::from(*number) == value)
-        .map(|&(_, name)| name)
-        .collect();
-    if names.is_empty() {
-        return None;
-    }
-    Some(Named {
-        kind: NameKind::Enum,
-        name: Text::Utf8(names.join(" / ")),
-        gmd: None,
-        message: None,
-        enumeration: Some(enumeration.to_owned()),
-        class: None,
-        document: None,
-        key: None,
-        description: None,
-        japanese: None,
-        english: None,
-    })
-}
-
 impl Lookup {
     /// The kind a value looked up so is named or left unnamed as.
     const fn kind(self) -> NameKind {
         match self {
             Self::Kind(kind) => kind,
             Self::Message(_) => NameKind::Message,
-            Self::Enum(_) => NameKind::Enum,
+            Self::Enum(_) | Self::Flags(_, _) => NameKind::Enum,
             Self::Resource => NameKind::Resource,
         }
     }
@@ -488,7 +464,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         data: &T,
         root: &str,
     ) -> Enrichment {
-        let rules: Vec<&rules::Rule> = RULES.iter().filter(|rule| rule.class == class).collect();
+        let rules = rules_for(class);
         let mut enrichment = Enrichment::default();
         if rules.is_empty() {
             return enrichment;
@@ -537,6 +513,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 }
             }
             Lookup::Enum(enumeration) => return enumerator(enumeration, value),
+            Lookup::Flags(enumeration, bits) => return flags(enumeration, bits, value),
             Lookup::Resource => return self.resource(value),
         };
         let messages = self.gmd(&gmd)?;

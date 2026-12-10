@@ -1,0 +1,74 @@
+//! Enum and flag lookups against [`super::enums::ENUMS`].
+
+use super::rules::Bits;
+use super::{NameKind, Named, enums};
+use crate::Text;
+
+fn enum_named(enumeration: &str, names: &[&str]) -> Option<Named> {
+    if names.is_empty() {
+        return None;
+    }
+    Some(Named {
+        kind: NameKind::Enum,
+        name: Text::Utf8(names.join(" / ")),
+        gmd: None,
+        message: None,
+        enumeration: Some(enumeration.to_owned()),
+        class: None,
+        document: None,
+        key: None,
+        description: None,
+        japanese: None,
+        english: None,
+    })
+}
+
+/// The enumerator of `value` in the enum named `enumeration`; where several enumerators have
+/// the value, each of them in their declaration's order, joined by ` / `.
+pub(super) fn enumerator(enumeration: &str, value: i128) -> Option<Named> {
+    let &(_, enumerators) = enums::ENUMS.iter().find(|(name, _)| *name == enumeration)?;
+    let names: Vec<&str> = enumerators
+        .iter()
+        .filter(|(number, _)| i128::from(*number) == value)
+        .map(|&(_, name)| name)
+        .collect();
+    enum_named(enumeration, &names)
+}
+
+/// Each set bit of `value` named by `enumeration` (`Bits::Mask` tests the enumerator's value
+/// as a bitmask; `Bits::Position` tests bit `number`), joined by ` / `; `None` when any set bit
+/// has no enumerator or no bit matches.
+pub(super) fn flags(enumeration: &str, bits: Bits, value: i128) -> Option<Named> {
+    let raw = u64::try_from(value).ok()?;
+    let &(_, enumerators) = enums::ENUMS.iter().find(|(name, _)| *name == enumeration)?;
+    let mut names = Vec::new();
+    let mut covered = 0u64;
+    if raw == 0 {
+        if matches!(bits, Bits::Mask) {
+            for &(number, name) in enumerators {
+                if number == 0 {
+                    names.push(name);
+                }
+            }
+        }
+    } else {
+        for &(number, name) in enumerators {
+            let mask = match bits {
+                Bits::Mask => u64::try_from(number).ok().filter(|&mask| mask != 0),
+                Bits::Position => u32::try_from(number)
+                    .ok()
+                    .filter(|&bit| bit < u64::BITS)
+                    .map(|bit| 1u64 << bit),
+            };
+            let Some(mask) = mask else { continue };
+            if (raw & mask) == mask {
+                names.push(name);
+                covered |= mask;
+            }
+        }
+        if covered != raw {
+            return None;
+        }
+    }
+    enum_named(enumeration, &names)
+}

@@ -24,14 +24,29 @@ pub const SOURCE: &str = "recompilation/src";
 
 /// The enums the table holds, by qualified name: each one a field of a document is declared as,
 /// or one the code that reads the field converts its value to.
-pub const ENUMS: [&str; 7] = [
+pub const ENUMS: [&str; 22] = [
+    "cEventParam::EVENT_FLAG",
+    "cEventParam::EVENT_TYPE",
+    "cEventParam::LIGHT_CTRL_TYPE",
+    "cEventParam::OM_CTRL_TYPE",
     "cGroupParam::KILL_AREA_TYPE",
+    "cNamedParam::NAMED_TYPE",
+    "nCatch::CATCH_TYPE",
     "nDDOGame::ELEMENT_TYPE",
     "nDraw::FORMAT_TYPE",
+    "nEnemy::DMG_TIMER_TYPE",
+    "nEnemy::DM_DIR_JUDGE_TYPE",
+    "nEnemy::EM_CLASS_TYPE",
+    "nEnemy::ENEMY_BLOOD_STAIN_TYPE",
+    "nEnemy::ENEMY_CATEGORY",
+    "nObjCollision::SHRINK_BLOW_TYPE",
+    "nQuest::QUEST_TEXT_TYPE",
     "nRegionStatus::CORE_POINT_TYPE",
     "nStamina::CONTINUATION_TYPE",
     "nStamina::UPDATE_TYPE",
     "nStamina::VALUE_TYPE",
+    "rPawnQuestTalk::MSGTYPE",
+    "rPawnQuestTalk::RESTYPE",
 ];
 
 /// An enum's enumerators, `(value, name)` in their declaration's order.

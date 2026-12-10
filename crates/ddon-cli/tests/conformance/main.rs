@@ -24,6 +24,7 @@ macro_rules! families {
 
 families!(
     index,
+    enrich,
     event,
     material,
     mod_check,
