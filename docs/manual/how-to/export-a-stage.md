@@ -14,7 +14,7 @@ ddon-client-explorer stage export <number> --out work\stage\st<NNNN>
 
 The explorer writes `st<NNNN>.gltf`, a [sidecar](../../reference/glossary.md#sidecar) `st<NNNN>.ddon-stage.json`, and each model and collision file in its own subfolder under `--out` (each model with its `.ddon.json` sidecar and PNG textures). The scene places up to five layers under root nodes scaled from centimetres to metres (`0.01`): `st<NNNN> scenery`, `st<NNNN> objects`, `st<NNNN> object collision`, `st<NNNN> scroll collision` and `st<NNNN> effect collision`.
 
-The output prints each `drawn` file, each `layer` count, any `not-applied` lines (including parts layouts whose run-time group offset is not applied in the scene), and the [completeness](../../reference/glossary.md#completeness) line. Add `--strict` or `--strict-applied` to exit 1 when resources are missing or not applied.
+The output prints each `drawn` file, each `layer` count, any `not-applied` lines (including parts layouts whose run-time group offset is not applied in the scene), separate counts of auxiliary non-geometry entries (collision/sound/effect/physics records), and the [completeness](../../reference/glossary.md#completeness) line. Add `--strict` or `--strict-applied` to exit 1 when resources are missing or not applied. Multi-sector stages also discover sibling sector archives (`st<NNNN>_<XX>.arc`) and extract stage lights for 3D preview.
 
 ## 2. Edit placements or models in Blender
 

@@ -393,6 +393,98 @@ pub fn ddon_export::enemy::export(&ddon_export::enemy::Source<'_>, u32, u32) -> 
 pub fn ddon_export::enemy::export_with_erosion(&ddon_export::enemy::Source<'_>, u32, u32, ddon_export::enemy::ErosionState) -> core::result::Result<ddon_export::enemy::Exported, ddon_export::enemy::EnemyError>
 pub fn ddon_export::enemy::inspect(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout, u32) -> core::result::Result<ddon_export::enemy::MontageSummary, ddon_export::enemy::EnemyError>
 pub mod ddon_export::event
+pub mod ddon_export::event::live
+pub enum ddon_export::event::live::LightKind
+pub ddon_export::event::live::LightKind::Directional
+pub ddon_export::event::live::LightKind::Point
+pub ddon_export::event::live::LightKind::Spot
+pub struct ddon_export::event::live::EvaluatedActor
+pub ddon_export::event::live::EvaluatedActor::bone_segments: alloc::vec::Vec<([f32; 3], [f32; 3])>
+pub ddon_export::event::live::EvaluatedActor::class: alloc::string::String
+pub ddon_export::event::live::EvaluatedActor::joint_worlds: alloc::vec::Vec<[f32; 16]>
+pub ddon_export::event::live::EvaluatedActor::motion_frame: f32
+pub ddon_export::event::live::EvaluatedActor::motion_index: core::option::Option<usize>
+pub ddon_export::event::live::EvaluatedActor::rotation: [f32; 4]
+pub ddon_export::event::live::EvaluatedActor::scale: [f32; 3]
+pub ddon_export::event::live::EvaluatedActor::translation: [f32; 3]
+pub ddon_export::event::live::EvaluatedActor::unit_name: alloc::string::String
+pub ddon_export::event::live::EvaluatedActor::world_matrix: [f32; 16]
+pub struct ddon_export::event::live::EvaluatedCamera
+pub ddon_export::event::live::EvaluatedCamera::aspect: f32
+pub ddon_export::event::live::EvaluatedCamera::cut_slot: u16
+pub ddon_export::event::live::EvaluatedCamera::eye: [f32; 3]
+pub ddon_export::event::live::EvaluatedCamera::far: core::option::Option<f32>
+pub ddon_export::event::live::EvaluatedCamera::fov_deg: f32
+pub ddon_export::event::live::EvaluatedCamera::near: f32
+pub ddon_export::event::live::EvaluatedCamera::target: [f32; 3]
+pub ddon_export::event::live::EvaluatedCamera::unit_name: alloc::string::String
+pub ddon_export::event::live::EvaluatedCamera::up: [f32; 3]
+pub struct ddon_export::event::live::EvaluatedLight
+pub ddon_export::event::live::EvaluatedLight::class: alloc::string::String
+pub ddon_export::event::live::EvaluatedLight::color: [f32; 3]
+pub ddon_export::event::live::EvaluatedLight::direction: [f32; 3]
+pub ddon_export::event::live::EvaluatedLight::intensity: f32
+pub ddon_export::event::live::EvaluatedLight::kind: ddon_export::event::live::LightKind
+pub ddon_export::event::live::EvaluatedLight::position: [f32; 3]
+pub ddon_export::event::live::EvaluatedLight::range: core::option::Option<f32>
+pub ddon_export::event::live::EvaluatedLight::unit_name: alloc::string::String
+pub ddon_export::event::live::EvaluatedLight::visible: bool
+pub struct ddon_export::event::live::LiveActor
+pub ddon_export::event::live::LiveActor::class: alloc::string::String
+pub ddon_export::event::live::LiveActor::joints: alloc::vec::Vec<ddon_schema::model::records::Joint>
+pub ddon_export::event::live::LiveActor::model_glb: core::option::Option<alloc::vec::Vec<u8>>
+pub ddon_export::event::live::LiveActor::motion_keys: alloc::vec::Vec<(u32, i32)>
+pub ddon_export::event::live::LiveActor::pos_keys: alloc::vec::Vec<(u32, [f32; 3])>
+pub ddon_export::event::live::LiveActor::rot_keys: alloc::vec::Vec<(u32, [f32; 4])>
+pub ddon_export::event::live::LiveActor::scale: [f32; 3]
+pub ddon_export::event::live::LiveActor::unit_name: alloc::string::String
+impl ddon_export::event::live::LiveActor
+pub fn ddon_export::event::live::LiveActor::evaluate(&self, f32) -> ddon_export::event::live::EvaluatedActor
+pub struct ddon_export::event::live::LiveCamera
+pub ddon_export::event::live::LiveCamera::cameras: ddon_schema::camera_list::Cameras
+pub ddon_export::event::live::LiveCamera::cuts: alloc::vec::Vec<ddon_export::event::live::LiveCut>
+pub ddon_export::event::live::LiveCamera::far: core::option::Option<f32>
+pub ddon_export::event::live::LiveCamera::frame_keys: alloc::vec::Vec<(u32, f32)>
+pub ddon_export::event::live::LiveCamera::near: f32
+pub ddon_export::event::live::LiveCamera::speed_keys: alloc::vec::Vec<(u32, f32)>
+pub ddon_export::event::live::LiveCamera::unit_name: alloc::string::String
+impl ddon_export::event::live::LiveCamera
+pub fn ddon_export::event::live::LiveCamera::evaluate(&self, f32) -> core::option::Option<ddon_export::event::live::EvaluatedCamera>
+pub struct ddon_export::event::live::LiveCut
+pub ddon_export::event::live::LiveCut::end_frame: u32
+pub ddon_export::event::live::LiveCut::slot: u16
+pub ddon_export::event::live::LiveCut::start_frame: u32
+pub struct ddon_export::event::live::LiveEvent
+pub ddon_export::event::live::LiveEvent::actors: alloc::vec::Vec<ddon_export::event::live::LiveActor>
+pub ddon_export::event::live::LiveEvent::cameras: alloc::vec::Vec<ddon_export::event::live::LiveCamera>
+pub ddon_export::event::live::LiveEvent::frame_max: u32
+pub ddon_export::event::live::LiveEvent::lights: alloc::vec::Vec<ddon_export::event::live::LiveLight>
+pub ddon_export::event::live::LiveEvent::name: alloc::string::String
+pub ddon_export::event::live::LiveEvent::notes: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::event::live::LiveEvent::stage_glb: core::option::Option<alloc::vec::Vec<u8>>
+pub ddon_export::event::live::LiveEvent::subtitles: core::option::Option<ddon_export::event::Subtitles>
+impl ddon_export::event::live::LiveEvent
+pub fn ddon_export::event::live::LiveEvent::evaluate(&self, f32) -> ddon_export::event::live::LiveEventFrame
+pub fn ddon_export::event::live::LiveEvent::from_schedules(&ddon_export::event::Source<'_>, &[&ddon_schema::scheduler::Schedule], core::option::Option<&str>, alloc::string::String, core::option::Option<u16>) -> Self
+pub fn ddon_export::event::live::LiveEvent::load(&ddon_export::event::Source<'_>, &ddon_client::event::EventRequest, ddon_export::event::StageContext) -> core::result::Result<Self, ddon_export::event::EventError>
+pub struct ddon_export::event::live::LiveEventFrame
+pub ddon_export::event::live::LiveEventFrame::actors: alloc::vec::Vec<ddon_export::event::live::EvaluatedActor>
+pub ddon_export::event::live::LiveEventFrame::camera: core::option::Option<ddon_export::event::live::EvaluatedCamera>
+pub ddon_export::event::live::LiveEventFrame::frame: f32
+pub ddon_export::event::live::LiveEventFrame::lights: alloc::vec::Vec<ddon_export::event::live::EvaluatedLight>
+pub ddon_export::event::live::LiveEventFrame::subtitles: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_export::event::live::LiveLight
+pub ddon_export::event::live::LiveLight::class: alloc::string::String
+pub ddon_export::event::live::LiveLight::color: [f32; 3]
+pub ddon_export::event::live::LiveLight::draw_keys: alloc::vec::Vec<(u32, bool)>
+pub ddon_export::event::live::LiveLight::intensity: f32
+pub ddon_export::event::live::LiveLight::kind: ddon_export::event::live::LightKind
+pub ddon_export::event::live::LiveLight::pos_keys: alloc::vec::Vec<(u32, [f32; 3])>
+pub ddon_export::event::live::LiveLight::range: core::option::Option<f32>
+pub ddon_export::event::live::LiveLight::rot_keys: alloc::vec::Vec<(u32, [f32; 4])>
+pub ddon_export::event::live::LiveLight::unit_name: alloc::string::String
+impl ddon_export::event::live::LiveLight
+pub fn ddon_export::event::live::LiveLight::evaluate(&self, f32) -> ddon_export::event::live::EvaluatedLight
 pub enum ddon_export::event::AudioMode
 pub ddon_export::event::AudioMode::CueListOnly
 pub ddon_export::event::AudioMode::DecodeWav
@@ -1839,6 +1931,12 @@ pub const ddon_export::navmesh::FORMAT: &str
 pub fn ddon_export::navmesh::export(&ddon_export::navmesh::ExportSource<'_>) -> core::result::Result<ddon_export::navmesh::Exported, ddon_export::navmesh::NavmeshError>
 pub fn ddon_export::navmesh::import(&ddon_export::navmesh::ImportSource<'_>) -> core::result::Result<ddon_export::navmesh::Imported, ddon_export::navmesh::NavmeshError>
 pub mod ddon_export::npc
+pub enum ddon_export::npc::NpcBacking
+pub ddon_export::npc::NpcBacking::Character
+pub ddon_export::npc::NpcBacking::Character::looks: alloc::vec::Vec<u32>
+pub ddon_export::npc::NpcBacking::Enemy
+pub ddon_export::npc::NpcBacking::Enemy::enemy_id: u32
+pub ddon_export::npc::NpcBacking::Enemy::spawn_count: u32
 pub struct ddon_export::npc::Exported
 pub ddon_export::npc::Exported::name: alloc::string::String
 pub ddon_export::npc::Exported::notes: alloc::vec::Vec<alloc::string::String>
@@ -1852,6 +1950,10 @@ pub ddon_export::npc::ExportedPart::label: alloc::string::String
 pub ddon_export::npc::ExportedPart::model: ddon_export::model::Exported
 pub ddon_export::npc::ExportedPart::shown: alloc::string::String
 pub struct ddon_export::npc::NpcError(pub alloc::string::String)
+pub struct ddon_export::npc::NpcMotionEntry
+pub ddon_export::npc::NpcMotionEntry::archive: alloc::string::String
+pub ddon_export::npc::NpcMotionEntry::label: alloc::string::String
+pub ddon_export::npc::NpcMotionEntry::path: alloc::string::String
 pub struct ddon_export::npc::ResolvedLook
 pub ddon_export::npc::ResolvedLook::name: alloc::string::String
 pub ddon_export::npc::ResolvedLook::notes: alloc::vec::Vec<alloc::string::String>
@@ -1862,9 +1964,12 @@ pub ddon_export::npc::Source::effect: &'a ddon_schema::shader::Effect
 pub ddon_export::npc::Source::index: &'a ddon_client::index::ArchiveIndex
 pub ddon_export::npc::Source::layout: ddon_schema_api::Layout
 pub ddon_export::npc::Source::source: &'a dyn ddon_client_api::ByteSource
+pub fn ddon_export::npc::available_looks(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout, u32) -> core::result::Result<alloc::vec::Vec<u32>, ddon_export::npc::NpcError>
+pub fn ddon_export::npc::backing(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout, u32) -> core::result::Result<ddon_export::npc::NpcBacking, ddon_export::npc::NpcError>
 pub fn ddon_export::npc::export(&ddon_export::npc::Source<'_>, u32, u32) -> core::result::Result<ddon_export::npc::Exported, ddon_export::npc::NpcError>
 pub fn ddon_export::npc::inspect(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout, u32, u32) -> core::result::Result<ddon_export::npc::ResolvedLook, ddon_export::npc::NpcError>
 pub fn ddon_export::npc::looks(&ddon_client::index::ArchiveIndex, u32) -> alloc::vec::Vec<u32>
+pub fn ddon_export::npc::motions_for_npc(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout, u32) -> core::result::Result<alloc::vec::Vec<ddon_export::npc::NpcMotionEntry>, ddon_export::npc::NpcError>
 pub mod ddon_export::scene
 pub enum ddon_export::scene::Placement<'a>
 pub ddon_export::scene::Placement::Attached
@@ -2008,6 +2113,38 @@ pub fn ddon_export::sound::import_wave(&ddon_schema::wave::Wave, &ddon_export::s
 pub fn ddon_export::sound::read_source(&[u8]) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
 pub fn ddon_export::sound::rewrap_stream(&ddon_schema::sound_source_ogg::OggVorbis, &[u8]) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::sound_source_ogg::OggVorbis>, ddon_export::sound::ImportError>
 pub mod ddon_export::stage
+pub mod ddon_export::stage::lights
+pub enum ddon_export::stage::lights::StageLightKind
+pub ddon_export::stage::lights::StageLightKind::Ambient
+pub ddon_export::stage::lights::StageLightKind::Ambient::day_color: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Ambient::night_color: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Directional
+pub ddon_export::stage::lights::StageLightKind::Directional::day_color: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Directional::direction: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Directional::night_color: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Hemisphere
+pub ddon_export::stage::lights::StageLightKind::Hemisphere::ground_day: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Hemisphere::ground_night: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Hemisphere::sky_day: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Hemisphere::sky_night: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Point
+pub ddon_export::stage::lights::StageLightKind::Point::day_color: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Point::end: f32
+pub ddon_export::stage::lights::StageLightKind::Point::night_color: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Point::position: [f32; 3]
+pub ddon_export::stage::lights::StageLightKind::Point::start: f32
+pub struct ddon_export::stage::lights::SchedulerModelUnit
+pub ddon_export::stage::lights::SchedulerModelUnit::draw_mode: u32
+pub ddon_export::stage::lights::SchedulerModelUnit::matrix: glam::f32::sse2::mat4::Mat4
+pub ddon_export::stage::lights::SchedulerModelUnit::model_path: alloc::string::String
+pub ddon_export::stage::lights::SchedulerModelUnit::name: alloc::string::String
+pub struct ddon_export::stage::lights::StageLight
+pub ddon_export::stage::lights::StageLight::kind: ddon_export::stage::lights::StageLightKind
+pub ddon_export::stage::lights::StageLight::name: alloc::string::String
+impl ddon_export::stage::lights::StageLight
+pub fn ddon_export::stage::lights::StageLight::scaled(&self, f32) -> Self
+pub fn ddon_export::stage::lights::extract_scheduler_lights(&[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::stage::lights::StageLight>, alloc::string::String>
+pub fn ddon_export::stage::lights::scheduler_model_units(&[u8], ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_export::stage::lights::SchedulerModelUnit>
 pub mod ddon_export::stage::place
 pub struct ddon_export::stage::place::Changed
 pub ddon_export::stage::place::Changed::angle: bool
@@ -2017,6 +2154,11 @@ impl ddon_export::stage::place::Changed
 pub const fn ddon_export::stage::place::Changed::any(self) -> bool
 pub fn ddon_export::stage::place::place_at(&mut ddon_schema::stage_layout::set_info::Coord, &glam::f32::sse2::mat4::Mat4) -> ddon_export::stage::place::Changed
 pub fn ddon_export::stage::place::placement(&ddon_schema::stage_layout::set_info::Coord) -> glam::f32::sse2::mat4::Mat4
+pub mod ddon_export::stage::sectors
+pub struct ddon_export::stage::sectors::StageSector
+pub ddon_export::stage::sectors::StageSector::archive: alloc::string::String
+pub ddon_export::stage::sectors::StageSector::index: u32
+pub fn ddon_export::stage::sectors::stage_sectors(&ddon_client::index::ArchiveIndex, &str) -> alloc::vec::Vec<ddon_export::stage::sectors::StageSector>
 pub enum ddon_export::stage::Layer
 pub ddon_export::stage::Layer::EffectCollision
 pub ddon_export::stage::Layer::ObjectCollision
@@ -2029,6 +2171,29 @@ pub const ddon_export::stage::Layer::ALL: [Self; 5]
 pub const ddon_export::stage::Layer::ALL_WITH_PROXIES: [Self; 6]
 pub const fn ddon_export::stage::Layer::is_model(self) -> bool
 pub const fn ddon_export::stage::Layer::name(self) -> &'static str
+pub enum ddon_export::stage::PlacementSkipKind
+pub ddon_export::stage::PlacementSkipKind::AuxiliaryNonGeometry
+pub ddon_export::stage::PlacementSkipKind::DeferredCategory
+pub ddon_export::stage::PlacementSkipKind::MissingFile
+pub enum ddon_export::stage::StageLightKind
+pub ddon_export::stage::StageLightKind::Ambient
+pub ddon_export::stage::StageLightKind::Ambient::day_color: [f32; 3]
+pub ddon_export::stage::StageLightKind::Ambient::night_color: [f32; 3]
+pub ddon_export::stage::StageLightKind::Directional
+pub ddon_export::stage::StageLightKind::Directional::day_color: [f32; 3]
+pub ddon_export::stage::StageLightKind::Directional::direction: [f32; 3]
+pub ddon_export::stage::StageLightKind::Directional::night_color: [f32; 3]
+pub ddon_export::stage::StageLightKind::Hemisphere
+pub ddon_export::stage::StageLightKind::Hemisphere::ground_day: [f32; 3]
+pub ddon_export::stage::StageLightKind::Hemisphere::ground_night: [f32; 3]
+pub ddon_export::stage::StageLightKind::Hemisphere::sky_day: [f32; 3]
+pub ddon_export::stage::StageLightKind::Hemisphere::sky_night: [f32; 3]
+pub ddon_export::stage::StageLightKind::Point
+pub ddon_export::stage::StageLightKind::Point::day_color: [f32; 3]
+pub ddon_export::stage::StageLightKind::Point::end: f32
+pub ddon_export::stage::StageLightKind::Point::night_color: [f32; 3]
+pub ddon_export::stage::StageLightKind::Point::position: [f32; 3]
+pub ddon_export::stage::StageLightKind::Point::start: f32
 pub struct ddon_export::stage::Drawn
 pub ddon_export::stage::Drawn::edge: ddon_client::deps::Edge
 pub ddon_export::stage::Drawn::instances: alloc::vec::Vec<ddon_export::scene::Instance>
@@ -2039,13 +2204,41 @@ pub ddon_export::stage::PlacedLayout::placed: alloc::vec::Vec<i32>
 pub struct ddon_export::stage::Planned<T>
 pub ddon_export::stage::Planned::drawn: ddon_export::stage::Plan
 pub ddon_export::stage::Planned::layouts: alloc::vec::Vec<ddon_export::stage::PlacedLayout<T>>
+pub ddon_export::stage::Planned::lights: alloc::vec::Vec<ddon_export::stage::lights::StageLight>
+pub ddon_export::stage::Planned::skipped: alloc::vec::Vec<ddon_export::stage::SkippedPlacement>
+impl<T> ddon_export::stage::Planned<T>
+pub fn ddon_export::stage::Planned<T>::auxiliary_count(&self) -> usize
+pub fn ddon_export::stage::Planned<T>::deferred_count(&self) -> usize
+pub fn ddon_export::stage::Planned<T>::missing_count(&self) -> usize
+pub struct ddon_export::stage::SchedulerModelUnit
+pub ddon_export::stage::SchedulerModelUnit::draw_mode: u32
+pub ddon_export::stage::SchedulerModelUnit::matrix: glam::f32::sse2::mat4::Mat4
+pub ddon_export::stage::SchedulerModelUnit::model_path: alloc::string::String
+pub ddon_export::stage::SchedulerModelUnit::name: alloc::string::String
+pub struct ddon_export::stage::SkippedPlacement
+pub ddon_export::stage::SkippedPlacement::edge: core::option::Option<ddon_client::deps::Edge>
+pub ddon_export::stage::SkippedPlacement::key: ddon_client::deps::ResourceKey
+pub ddon_export::stage::SkippedPlacement::kind: ddon_export::stage::PlacementSkipKind
+pub ddon_export::stage::SkippedPlacement::reason: alloc::string::String
+pub struct ddon_export::stage::StageLight
+pub ddon_export::stage::StageLight::kind: ddon_export::stage::lights::StageLightKind
+pub ddon_export::stage::StageLight::name: alloc::string::String
+impl ddon_export::stage::lights::StageLight
+pub fn ddon_export::stage::lights::StageLight::scaled(&self, f32) -> Self
+pub struct ddon_export::stage::StageSector
+pub ddon_export::stage::StageSector::archive: alloc::string::String
+pub ddon_export::stage::StageSector::index: u32
 pub const ddon_export::stage::NOT_PLACED: &str
 pub fn ddon_export::stage::assemble(&[ddon_export::scene::Part<'_>], ddon_export::scene::Pose<'_>, ddon_export::scene::Frame) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::scene::SceneError>
+pub fn ddon_export::stage::extract_scheduler_lights(&[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::stage::lights::StageLight>, alloc::string::String>
 pub fn ddon_export::stage::mark(&mut ddon_client::resolve::node::Node, &ddon_client::deps::ResourceKey, &str)
 pub fn ddon_export::stage::path_text(&ddon_client::deps::ResourceKey) -> alloc::string::String
 pub fn ddon_export::stage::plan<T>(&mut ddon_client::resolve::node::Node, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> ddon_export::stage::LayoutRead<T>) -> ddon_export::stage::Planned<T>
 pub fn ddon_export::stage::plan_with_draw_modes<T>(&mut ddon_client::resolve::node::Node, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> ddon_export::stage::LayoutRead<T>, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, u32>) -> ddon_export::stage::Planned<T>
+pub fn ddon_export::stage::plan_with_schedulers<T>(&mut ddon_client::resolve::node::Node, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> ddon_export::stage::LayoutRead<T>, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> core::option::Option<alloc::vec::Vec<u8>>) -> ddon_export::stage::Planned<T>
 pub fn ddon_export::stage::records(&[u8]) -> core::result::Result<alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, alloc::string::String>
+pub fn ddon_export::stage::scheduler_model_units(&[u8], ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_export::stage::lights::SchedulerModelUnit>
+pub fn ddon_export::stage::stage_sectors(&ddon_client::index::ArchiveIndex, &str) -> alloc::vec::Vec<ddon_export::stage::sectors::StageSector>
 pub fn ddon_export::stage::stand_for(&mut ddon_client::resolve::node::Node, &ddon_client::deps::ResourceKey, &ddon_client::resolve::node::Node)
 pub fn ddon_export::stage::stem(&ddon_client::deps::ResourceKey) -> alloc::string::String
 pub type ddon_export::stage::LayoutRead<T> = core::result::Result<(alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, T), alloc::string::String>

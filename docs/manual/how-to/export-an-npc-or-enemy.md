@@ -10,7 +10,7 @@ You need the client folder named in `DDON_CLIENT_DIR` (or passed with `--client 
 ddon-client-explorer npc export 5 --look 0 --out work\npc\n0005
 ```
 
-`npc export` looks up the NPC in the NPC ledger, reads its equipment and character edit (`n<id>_<look>.ned`), resolves every armour, weapon, hair and beard model with its montage colour sets and edit palettes, and writes:
+`npc export` looks up the NPC in the NPC ledger, resolves humanoid looks (`n<id>_<look>.ned`) or enemy-backed models (`mUnitType = 3`) along with every armour, weapon, hair and beard model, montage colour sets and edit palettes, and writes:
 
 - one folder per part (`<out>/<part>/<part>.gltf` with its textures and `.ddon.json` [sidecar](../../reference/glossary.md#sidecar)), so each part can be edited and imported back with `model import` ([Export a model to glTF](export-a-model.md));
 - `<out>/n<id>_<look>.gltf`, the assembled character on the body's skeleton with hide words applied and weapons attached at their offset joints.
