@@ -46,6 +46,8 @@ pub mod document;
 pub mod edit_ledger;
 #[cfg(feature = "model")]
 pub mod enemy;
+#[cfg(feature = "model")]
+pub mod event;
 #[cfg(feature = "font")]
 pub mod font;
 #[cfg(feature = "model")]

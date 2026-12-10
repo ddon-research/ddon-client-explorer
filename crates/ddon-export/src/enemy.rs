@@ -207,7 +207,30 @@ pub fn export_with_erosion(
         effect: source.effect,
         layout: source.layout,
     };
-    export_inner(&client, id, montage, erosion).map_err(EnemyError)
+    export_inner(&client, id, montage, erosion, Motions::Include).map_err(EnemyError)
+}
+
+/// Exports enemy `id` at spawn montage `montage` without baking the enemy's own combat motion
+/// lists, for scenes that supply their own motions (such as event cutscenes).
+pub(crate) fn export_model_only(
+    source: &Source<'_>,
+    id: u32,
+    montage: u32,
+) -> Result<Exported, EnemyError> {
+    let client = Client {
+        index: source.index,
+        source: source.source,
+        cipher: source.cipher,
+        effect: source.effect,
+        layout: source.layout,
+    };
+    export_inner(&client, id, montage, ErosionState::Idle, Motions::Skip).map_err(EnemyError)
+}
+
+#[derive(Clone, Copy)]
+enum Motions {
+    Include,
+    Skip,
 }
 
 fn export_inner(
@@ -215,6 +238,7 @@ fn export_inner(
     id: u32,
     spawn_montage: u32,
     erosion: ErosionState,
+    motions: Motions,
 ) -> Result<Exported, String> {
     let layout = client.layout;
     let name = enemy::archive_name(id);
@@ -253,7 +277,11 @@ fn export_inner(
     });
     let written = build_model(client, &model_file, &model, drawn.as_ref(), &colours)?;
     let scene_name = name.to_ascii_lowercase();
-    let mut scene_out = build_scene(&scene_name, &written, &read.motions)?;
+    let motion_lists = match motions {
+        Motions::Include => read.motions.as_slice(),
+        Motions::Skip => &[],
+    };
+    let mut scene_out = build_scene(&scene_name, &written, motion_lists)?;
     if let Some(scale) = erosion::resolve_scale(
         &name,
         erosion,

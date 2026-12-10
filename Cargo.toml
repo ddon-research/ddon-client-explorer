@@ -95,7 +95,7 @@ encoding_rs = "0.8.44"
 
 # `model export`: glTF 2.0 documents and GLB containers through gltf and its gltf-json
 # (MIT OR Apache-2.0), with names and extras and without its importer.
-gltf = { version = "1.4.1", default-features = false, features = ["names", "extras", "utils", "KHR_materials_specular", "KHR_materials_variants", "KHR_texture_transform"] }
+gltf = { version = "1.4.1", default-features = false, features = ["names", "extras", "utils", "KHR_lights_punctual", "KHR_materials_specular", "KHR_materials_variants", "KHR_texture_transform"] }
 
 # `sound`: WAV through hound (Apache-2.0), FLAC through flacenc's pure-Rust encoder
 # (Apache-2.0) without its threads, and Microsoft ADPCM decoded by symphonia's codec

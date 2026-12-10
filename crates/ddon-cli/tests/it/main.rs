@@ -26,6 +26,7 @@ mod documents;
 mod enemy;
 mod enrich_files;
 mod enrich_resources;
+mod event_export;
 mod event_resolve;
 mod events;
 mod export_extensions;
