@@ -58,6 +58,16 @@ pub struct NpcPreview {
     pub selected: usize,
 }
 
+/// Whether the window should activate `Pane::Inspector` once the next selection loads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InspectorFocus {
+    /// Leave the active tab unchanged.
+    #[default]
+    Keep,
+    /// Focus `Pane::Inspector` when an inspector-backed record is ready.
+    Activate,
+}
+
 /// The Objects pane's state.
 #[derive(Default)]
 pub struct Game {
@@ -93,6 +103,8 @@ pub struct Game {
     pub event_stage: bool,
     /// Decode audio cues to WAV files when exporting a chosen [`Kind::Event`].
     pub event_audio: bool,
+    /// Activate `Pane::Inspector` when the next inspector-backed selection finishes loading.
+    pub open_inspector: InspectorFocus,
     /// Include spot and field-point markers when exporting a stitched map PNG.
     pub map_export_markers: bool,
     /// Linked `.mod` entries `(label, tree_entry)` when [`Kind::Equipment`] is chosen.
@@ -225,6 +237,7 @@ impl State {
         self.game.enemy_erosion = enemy::ErosionState::Idle;
         self.game.equipment_models.clear();
         self.game.equipment_selected = 0;
+        self.game.open_inspector = InspectorFocus::Keep;
         self.game.preview_kind = match object.kind {
             Kind::Npc => PreviewKind::Npc,
             Kind::Enemy => PreviewKind::Enemy,

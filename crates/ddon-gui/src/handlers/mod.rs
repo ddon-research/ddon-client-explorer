@@ -1,9 +1,12 @@
 //! Specialized interactive handlers for structured client formats: searchable/editable message
 //! and parameter tables (`rGUIMessage`, `rMsgSet`, `rQuestTextData`, `rTbl2`, `rTable`, XFS),
 //! shader and material inspectors (`rShaderPackage`, `rShader2`, `rMaterial`), effect emitter
-//! trees (`rEffectList`, `rEffectProvider`, `rEffectAnim`, `rEffect2D`, `rEffectStrip`), and 3D
-//! motion/camera players and collision/navigation/model overlays.
+//! trees (`rEffectList`, `rEffectProvider`, `rEffectAnim`, `rEffect2D`, `rEffectStrip`), 3D
+//! motion/camera players and collision/navigation/model overlays, `rScheduler` timeline
+//! scrubbing, and `rAIFSM`/`rScenario`/`rPawnQuestTalk` node-graph viewers.
 
+pub mod convo_graph;
+pub mod convo_graph_ui;
 pub mod effects;
 pub mod effects_3d;
 pub mod geom3d;
@@ -18,6 +21,8 @@ pub mod shader;
 pub mod table;
 mod table_extract;
 mod table_ui;
+pub mod timeline;
+pub mod timeline_ui;
 
 use crate::content::{Records, Selected};
 use crate::state::State;
@@ -63,7 +68,7 @@ pub const TABLE_CLASSES: [&str; 24] = [
 ];
 
 /// Classes routed to the Inspector pane.
-pub const INSPECTOR_CLASSES: [&str; 8] = [
+pub const INSPECTOR_CLASSES: [&str; 12] = [
     "rShaderPackage",
     "rShader2",
     "rMaterial",
@@ -72,6 +77,10 @@ pub const INSPECTOR_CLASSES: [&str; 8] = [
     "rEffectAnim",
     "rEffect2D",
     "rEffectStrip",
+    "rScheduler",
+    "rAIFSM",
+    "rScenario",
+    "rPawnQuestTalk",
 ];
 
 /// Whether `class` has an interactive spreadsheet view in the Table pane.
@@ -216,6 +225,10 @@ pub struct HandlerState {
     pub material: material::MaterialState,
     /// Effect (`.efl`/`.epv`/`.ean`/`.e2d`/`.efs`) inspector state.
     pub effects: effects::EffectState,
+    /// `rScheduler` (`.sdl`) timeline scrubber state.
+    pub timeline: timeline::TimelineState,
+    /// `rAIFSM` / `rScenario` / `rPawnQuestTalk` node-graph viewer state.
+    pub convo_graph: convo_graph::ConvoGraphState,
     /// 3D motion, camera, collision, navigation, and model overlay state.
     pub scene3d: motion3d::Scene3dState,
     /// Interactive 2D font glyph/sample and GUI sequence/node state.
@@ -436,6 +449,10 @@ pub fn inspector_tab(
         "rMaterial" => material::tab(state, &mut handlers.material, ui),
         "rEffectList" | "rEffectProvider" | "rEffectAnim" | "rEffect2D" | "rEffectStrip" => {
             effects::tab(state, &mut handlers.effects, ui);
+        }
+        "rScheduler" => timeline_ui::tab(state, &mut handlers.timeline, ui),
+        "rAIFSM" | "rScenario" | "rPawnQuestTalk" => {
+            convo_graph_ui::tab(state, &mut handlers.convo_graph, ui);
         }
         _ => {
             ui.label(format!(

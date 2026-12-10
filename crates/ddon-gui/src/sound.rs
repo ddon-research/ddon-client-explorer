@@ -224,23 +224,43 @@ pub fn of(selected: &Selected, records: &Records) -> Option<Result<Vec<Clip>, St
         Err(why) => return Some(Err(why.clone())),
     };
     let name = selected.entry.name();
-    let own = own_archive(selected);
-    Some(match class {
+    let own = own_archive_of(selected);
+    Some(decode_resource(class, &name, bytes, own, records))
+}
+
+/// Decodes `bytes` of sound resource `class` (with fallback clip `name` for single-stream
+/// resources), resolving referenced banks/streams from `records` with `own` prioritized.
+///
+/// # Errors
+///
+/// Returns an explanation when `class` is unsupported or decoding fails.
+pub fn decode_resource(
+    class: &str,
+    name: &str,
+    bytes: &[u8],
+    own: Option<&str>,
+    records: &Records,
+) -> Result<Vec<Clip>, String> {
+    if !plays(class) {
+        return Err(format!("{class} is not a playable sound class"));
+    }
+    match class {
         BANK => bank(bytes, own, records),
         REQUEST => sound_request(bytes, own, records),
         STREAM_REQUEST => stream_request(bytes, own, records),
         MOTION_SE | SEQUENCE_SE => sound_xfs(class, bytes, own, records),
         _ => decoded(class, bytes).map(|sound| {
             vec![Clip {
-                name,
+                name: name.to_owned(),
                 sound: Ok(sound),
             }]
         }),
-    })
+    }
 }
 
 /// The archive holding `selected`, or `None` when `selected` is a loose file.
-fn own_archive(selected: &Selected) -> Option<&str> {
+#[must_use]
+pub fn own_archive_of(selected: &Selected) -> Option<&str> {
     match selected.entry.held {
         Held::Record(_) if selected.archive != LOOSE => Some(selected.archive.as_str()),
         Held::Record(_) | Held::Loose(_) => None,

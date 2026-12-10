@@ -275,7 +275,7 @@ fn pane_refusal(pane: Pane, selection: &Selection<'_>) -> Option<String> {
             Pane::Model => "models, collisions and stages",
             Pane::Sound => "waves, streams and banks",
             Pane::Table => "message, parameter and XFS tables",
-            Pane::Inspector => "shaders, materials and effects",
+            Pane::Inspector => "shaders, materials, effects, timelines and graphs",
             _ => "other files",
         };
         format!("the {} tab shows {shows}, not {}", pane.title(), file.class)

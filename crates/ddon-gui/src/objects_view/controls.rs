@@ -3,25 +3,99 @@
 use super::apply_export_result;
 use crate::export_io;
 use crate::objects::Kind;
+use crate::objects::archived::same_archive;
 use crate::state::{Flat, State};
+use crate::tree::Tree;
 use crate::ui::Request;
-use eframe::egui::Ui;
+use ddon_client::event_list::EventName;
+use eframe::egui::{self, Ui};
 
-/// Event bundle export options (`--stage`, `--audio`) and trigger for `Objects -> Events`.
+/// Finds every `rScheduler` (`.sdl`) tree entry belonging to event `id` (`stNNNNevMMM`).
+pub(super) fn event_scheduler_entries(tree: &Tree, id: &str) -> Vec<usize> {
+    let Some(event) = EventName::parse(id) else {
+        return Vec::new();
+    };
+    let archive = event.archive();
+    let archive_indices: Vec<usize> = tree
+        .archives
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| same_archive(name, &archive))
+        .map(|(idx, _)| idx)
+        .collect();
+    let mut entries: Vec<usize> = tree
+        .entries
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| {
+            entry.class == "rScheduler"
+                && entry
+                    .archive
+                    .is_some_and(|arc| archive_indices.contains(&arc))
+        })
+        .map(|(idx, _)| idx)
+        .collect();
+    if entries.is_empty() {
+        let id_lower = id.to_ascii_lowercase();
+        entries = tree
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| {
+                entry.class == "rScheduler"
+                    && entry.slashed().to_ascii_lowercase().contains(&id_lower)
+            })
+            .map(|(idx, _)| idx)
+            .collect();
+    }
+    entries
+}
+
+/// Event timeline preview trigger and bundle export options (`--stage`, `--audio`) for
+/// `Objects -> Events`.
 pub(super) fn event_controls(
     state: &mut State,
     id: &str,
     request: &mut Option<Request>,
     ui: &mut Ui,
 ) {
+    let sdl_entries = event_scheduler_entries(&state.tree, id);
+    let mut open_timeline: Option<usize> = None;
     let mut do_export = false;
     ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(
+                !sdl_entries.is_empty(),
+                egui::Button::new("Open Cutscene Timeline"),
+            )
+            .on_hover_text("Preview Cutscene in Inspector")
+            .clicked()
+        {
+            open_timeline = sdl_entries.first().copied();
+        }
         ui.checkbox(&mut state.game.event_stage, "Include stage geometry");
         ui.checkbox(&mut state.game.event_audio, "Decode audio to WAV");
         if ui.button("Export Event...").clicked() {
             do_export = true;
         }
     });
+    if sdl_entries.len() > 1 {
+        ui.horizontal_wrapped(|ui| {
+            ui.weak("Timelines:");
+            for entry in sdl_entries {
+                if let Some(item) = state.tree.entry(entry)
+                    && ui.small_button(item.name()).clicked()
+                {
+                    open_timeline = Some(entry);
+                }
+            }
+        });
+    }
+    if let Some(entry) = open_timeline {
+        state.reveal(entry);
+        state.select(entry);
+        state.game.open_inspector = crate::state::InspectorFocus::Activate;
+    }
     if do_export {
         let result =
             export_io::export_event(state, id, state.game.event_stage, state.game.event_audio);
