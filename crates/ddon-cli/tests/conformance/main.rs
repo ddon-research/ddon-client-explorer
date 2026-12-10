@@ -26,6 +26,7 @@ families!(
     index,
     enrich,
     event,
+    event_export,
     material,
     mod_check,
     pose,

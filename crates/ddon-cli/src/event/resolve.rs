@@ -217,7 +217,10 @@ fn write_timeline(
     Ok(())
 }
 
-fn write_completeness(resolved: &EventResolution, out: &mut impl Write) -> Result<(), Failure> {
+pub(super) fn write_completeness(
+    resolved: &EventResolution,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
     let comp = &resolved.completeness;
     for entry in &comp.resolved {
         writeln!(

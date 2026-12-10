@@ -1,6 +1,7 @@
-//! `event list` and `event resolve`: the client's event register and event dependency
-//! resolution.
+//! `event list`, `event resolve`, and `event export`: the client's event register,
+//! event dependency resolution, and event scene/timeline/subtitle/audio export.
 
+mod export;
 mod resolve;
 
 use crate::{Context, Failure};
@@ -23,6 +24,9 @@ pub(crate) enum EventCommand {
     /// Resolve an event's `.sdl` timelines, units, and resource dependencies through the client's
     /// archives and native folder.
     Resolve(resolve::ResolveArgs),
+    /// Export an event's timeline JSON, glTF/GLB scene (camera, actors, lights, optional stage),
+    /// WebVTT subtitles, and audio cue list.
+    Export(export::ExportArgs),
 }
 
 /// `event list`'s arguments.
@@ -43,6 +47,7 @@ pub(crate) fn run(
     match command {
         EventCommand::List(args) => list(args, context, out),
         EventCommand::Resolve(args) => resolve::run(args, context, out),
+        EventCommand::Export(args) => export::run(args, context, out),
     }
 }
 
