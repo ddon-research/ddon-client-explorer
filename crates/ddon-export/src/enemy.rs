@@ -3,6 +3,10 @@
 //! Resolves an enemy's archive list tag (`EM%06X`), its model, material change, spawn montage,
 //! montage bit table, status changes and motion lists into one glTF scene.
 
+mod erosion;
+
+pub use erosion::{DEFAULT_EROSION_ACTIVE_SCALE, ErosionState};
+
 use crate::model::{Container, Exported as ModelExported};
 use crate::motion::{
     self, ExportOptions, ListSource, ListSummary, ModelDocument, RigSource, RootChoice, Sidecar,
@@ -17,7 +21,8 @@ use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, ResourceKey};
 use ddon_client::dti::ResPathId;
 use ddon_client::enemy::{
-    self, BIT_MONTAGE, MATERIAL_CHANGE, MODEL, MONTAGE, MOTIONS, SPAWN_MONTAGES, STATUS_CHANGE,
+    self, BIT_MONTAGE, EROSION_SMALL_INFO, EROSION_SUPER_INFO, MATERIAL_CHANGE, MODEL, MONTAGE,
+    MOTIONS, SPAWN_MONTAGES, STATUS_CHANGE,
 };
 use ddon_client::index::{ArchiveIndex, ByteSource};
 use ddon_client::model::Model;
@@ -101,6 +106,8 @@ struct Read {
     montage: Option<Found>,
     bits: Option<Found>,
     changes: Option<Found>,
+    erosion_small: Option<Found>,
+    erosion_super: Option<Found>,
     motions: Vec<Found>,
     other: Vec<Node>,
 }
@@ -150,7 +157,7 @@ fn inspect_inner(
     layout: Layout,
     id: u32,
 ) -> Result<MontageSummary, String> {
-    let (_, _, arc_path, read) = read_enemy(index, source, cipher, layout, id)?;
+    let (_, _, arc_path, read) = read_enemy(index, source, cipher, layout, id, ErosionState::Idle)?;
     let _ = arc_path;
     let montage = read
         .montage
@@ -182,6 +189,17 @@ fn inspect_inner(
 
 /// Exports enemy `id` at spawn montage `montage` into an in-memory glTF scene and part files.
 pub fn export(source: &Source<'_>, id: u32, montage: u32) -> Result<Exported, EnemyError> {
+    export_with_erosion(source, id, montage, ErosionState::Idle)
+}
+
+/// Exports enemy `id` at spawn montage `montage` with `erosion` state into an in-memory glTF
+/// scene and part files.
+pub fn export_with_erosion(
+    source: &Source<'_>,
+    id: u32,
+    montage: u32,
+    erosion: ErosionState,
+) -> Result<Exported, EnemyError> {
     let client = Client {
         index: source.index,
         source: source.source,
@@ -189,15 +207,26 @@ pub fn export(source: &Source<'_>, id: u32, montage: u32) -> Result<Exported, En
         effect: source.effect,
         layout: source.layout,
     };
-    export_inner(&client, id, montage).map_err(EnemyError)
+    export_inner(&client, id, montage, erosion).map_err(EnemyError)
 }
 
-fn export_inner(client: &Client<'_>, id: u32, spawn_montage: u32) -> Result<Exported, String> {
+fn export_inner(
+    client: &Client<'_>,
+    id: u32,
+    spawn_montage: u32,
+    erosion: ErosionState,
+) -> Result<Exported, String> {
     let layout = client.layout;
     let name = enemy::archive_name(id);
     let tag_id = enemy::tag(id);
-    let (list_file, _, arc_path, mut read) =
-        read_enemy(client.index, client.source, client.cipher, layout, id)?;
+    let (list_file, _, arc_path, mut read) = read_enemy(
+        client.index,
+        client.source,
+        client.cipher,
+        layout,
+        id,
+        erosion,
+    )?;
     let Some(model_file) = read.model.take() else {
         return Err(format!(
             "{name}: tag 0x{tag_id:08x} names no RES_ID_MODEL in {arc_path}: an enemy drawn \
@@ -224,7 +253,17 @@ fn export_inner(client: &Client<'_>, id: u32, spawn_montage: u32) -> Result<Expo
     });
     let written = build_model(client, &model_file, &model, drawn.as_ref(), &colours)?;
     let scene_name = name.to_ascii_lowercase();
-    let scene_out = build_scene(&scene_name, &written, &read.motions)?;
+    let mut scene_out = build_scene(&scene_name, &written, &read.motions)?;
+    if let Some(scale) = erosion::resolve_scale(
+        &name,
+        erosion,
+        read.erosion_small.as_ref(),
+        read.erosion_super.as_ref(),
+        layout,
+        &mut report,
+    )? {
+        scene_out.scene = erosion::apply_root_scale(scene_out.scene, &scene_name, scale)?;
+    }
     let colours_applied = colours.applied.map(|applied| {
         let slots: Vec<u32> = colours.set.iter().map(|color| color.slot).collect();
         (applied, slots)
@@ -260,6 +299,7 @@ fn read_enemy(
     cipher: &Cipher,
     layout: Layout,
     id: u32,
+    erosion: ErosionState,
 ) -> Result<(Found, ArchiveListTag, String, Read), String> {
     let name = enemy::archive_name(id);
     let tag_id = enemy::tag(id);
@@ -286,7 +326,7 @@ fn read_enemy(
         .ok_or_else(|| format!("{name}: tag 0x{tag_id:08x} names no archive"))?;
     let arc_file = format!("{arc_path}.arc");
     let own = resolver(index, source, cipher, Some(&arc_file));
-    let read = read_resources(index, &own, list, tag, &arc_path);
+    let read = read_resources(index, &own, list, tag, &arc_path, erosion);
     Ok((list_file, *tag, arc_path, read))
 }
 
@@ -296,6 +336,7 @@ fn read_resources(
     list: &ArchiveList,
     tag: &ArchiveListTag,
     arc_path: &str,
+    erosion: ErosionState,
 ) -> Read {
     let mut read = Read::default();
     for resource in enemy::resources(list, tag) {
@@ -307,17 +348,25 @@ fn read_resources(
             .holders_of_key(ResPathId(resource.node.res_id))
             .iter()
             .any(|holder| same_archive(index.archive_of(holder), arc_path));
+        let active_erosion = erosion == ErosionState::Active
+            && matches!(resource.kind, Some(EROSION_SMALL_INFO | EROSION_SUPER_INFO));
         let slot = match resource.kind {
             Some(MODEL) => Some(&mut read.model),
             Some(MATERIAL_CHANGE) => Some(&mut read.material),
             Some(MONTAGE) => Some(&mut read.montage),
             Some(BIT_MONTAGE) => Some(&mut read.bits),
             Some(STATUS_CHANGE) => Some(&mut read.changes),
+            Some(EROSION_SMALL_INFO) if erosion == ErosionState::Active => {
+                Some(&mut read.erosion_small)
+            }
+            Some(EROSION_SUPER_INFO) if erosion == ErosionState::Active => {
+                Some(&mut read.erosion_super)
+            }
             _ => None,
         };
         let motion = resource.kind.is_some_and(|kind| MOTIONS.contains(&kind));
         let wanted = slot.is_some() || motion;
-        let found = if wanted && in_tag {
+        let found = if wanted && (in_tag || active_erosion) {
             fetch(own, index, &edge, &key).ok()
         } else {
             None
@@ -610,6 +659,8 @@ fn build_tree(
     }
     nodes.extend(read.bits.iter().map(Found::node));
     nodes.extend(read.changes.iter().map(Found::node));
+    nodes.extend(read.erosion_small.iter().map(Found::node));
+    nodes.extend(read.erosion_super.iter().map(Found::node));
     nodes.extend(read.motions.iter().map(Found::node));
     nodes.sort_by(|a, b| (&a.edge, &a.key).cmp(&(&b.edge, &b.key)));
     root.children = nodes;

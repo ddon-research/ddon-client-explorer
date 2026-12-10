@@ -15,9 +15,7 @@
 //!   albedo where it is not white.
 //! - `FAlbedoMapBlendMaxAlpha` (the makeup), with the blend map's texel `b` read where the
 //!   albedo texel is and `C = $Globals.fAlbedoBlendColor`: `albedo = lerp(a.rgb² ·
-//!   fAlbedoColor, b.rgb² · C.rgb, b.a · C.w)`, and the alpha written is `max(a.a, b.a)`. Its
-//!   detail layer (`tDDMaterialAlbedoMapEx` by `CBDDMaterialParam.fDDMaterialFactor.x`) is not
-//!   baked: a material whose factor is not 0 keeps its albedo map.
+//!   fAlbedoColor, b.rgb² · C.rgb, b.a · C.w)`, and the alpha written is `max(a.a, b.a)`.
 //! - `FBurnSimpleAlbedoMapAddBurnMap` (the burn map), with the burn map's green value `m` read
 //!   where the albedo texel is, `A = a.rgb² · fAlbedoColor`, and from `CBBurnCommon` the burn
 //!   colour `K = fBBlendMapColor`, `t = fBBlendAlphaThreshold`, `w = fBBlendAlphaBand` and `r =
@@ -25,9 +23,12 @@
 //!   otherwise, `albedo = lerp(A · lerp(1, A, r) · K, A, s)`. A texel whose `m` is under
 //!   `fBAlphaClipThreshold` is discarded, and written with alpha 0. Its blend map adds `b.rgb² ·
 //!   C.rgb · C.w · b.a` to `A`; read at the view-space normal it depends on the view and is left
-//!   out, and read anywhere else the albedo is not baked. The same detail layer as the makeup's
-//!   follows, and is refused the same way. A white `fAlbedoColor`, no clip and a hard edge at a
-//!   threshold of 0 leave every texel as it is, and the albedo map is kept.
+//!   out, and read anywhere else the albedo is not baked. A white `fAlbedoColor`, no clip and a
+//!   hard edge at a threshold of 0 leave every texel as it is, and the albedo map is kept.
+//!
+//! When a material holds `tDDMaterialAlbedoMapEx` and `CBDDMaterialParam.fDDMaterialFactor.x` is
+//! above 0, that detail layer is sampled with any UV scale/offset transform on the slot and
+//! blended over the base albedo in gamma 2.0 (`lerp(base, ex², ex.a · fDDMaterialFactor.x)`).
 //!
 //! The edit's textures replace the material's own before the bake
 //! ([`super::edit_textures`]). The detail normal power is baked into the normal map
@@ -41,10 +42,10 @@ use super::Source;
 use super::colors::{baked, byte, unit};
 use super::detail_normal;
 use super::edit_textures::EditTextureSource;
+use super::material_ctrl;
 use super::materials::VIEW_NORMAL_UV;
 use super::textures::{Images, rgba};
 use crate::gltf_builder::Builder;
-use crate::texture::encode_png;
 use ddon_client::Layout;
 use ddon_client::character_edit::colors::{
     ALBEDO_BLEND_COLOR, ALBEDO_BLEND_RATE, ALBEDO_BLEND_RATE2, ALBEDO_COLOR, EditConstant,
@@ -209,6 +210,24 @@ impl BurnConstants {
         let rest = self.color == [1.0; 3] && self.band == 0.0;
         rest && self.clip <= 0.0 && self.threshold <= 0.0
     }
+}
+
+/// The texel `tDDMaterialAlbedoMapEx` makes over base albedo texel `albedo` with detail
+/// texel `detail` (RGBA, 8 bits each) at blend factor `factor` (`CBDDMaterialParam.fDDMaterialFactor.x`).
+pub fn detail_albedo(albedo: [u8; 4], detail: [u8; 4], factor: f32) -> [u8; 4] {
+    let factor = if factor.is_finite() {
+        factor.max(0.0)
+    } else {
+        0.0
+    };
+    let weight = (unit(detail[3]) * factor).clamp(0.0, 1.0);
+    let mut out = albedo;
+    for channel in 0..3 {
+        let base = unit(albedo[channel]).powi(2);
+        let over = unit(detail[channel]).powi(2);
+        out[channel] = byte(base + weight * (over - base));
+    }
+    out
 }
 
 /// The texel `FBurnSimpleAlbedoMapAddBurnMap` makes of albedo texel `albedo` and burn map
@@ -397,21 +416,14 @@ impl Baking<'_, '_> {
         ))
     }
 
-    /// Refuses `program`'s bake where its detail layer's factor is not 0.
-    fn no_detail_layer(&self, program: &str) -> Result<(), String> {
-        let factor = self.words("CBDDMaterialParam.fDDMaterialFactor", 0.0)[0];
-        if factor == 0.0 {
-            return Ok(());
-        }
-        Err(format!(
-            "{program}: the detail layer tDDMaterialAlbedoMapEx at \
-             CBDDMaterialParam.fDDMaterialFactor.x {factor} is not baked, so the albedo is not \
-             baked"
-        ))
+    /// Active `tDDMaterialAlbedoMapEx` layer (`path`, `factor`, `uv_transform`), if present with
+    /// a non-zero factor.
+    fn detail_layer(&self) -> Result<Option<(String, f32, material_ctrl::UvTransform)>, String> {
+        material_ctrl::detail_albedo_layer(self.named)
     }
 
-    /// `FAlbedoMap`'s image; `None` for a white `fAlbedoColor`.
-    fn color(&mut self) -> Result<Option<String>, String> {
+    /// `FAlbedoMap`'s image descriptor `(key, suffix, image)`; `None` for a white `fAlbedoColor`.
+    fn color_image(&self) -> Result<Option<BakedBase>, String> {
         let [r, g, b, _] = self.words("$Globals.fAlbedoColor", 1.0);
         let color = [r, g, b];
         #[expect(
@@ -423,54 +435,45 @@ impl Baking<'_, '_> {
             return Ok(None);
         }
         let albedo = self.path("tAlbedoMap")?;
-        let stem = albedo.rsplit(['\\', '/']).next().unwrap_or(&albedo);
-        let source = self.source;
-        self.images
-            .made(
-                &format!("albedo color {albedo} {color:?}"),
-                &format!("{stem}.albedo"),
-                || {
-                    let map = rgba(source, &albedo)?;
-                    encode_png(&image::RgbaImage::from_fn(
-                        map.width(),
-                        map.height(),
-                        |x, y| image::Rgba(albedo_color(map.get_pixel(x, y).0, color)),
-                    ))
-                },
-            )
-            .map(Some)
+        let stem = stem_of(&albedo);
+        let map = rgba(self.source, &albedo)?;
+        let image = image::RgbaImage::from_fn(map.width(), map.height(), |x, y| {
+            image::Rgba(albedo_color(map.get_pixel(x, y).0, color))
+        });
+        Ok(Some(BakedBase {
+            key: format!("albedo color {albedo} {color:?}"),
+            stem_suffix: format!("{stem}.albedo"),
+            image,
+        }))
     }
 
     /// The image of `program`, which makes each texel of the albedo map and `map`'s texel at its
     /// place by `texel`; `key` tells its constants apart, and the image is named after the
     /// albedo map and `suffix`.
-    fn blended(
-        &mut self,
+    fn blended_image(
+        &self,
         (program, map): (&str, SecondMap),
         (key, suffix): (&str, &str),
         texel: impl Fn([u8; 4], [u8; 4]) -> [u8; 4],
-    ) -> Result<String, String> {
+    ) -> Result<BakedBase, String> {
         self.same_place(program, map)?;
         let albedo = self.path("tAlbedoMap")?;
         let second = self.path(map.slot)?;
-        let stem = albedo.rsplit(['\\', '/']).next().unwrap_or(&albedo);
-        let source = self.source;
-        self.images.made(
-            &format!("{program} {albedo} {second} {key}"),
-            &format!("{stem}.{suffix}"),
-            || {
-                let albedo = rgba(source, &albedo)?;
-                let second =
-                    rgba(source, &second).map_err(|why| format!("{} {second}: {why}", map.slot))?;
-                encode_png(&baked(&albedo, &second, texel))
-            },
-        )
+        let stem = stem_of(&albedo);
+        let albedo_img = rgba(self.source, &albedo)?;
+        let second_img =
+            rgba(self.source, &second).map_err(|why| format!("{} {second}: {why}", map.slot))?;
+        Ok(BakedBase {
+            key: format!("{program} {albedo} {second} {key}"),
+            stem_suffix: format!("{stem}.{suffix}"),
+            image: baked(&albedo_img, &second_img, texel),
+        })
     }
 
     /// `FBurnSimpleAlbedoMapAddBurnMap`'s image; `None` where every texel comes out as the
     /// albedo map's own. Refused where its blend map is read at another place than the
-    /// view-space normal, or its detail layer's factor is not 0.
-    fn burn(&mut self) -> Result<Option<String>, String> {
+    /// view-space normal.
+    fn burn_image(&self) -> Result<Option<BakedBase>, String> {
         let blend_uv = self.named.functions.get(BLEND_MAP.uv).map(String::as_str);
         if self.named.textures.contains_key(BLEND_MAP.slot) && blend_uv != Some(VIEW_NORMAL_UV) {
             return Err(format!(
@@ -478,7 +481,6 @@ impl Baking<'_, '_> {
                  so the albedo is not baked"
             ));
         }
-        self.no_detail_layer(BURN)?;
         let [r, g, b, _] = self.words("$Globals.fAlbedoColor", 1.0);
         let [kr, kg, kb, _] = self.words("CBBurnCommon.fBBlendMapColor", 1.0);
         let constants = BurnConstants {
@@ -492,7 +494,7 @@ impl Baking<'_, '_> {
         if constants.at_rest() {
             return Ok(None);
         }
-        self.blended(
+        self.blended_image(
             (BURN, BURN_MAP),
             (&format!("{constants:?}"), "burn"),
             |texel, map| burn(texel, map, &constants),
@@ -501,28 +503,27 @@ impl Baking<'_, '_> {
     }
 
     /// `FEditSimpleAlbedoMapAlphaMap`'s image.
-    fn skin(&mut self) -> Result<String, String> {
+    fn skin_image(&self) -> Result<BakedBase, String> {
         let constants = SkinConstants {
             blend_color: self.words("$Globals.fAlbedoBlendColor", 1.0),
             rate: self.words("CBBurnCommon.fBAlbedoBlendRate", 0.0)[0],
             rate2: self.words("CBBurnCommon.fBAlbedoBlendRate2", 0.0)[0],
         };
-        self.blended(
+        self.blended_image(
             (EDIT_SKIN, BLEND_MAP),
             (&format!("{constants:?}"), "skin"),
             |texel, blend| edit_skin(texel, blend, &constants),
         )
     }
 
-    /// `FAlbedoMapBlendMaxAlpha`'s image; refused where the detail layer's factor is not 0.
-    fn makeup(&mut self) -> Result<String, String> {
-        self.no_detail_layer(MAKEUP)?;
+    /// `FAlbedoMapBlendMaxAlpha`'s image.
+    fn makeup_image(&self) -> Result<BakedBase, String> {
         let [r, g, b, _] = self.words("$Globals.fAlbedoColor", 1.0);
         let constants = MakeupConstants {
             color: [r, g, b],
             blend_color: self.words("$Globals.fAlbedoBlendColor", 1.0),
         };
-        self.blended(
+        self.blended_image(
             (MAKEUP, BLEND_MAP),
             (&format!("{constants:?}"), "makeup"),
             |texel, blend| edit_makeup(texel, blend, &constants),
@@ -530,28 +531,68 @@ impl Baking<'_, '_> {
     }
 }
 
+struct BakedBase {
+    key: String,
+    stem_suffix: String,
+    image: image::RgbaImage,
+}
+
+fn stem_of(path: &str) -> &str {
+    path.rsplit(['\\', '/']).next().unwrap_or(path)
+}
+
 /// The base colour texture baked by its `FAlbedo` program where it is `FAlbedoMap` with an
 /// `fAlbedoColor` other than white, `FEditSimpleAlbedoMapAlphaMap`, `FAlbedoMapBlendMaxAlpha`,
-/// or `FBurnSimpleAlbedoMapAddBurnMap` where it does not leave every texel as it is, for a
-/// material whose states are `named`; `None` for any other. Why not where its maps do not read,
-/// or where a map is read at another place than the albedo map.
+/// or `FBurnSimpleAlbedoMapAddBurnMap` where it does not leave every texel as it is, and/or
+/// `tDDMaterialAlbedoMapEx` where `CBDDMaterialParam.fDDMaterialFactor.x` is above 0; `None` for
+/// any other. Why not where its maps do not read, or where a map is read at another place than the
+/// albedo map.
 pub(super) fn bake(
     builder: &mut Builder,
     images: &mut Images,
     source: &Source<'_>,
     named: &NamedMaterial,
 ) -> Result<Option<Index<Texture>>, String> {
-    let mut baking = Baking {
+    let baking = Baking {
         images,
         source,
         named,
     };
-    let file = match named.functions.get("FAlbedo").map(String::as_str) {
-        Some(ALBEDO_MAP) => baking.color()?,
-        Some(EDIT_SKIN) => Some(baking.skin()?),
-        Some(MAKEUP) => Some(baking.makeup()?),
-        Some(BURN) => baking.burn()?,
+    let albedo_fn = named.functions.get("FAlbedo").map(String::as_str);
+    let detail = baking.detail_layer()?;
+    let base = match albedo_fn {
+        Some(ALBEDO_MAP) => baking.color_image()?,
+        Some(EDIT_SKIN) => Some(baking.skin_image()?),
+        Some(MAKEUP) => Some(baking.makeup_image()?),
+        Some(BURN) => baking.burn_image()?,
         _ => None,
+    };
+    let file = match (base, detail) {
+        (base, Some((ex_path, factor, uv))) if albedo_fn != Some(COLOR_MASK) => {
+            let (base_key, base_stem, base_img) = if let Some(base) = base {
+                (base.key, base.stem_suffix, base.image)
+            } else {
+                let albedo = baking.path("tAlbedoMap")?;
+                let stem = stem_of(&albedo).to_owned();
+                let img = rgba(source, &albedo)?;
+                (format!("albedo {albedo}"), stem, img)
+            };
+            let key = format!("{base_key} dd_albedo {ex_path} {factor} {uv:?}");
+            let stem = format!("{base_stem}.dd_albedo");
+            Some(baking.images.made_rgba(&key, &stem, || {
+                let ex_img = rgba(source, &ex_path)
+                    .map_err(|why| format!("tDDMaterialAlbedoMapEx {ex_path}: {why}"))?;
+                Ok(material_ctrl::composite_detail_albedo(
+                    &base_img, &ex_img, factor, uv,
+                ))
+            })?)
+        }
+        (Some(base), _) => Some(
+            baking
+                .images
+                .made_rgba(&base.key, &base.stem_suffix, || Ok(base.image))?,
+        ),
+        (None, _) => None,
     };
     Ok(file.map(|file| images.texture(builder, &file)))
 }

@@ -1,12 +1,12 @@
-//! `enemy export <id> [--montage <n>] [--client <dir>] [--strict | --strict-applied] --out <dir>`:
-//! an enemy as the game draws it when it appears, with its motions, from the client's archives
-//! alone.
+//! `enemy export <id> [--montage <n>] [--erosion <idle|active>] [--client <dir>]
+//! [--strict | --strict-applied] --out <dir>`: an enemy as the game draws it when it appears,
+//! with its motions, from the client's archives alone.
 
 use crate::model::client;
 use crate::model::lookup::{self, StrictArgs};
 use crate::model::write_files;
 use crate::{Context, Failure, inputs};
-use clap::{Args, Subcommand};
+use clap::{Args, Subcommand, ValueEnum};
 use ddon_export::enemy;
 use std::io::Write;
 use std::path::PathBuf;
@@ -21,6 +21,24 @@ pub(crate) enum EnemyCommand {
     Export(ExportArgs),
 }
 
+/// `--erosion`: whether the enemy is exported in its idle or active erosion state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+pub(crate) enum ErosionArg {
+    /// Normal idle state (no erosion root scaling).
+    Idle,
+    /// Active erosion state (applies `mScaleActiveRate` or `1.14` fallback as root node scale).
+    Active,
+}
+
+impl From<ErosionArg> for enemy::ErosionState {
+    fn from(arg: ErosionArg) -> Self {
+        match arg {
+            ErosionArg::Idle => Self::Idle,
+            ErosionArg::Active => Self::Active,
+        }
+    }
+}
+
 /// `enemy export`'s arguments.
 #[derive(Args, Debug)]
 pub(crate) struct ExportArgs {
@@ -31,6 +49,10 @@ pub(crate) struct ExportArgs {
     /// and below the montage table's length.
     #[arg(long, default_value_t = 0)]
     montage: u32,
+    /// Erosion state (`idle` or `active`): `active` scales the root node by the enemy's
+    /// `mScaleActiveRate` (or `1.14` when no table overrides it).
+    #[arg(long, value_enum, default_value = "idle")]
+    erosion: ErosionArg,
     /// The client folder (its native folder or `rom`); without it, the one `DDON_CLIENT_DIR`
     /// names.
     #[arg(long)]
@@ -75,8 +97,8 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
         effect: files.effect,
         layout: files.layout,
     };
-    let exported =
-        enemy::export(&source, args.id, args.montage).map_err(|error| Failure::Refused(error.0))?;
+    let exported = enemy::export_with_erosion(&source, args.id, args.montage, args.erosion.into())
+        .map_err(|error| Failure::Refused(error.0))?;
     for line in &exported.report {
         writeln!(out, "{line}")?;
     }

@@ -22,9 +22,11 @@ mod edit_variants;
 mod export;
 mod import;
 mod invert;
+mod material_ctrl;
 mod materials;
 pub mod resolved;
 mod sidecar;
+mod surface_maps;
 mod textures;
 
 pub use colors::{MaskConstants, color_mask};
@@ -32,12 +34,13 @@ pub use detail_normal::detail_normal;
 pub use distance::{Distance, distance};
 pub use edit_colors::{
     BurnConstants, Edit, EditRead, MakeupConstants, PALETTE_ARCHIVE, PaletteVariants, ReadEdit,
-    SkinConstants, albedo_color, burn, edit_makeup, edit_skin, read_edit,
+    SkinConstants, albedo_color, burn, detail_albedo, edit_makeup, edit_skin, read_edit,
 };
 pub use edit_textures::{
     EditMap, EditTextureMap, EditTextureSource, PaletteVariantsMap, PartsDispMap, path_of,
 };
 pub use import::buffers;
+pub use material_ctrl::{BurnCommon, DdMaterialParam, MaterialCtrl, MaterialStatus, StatusPreset};
 pub use materials::{Applied, roughness};
 pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
@@ -179,6 +182,31 @@ pub fn export(
         container,
         name,
     )
+}
+
+/// Options for [`export_with_options`] and [`resolved::export_with_options`]: colour sets,
+/// character edit, enemy colour set, and runtime material status override.
+#[derive(Clone, Copy, Default)]
+pub struct ExportOptions<'s, 'a> {
+    /// The montage's colour sets, each a variant, and the set the document's own materials
+    /// hold.
+    pub colors: Option<&'s Colors<'a>>,
+    /// The character edit whose constants the materials take before any bake.
+    pub edit: Option<&'s Edit<'a>>,
+    /// An enemy montage's colour set, written into the materials' constants; empty for none.
+    pub set: &'s [MaterialColor],
+    /// Runtime `cDDMaterialCtrl` status/detail override applied before baking.
+    pub status: MaterialStatus,
+}
+
+/// Exports `source` with `options`.
+pub fn export_with_options(
+    source: &Source<'_>,
+    options: &ExportOptions<'_, '_>,
+    container: Container,
+    name: &str,
+) -> Result<Exported, ExportError> {
+    export::export_with_options(source, options, container, name)
 }
 
 /// [`export`]'s document with an enemy montage's colour set `set` written into each

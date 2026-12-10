@@ -22,6 +22,8 @@ mod font;
 mod gui_doc;
 #[cfg(feature = "gui")]
 mod gui_raster;
+#[cfg(feature = "model")]
+mod material_status_infection;
 #[cfg(feature = "document")]
 mod material_view;
 #[cfg(all(feature = "document", feature = "model"))]
