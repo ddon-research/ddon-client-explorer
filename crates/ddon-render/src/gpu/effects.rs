@@ -2,7 +2,8 @@
 //! billboard batches.
 
 use super::frame::{copy, read_back};
-use super::{COLOR, DEPTH, Renderer, SAMPLES, Target, Uploaded, now};
+use super::overlay_pipelines::{create_billboard_pipeline, create_wire_pipeline};
+use super::{Renderer, Target, Uploaded, now};
 use crate::RenderError;
 use crate::billboard::{
     BILLBOARD_BASIS_BYTES, BILLBOARD_VERTEX_BYTES, BillboardBatch, BillboardBlend, BillboardStep,
@@ -15,13 +16,10 @@ use crate::plan::{
 };
 use crate::scene::{Image, Scene};
 use crate::wire::{WIRE_VERTEX_BYTES, WireDepth, WireOverlay};
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 use wgpu::{
-    BindGroup, BindGroupLayout, BlendComponent, BlendFactor, BlendOperation, BlendState, Buffer,
-    BufferUsages, ColorTargetState, ColorWrites, CommandEncoder, CompareFunction,
-    DepthStencilState, FragmentState, MultisampleState, PipelineLayout, PrimitiveState,
-    PrimitiveTopology, RenderPass, RenderPipeline, ShaderModule, VertexBufferLayout, VertexState,
-    VertexStepMode,
+    BindGroup, BindGroupLayout, Buffer, BufferUsages, CommandEncoder, PipelineLayout, RenderPass,
+    RenderPipeline, ShaderModule,
 };
 
 /// Uploaded GPU vertex buffer for a [`WireOverlay`].
@@ -51,16 +49,47 @@ impl UploadedWire {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct TextureKey {
+    ptr: usize,
+    generation: u64,
+    len: usize,
+}
+
+impl TextureKey {
+    fn of(batch: &BillboardBatch) -> Self {
+        Self {
+            ptr: Arc::as_ptr(&batch.textures).addr(),
+            generation: batch.texture_gen,
+            len: batch.textures.len(),
+        }
+    }
+}
+
+fn count_alpha(batch: &BillboardBatch) -> usize {
+    batch
+        .billboards
+        .iter()
+        .filter(|bb| bb.blend == BillboardBlend::Alpha)
+        .count()
+}
+
 /// Uploaded GPU geometry and textures for a [`BillboardBatch`].
 pub struct UploadedBillboards {
     vertex_buffer: Buffer,
     vertex_capacity: u64,
     index_buffer: Buffer,
     index_capacity: u64,
+    basis_buffer: Buffer,
+    basis_bind_group: BindGroup,
     steps: Vec<BillboardStep>,
     default_bind_group: BindGroup,
     texture_bind_groups: Vec<BindGroup>,
-    texture_hashes: Vec<u64>,
+    texture_key: TextureKey,
+    texture_uploads: u64,
+    geometry_uploads: u64,
+    sort_eye: Option<[f32; 3]>,
+    alpha_count: usize,
 }
 
 impl UploadedBillboards {
@@ -68,6 +97,25 @@ impl UploadedBillboards {
     #[must_use]
     pub fn quad_count(&self) -> u32 {
         self.steps.iter().map(|s| s.index_count / 6).sum()
+    }
+
+    /// Number of times GPU texture bind groups have been uploaded or refreshed.
+    #[must_use]
+    pub const fn texture_uploads(&self) -> u64 {
+        self.texture_uploads
+    }
+
+    /// Number of times billboard geometry buffers have been uploaded or updated.
+    #[must_use]
+    pub const fn geometry_uploads(&self) -> u64 {
+        self.geometry_uploads
+    }
+
+    /// Whether alpha-blended billboard draw order depends on `camera` relative to the last
+    /// upload.
+    #[must_use]
+    pub fn needs_camera_resort(&self, camera: &Camera) -> bool {
+        self.alpha_count > 1 && self.sort_eye != Some(camera.eye.to_array())
     }
 
     /// Updates billboard quad geometry in-place and refreshes texture bind groups when textures change.
@@ -185,16 +233,23 @@ impl Renderer {
         if !plan.index_bytes.is_empty() {
             self.queue.write_buffer(&index_buffer, 0, &plan.index_bytes);
         }
-        let texture_hashes = hash_textures(&batch.textures);
+        let (basis_buffer, basis_bind_group) = self.create_billboard_basis();
+        let texture_key = TextureKey::of(batch);
         Ok(UploadedBillboards {
             vertex_buffer,
             vertex_capacity,
             index_buffer,
             index_capacity,
+            basis_buffer,
+            basis_bind_group,
             steps: plan.steps,
             default_bind_group,
             texture_bind_groups,
-            texture_hashes,
+            texture_key,
+            texture_uploads: 1,
+            geometry_uploads: 1,
+            sort_eye: camera.map(|c| c.eye.to_array()),
+            alpha_count: count_alpha(batch),
         })
     }
 
@@ -206,12 +261,13 @@ impl Renderer {
         batch: &BillboardBatch,
         camera: Option<&Camera>,
     ) {
-        let new_hashes = hash_textures(&batch.textures);
-        if new_hashes != uploaded.texture_hashes
+        let new_key = TextureKey::of(batch);
+        if new_key != uploaded.texture_key
             && let Ok(groups) = self.billboard_texture_bind_groups(&batch.textures)
         {
             uploaded.texture_bind_groups = groups;
-            uploaded.texture_hashes = new_hashes;
+            uploaded.texture_key = new_key;
+            uploaded.texture_uploads = uploaded.texture_uploads.saturating_add(1);
         }
         let plan = batch.plan_draws(camera);
         let v_needed = u64::try_from(plan.vertex_bytes.len()).unwrap_or(u64::MAX);
@@ -237,6 +293,9 @@ impl Renderer {
                 .write_buffer(&uploaded.index_buffer, 0, &plan.index_bytes);
         }
         uploaded.steps = plan.steps;
+        uploaded.geometry_uploads = uploaded.geometry_uploads.saturating_add(1);
+        uploaded.sort_eye = camera.map(|c| c.eye.to_array());
+        uploaded.alpha_count = count_alpha(batch);
     }
 
     fn create_rw_buffer(&self, label: &'static str, size: u64, usage: BufferUsages) -> Buffer {
@@ -277,9 +336,10 @@ impl Renderer {
             return;
         }
         let basis_bytes = pack_billboard_basis(&shot.camera);
-        let basis = self.billboard_basis_bind_group(&basis_bytes);
+        self.queue
+            .write_buffer(&billboards.basis_buffer, 0, &basis_bytes);
         let mut pass = begin_load_pass(encoder, target, "ddon-render billboards");
-        self.encode_billboards_in_pass(billboards, &basis, &mut pass);
+        self.encode_billboards_in_pass(billboards, &billboards.basis_bind_group, &mut pass);
     }
 
     /// Encodes `uploaded` and optional `overlays` into `target` in one render pass.
@@ -302,10 +362,12 @@ impl Renderer {
             shot,
         );
         let frame = self.frame(&draw_list.frame_uniform);
-        let basis_group = overlays
-            .billboards
-            .filter(|bb| !bb.steps.is_empty())
-            .map(|_| self.billboard_basis_bind_group(&pack_billboard_basis(&shot.camera)));
+        let active_billboards = overlays.billboards.filter(|bb| !bb.steps.is_empty());
+        if let Some(billboards) = active_billboards {
+            let basis_bytes = pack_billboard_basis(&shot.camera);
+            self.queue
+                .write_buffer(&billboards.basis_buffer, 0, &basis_bytes);
+        }
         let [r, g, b, a] = draw_list.background;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("ddon-render overlays"),
@@ -333,8 +395,8 @@ impl Renderer {
         pass.set_bind_group(0, &frame, &[]);
         pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
         self.encode_steps(uploaded, &draw_list, &mut pass);
-        if let (Some(billboards), Some(basis)) = (overlays.billboards, basis_group.as_ref()) {
-            self.encode_billboards_in_pass(billboards, basis, &mut pass);
+        if let Some(billboards) = active_billboards {
+            self.encode_billboards_in_pass(billboards, &billboards.basis_bind_group, &mut pass);
         }
         if let Some(wire) = overlays.wire {
             self.encode_wire_in_pass(wire, &frame, &mut pass);
@@ -586,16 +648,22 @@ impl Renderer {
         })
     }
 
-    fn billboard_basis_bind_group(&self, bytes: &[u8; BILLBOARD_BASIS_BYTES]) -> BindGroup {
-        let buffer = self.buffer_aligned(bytes, BufferUsages::UNIFORM);
-        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+    fn create_billboard_basis(&self) -> (Buffer, BindGroup) {
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("ddon-render billboard basis"),
+            size: u64::try_from(BILLBOARD_BASIS_BYTES).unwrap_or(96),
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ddon-render billboard basis"),
             layout: &self.frame_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: buffer.as_entire_binding(),
             }],
-        })
+        });
+        (buffer, bind_group)
     }
 
     fn billboard_pipeline(&self, blend: BillboardBlend) -> &RenderPipeline {
@@ -655,145 +723,4 @@ fn begin_load_pass<'a>(
         occlusion_query_set: None,
         multiview_mask: None,
     })
-}
-
-fn create_wire_pipeline(
-    device: &wgpu::Device,
-    module: &ShaderModule,
-    layout: &PipelineLayout,
-    depth: WireDepth,
-) -> RenderPipeline {
-    let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x4];
-    let compare = match depth {
-        WireDepth::Tested => CompareFunction::GreaterEqual,
-        WireDepth::Always => CompareFunction::Always,
-    };
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("ddon-render wire"),
-        layout: Some(layout),
-        vertex: VertexState {
-            module,
-            entry_point: Some("vs_wire"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(VertexBufferLayout {
-                array_stride: WIRE_VERTEX_BYTES,
-                step_mode: VertexStepMode::Vertex,
-                attributes: &attributes,
-            })],
-        },
-        primitive: PrimitiveState {
-            topology: PrimitiveTopology::LineList,
-            cull_mode: None,
-            ..PrimitiveState::default()
-        },
-        depth_stencil: Some(DepthStencilState {
-            format: DEPTH,
-            depth_write_enabled: Some(false),
-            depth_compare: Some(compare),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: MultisampleState {
-            count: SAMPLES,
-            mask: !0,
-            alpha_to_coverage_enabled: false,
-        },
-        fragment: Some(FragmentState {
-            module,
-            entry_point: Some("fs_wire"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(ColorTargetState {
-                format: COLOR,
-                blend: Some(BlendState::ALPHA_BLENDING),
-                write_mask: ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
-fn create_billboard_pipeline(
-    device: &wgpu::Device,
-    module: &ShaderModule,
-    layout: &PipelineLayout,
-    blend: BillboardBlend,
-) -> RenderPipeline {
-    let attributes = wgpu::vertex_attr_array![
-        0 => Float32x3,
-        1 => Float32x2,
-        2 => Float32x2,
-        3 => Float32x4
-    ];
-    let blend_state = match blend {
-        BillboardBlend::Alpha => BlendState::ALPHA_BLENDING,
-        BillboardBlend::Additive => BlendState {
-            color: BlendComponent {
-                src_factor: BlendFactor::SrcAlpha,
-                dst_factor: BlendFactor::One,
-                operation: BlendOperation::Add,
-            },
-            alpha: BlendComponent {
-                src_factor: BlendFactor::Zero,
-                dst_factor: BlendFactor::One,
-                operation: BlendOperation::Add,
-            },
-        },
-    };
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("ddon-render billboard"),
-        layout: Some(layout),
-        vertex: VertexState {
-            module,
-            entry_point: Some("vs_billboard"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(VertexBufferLayout {
-                array_stride: BILLBOARD_VERTEX_BYTES,
-                step_mode: VertexStepMode::Vertex,
-                attributes: &attributes,
-            })],
-        },
-        primitive: PrimitiveState {
-            topology: PrimitiveTopology::TriangleList,
-            cull_mode: None,
-            ..PrimitiveState::default()
-        },
-        depth_stencil: Some(DepthStencilState {
-            format: DEPTH,
-            depth_write_enabled: Some(false),
-            depth_compare: Some(CompareFunction::GreaterEqual),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: MultisampleState {
-            count: SAMPLES,
-            mask: !0,
-            alpha_to_coverage_enabled: false,
-        },
-        fragment: Some(FragmentState {
-            module,
-            entry_point: Some("fs_billboard"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(ColorTargetState {
-                format: COLOR,
-                blend: Some(blend_state),
-                write_mask: ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
-fn hash_textures(textures: &[Image]) -> Vec<u64> {
-    textures
-        .iter()
-        .map(|img| {
-            let mut h = DefaultHasher::new();
-            img.width.hash(&mut h);
-            img.height.hash(&mut h);
-            img.pixels.hash(&mut h);
-            h.finish()
-        })
-        .collect()
 }

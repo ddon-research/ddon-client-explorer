@@ -61,8 +61,9 @@ pub(super) fn sync_wire<'a>(
     slot.as_ref().map(|(_, u)| u)
 }
 
-/// Uploads or updates `slot` from `billboards` keyed by `Arc::as_ptr`, refreshing both
-/// camera-sorted geometry and GPU texture bind groups when `batch` changes.
+/// Uploads or updates `slot` from `billboards` keyed by `Arc::as_ptr`, refreshing
+/// camera-sorted geometry only when `batch` changes or `camera.eye` moves with multiple
+/// alpha-blended billboards.
 pub(super) fn sync_billboards<'a>(
     renderer: &Renderer,
     slot: &'a mut Option<(usize, UploadedBillboards)>,
@@ -90,7 +91,9 @@ pub(super) fn sync_billboards<'a>(
             uploaded
         };
         *slot = Some((addr, uploaded));
-    } else if let Some((_, uploaded)) = slot.as_mut() {
+    } else if let Some((_, uploaded)) = slot.as_mut()
+        && uploaded.needs_camera_resort(camera)
+    {
         uploaded.update(renderer, batch, Some(camera));
     }
     slot.as_ref().map(|(_, u)| u)

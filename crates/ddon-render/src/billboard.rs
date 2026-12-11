@@ -4,6 +4,14 @@ use crate::camera::{Bounds, Camera};
 use crate::scene::Image;
 use glam::{Vec3, Vec4};
 use std::cmp::Ordering;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
+
+static NEXT_TEXTURE_GEN: AtomicU64 = AtomicU64::new(1);
+
+fn next_texture_gen() -> u64 {
+    NEXT_TEXTURE_GEN.fetch_add(1, AtomicOrdering::Relaxed)
+}
 
 /// Size in bytes of one packed billboard vertex (`center: [f32; 3]`, `local_xy: [f32; 2]`,
 /// `uv: [f32; 2]`, `color: [f32; 4]`).
@@ -92,21 +100,42 @@ impl Billboard {
 }
 
 /// CPU-side collection of camera-facing billboards and their optional RGBA textures.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct BillboardBatch {
     /// Billboards to render.
     pub billboards: Vec<Billboard>,
     /// Optional RGBA textures referenced by [`Billboard::texture`].
-    pub textures: Vec<Image>,
+    pub textures: Arc<Vec<Image>>,
+    /// Monotonic revision tag bumped whenever [`Self::textures`] changes.
+    pub texture_gen: u64,
+}
+
+impl PartialEq for BillboardBatch {
+    fn eq(&self, other: &Self) -> bool {
+        self.billboards == other.billboards && self.textures == other.textures
+    }
 }
 
 impl BillboardBatch {
+    /// Allocates a globally unique monotonic texture revision tag for shared texture lists.
+    #[must_use]
+    pub fn next_texture_gen() -> u64 {
+        next_texture_gen()
+    }
+
     /// Creates an empty billboard batch.
     #[must_use]
-    pub const fn new() -> Self {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Creates an empty billboard batch sharing `textures` tagged with `texture_gen`.
+    #[must_use]
+    pub fn with_textures(textures: Arc<Vec<Image>>, texture_gen: u64) -> Self {
         Self {
             billboards: Vec::new(),
-            textures: Vec::new(),
+            textures,
+            texture_gen,
         }
     }
 
@@ -129,9 +158,19 @@ impl BillboardBatch {
 
     /// Appends `image` to [`Self::textures`] and returns its texture index.
     pub fn add_texture(&mut self, image: Image) -> usize {
-        let idx = self.textures.len();
-        self.textures.push(image);
+        let textures = Arc::make_mut(&mut self.textures);
+        let idx = textures.len();
+        textures.push(image);
+        self.texture_gen = next_texture_gen();
         idx
+    }
+
+    /// Replaces the texture at `index` with `image` and bumps [`Self::texture_gen`].
+    pub fn replace_texture(&mut self, index: usize, image: Image) {
+        if let Some(slot) = Arc::make_mut(&mut self.textures).get_mut(index) {
+            *slot = image;
+            self.texture_gen = next_texture_gen();
+        }
     }
 
     /// Removes all billboards while keeping uploaded texture slots intact.

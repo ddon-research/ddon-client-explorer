@@ -643,7 +643,7 @@ fn billboards_update_reuploads_textures_added_or_swapped_after_initial_upload() 
     let red = render_bb(&uploaded_bb);
     assert!(red[0] > 230 && red[1] < 20 && red[2] < 20, "red: {red:?}");
 
-    batch.textures[0] = solid_image(2, 2, [0, 0, 255, 255]);
+    batch.replace_texture(0, solid_image(2, 2, [0, 0, 255, 255]));
     uploaded_bb.update(renderer, &batch, Some(&shot.camera));
     let blue = render_bb(&uploaded_bb);
     assert!(

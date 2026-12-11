@@ -182,6 +182,12 @@ impl Resolver<'_> {
         self.route(key, Mode::Compared)
     }
 
+    /// The file of `key` and where it was found, or why it was not: reads only the chosen
+    /// entry without comparing other holders for differences.
+    pub fn read_content(&self, key: &ResourceKey) -> Lookup {
+        self.route(key, Mode::Content)
+    }
+
     /// Where the file of `key` is, or why there is none, as [`Resolver::lookup`] finds it,
     /// without reading it: an indexed entry names no differing holder.
     pub fn locate(&self, key: &ResourceKey) -> Origin {

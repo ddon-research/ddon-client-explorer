@@ -1,33 +1,58 @@
 //! `rEffectList` (`.efl`) particle emitter evaluator for [`super::build_effect_preview`].
 
 use super::{
-    Caches, DEFAULT_EFFECT_DURATION, eval_curve, eval_fade, eval_uv, hash_seed, kf_col, kf_f32,
-    pos_or, push_bb, rgba_of, seed_v3, span_f, to_f32, to_usize, v3_cm,
+    DEFAULT_EFFECT_DURATION, ResolvedAssets, eval_curve, eval_fade, eval_uv, hash_seed, kf_col,
+    kf_f32, pos_or, push_bb, rgba_of, seed_v3, span_f, to_f32, to_usize, v3_cm,
 };
-use crate::content::Records;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::effect_list::moves::MoveBase;
 use ddon_client::effect_list::particles::common::{ParticleDrawCommon, ParticlePrimCommon};
-use ddon_client::effect_list::{EffectList, Record};
+use ddon_client::effect_list::{EffectList, Header as EffectListHeader, Record};
+use ddon_client::resolve::Resolver;
 use ddon_render::BillboardBatch;
 use ddon_render::glam::Vec3;
 use std::collections::BTreeMap;
 
 const MAX_PARTICLES: usize = 48;
 
-pub(super) fn build_efl(
-    bytes: &[u8],
-    recs: Option<&Records>,
-    t: f32,
-    batch: &mut BillboardBatch,
-    caches: &mut Caches,
-) -> Result<(f32, usize), String> {
+pub(super) fn parse_efl(bytes: &[u8]) -> Result<EffectListHeader, String> {
     let EffectList::V20120306(hdr) =
         EffectList::read(bytes, Layout::Pc).map_err(|e| e.to_string())?
     else {
         return Err("rEffectList version has no layout here".to_owned());
     };
+    Ok(hdr)
+}
+
+pub(super) fn collect_efl_assets(
+    hdr: &EffectListHeader,
+    resolver: &Resolver<'_>,
+    assets: &mut ResolvedAssets,
+) {
+    let by_off: BTreeMap<u32, &Record> = hdr
+        .params
+        .records
+        .iter()
+        .map(|p| (p.offset, &p.record))
+        .collect();
+    for entry in &hdr.params.index {
+        let off = entry.particle.offset;
+        if let Some(rec) = (off != 0).then(|| by_off.get(&off)).flatten().copied()
+            && let Some(p) = extract_efl_part(off, rec)
+        {
+            assets.resolve_tex(&p.tex, resolver);
+            assets.resolve_anim(&p.anim, resolver);
+        }
+    }
+}
+
+pub(super) fn eval_efl(
+    hdr: &EffectListHeader,
+    assets: &ResolvedAssets,
+    t: f32,
+    batch: &mut BillboardBatch,
+) -> (f32, usize) {
     let fps = pos_or(hdr.base_fps, 60.0).max(1.0);
     let by_off: BTreeMap<u32, &Record> = hdr
         .params
@@ -41,11 +66,11 @@ pub(super) fn build_efl(
         by_off: &by_off,
         fps,
         t,
-        recs,
+        assets,
     };
 
     for (e_idx, entry) in hdr.params.index.iter().enumerate() {
-        let end = emit_efl_entry(e_idx, entry, &ctx, batch, caches);
+        let end = emit_efl_entry(e_idx, entry, &ctx, batch);
         max_end = max_end.max(end);
     }
 
@@ -66,7 +91,7 @@ pub(super) fn build_efl(
             );
         }
     }
-    Ok(((max_end / fps).clamp(0.5, 10.0), count))
+    ((max_end / fps).clamp(0.5, 10.0), count)
 }
 
 struct EflEvalCtx<'a> {
@@ -74,7 +99,7 @@ struct EflEvalCtx<'a> {
     by_off: &'a BTreeMap<u32, &'a Record>,
     fps: f32,
     t: f32,
-    recs: Option<&'a Records>,
+    assets: &'a ResolvedAssets,
 }
 
 fn emit_efl_entry(
@@ -82,7 +107,6 @@ fn emit_efl_entry(
     entry: &ddon_client::effect_list::Index,
     ctx: &EflEvalCtx<'_>,
     batch: &mut BillboardBatch,
-    caches: &mut Caches,
 ) -> f32 {
     let get = |off: u32| (off != 0).then(|| ctx.by_off.get(&off)).flatten().copied();
     let Some(p) =
@@ -130,7 +154,7 @@ fn emit_efl_entry(
     } else {
         ln.clamp(1, 16)
     };
-    let tex = caches.tex(&p.tex, ctx.recs, batch);
+    let tex = ctx.assets.tex_slot(&p.tex);
     let orig = jnt.map_or(Vec3::ZERO, |j| {
         v3_cm(j.ofs.0[0].0, j.ofs.0[1].0, j.ofs.0[2].0)
     });
@@ -161,7 +185,7 @@ fn emit_efl_entry(
     for b in 0..bursts {
         let age = cur_f - (wait + to_f32(b) * period);
         if age >= 0.0 && age <= span {
-            emit_efl_burst(b, age, &params, &mut emitted, ctx, batch, caches);
+            emit_efl_burst(b, age, &params, &mut emitted, ctx, batch);
         }
     }
     wait + period * to_f32(bursts.saturating_sub(1)) + span
@@ -189,7 +213,6 @@ fn emit_efl_burst(
     emitted: &mut usize,
     ctx: &EflEvalCtx<'_>,
     batch: &mut BillboardBatch,
-    caches: &mut Caches,
 ) {
     let u = (age / bp.span.max(1.0)).clamp(0.0, 1.0);
     for slot in 0..bp.set_num {
@@ -223,8 +246,7 @@ fn emit_efl_burst(
             age,
             bp.scroll,
             ctx.t,
-            ctx.recs,
-            caches,
+            ctx.assets,
         );
         push_bb(
             batch,

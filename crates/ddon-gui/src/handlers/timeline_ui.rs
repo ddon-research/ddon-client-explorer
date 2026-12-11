@@ -50,7 +50,8 @@ pub fn tab_with_3d(
         &mut state.player,
     );
     if tl.playing {
-        ui.ctx().request_repaint();
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
     }
 
     let preview = match &tl.parsed {

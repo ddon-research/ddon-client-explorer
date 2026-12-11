@@ -3,6 +3,7 @@
 mod blit;
 mod effects;
 mod frame;
+mod overlay_pipelines;
 mod upload;
 
 pub use crate::plan::{Fill, Look, Shading, ShadowProxies, View};
