@@ -41,11 +41,13 @@ A `.tex` file begins with a 16-byte `HEADER` (`TEX\0`, version `0x209d` or `0xa0
 
 ### Pixel-hash sidecar and fidelity
 
-Every PNG written by `texture --to png` writes a `<png>.json` sidecar holding the SHA-256 hash of the decoded image's little-endian width, height and RGBA bytes. When importing back with `texture --from png --like <tex>`, the explorer checks every layer's PNG against its `<png>.json` hash and against the `--like` texture's mip 0 output. If all layers match, it prints `unchanged` and returns the original `.tex` bytes identically; if any pixel changed, it prints `encoded`, inverts the channel transform, regenerates every mip level with a triangle filter, and encodes new blocks. Importing with `--from dds` prints `stored` and copies the DDS block levels directly, taking width, height, depth and mip level count from the DDS file while validating matching DXGI format, array layer count and cube-map flags.
+Every PNG written by `texture --to png` creates a `<png>.json` sidecar holding the SHA-256 hash of the decoded image's little-endian width, height and RGBA bytes. When importing back with `texture --from png --like <tex>`, the explorer checks every layer's PNG against its `<png>.json` hash and against the `--like` texture's mip 0 output. If all layers match, it prints `unchanged` and returns the original `.tex` bytes identically; if any pixel changed, it prints `encoded`, inverts the channel transform, regenerates every mip level with a triangle filter, and encodes new blocks.
+
+Importing with `--from dds` prints `stored` and copies the DDS block levels directly. It takes width, height, depth and mip level count from the DDS file while validating matching DXGI format, array layer count and cube-map flags.
 
 ### Item, equipment and skill icon decoding
 
-In the window's **Objects** pane, **Items**, **Equipment**, **Shops & Craft** and **Jobs & Skills** decode 64×64 icons on background worker threads and cache the RGBA thumbnails in memory:
+In the window's **Objects** pane, **Items**, **Equipment**, **Shops & Craft** and **Jobs & Skills** decode 64×64 icons in the background and cache the RGBA thumbnails in memory:
 
 - **Item and equipment icons:** Resolved first from `ui/00_common/Item/icon_item<NNNNNN>_ID.tex`, falling back to `ui/00_common/item/ii<NNNNNN>.arc` (or loose `ui/00_common/item/ii<NNNNNN>/*.tex`) when no standalone texture path matches.
 - **Skill and ability icons:** Resolved in **Jobs & Skills** from `ui/uGUISkill/ui/00_common/skill/skill_<NNNN>_ID.tex` and `ability_<NNNN>_ID.tex` (or matching `rTexture` archive entries).

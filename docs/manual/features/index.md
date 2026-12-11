@@ -1,6 +1,6 @@
 # Features
 
-Each modality and capability of `ddon-client-explorer`, one page each: how the explorer reads and writes its files, resolves client dependencies, exports and imports editable formats, visualises 2D, 3D and node-graph assets, plays back audio, effects and cutscenes, and checks mods before they reach the client's [archives](../../reference/glossary.md#archive).
+This section covers one capability of `ddon-client-explorer` per page: reading and writing client files, resolving dependencies, exporting and importing editable formats, visualising 2D, 3D and node-graph assets, playing back audio, effects and cutscenes, and checking mods before they reach the client's [archives](../../reference/glossary.md#archive).
 
 | Feature | Client formats and classes | What the page covers | Related guides |
 | --- | --- | --- | --- |
@@ -21,4 +21,4 @@ Each modality and capability of `ddon-client-explorer`, one page each: how the e
 | [Shaders](shaders.md) | `rShaderPackage` (`.spkg`), `rShader2` (`.mfx`) | Shader Model 3 disassembly, material-request matching, single-program replace and pack, HLSL and Naga WGSL translation, and **Inspector** constant and render-state views | [Inspect and translate shaders](../how-to/inspect-and-translate-shaders.md) |
 | [Modding and edit safety](modding-and-editing.md) | `mod.json`, staged archive entries | out-of-place `mod init`/`add`/`build`/`check`/`diff`, GUI **Changes** edit buffer with Undo/Redo and live validation, `Save Mod…`, `Build Modded Archives…`, guarded `Replace in Archive…`, **Command Palette**, and **Activity log** | [Your first edit](../tutorials/first-edit.md) |
 
-What each client format stores internally is covered by the [client data site](https://ddon-research.github.io/ddon-data-s2/); every page here links its corresponding class and format references.
+The [client data site](https://ddon-research.github.io/ddon-data-s2/) explains what each client format stores internally; every page here links the matching class and format references.

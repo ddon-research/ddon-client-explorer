@@ -16,6 +16,8 @@
 
 Starting from a stage number (`mStageNo`), the explorer reads the stage list (`scr\stage_list`, `rStageList`), matches stage names from `ui\00_message\common\stage_list`, locates the stage's `rStageInfo` in its own archive (`st<NNNN>.arc`) and walks every linked resource across the [client folder](../../reference/glossary.md#client-folder).
 
+How does a stage's dependency tree map into 3D scene layers? Arrows show how scheduler flags, collision slots and layout records assign geometry to layers.
+
 ```mermaid
 flowchart TD
   INFO["rStageInfo (stNNNN.arc)"]:::data --> SDL["Model, light & effect schedulers (.sdl)"]:::framework
@@ -25,15 +27,7 @@ flowchart TD
   SDL -->|MODE_DEFAULT clear| PROXY["shadow proxy layer"]:::application
   LOT -->|om records| OBJ["objects & object collision layers"]:::application
   SBC --> COL["scroll & effect collision layers"]:::application
-
-  classDef foundation fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b
-  classDef framework fill:#dbeafe,stroke:#1d4ed8,color:#0c1a3d
-  classDef application fill:#dcfce7,stroke:#15803d,color:#052e16
-  classDef external fill:#f1f5f9,stroke:#64748b,color:#0f172a
-  classDef data fill:#fef3c7,stroke:#b45309,color:#451a03
 ```
-
-The diagram answers how a stage's dependency tree maps into 3D scene layers; arrows show how scheduler flags, collision slots and layout records assign geometry to layers.
 
 - **Six scene layers:** Stage planning places geometry into six layers: `scenery` (scheduler units with `MODE_DEFAULT` set, transformed by `mPos`, `mAngle` and `mScale`), `shadow proxy` (scheduler units lacking `MODE_DEFAULT`), `objects` (`rLayout` object records `mrModel` transformed by `T(mPosition) · Ry · Rx · Rz · S(mScale)`), `object collision` (`mrObjCollision` `.col` shapes at each object placement), `scroll collision` (`mprScrSbc` `.sbc`) and `effect collision` (`mprEffSbc` `.sbc`).
 - **Sibling sector archives:** When a stage has sibling high-resolution sector archives beside its main archive (`<stage>_<digits>.arc`, such as `st0100_00.arc`), they are discovered automatically and sorted by sector index.
@@ -57,17 +51,17 @@ ddon-client-explorer stage import work\stage\st0100\st0100.gltf --client "$env:D
 
 - `stage deps <number>` accepts `--client <dir>`, `--json`, `--strict` (exits 1 on missing non-runtime resources) and `--strict-applied` (also exits 1 on unapplied nodes).
 - `stage export <number>` writes `<out>/st<NNNN>.gltf` (scaled `0.01` from centimetres to metres under layer root nodes `st<NNNN> <layer>`), `<out>/st<NNNN>.ddon-stage.json` and per-model/per-collision subfolders (`<folder>/<name>.gltf`, `.bin`, PNG textures and `.ddon.json` sidecars), printing `drawn`, `layer`, `not-applied` and `completeness` lines.
-- `stage import <scene.gltf> --client <rom> --client-build <build> -o <mod>` verifies every client entry's SHA-256 hash against `st<NNNN>.ddon-stage.json`, exports JSON [documents](../../reference/glossary.md#document) for layouts with moved, rotated or scaled records (`mPosition`, `mAngle`, `mScale`), copies any modified scenery, object or collision subfolder files (with `.ddon.json` for models) and writes `mod.json`. Unchanged layouts are checked in memory for byte-identical round-trip and omitted from the mod.
+- `stage import <scene.gltf> --client <rom> --client-build <build> -o <mod>` verifies every client entry's SHA-256 hash against `st<NNNN>.ddon-stage.json`, exports JSON [documents](../../reference/glossary.md#document) for layouts with moved, rotated or scaled records (`mPosition`, `mAngle`, `mScale`), copies any modified scenery, object or collision subfolder files (with `.ddon.json` for models) and writes `mod.json`. Unchanged layouts are checked in memory for byte-identical [round-trip](../../reference/glossary.md#round-trip) and omitted from the mod.
 - `stage events <number>` walks `rAIFSM` files in the stage's archives and prints `fsm`, `node`, `action`, `event`, `stage_no`, `event_no`, event register metadata (`id`, `type`, `flags`), archive status and referenced NPC IDs (`--json` for structured output).
 
 ### In the window
 
 - **Exporting and importing from Objects -> Stages:** **Export Stage glTF…** writes the same scene and sidecar bundle from the window. **Import Stage glTF…** validates the edited `st<NNNN>.gltf` and opens the **Confirm Stage Import Edits** modal listing changed vs unchanged file counts, summary lines and byte sizes before staging them into **Changes** on **Stage <N> Edit(s)**.
-- **Live placement editing in 3D:** Clicking any object placement in the **3D** viewport selects it and displays its **Picked: <name> (<layout>, record <id>)** summary, clickable file links and live **Pos (cm)**, **Rot (deg)** and **Scale** drag fields. Adjusting a value updates the GPU instanced transform immediately and stages the modified `rLayout` record into the edit buffer when the drag or edit finishes.
+- **Live placement editing in 3D:** Clicking any object placement in the **3D** viewport selects it and displays its **Picked: <name> (<layout>, record <id>)** summary, clickable file links and live **Pos (cm)**, **Rot (deg)** and **Scale** drag fields. Adjusting a value updates the 3D preview immediately and stages the modified `rLayout` record into the [edit buffer](../../reference/glossary.md#edit-buffer) when the drag or edit finishes.
 
 ## Visualisation, playback and inspection
 
-Choosing a stage in **Objects -> Stages** opens its controls and GPU-instanced **3D** viewport ([The window](../reference/window.md#the-panes)):
+Choosing a stage in **Objects -> Stages** opens its controls and **3D** viewport ([The window](../reference/window.md#the-panes)):
 
 - **Per-layer checkboxes:** Six checkboxes toggle **scenery**, **shadow proxy**, **objects**, **object collision**, **scroll collision** and **effect collision** individually, each labelled with its placement count.
 - **Sector picker and high-res sectors:** When sibling sector archives exist, the **Sectors** drop-down switches between **Base stage only**, **All sectors** and individual sectors, paired with a quick **Load High-Res Sectors** / **Base Stage Only** button.

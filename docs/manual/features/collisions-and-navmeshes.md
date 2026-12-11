@@ -1,6 +1,6 @@
 # Collisions and navigation meshes
 
-`ddon-client-explorer` reads, exports, edits, rebuilds and visualises the client's three spatial boundary formats: collision meshes ([`rCollision`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/collision-and-physics/rCollision/), `.sbc`), object collisions ([`rObjCollision`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/collision-and-physics/rObjCollision/), `.col`) and navigation meshes ([`rNavigationMesh`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/stage-and-map/rNavigationMesh/), `.nav`). Unedited files round-trip byte for byte, while edited glTF or GLB geometry automatically updates part bounds, surface normals and spatial trees on import.
+`ddon-client-explorer` reads, exports, edits, rebuilds and visualises the client's three spatial boundary formats: collision meshes ([`rCollision`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/collision-and-physics/rCollision/), `.sbc`), object collisions ([`rObjCollision`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/collision-and-physics/rObjCollision/), `.col`) and [navigation meshes](../../reference/glossary.md#navmesh) ([`rNavigationMesh`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/stage-and-map/rNavigationMesh/), `.nav`). Unedited files [round-trip](../../reference/glossary.md#round-trip) byte for byte, while edited glTF or GLB geometry automatically updates part bounds, surface normals and spatial trees on import.
 
 ## At a glance
 
@@ -14,27 +14,21 @@
 
 Each reader and writer accepts both `pc` (32-bit) and `ps4` (64-bit) [layouts](../../reference/glossary.md#layout) and checks structural limits before writing binary buffers back.
 
+How does edited collision and navigation geometry return to binary format? Arrows show the conversion path from client files through glTF editing to import verification.
+
 ```mermaid
 flowchart LR
   SRC["Client .sbc / .col / .nav"]:::data -->|export| GLTF["glTF 2.0 / GLB + extras or sidecar"]:::external
   GLTF -->|edit geometry| EDIT["3D editor (Blender)"]:::application
   EDIT -->|import unchanged| KEEP["Byte-identical original"]:::foundation
   EDIT -->|import modified| REBUILD["Rebuilt bounds, normals & BVH / quad tree"]:::framework
-
-  classDef foundation fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b
-  classDef framework fill:#dbeafe,stroke:#1d4ed8,color:#0c1a3d
-  classDef application fill:#dcfce7,stroke:#15803d,color:#052e16
-  classDef external fill:#f1f5f9,stroke:#64748b,color:#0f172a
-  classDef data fill:#fef3c7,stroke:#b45309,color:#451a03
 ```
-
-The diagram answers how edited collision and navigation geometry returns to binary format; arrows show the conversion path from client files through glTF editing to import verification.
 
 ### `rCollision` (`.sbc`)
 
 - **Per-material primitives and corner attributes:** Export creates one glTF mesh per collision part (`part_<N>`) in centimetres (`y` up) and splits each part's triangles into one primitive per collision material index. Each material gets a flat-coloured PBR material (`collision_material_<index>`) whose hues are spaced around the colour wheel by the golden ratio so adjacent material indices stay visually distinct, with its `MaterialInfo` fields (`attribute`, `attr`) stored in material `extras`. Triangle corners are unshared vertices carrying `_MATERIAL` (scalar `u16` float) and `_ATTRIBUTE` (two `u16` halves as `vec2` floats), while primitive `extras` preserve triangle order and `adjustParam` codes.
 - **Stage layer tagging:** File stems ending in `_h<digits>` are tagged in root `extras` as `scroll collision` (movement and camera), and stems ending in `_e<digits>` as `effect collision` (projectiles, aiming, effects and surface material).
-- **Automatic bounds and BVH rebuild on import:** `collision import` compares each part's triangles and material table against the original `.sbc` template. Unedited parts copy their original vertex and triangle slices unchanged; edited parts weld coincident vertex positions, recompute triangle normals where corners moved, update `vertex_index` / `triangle_index` offsets and rebuild the `NodeQuad` BVH tree and bounding volumes via `rebuild_bvh`, reporting `<N> of <M> parts updated, BVH rebuilt`.
+- **Automatic bounds and BVH rebuild on import:** `collision import` compares each part's triangles and material table against the original `.sbc` template. Unedited parts copy their original vertex and triangle slices unchanged; edited parts weld coincident vertex positions, recompute triangle normals where corners moved, update `vertex_index` / `triangle_index` offsets and rebuild the `NodeQuad` BVH tree and bounding volumes, reporting `<N> of <M> parts updated, BVH rebuilt`.
 
 ### `rObjCollision` (`.col`)
 
@@ -69,7 +63,7 @@ ddon-client-explorer navmesh import work\nav\st0100_00.glb --sidecar work\nav\st
 ### In the window
 
 - **Tree context menu and Export/Import menus:** Selecting an `rCollision`, `rObjCollision` or `rNavigationMesh` entry enables **Export glTF…** / **Export GLB…** / **Import glTF / GLB…** (for collisions) and **Export Navmesh glTF + Sidecar…** / **Export Navmesh GLB + Sidecar…** / **Import Navmesh glTF / GLB…** (for navmeshes) in the right-click context menu, the **Export** menu, the command palette (`Ctrl+Shift+P`) and the **3D** pane toolbar.
-- **Staging into the edit buffer:** Importing an edited glTF/GLB in the window compiles the `.sbc`, `.col` or `.nav` bytes immediately and stages them in **Changes**, ready for **Save Mod…**, **Build Modded Archives…** or **Replace in Archive…**.
+- **Staging into the edit buffer:** Importing an edited glTF/GLB in the window compiles the `.sbc`, `.col` or `.nav` bytes immediately and stages them in **Changes**, ready for **Save Mod…**, **Build Modded Archives…** or **Replace in Archive…** via the [edit buffer](../../reference/glossary.md#edit-buffer).
 
 ## Visualisation, playback and inspection
 
