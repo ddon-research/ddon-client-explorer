@@ -176,11 +176,17 @@ every agent; `CLAUDE.md` imports this file.
 - A round trip is checked byte for byte. A check that did not run is `unavailable`, never
   passed.
 
+## Agent workflow & Spec Kit
+
+- **Spec Kit:** multi-session features and extensions use GitHub Spec Kit under `specs/NNN-*/` (`spec.md`, `plan.md`, `tasks.md` using `.specify/templates/`, governed by `.agents/rules/speckit.md`). Never commit game files, extracted dumps, binaries, or scratch `.rs` files under `specs/`.
+- **Standalone tooling:** `.agents/hooks.json`, `.agents/scripts/agy_hook_bridge.py`, `.agents/scripts/agy_telemetry.py` (scoped dynamically to local `specs/NNN-*/`), roles (`.agents/agents/`), scoped rules (`.agents/rules/`), and skills (`.agents/skills/`) run fully self-contained in this repository. Never read from or write to `C:/ddon-dwarf-reconstructor-rust` (`agy_hook_bridge.py` refuses it).
+- **Read-only IDA lookups:** only `*-ida` role variants use IDA's MCP server; before calling `open_database`, create a private copy via `bash .agents/tools/ida/private_copy.sh <name>` and open only `target/ida/<name>/DDOORBIS.elf.i64`, never the user's GUI database.
+
 ## Never
 
 - A spell checker in the gates.
-- Python helpers or generators: an xtask command instead.
-- Project-history or research folders in the repository.
+- Python build helpers or generators: an xtask command instead (Python is limited to local agent hooks and telemetry under `.agents/`).
+- Research logs or project history inside `docs/` (`specs/NNN-*/research/` holds markdown briefs and reports only).
 - Vendored third-party sources.
 - Exact version pins.
 
