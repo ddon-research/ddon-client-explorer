@@ -92,6 +92,7 @@ pub(super) fn lay_out(
         primitive.vertex_base =
             u32::try_from(vertices.len()).map_err(|_| too_far("vertex_base"))?;
         primitive.vertex_ofs = 0;
+        primitive.index_base = 0;
         primitive.vertex_num = u16::try_from(read.count).map_err(|_| too_far("vertex_num"))?;
         primitive.index_ofs = u32::try_from(indices.len() / 2).map_err(|_| too_far("index_ofs"))?;
         primitive.index_num =
