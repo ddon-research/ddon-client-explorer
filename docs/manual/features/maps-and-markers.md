@@ -4,12 +4,12 @@
 
 ## At a glance
 
-| Capability | CLI command | Window surface | Notes |
+| Capability | GUI mode (`ddon-client-explorer-gui`) | CLI mode (`ddon-client-explorer`) | Notes |
 | --- | --- | --- | --- |
-| Map PNG export | `map export <target> [--markers] [--floor <n>] [--variant <n>] [--tile-side <px>] -o <png>` | **Export Stitched Map PNG…** in **Objects -> Maps** & **Export** menu | Stitches `mTextureNumX × mTextureNumY` tiles into one RGBA PNG |
-| Interactive map viewer | — | **Objects -> Maps** + **2D** pane | Auto-opens **2D**; floor picker, **1:1** / **Fit** zoom, pan, hover tooltips and click-to-pick |
-| Spot & point markers | `--markers` | **Markers** checkbox (**Objects**) & **Show Markers** (**2D**) | Draws centred spot labels, field point dots and `SPOT_NAME_<mMessId>` names |
-| Warp & area focus pins | — | **Show on 2D Map** in **Areas & Warps** **Details** | Projects 3D world coordinates onto the floor image and centres a target reticle |
+| Map PNG export | **Export Stitched Map PNG…** in **Objects -> Maps** & **Export** menu | `map export <target> [--markers] [--floor <n>] [--variant <n>] [--tile-side <px>] -o <png>` | Stitches `mTextureNumX × mTextureNumY` tiles into one RGBA PNG |
+| Interactive map viewer | **Objects -> Maps** + **2D** pane | — | Auto-opens **2D**; floor picker, **1:1** / **Fit** zoom, pan, hover tooltips and click-to-pick |
+| Spot & point markers | **Markers** checkbox (**Objects**) & **Show Markers** (**2D**) | `--markers` | Draws centred spot labels, field point dots and `SPOT_NAME_<mMessId>` names |
+| Warp & area focus pins | **Show on 2D Map** in **Areas & Warps** **Details** | — | Projects 3D world coordinates onto the floor image and centres a target reticle |
 
 ## Parsing, resolution and round-trip rules
 
@@ -34,9 +34,21 @@ flowchart LR
 - **World-to-map projection:** 3D world `(x, y, z)` coordinates project onto composite pixel coordinates as `(x * scale + mCenter.x, z * scale + mCenter.y)` using `uGUIMap`'s exact screen scale for stage, field or wide land maps.
 - **Partial-floor reporting:** Each floor expects `mTextureNumX * mTextureNumY` tile slots (512×512 pixels per tile by default). When the client ships only a subset of tiles for a floor grid, the viewer records a partial-floor note (`Floor <n>: <found>/<expected> client tiles present`) rather than failing.
 
-## Exporting, importing and editing
+## GUI mode
 
-### Command line
+![`ddon-client-explorer-gui` with **Objects -> Maps** selecting The White Dragon Temple (`lb000_m00`, `stage 200`) and the **2D** pane showing `lb000_m00` at `36%` zoom with `8 marks on this floor`, **Show Markers** enabled, and 8 centred spot labels](../../images/features/maps-and-markers.png)
+
+*`ddon-client-explorer-gui` inspecting The White Dragon Temple (`lb000_m00`) in **Objects -> Maps** and the **2D** pane with **Show Markers** enabled and 8 centred spot labels drawn on the stitched floor. Click the image to zoom and pan.*
+
+Selecting any map in **Objects -> Maps** switches automatically to the **2D** pane ([The window](../reference/window.md#the-panes)) and renders decoded tiles lazily to GPU textures:
+
+- **Objects -> Maps controls:** Selecting a map displays jump buttons for its linked stages (**Jump to Stage**), floor and mark counts, the **Markers** checkbox (synchronised with PNG export and the **2D** canvas), **Export Stitched Map PNG…**, and clickable resource chips for `rGUIMapSetting` and each tile texture.
+- **Floor picker and zoom:** Maps with multiple floors or variants display a **Floor** selector alongside **1:1**, **Fit** and live zoom percentage readout; dragging pans and scrolling zooms.
+- **Centred spot labels and point markers:** With **Show Markers** enabled, `rMapSpotData` spots render as centred text labels (`y + 24` offset, no dot) while `rFieldMapData` points render as dots whose labels appear on hover, selection or at zoom levels `>= 25%`. Clicking a marker shows `Picked: <name>`, its raw record fields and a clickable button to open the underlying `.msd` or `.fmd` file in **Tree**; partial-floor notes and missing-part details appear above the canvas.
+- **World-projected warp focus pins:** From **Areas & Warps** in **Details** (via **Show on 2D Map**) or **Quests** cross-links, the explorer projects the target's world coordinates onto the matching map, switches to **2D**, zooms to at least `50%`, centres the viewport and draws a labelled orange target reticle (`MapFocusPin`).
+- **Editing underlying map files:** Map PNG export is one-way for stitched images. To modify a map, export and re-import individual tile `.tex` textures via **2D** ([Export and import a texture](../how-to/export-a-texture.md)), or edit `rGUIMapSetting`, `rMapSpotData`, `rMapSpotStageList` and `rFieldMapData` records in **Text** or **Table** and stage them into **Changes** for **Build Modded Archives…**.
+
+## CLI mode
 
 ```powershell
 # Export floor 0 of stage 200 with spot and field point markers
@@ -44,25 +56,17 @@ ddon-client-explorer map export 200 --client "$env:DDON_CLIENT_DIR\rom" --marker
 
 # Export a specific floor and variant at 256 px per tile
 ddon-client-explorer map export field000_m00 --floor 0 --variant 1 --tile-side 256 --markers -o work\field000_f0v1.png
+
+# Pack and verify edited map tile textures or setting/spot documents in a mod
+ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" -o work\built
+ddon-client-explorer mod check work\mod work\built --client "$env:DDON_CLIENT_DIR\rom"
 ```
 
 - `<target>` accepts a stage number (`200`, `st0200`) or map archive name (`lb000_m00`, `field000_m00`).
 - `--floor <n>` selects `mFloorId` (defaulting to the first floor with tiles) and `--variant <n>` selects the variant suffix (defaulting to the first available variant in `0..=99`).
 - `--markers` draws field point circles and readable backdrop labels for both `rMapSpotData` spots (offset downward by `y + 24` in 512 px tile units, without a point dot) and `rFieldMapData` points (excluding wide-map-hidden points on land maps when `mDispWideMap` is false).
-- `--tile-side <px>` rescales each cell from the native 512 px tile size and scales marker positions proportionally; `--layout pc|ps4` selects the binary [layout](../../reference/glossary.md#layout) and `-o`/`--out` sets the PNG path (`<map>_floor<n>.png` by default).
-
-### In the window
-
-- **Objects -> Maps:** Selecting any map lists jump buttons for its linked stages, floor and mark counts, **Show the map in 2D**, the **Markers** checkbox (synchronised with both the live **2D** canvas and PNG export) and **Export Stitched Map PNG…**. Choosing a map switches automatically to the **2D** pane.
-- **Editing underlying map files:** Map PNG export is one-way for stitched images; export and re-import individual tile `.tex` textures via **2D** or `texture` ([Export and import a texture](../how-to/export-a-texture.md)), and edit `rGUIMapSetting`, `rMapSpotData`, `rMapSpotStageList` and `rFieldMapData` records in **Text** or **Table**.
-
-## Visualisation, playback and inspection
-
-The **2D** map viewer ([The window](../reference/window.md#the-panes)) renders decoded tiles lazily to GPU textures and provides interactive navigation:
-
-- **Floor picker and zoom:** Maps with multiple floors or variants display a **Floor** selector alongside **1:1**, **Fit** and live zoom percentage readout; dragging pans and scrolling zooms.
-- **Centred spot labels and point markers:** With **Show Markers** enabled, `rMapSpotData` spots render as centred text labels (`y + 24` offset, no dot) while `rFieldMapData` points render as dots whose labels appear on hover, selection or at zoom levels `>= 25%`. Clicking a marker shows `Picked: <name>`, its raw record fields and a clickable button to open the underlying `.msd` or `.fmd` file in **Tree**; partial-floor notes and missing-part details appear above the canvas.
-- **World-projected warp focus pins:** From **Areas & Warps** in **Details** (via **Show on 2D Map**) or **Quests** cross-links, the explorer projects the target's world coordinates onto the matching map, switches to **2D**, zooms to at least `50%`, centres the viewport and draws a labelled orange target reticle (`MapFocusPin`).
+- `--tile-side <px>` rescales each cell from the native 512 px tile size and scales marker positions proportionally; `-c`/`--client [<folder>]` selects the client folder, `--layout pc|ps4` selects the binary [layout](../../reference/glossary.md#layout) and `-o`/`--out` sets the PNG path (`<map>_floor<n>.png` by default).
+- **Building and checking mods:** Because `map export` is read-only, tile texture edits (`texture export`/`texture import`) and edited `rGUIMapSetting`, `rMapSpotData`, `rMapSpotStageList` or `rFieldMapData` [documents](../../reference/glossary.md#document) go into a mod manifest and are compiled and verified into archives with `mod build` and `mod check`.
 
 ## Limits and further reading
 

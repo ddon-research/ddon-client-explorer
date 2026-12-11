@@ -9,11 +9,13 @@ Dragon's Dogma Online stores nearly all client assets inside `.arc` [archives](.
 | Container variants | `ARC\0` (plain), `ARCC` (Blowfish-ECB enciphered), `ARCS` (64-bit resource ID lists) |
 | Compression and cipher | Zlib deflate streams per entry; Blowfish in ECB mode (little-endian 32-bit word halves per 8-byte block) on `ARCC` entry records and data |
 | Client roots | `nativePC` indexes `rom`, archives outside `rom` (such as `sa/DX9/*.arc`), and loose native files (such as `usershader/DDOShaderPackage.mfx`); `rom` indexes archives under `rom` (and resolves its parent as `native`) |
-| CLI commands | `index`, `find` (`list`), `extract`, `pack`, `replace`, `verify`, plus `--client` (`-c` on `map` and `navmesh`) and `--archive` / `--arc` for in-place asset reads |
-| GUI panes | **Tree**, **Hex**, **Fields**, **Dependencies**, plus single, multi-selection, and folder context actions |
+| GUI mode | `ddon-client-explorer-gui`: **Tree** (with class/archive/glob/search filters, **Other files**, and `* ` dirty markers), **Hex**, **Fields**, **Dependencies**, single/multi-selection/folder batch actions, and out-of-place or guarded archive patching via **Changes** |
+| CLI mode | `ddon-client-explorer`: `index`, `find` (`list`), `extract`, `pack`, `replace`, `verify`, plus `--client` (`-c` on `map` and `navmesh`) and `--archive` / `--arc` for archive-direct reads |
 | Format reference | [Archive (`.arc`)](https://ddon-research.github.io/ddon-data-s2/reference/formats/archive/), [Archives](https://ddon-research.github.io/ddon-data-s2/explanation/resources/archives/), [rArchive](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/archive-and-container/rArchive/) |
 
-The diagram below shows how the explorer resolves a client folder into an index, reads entries in place, and rebuilds byte-identical archives through extraction manifests. Arrows represent data flow from client storage through indexing or extraction back to verified `.arc` output.
+## Parsing, resolution and round-trip rules
+
+The diagram below shows how the explorer resolves a client folder into an index, reads entries in place, and rebuilds byte-identical archives through extraction manifests. Arrows represent data flow from client storage through indexing or extraction back to verified `.arc` output; node colours mark client storage and manifests (amber), indexing and verification (purple), in-place readers and output archives (green), extraction and packing commands (blue), and edited files on disk (teal).
 
 ```mermaid
 flowchart LR
@@ -27,8 +29,6 @@ flowchart LR
     Pack --> Out["Output .arc<br/>(ARC / ARCC / ARCS)"]:::application
     Out --> Verify["verify<br/>(--recompress, --entries)"]:::foundation
 ```
-
-## Parsing, resolution and round-trip rules
 
 Every `.arc` file begins with an 8-byte header holding a 4-byte magic, a `u16` version (`DATA_VERSION` = `7`), and a `u16` entry or ID count:
 
@@ -49,11 +49,25 @@ Archive [round-trip](../../reference/glossary.md#round-trip) fidelity relies on 
 - When an entry's compressed bytes differ from fresh zlib recompression, the manifest stores a `stream` object containing the uncompressed content's `sha256` and the base64-encoded deciphered `zlib` stream. During `pack`, unchanged files reuse that stored stream byte for byte; modified files are recompressed afresh.
 - Keeping every entry's `offset` preserves the original file layout, while dropping every `offset` lets `pack` lay the archive out afresh; `pack` refuses a manifest that sets `offset` on only some entries.
 
-## Exporting, importing and editing
+## GUI mode
 
-### Command line
+![Tree pane expanded to wp300014.mod in character_edit.arc with the Hex pane displaying decoded MOD bytes](../../images/features/archives-and-containers.png)
 
-Use `index` and `find` (aliased as `list`) to inspect what archives hold before extracting anything:
+*The **Tree** pane on the left with `obj` expanded, and the **Hex** pane on the right displaying decoded `MOD` bytes (`36656 stored bytes, 77856 decoded bytes in character_edit.arc`) for `obj/wp/wp300/wp300014/model/wp300014.mod`. Click the screenshot to open it in a pan-and-zoom lightbox; double-click to reset the fit.*
+
+In `ddon-client-explorer-gui`, the **Tree** pane and raw inspection tabs browse, decode, and extract archive contents without modifying the client folder:
+
+- **Opening and finding:** Use **Open client folder** (`Ctrl+O`), **Open archive** (`Ctrl+Shift+O`), drag-and-drop, or `DDON_CLIENT_DIR` to load a client folder or single `.arc`. Narrow the **Tree** (`Alt+1`) with **Class** and **Archive** drop-downs, **Glob** patterns (such as `**/*.mod`), and **Search** substrings (with an inline `×` clear button). Tick **Other files** to include unrecognised extensions (`.dds`, `.txt`, `.tags`, `.wmv`, `.hlp`) for raw extraction, or click **Search content…** (`Ctrl+Shift+F`) to search indexed game text and enriched names across archives. **Back** (`Alt+Left`) and **Forward** (`Alt+Right`) step through recent selections.
+- **Viewing and inspecting:** Every selected archive entry or loose file opens three raw panes in [the window](../reference/window.md#the-panes):
+  - **Hex** (`Alt+8`): displays stored and decoded byte sizes and the containing archive, paged hex and ASCII output, **Previous page** / **Next page** controls, and an **Offset** box with **Jump** (`Enter`).
+  - **Fields** (`Alt+7`): pairs PC and PS4 schema field tables side by side (`record`, `field`, `kind`, `offset`, `width`, `PS4 offset`, `PS4 width`) with a live **Filter** box matching `record, field or kind`.
+  - **Dependencies** (`Alt+9`): expands the selected resource's dependency tree (`+ `) and provides clickable buttons that jump straight to resolved archive or loose entries.
+- **Inline editing:** Edits staged from **Text**, **Table**, **2D**, **3D**, **Sound**, or **Inspector** mark modified archive records with a `* ` prefix in **Tree** and queue them in the in-memory edit buffer.
+- **Interactive export, import and staging:** Use `Ctrl+Click` or `Shift+Click` to select multiple entries, then right-click an entry, multi-selection, or folder to run **Extract Raw…**, **Extract Selected Raw…** / **Extract Folder Raw…**, **Batch Export Selected JSON…** / **Batch Export Folder JSON…**, **Batch Export Selected YAML…** / **Batch Export Folder YAML…**, **Batch Export Selected PNG…** / **Batch Export Folder PNG…**, or **Batch Export Selected WAV…** / **Batch Export Folder WAV…**. To write changes out, use **Save Mod…** or **Build Modded Archives…** in **Changes** (`Alt+C`), or confirm **Replace in Archive…** for a single guarded archive update.
+
+## CLI mode
+
+Use `index` and `find` (aliased as `list`) in `ddon-client-explorer` to inspect archives before extracting anything:
 
 ```powershell
 ddon-client-explorer index --cache work\client.idx --rescan
@@ -62,7 +76,7 @@ ddon-client-explorer find "**/*.mod" --class rModel --archive "stage/*" --limit 
 
 `find` filters by optional entry glob or substring, `--class` (DTI class name, extension, or hex [type id](../../reference/glossary.md#type-id)), `--archive` glob or substring, and `--limit`, printing `<archive>\t<entry>\t<class>\t<size>`.
 
-Many asset conversion commands (`model export`, `texture`, `font export`, `sound`, `motion export`, `camera export`, `navmesh export`, `navmesh import --like`) read archive entries directly in place when given `--client [<dir>]` (or `-c` on `navmesh` and `map`) and `--archive <arc>` (or `--arc <arc>` on `model export`) without extracting first:
+Many asset conversion commands (`model export`, `render`, `texture`, `font export`, `sound`, `motion export`, `camera export`, `map export`, `navmesh export`, `navmesh import --like`) read archive entries directly in place when given `--client [<dir>]` (or `-c` on `map` and `navmesh`) and `--archive <arc>` (or `--arc <arc>` on `model export` and `render`) without extracting first:
 
 ```powershell
 ddon-client-explorer texture "ui/00_icon/item00_ID.tex" --to png --client --archive "rom/ui/ui_icon.arc" -o work\icons
@@ -82,24 +96,17 @@ Passing `--filter <glob>` to `extract` writes only matching entries and omits `<
 ddon-client-explorer verify "$env:DDON_CLIENT_DIR" --layout pc --recompress --entries
 ```
 
-`--recompress` tests whether each entry's zlib stream recompresses identically (`kept` reports streams that differ), and `--entries` decodes and re-encodes every archive entry by its [class](../../reference/glossary.md#class).
+`--recompress` tests whether each entry's zlib stream recompresses identically (`kept` reports streams that differ), and `--entries` decodes and re-encodes every archive entry by its [class](../../reference/glossary.md#class). For multi-file mod packaging instead of manual `extract` and `pack`, use `mod init`, `mod add`, `mod build`, and `mod check`.
 
-### Graphical interface
-
-In `ddon-client-explorer-gui`, the **Tree** pane organises all class-known archived and loose entries by path:
-
-- **Filters**: narrow records by **Class**, **Archive**, **Glob** pattern, and **Search** substring (with an inline `×` clear button).
-- **Other files**: tick **Other files** to include unrecognised extensions (`.dds`, `.txt`, `.tags`, `.wmv`, `.hlp`) in the tree for raw extraction.
-- **Dirty indicator**: records staged in the in-memory edit buffer display a `* ` prefix before their filename.
-- **Batch context actions**: `Ctrl+Click` or `Shift+Click` to select multiple entries, then right-click a selection or folder to run **Extract Raw…**, **Extract Selected Raw…** / **Extract Folder Raw…**, **Batch Export Selected JSON…** / **Batch Export Folder JSON…**, **Batch Export Selected YAML…** / **Batch Export Folder YAML…**, **Batch Export Selected PNG…** / **Batch Export Folder PNG…**, or **Batch Export Selected WAV…** / **Batch Export Folder WAV…**.
-
-## Visualisation, playback and inspection
-
-Three raw inspection panes accompany every selected archive entry or loose file in [the window](../reference/window.md#the-panes):
-
-- **Hex**: displays stored and decoded byte sizes and the containing archive, paged hex and ASCII output, **Previous page** / **Next page** controls, and an **Offset** box with **Jump** (`Enter`) to seek to a hex offset.
-- **Fields**: pairs PC and PS4 schema field tables side by side (`record`, `field`, `kind`, `offset`, `width`, `PS4 offset`, `PS4 width`) with a live **Filter** box matching `record, field or kind`.
-- **Dependencies**: expands the selected resource's dependency tree (`+ `) and provides clickable buttons that jump straight to resolved archive or loose entries.
+| Command | Key flags and options | Purpose |
+| --- | --- | --- |
+| `index` | `--dir <dir>` (`--client`), `--cache <file>`, `--rescan` | Index archives and print extension counts |
+| `find` (`list`) | `[<pattern>]`, `--class <name>`, `--archive <glob>`, `--client <dir>` (`--dir`, `--rom`), `--limit <n>`, `--no-cache`, `--rescan` | Search the archive index for matching entries |
+| `extract` | `<rom\|arc> <out>`, `--filter <glob>` | Inflate entries to disk and write `<archive>.arc.json` |
+| `pack` | `<folder>`, `--manifest <arc.json>`, `-o <arc>` | Rebuild an archive from extracted files and its manifest |
+| `replace` | `<arc> <entry> <file>`, `-o <arc>` | Write a copy of an archive with one entry replaced |
+| `verify` | `<folder>`, `--layout pc\|ps4`, `--recompress`, `--entries` | Check round-trip fidelity across loose files and archives |
+| Global / archive-direct | `--client-build <build>`, `--client [<dir>]` (`-c`), `--archive <arc>` (`--arc`) | Enforce build match and read archived entries in place |
 
 ## Limits and further reading
 
