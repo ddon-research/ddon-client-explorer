@@ -4,13 +4,13 @@
 
 ## At a glance
 
-| Capability | CLI command | Window surface | Notes |
+| Capability | GUI mode (`ddon-client-explorer-gui`) | CLI mode (`ddon-client-explorer`) | Notes |
 | --- | --- | --- | --- |
-| Dependency tree | `stage deps <number>` | **Objects -> Stages** (`completeness` & collapsible skip lists) | Separates missing geometry from auxiliary non-geometry & deferred entries |
-| Stage 3D export | `stage export <number> -o <dir>` | **Export Stage glTF…** in **Objects -> Stages** & **3D** | Exports per-layer glTF scene (`st<NNNN>.gltf`) + `st<NNNN>.ddon-stage.json` [sidecar](../../reference/glossary.md#sidecar) |
-| Stage 3D import | `stage import <scene.gltf> --client <rom> --client-build <build> -o <mod>` | **Import Stage glTF…** -> **Confirm Stage Import Edits** modal | Stages moved `.lot` placements plus edited models and collisions |
-| Stage events | `stage events <number> [--json]` | — | Walks stage `rAIFSM` trees and joins against the event register & archive index |
-| Interactive 3D inspection | — | **Objects -> Stages** + **3D** pane | Layer toggles, **Sectors** / **Load High-Res Sectors**, **Load object layouts**, **Zone bounds**, **Day** / **Night** lights, live **Pos (cm)** / **Rot (deg)** / **Scale** editing |
+| Dependency tree | **Objects -> Stages** (`completeness` & collapsible skip lists) | `stage deps <number>` | Separates missing geometry from auxiliary non-geometry & deferred entries |
+| Stage 3D export | **Export Stage glTF…** in **Objects -> Stages** & **Export glTF + Sidecar…** in **3D** | `stage export <number> -o <dir>` | Exports per-layer glTF scene (`st<NNNN>.gltf`) + `st<NNNN>.ddon-stage.json` [sidecar](../../reference/glossary.md#sidecar) |
+| Stage 3D import & mod build | **Import Stage glTF…** -> **Confirm Stage Import Edits** modal | `stage import <scene.gltf> --client <rom> --client-build <build> -o <mod>`, `mod build`, `mod check` | Stages moved `.lot` placements plus edited models and collisions |
+| Stage events | — | `stage events <number> [--json]` | Walks stage `rAIFSM` trees and joins against the event register & archive index |
+| Interactive 3D inspection | **Objects -> Stages** + **3D** pane | — | Layer checkboxes, **Sectors** / **Load High-Res Sectors**, **Load object layouts**, **Zone bounds**, **Day** / **Night** lights, live **Pos (cm)** / **Rot (deg)** / **Scale** editing |
 
 ## Parsing, resolution and round-trip rules
 
@@ -35,9 +35,20 @@ flowchart TD
 - **Separated missing-file vs auxiliary non-geometry counts:** Auxiliary non-geometry slots (`mrCollision*`, `mrSoundRequest`, `mrEffectProvider`, `mrMotionList`, `rNavigationMesh`, `rZone`, `rWeather*`, `mpGrass`, `OmResource` and non-model scheduler units) and deferred gameplay records (`npc`, `enemy`, `quest flag`) are counted separately from true missing geometry or layout files so [completeness](../../reference/glossary.md#completeness) stays accurate.
 - **Parts layouts:** Layouts under `scr\pd\` (`parts_layouts`) depend on run-time `mPartsOffset` spacing computed when the stage builds; `stage export` draws them without that offset, logs `not-applied\tgroup offset`, and `stage import` refuses moves inside them.
 
-## Exporting, importing and editing
+## GUI mode
 
-### Command line
+![`ddon-client-explorer-gui` with **Objects -> Stages** selecting Craft Room (202, Hidell Plains), layer checkboxes enabled for `scenery 4` and `objects 50`, and the **3D** pane rendering `stage 202: 54 places drawn (38 unique meshes)` in **Shaded** **Day** mode](../../images/features/stages-and-layouts.png)
+
+*`ddon-client-explorer-gui` viewing Craft Room (`stage 202`) from **Objects -> Stages** with `scenery 4` and `objects 50` checked and the **3D** pane in **Shaded** **Day** mode showing `54 places drawn`. Click the image to zoom and pan.*
+
+Choosing a stage in **Objects -> Stages** loads its dependency breakdown and opens the interactive **3D** viewport ([The window](../reference/window.md#the-panes)):
+
+- **Per-layer checkboxes and filters:** Six checkboxes toggle **scenery**, **shadow proxy**, **objects**, **object collision**, **scroll collision** and **effect collision** individually, each labelled with its placement count. When sibling sector archives exist, the **Sectors** drop-down switches between **Base stage only**, **All sectors** and individual sectors, paired with a quick **Load High-Res Sectors** / **Base Stage Only** button. Heavy stages with more than 16 layout files defer layout parsing until needed; clicking **Load object layouts (<N>)** resolves and draws them in the background without blocking initial scenery display, while **Layout** filters placements to a single `.lot` file.
+- **Completeness, cross-links and viewport controls:** The left details panel reports `completeness`, collapsible **<N> parts missing or not applied** and **Auxiliary & deferred details (<N>)** sections, **Jump to Map**, **Start positions (`rStartPos`)** and **Warp locations (`rWarpLocation`)**. In the **3D** toolbar, **Zone bounds** renders `rZone` boundary shapes as a depth-tested wireframe overlay, **Day** / **Night** switches extracted scheduler lights under **Lit** or **Shaded** mode, **Interior 2-sided** overrides single-sided backface culling on indoor faces, **Frame selection** (`Shift+F`) frames the picked placement and **Save 3D Screenshot PNG…** captures the viewport.
+- **Live placement editing in 3D:** Clicking any object placement in the **3D** viewport selects it and displays its **Picked: <name> (<layout>, record <id>)** summary, clickable file links and live **Pos (cm)**, **Rot (deg)** and **Scale** drag fields. Adjusting a value updates the 3D preview immediately and stages the modified `rLayout` record into the [edit buffer](../../reference/glossary.md#edit-buffer) when the drag or edit finishes.
+- **Exporting and importing stage glTF scenes:** **Export Stage glTF…** (or **Export glTF + Sidecar…** in the **3D** toolbar) writes the layered glTF scene and sidecar bundle. **Import Stage glTF…** validates the edited `st<NNNN>.gltf` and opens the **Confirm Stage Import Edits** modal listing changed vs unchanged file counts, summary lines and byte sizes before staging them into **Changes** on **Stage <N> Edit(s)**.
+
+## CLI mode
 
 ```powershell
 # Inspect dependencies or FSM event calls
@@ -47,26 +58,17 @@ ddon-client-explorer stage events 100 --json
 # Export stage 100, edit in Blender, and import back as a mod
 ddon-client-explorer stage export 100 --out work\stage\st0100
 ddon-client-explorer stage import work\stage\st0100\st0100.gltf --client "$env:DDON_CLIENT_DIR\rom" --client-build 02030004 -o work\mod
+
+# Build and verify modded client archives
+ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" -o work\built
+ddon-client-explorer mod check work\mod work\built --client "$env:DDON_CLIENT_DIR\rom"
 ```
 
 - `stage deps <number>` accepts `--client <dir>`, `--json`, `--strict` (exits 1 on missing non-runtime resources) and `--strict-applied` (also exits 1 on unapplied nodes).
-- `stage export <number>` writes `<out>/st<NNNN>.gltf` (scaled `0.01` from centimetres to metres under layer root nodes `st<NNNN> <layer>`), `<out>/st<NNNN>.ddon-stage.json` and per-model/per-collision subfolders (`<folder>/<name>.gltf`, `.bin`, PNG textures and `.ddon.json` sidecars), printing `drawn`, `layer`, `not-applied` and `completeness` lines.
-- `stage import <scene.gltf> --client <rom> --client-build <build> -o <mod>` verifies every client entry's SHA-256 hash against `st<NNNN>.ddon-stage.json`, exports JSON [documents](../../reference/glossary.md#document) for layouts with moved, rotated or scaled records (`mPosition`, `mAngle`, `mScale`), copies any modified scenery, object or collision subfolder files (with `.ddon.json` for models) and writes `mod.json`. Unchanged layouts are checked in memory for byte-identical [round-trip](../../reference/glossary.md#round-trip) and omitted from the mod.
 - `stage events <number>` walks `rAIFSM` files in the stage's archives and prints `fsm`, `node`, `action`, `event`, `stage_no`, `event_no`, event register metadata (`id`, `type`, `flags`), archive status and referenced NPC IDs (`--json` for structured output).
-
-### In the window
-
-- **Exporting and importing from Objects -> Stages:** **Export Stage glTF…** writes the same scene and sidecar bundle from the window. **Import Stage glTF…** validates the edited `st<NNNN>.gltf` and opens the **Confirm Stage Import Edits** modal listing changed vs unchanged file counts, summary lines and byte sizes before staging them into **Changes** on **Stage <N> Edit(s)**.
-- **Live placement editing in 3D:** Clicking any object placement in the **3D** viewport selects it and displays its **Picked: <name> (<layout>, record <id>)** summary, clickable file links and live **Pos (cm)**, **Rot (deg)** and **Scale** drag fields. Adjusting a value updates the 3D preview immediately and stages the modified `rLayout` record into the [edit buffer](../../reference/glossary.md#edit-buffer) when the drag or edit finishes.
-
-## Visualisation, playback and inspection
-
-Choosing a stage in **Objects -> Stages** opens its controls and **3D** viewport ([The window](../reference/window.md#the-panes)):
-
-- **Per-layer checkboxes:** Six checkboxes toggle **scenery**, **shadow proxy**, **objects**, **object collision**, **scroll collision** and **effect collision** individually, each labelled with its placement count.
-- **Sector picker and high-res sectors:** When sibling sector archives exist, the **Sectors** drop-down switches between **Base stage only**, **All sectors** and individual sectors, paired with a quick **Load High-Res Sectors** / **Base Stage Only** button.
-- **On-demand layout loading:** Heavy stages with more than 16 layout files defer layout parsing until needed; clicking **Load object layouts (<N>)** resolves and draws them in the background without blocking initial scenery display. **Layout** filters placements to a single `.lot` file.
-- **Viewport overlays and lighting:** In the **3D** toolbar, **Zone bounds** renders `rZone` boundary shapes as a depth-tested wireframe overlay, **Day** / **Night** switches extracted scheduler lights under **Lit** or **Shaded** mode, **Interior 2-sided** overrides single-sided backface culling on indoor faces, **Frame selection** (`Shift+F`) frames the picked placement and **completeness** plus collapsible **<N> parts missing or not applied** and **Auxiliary & deferred details (<N>)** sections report resolution status.
+- `stage export <number>` accepts `--client <dir>`, `--strict` / `--strict-applied` and `-o`/`--out`. It writes `<out>/st<NNNN>.gltf` (scaled `0.01` from centimetres to metres under layer root nodes `st<NNNN> <layer>`), `<out>/st<NNNN>.ddon-stage.json` and per-model/per-collision subfolders (`<folder>/<name>.gltf`, `.bin`, PNG textures and `.ddon.json` sidecars), printing `drawn`, `layer`, `not-applied` and `completeness` lines.
+- `stage import <scene.gltf> --client <rom> --client-build <build> -o <mod>` verifies every client entry's SHA-256 hash against `st<NNNN>.ddon-stage.json`, exports JSON [documents](../../reference/glossary.md#document) for layouts with moved, rotated or scaled records (`mPosition`, `mAngle`, `mScale`), copies any modified scenery, object or collision subfolder files (with `.ddon.json` for models) and writes `mod.json`. Unchanged layouts are checked in memory for byte-identical [round-trip](../../reference/glossary.md#round-trip) and omitted from the mod.
+- **Building and checking mods:** Run `mod build` on the output `<mod>` folder to compile the changed layouts, models and collisions back into modded client archives, and run `mod check` to confirm every built entry reads back within tolerances and unchanged entries stay byte-identical.
 
 ## Limits and further reading
 
