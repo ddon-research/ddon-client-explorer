@@ -8,12 +8,14 @@
 | --- | --- |
 | Resource classes | `rShaderPackage` (`.spkg`) and `rShader2` (`.mfx`, e.g. `usershader/DDOShaderPackage.mfx`) |
 | Program stages | Vertex (`vs`, `.vso`), pixel (`ps`, `.pso`), and geometry (`gs`, `.gso`) token streams |
-| CLI commands | `shader extract`, `shader replace`, `shader pack`, `shader hlsl`, `shader naga`, `shader source`, `shader programs` |
 | External compiler | Optional `fxc.exe` (`--fxc <path>` or on `PATH`) for `.asm` disassembly and compile-back verification |
-| GUI pane | **Inspector** (`.spkg` program table, `D3DXSHADER_CONSTANTTABLE`, **HLSL** / **WGSL** tabs, package actions; `.mfx` techniques, passes, constant buffers) |
+| GUI mode | `ddon-client-explorer-gui`: **Inspector** (`.spkg` stage filters, program table, `D3DXSHADER_CONSTANTTABLE`, **HLSL** / **WGSL** tabs, **Extract Programs…**, **Replace Program…**, **Pack Folder…**; `.mfx` techniques, passes, and constant buffers), plus **Export HLSL…** / **Export WGSL…** |
+| CLI mode | `ddon-client-explorer`: `shader extract`, `shader replace`, `shader pack`, `shader hlsl`, `shader naga`, `shader source`, `shader programs` |
 | Format reference | [Shaders](https://ddon-research.github.io/ddon-data-s2/explanation/architecture/rendering/shaders/), [rMaterial](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/texture-and-material/rMaterial/) |
 
-The diagram below answers how `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation and repacking. Arrows show data flow from binary shader resources to source outputs or patched packages; node colours mark shader binaries (amber), CLI extraction and packing steps (blue) and translated source outputs (green).
+## Parsing, resolution and round-trip rules
+
+The diagram below answers how `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation and repacking. Arrows show data flow from binary shader resources to source outputs or patched packages; node colours mark shader binaries (amber), CLI extraction and packing steps (blue), and translated source outputs (green).
 
 ```mermaid
 flowchart LR
@@ -25,8 +27,6 @@ flowchart LR
     Extract --> Replace["shader replace /<br/>shader pack"]:::framework
     Replace --> Patched["Patched .spkg"]:::data
 ```
-
-## Parsing, resolution and round-trip rules
 
 The explorer separates shader assets into two complementary classes:
 
@@ -41,9 +41,22 @@ When extracting or replacing programs:
 - `shader hlsl` decompiles programs to HLSL; when `fxc.exe` is present, it compiles each generated HLSL file back with row-major packing and records in `hlsl.json` whether the result is `byte_identical`, `instruction_identical`, `differs`, `compile_failed`, or `refused`.
 - `shader naga` translates vertex and pixel programs into naga modules, validates them with naga's validator, and optionally writes validated `.wgsl` files.
 
-## Exporting, importing and editing
+## GUI mode
 
-### Command line
+![Inspector pane showing launcher.spkg rShaderPackage programs, D3DXSHADER_CONSTANTTABLE, and decompiled HLSL source](../../images/features/shaders.png)
+
+*The **Inspector** pane open on `sa/DX9/launcher/sc/DX9/launcher.spkg` showing `rShaderPackage` (36 programs, 25 shaders, 9 input layouts), stage filters, the program table, the collapsible `D3DXSHADER_CONSTANTTABLE` block, and decompiled **HLSL** output. Click the screenshot to open it in a pan-and-zoom lightbox; double-click to reset the fit.*
+
+In `ddon-client-explorer-gui`, selecting an `rShaderPackage` or `rShader2` entry opens its interactive shader view in **Inspector** (`Alt+I`):
+
+- **Opening and finding:** Open `nativePC` (to index loose `usershader/DDOShaderPackage.mfx` and `sa/DX9/*.arc` packages alongside `rom`) or `rom`, and filter **Tree** (`Alt+1`) by **Class** (`rShaderPackage` or `rShader2`) or **Glob** (`**/*.spkg`, `**/*.mfx`). For `.spkg` packages in **Inspector**, narrow the program table with **All**, **VS**, **PS**, or **GS** stage toggles and the **Filter** box (matching target, index, or CRC). For `.mfx` files, use **Technique filter** to narrow the scrollable technique list.
+- **Viewing and inspecting:**
+  - **`rShaderPackage` (`.spkg`):** The program table lists **Index**, **Stage**, **Target**, **Offset**, **Size**, **Regs**, and **CTAB** constant count. Selecting a program expands its `D3DXSHADER_CONSTANTTABLE` (`Name`, `RegSet`, `Index`, `Count`, `Type`, `Shape`, target, creator, flags) and switches between **HLSL** and **WGSL** tabs with **Copy shader source**, or displays an inline refusal banner if an instruction or construct is unsupported.
+  - **`rShader2` (`.mfx`):** Shows object kind counts, a scrollable technique list (noting segmented techniques), a **Pass / Type / VS / PS / Blend / Rasterizer / DepthStencil** grid for the selected technique, and collapsible **Constant Buffers** listing word counts and variable names.
+- **Inline editing:** In **Inspector** for `.spkg`, **Replace Program…** swaps a single shader stage bytecode stream and **Pack Folder…** repacks an extracted program folder, staging the updated `.spkg` bytes directly into the in-memory edit buffer for review in **Changes** (`Alt+C`).
+- **Interactive export, import and staging:** Use **Extract Programs…** in **Inspector** to write `<index>_<vs|ps|gs>_<offset>.<vso|pso|gso>` files and `programs.json` to disk, or run **Export HLSL…** and (for `.spkg`) **Export WGSL…** from **Text**, the **Tree** context menu, the **Export** menu, or the **Command Palette** (`Ctrl+Shift+P`).
+
+## CLI mode
 
 Extract every program and `programs.json` from a shader package, with optional `fxc /dumpbin` disassembly (`.asm`) and client material matching:
 
@@ -72,24 +85,17 @@ ddon-client-explorer shader source "$env:DDON_CLIENT_DIR\usershader\DDOShaderPac
 ddon-client-explorer shader programs "$env:DDON_CLIENT_DIR\usershader\DDOShaderPackage.mfx" --package work\files\pkg.spkg -o work\mfx_programs
 ```
 
-### In the window
+`shader` subcommands take local `.spkg` and `.mfx` files (`shader extract` accepts `--client [<dir>]` to match archived `rMaterial` requests into `programs.json`); extract archived `.spkg` files first with `extract`, and add extracted folders containing `programs.json` via `mod add --file <dir>` so `mod build` packs them into patched archives verified by `mod check` or `verify`.
 
-Selecting an `rShaderPackage` or `rShader2` file opens its dedicated view in the **Inspector** pane (alongside **Text** JSON/YAML export and raw extraction):
-
-- **For `.spkg` packages**: **Extract Programs…**, **Replace Program…**, and **Pack Folder…** buttons run extraction or stage replacement/packed package bytes directly into the in-memory edit buffer.
-- **For `.spkg` and `.mfx`**: **Export HLSL…** and (for `.spkg`) **Export WGSL…** are available from **Text**, the **Tree** context menu, the **Export** menu, and the command palette.
-
-## Visualisation, playback and inspection
-
-In **Inspector**, shader packages and effect files present structured interactive views:
-
-- **`rShaderPackage` (`.spkg`)**:
-  - **Stage filters**: toggle **All**, **VS**, **PS**, or **GS** and filter by target, index, or CRC in the **Filter** box.
-  - **Program table**: lists **Index**, **Stage**, **Target**, **Offset**, **Size**, **Regs**, and **CTAB** constant count.
-  - **Constant table**: expands `D3DXSHADER_CONSTANTTABLE` (`Name`, `RegSet`, `Index`, `Count`, `Type`, `Shape`, target, creator, flags).
-  - **HLSL / WGSL tabs**: switches between decompiled HLSL and naga-validated WGSL with a **Copy shader source** button, or displays a translation refusal banner if an instruction or construct is unsupported.
-- **`rShader2` (`.mfx`)**:
-  - Displays object kind counts, a **Technique filter**, a scrollable technique list (noting segmented techniques), a **Pass / Type / VS / PS / Blend / Rasterizer / DepthStencil** grid for the chosen technique, and collapsible **Constant Buffers** listing word counts and variable names.
+| Command | Key flags and options | Purpose |
+| --- | --- | --- |
+| `shader extract` | `<spkg> -o <dir>`, `--disasm`, `--fxc <path>`, `--layout pc\|ps4`, `--client [<dir>]` | Write per-stage program files and `programs.json` |
+| `shader replace` | `<spkg> <index> <file> -o <spkg>`, `--layout pc\|ps4` | Replace one program stream and update package offsets |
+| `shader pack` | `<spkg> <dir> -o <spkg>`, `--layout pc\|ps4` | Rebuild a `.spkg` from an extracted folder and `programs.json` |
+| `shader hlsl` | `<spkg> -o <dir>`, `--program <n>`, `--fxc <path>`, `--layout pc\|ps4` | Decompile programs to HLSL and optionally verify with `fxc` |
+| `shader naga` | `<spkg>`, `-o <dir>`, `--layout pc\|ps4` | Translate and validate vertex/pixel programs as WGSL |
+| `shader source` | `<effect> -o <hlsl>`, `--dialect tree\|d3d9`, `--layout pc\|ps4` | Write `.mfx` effect structs and functions as HLSL |
+| `shader programs` | `<effect> -o <dir>`, `--fxc <path>`, `--package <spkg>`, `--layout pc\|ps4` | Emit `.mfx` pass stage HLSL and match against a `.spkg` |
 
 ## Limits and further reading
 
