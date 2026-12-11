@@ -39,6 +39,6 @@
 
 ## Phase 5: Wave 4 — Technical Editor Review & Final Verification
 
-- [ ] T023 [P] [US3] Run `ddon-editor` technical edit on `features/{index,archives-and-containers,documents-tables-and-text,models-and-materials,textures-and-icons,fonts,motions-and-cameras,collisions-and-navmeshes,stages-and-layouts}.md` (`edit/docs-part-1`)
-- [ ] T024 [P] [US3] Run `ddon-editor` technical edit on `features/{maps-and-markers,npcs-enemies-and-items,sound-and-music,gui-screens,visual-effects,events-cutscenes-and-dialogue,shaders,modding-and-editing}.md` + `docs/{index,manual/index,about/writing,reference/glossary}.md` (`edit/docs-part-2`)
-- [ ] T025 Merge editor branches, verify `cargo xtask site --data-docs D:\ddon-data-s2\docs`, `zensical build --strict --clean`, `cargo xtask lint`, built HTML assets, push signed `main`, and verify GitHub Actions `docs` deploy
+- [x] T023 [P] [US3] Run `ddon-editor` technical edit on `features/{index,archives-and-containers,documents-tables-and-text,models-and-materials,textures-and-icons,fonts,motions-and-cameras,collisions-and-navmeshes,stages-and-layouts}.md` (`edit/docs-part-1`)
+- [x] T024 [P] [US3] Run `ddon-editor` technical edit on `features/{maps-and-markers,npcs-enemies-and-items,sound-and-music,gui-screens,visual-effects,events-cutscenes-and-dialogue,shaders,modding-and-editing}.md` + `docs/{index,manual/index,about/writing,reference/glossary}.md` (`edit/docs-part-2`)
+- [x] T025 Merge editor branches, verify `cargo xtask site --data-docs D:\ddon-data-s2\docs`, `zensical build --strict --clean`, `cargo xtask lint`, built HTML assets, push signed `main`, and verify GitHub Actions `docs` deploy

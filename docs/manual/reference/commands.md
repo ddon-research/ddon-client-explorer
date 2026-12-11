@@ -8,7 +8,7 @@ Most commands read the [client folder](../../reference/glossary.md#client-folder
 
 The global option `--client-build <build>`, before or after the command, names the [client build](../../reference/glossary.md#client-build) the files are of (`02030004`); a run is refused where it disagrees with the client folder's own.
 
-Export and conversion commands that take an input file (`model export`, `texture`, `font export`, `sound`, `motion export`, `camera export`, `navmesh export`, `navmesh import --like`) also accept `-c` / `--client [<dir>]` (and `--archive <arc>` or `--arc <arc>`) to read entries directly from the client's archives when the input path is not a local file.
+Export and conversion commands that take an input file (`model export`, `texture`, `font export`, `sound`, `motion export`, `camera export`, `map export`, `navmesh export`, and `navmesh import --like`) also accept `--client [<dir>]` (`-c` as a short form on `map` and `navmesh`), alongside `--archive <arc>` (or `--arc <arc>` on `model export`), to read entries directly from the client's archives when the input path is not a local file.
 
 ## Modding
 

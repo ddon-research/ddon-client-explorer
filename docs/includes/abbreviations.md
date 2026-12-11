@@ -24,13 +24,13 @@
 
 *[layouts]: one of the two binary forms of the client's files: the PC client's 32-bit files and the PS4 client's 64-bit ones
 
-*[Archive]: a file (.arc) that holds many of the client's files as compressed entries; an ARCC archive is also enciphered, an ARCS file lists ids of resources…
+*[Archive]: a file (.arc) that holds client files as compressed entries
 
-*[Archives]: a file (.arc) that holds many of the client's files as compressed entries; an ARCC archive is also enciphered, an ARCS file lists ids of resources…
+*[Archives]: a file (.arc) that holds client files as compressed entries
 
-*[archive]: a file (.arc) that holds many of the client's files as compressed entries; an ARCC archive is also enciphered, an ARCS file lists ids of resources…
+*[archive]: a file (.arc) that holds client files as compressed entries
 
-*[archives]: a file (.arc) that holds many of the client's files as compressed entries; an ARCC archive is also enciphered, an ARCS file lists ids of resources…
+*[archives]: a file (.arc) that holds client files as compressed entries
 
 *[Archive entry]: one file inside an archive: its path, its class's type id, and its compressed bytes
 
@@ -48,13 +48,13 @@
 
 *[Entries]: one file inside an archive: its path, its class's type id, and its compressed bytes
 
-*[Class]: the kind of a client file, such as a model (rModel) or a sound (rSoundSourceMSADPCM); the file's extension or its entry's type id names it, and its…
+*[Class]: the kind of a client file, such as a model (rModel) or a sound (rSoundSourceMSADPCM)
 
-*[class]: the kind of a client file, such as a model (rModel) or a sound (rSoundSourceMSADPCM); the file's extension or its entry's type id names it, and its…
+*[class]: the kind of a client file, such as a model (rModel) or a sound (rSoundSourceMSADPCM)
 
-*[resource class]: the kind of a client file, such as a model (rModel) or a sound (rSoundSourceMSADPCM); the file's extension or its entry's type id names it, and its…
+*[resource class]: the kind of a client file, such as a model (rModel) or a sound (rSoundSourceMSADPCM)
 
-*[Resource class]: the kind of a client file, such as a model (rModel) or a sound (rSoundSourceMSADPCM); the file's extension or its entry's type id names it, and its…
+*[Resource class]: the kind of a client file, such as a model (rModel) or a sound (rSoundSourceMSADPCM)
 
 *[Type id]: the 32-bit number an archive entry carries to name its class; the client's class table maps each number to a class name
 
@@ -90,21 +90,21 @@
 
 *[round trips]: reading a file and writing it back unchanged
 
-*[Sidecar]: a JSON file an export writes beside a glTF document, font or picture with what that format has no place for, so the import can rebuild the client file
+*[Sidecar]: a JSON file written beside a glTF, font or picture export for data that format omits, so import can rebuild the client file
 
-*[Sidecars]: a JSON file an export writes beside a glTF document, font or picture with what that format has no place for, so the import can rebuild the client file
+*[Sidecars]: a JSON file written beside a glTF, font or picture export for data that format omits, so import can rebuild the client file
 
-*[sidecar]: a JSON file an export writes beside a glTF document, font or picture with what that format has no place for, so the import can rebuild the client file
+*[sidecar]: a JSON file written beside a glTF, font or picture export for data that format omits, so import can rebuild the client file
 
-*[sidecars]: a JSON file an export writes beside a glTF document, font or picture with what that format has no place for, so the import can rebuild the client file
+*[sidecars]: a JSON file written beside a glTF, font or picture export for data that format omits, so import can rebuild the client file
 
-*[Manifest]: a JSON file that lists what to rebuild: an archive's manifest (.arc.json, from extract) lists its entries for pack; a mod's manifest (mod.json)…
+*[Manifest]: a JSON file listing what to rebuild: .arc.json for pack, or mod.json for mod build
 
-*[Manifests]: a JSON file that lists what to rebuild: an archive's manifest (.arc.json, from extract) lists its entries for pack; a mod's manifest (mod.json)…
+*[Manifests]: a JSON file listing what to rebuild: .arc.json for pack, or mod.json for mod build
 
-*[manifest]: a JSON file that lists what to rebuild: an archive's manifest (.arc.json, from extract) lists its entries for pack; a mod's manifest (mod.json)…
+*[manifest]: a JSON file listing what to rebuild: .arc.json for pack, or mod.json for mod build
 
-*[manifests]: a JSON file that lists what to rebuild: an archive's manifest (.arc.json, from extract) lists its entries for pack; a mod's manifest (mod.json)…
+*[manifests]: a JSON file listing what to rebuild: .arc.json for pack, or mod.json for mod build
 
 *[Mod]: a folder of edited files and its manifest, from which mod build writes new archives and mod check checks them against the client
 
@@ -202,9 +202,9 @@
 
 *[edit ledgers]: the list fields --edits prints: each class's byte fields with their kind, and how many classes are editable
 
-*[Completeness]: the last line of a dependency export (stage export, npc export, model export --client): how many of the resources a file names were found and applied
+*[Completeness]: the final line of a dependency export (stage export, npc export, model export --client): how many named resources were found and applied
 
-*[completeness]: the last line of a dependency export (stage export, npc export, model export --client): how many of the resources a file names were found and applied
+*[completeness]: the final line of a dependency export (stage export, npc export, model export --client): how many named resources were found and applied
 
 *[Catalogue]: the client's static tables, written by catalog export as one JSON file per table for a game server to load
 
@@ -250,9 +250,9 @@
 
 *[drawing tests]: the tests that draw a model on a graphics adapter; on a machine without a GPU they are skipped and reported unavailable, never passed
 
-*[Public API snapshot]: the list of a library crate's public items, kept in xtask/public-api/; a change that removes or alters an item listed there fails until the snapshot…
+*[Public API snapshot]: the list of a library crate's public items in xtask/public-api/
 
-*[Public API snapshots]: the list of a library crate's public items, kept in xtask/public-api/; a change that removes or alters an item listed there fails until the snapshot…
+*[Public API snapshots]: the list of a library crate's public items in xtask/public-api/
 
 *[Quality scenario]: a quality goal made testable: what happens, how the explorer must respond, the measure that decides it, and the check that holds it
 
