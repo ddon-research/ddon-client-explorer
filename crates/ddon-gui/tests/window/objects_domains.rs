@@ -251,7 +251,8 @@ fn window_drives_equipment_3d_audio_sound_and_area_jumps() {
         .get_by_label_contains("warp:warpLocationList:50")
         .click();
     harness.run_steps(8);
-    harness.get_by_label("Map: m00").click();
+    assert!(harness.query_by_label("Map: m00").is_none());
+    harness.state_mut().state.jump_to(Kind::Map, "m00");
     harness.run_steps(8);
     assert_eq!(harness.state().state.game.kind(), Kind::Map);
     harness.get_by_label("Jump to Stage st0007").click();

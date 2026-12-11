@@ -7,22 +7,22 @@
 mod input;
 mod overlays;
 mod stage;
+mod visibility;
 
 use crate::handlers::material_edit::PendingMaterialPatch;
-use crate::handlers::motion3d::Scene3dState;
-use crate::handlers::motion3d_ui::{camera_controls, paint_selection_box, variant_selector};
-use crate::model3d::{self, Kind, Mesh, Orbit};
+use crate::handlers::motion3d::{Active3d, Scene3dState};
+use crate::handlers::motion3d_ui::paint_selection_box;
+use crate::model3d::{self, Mesh, Orbit};
 use crate::orbit::{CameraPrefs, valid_aspect};
 use crate::stage_scene::InstancedStage;
-use crate::state::{Asked, State};
+use crate::state::{Asked, PreviewKind, State};
 use crate::steer::{self, Moving, Reset};
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_render::glam::{Mat4, Vec2};
-use ddon_render::plan::LightingTime;
 use ddon_render::{
-    BillboardBatch, Blit, Bounds, Fill, Renderer, Shading, ShadowProxies, Shot, Target, Uploaded,
-    UploadedBillboards, UploadedOverlays, UploadedWire, View, WireOverlay,
+    BillboardBatch, Blit, Bounds, Renderer, Shot, Target, Uploaded, UploadedBillboards,
+    UploadedOverlays, UploadedWire, View, WireOverlay,
 };
 use eframe::egui::accesskit::Role;
 use eframe::egui::{self, Key, PointerButton, Sense, Ui, WidgetInfo};
@@ -31,6 +31,8 @@ pub use input::CONTROLS;
 use input::{apply_view_shortcuts, ndc_at, pick_flag, steer_of};
 use stage::StageGpuCache;
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+pub use visibility::{ExportBar3dCaps, View3dCaps, View3dSceneCaps};
 
 /// Whether the window has a graphics device to draw the 3D tab with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -329,9 +331,13 @@ pub(crate) fn tab(
     scene3d.ensure(&selected);
     let sz = ui.available_size();
     let bm = match scene3d.active.as_ref() {
-        Some(crate::handlers::motion3d::Active3d::Motion(p)) => p.bound_model,
+        Some(Active3d::Motion(p)) => p.bound_model,
         _ => None,
     };
+    let has_bound_motion_mesh = matches!(
+        scene3d.active.as_ref(),
+        Some(Active3d::Motion(p)) if p.bound_mesh.is_some()
+    );
     crate::ui::export_bar_3d(state, &mesh, state.orbit, sz, bm, request, ui);
     let mut orbit_slot = state.orbit;
     scene3d.draw_controls(state, &mut orbit_slot, ui);
@@ -353,6 +359,8 @@ pub(crate) fn tab(
         drawing,
         (None, None),
         false,
+        None,
+        has_bound_motion_mesh,
         Some(scene3d),
         ui,
     );
@@ -389,6 +397,7 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
         }
         Some(Ok(mesh)) => mesh,
     };
+    let preview_kind = state.game.preview_kind;
     let sz = ui.available_size();
     crate::ui::export_bar_3d(state, &mesh, orbit_before, sz, None, request, ui);
     let pose = crate::objects::item_npc_3d::stage_npc_motion_panel(state, &mesh, ui);
@@ -397,7 +406,11 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
     let Some(stage) = state.game.stage.as_mut() else {
         return;
     };
-    let zone_wire = crate::objects::item_npc_3d::stage_zone_toggle(stage, records.as_ref(), ui);
+    let zone_wire = if preview_kind == PreviewKind::Stage {
+        crate::objects::item_npc_3d::stage_zone_toggle(stage, records.as_ref(), ui)
+    } else {
+        None
+    };
     let visible_picked = stage.picked.filter(|&at| {
         stage
             .plan
@@ -423,6 +436,8 @@ fn stage(state: &mut State, drawing: &Drawing, request: &mut Option<Request>, ui
         drawing,
         (bounds, corners),
         user_controlled,
+        Some(preview_kind),
+        false,
         None,
         ui,
     );
@@ -458,6 +473,8 @@ fn show_mesh(
     drawing: &Drawing,
     selection: (Option<Bounds>, Option<[ddon_render::glam::Vec3; 8]>),
     user_controlled: bool,
+    preview_kind: Option<PreviewKind>,
+    has_bound_motion_mesh: bool,
     overlay: Option<&mut Scene3dState>,
     ui: &mut Ui,
 ) -> (CanvasOutcome, bool) {
@@ -466,8 +483,17 @@ fn show_mesh(
         .as_mut()
         .is_some_and(|orbit| ViewMemory::sync(ui.ctx(), mesh, orbit));
     let canvas_look = *look;
-    let (frame_action, bar_moved) =
-        controls(look, variant, orbit_slot.as_mut(), mesh, selection.0, ui);
+    let (frame_action, bar_moved) = visibility::controls(
+        look,
+        variant,
+        orbit_slot.as_mut(),
+        mesh,
+        instanced.as_deref(),
+        preview_kind,
+        selection.0,
+        has_bound_motion_mesh,
+        ui,
+    );
     let aspect = valid_aspect(ui.available_size().x / ui.available_size().y);
     let mut framed = false;
     if let Some(action) = frame_action {
@@ -521,7 +547,7 @@ struct CanvasOutcome {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FrameAction {
+pub(super) enum FrameAction {
     All,
     Selection,
 }
@@ -589,7 +615,7 @@ fn canvas(
         steer::apply(orbit, &steer, mesh.framing())
     };
     if moving == Moving::Flying {
-        ui.ctx().request_repaint();
+        ui.ctx().request_repaint_after(Duration::from_millis(16));
     }
     let moved = preset_moved
         || moving == Moving::Flying
@@ -666,77 +692,6 @@ impl ViewMemory {
             )
         });
     }
-}
-
-/// The frame-all and frame-selection buttons, shading toggles, and camera controls.
-fn controls(
-    look: &mut ddon_render::Look,
-    variant: &mut Option<usize>,
-    orbit: Option<&mut Orbit>,
-    mesh: &Mesh,
-    selection: Option<Bounds>,
-    ui: &mut Ui,
-) -> (Option<FrameAction>, bool) {
-    let mut frame = None;
-    let mut camera_moved = false;
-    ui.horizontal_wrapped(|ui| {
-        if ui.button("Frame all").clicked() {
-            frame = Some(FrameAction::All);
-        }
-        if mesh.kind == Kind::Stage
-            && ui
-                .add_enabled(selection.is_some(), egui::Button::new("Frame selection"))
-                .on_hover_text("Frame the picked placement (Shift+F)")
-                .clicked()
-        {
-            frame = Some(FrameAction::Selection);
-        }
-        let mut wireframe = look.fill == Fill::Edges;
-        if ui.checkbox(&mut wireframe, "Wireframe").changed() {
-            look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
-        }
-        ui.separator();
-        for (mode, label) in [
-            (Shading::Unlit, "Unlit"),
-            (Shading::Lit, "Lit"),
-            (Shading::Shaded, "Shaded"),
-            (Shading::Normals, "Normals"),
-        ] {
-            ui.selectable_value(&mut look.shading, mode, label);
-        }
-        ui.separator();
-        ui.selectable_value(&mut look.lighting_time, LightingTime::Day, "Day");
-        ui.selectable_value(&mut look.lighting_time, LightingTime::Night, "Night");
-        ui.checkbox(&mut look.double_sided_override, "Interior 2-sided")
-            .on_hover_text("Draw both faces of single-sided geometry for interior shells");
-        ui.separator();
-        let mut show_proxies = look.proxies == ShadowProxies::Show;
-        if ui
-            .checkbox(&mut show_proxies, "Show helper proxies")
-            .on_hover_text("Show TMaterialNull, near-zero alpha, and non-RGB write-mask primitives")
-            .changed()
-        {
-            look.proxies = pick_flag(show_proxies, ShadowProxies::Show, ShadowProxies::Hide);
-        }
-        variant_selector(variant, mesh, ui);
-        if let Some(orbit) = orbit {
-            camera_moved = camera_controls(orbit, ui);
-        }
-        if let Some(hint) = match mesh.kind {
-            Kind::Collision => Some("Each part in a colour of its own; click to pick a triangle"),
-            Kind::ObjCollision => Some("Capsules, spheres, and boxes by node"),
-            Kind::Navigation => Some("Navigation polygons (walkable / disconnected)"),
-            Kind::Motion => Some("Motion clip player and skeleton overlay"),
-            Kind::Camera => Some("Camera cuts, eye/target/up gizmo, and frustum"),
-            Kind::Effect => Some("Effect emitter billboards and play/scrub timeline"),
-            Kind::Stage => Some("Click a place to pick it"),
-            Kind::Model => None,
-        } {
-            ui.separator();
-            ui.label(hint);
-        }
-    });
-    (frame, camera_moved)
 }
 
 #[expect(

@@ -363,17 +363,19 @@ fn chosen_object(
         }
         Some(Ok(files)) => {
             ui.label(&files.summary);
-            if !files.links.is_empty() {
-                ui.horizontal_wrapped(|ui| {
-                    for link in &files.links {
-                        if ui.button(&link.label).clicked() {
-                            jump = Some((link.kind, link.id.clone()));
+            if !crate::objects_panel::supports_rich_panel(object.kind) {
+                if !files.links.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        for link in &files.links {
+                            if ui.button(&link.label).clicked() {
+                                jump = Some((link.kind, link.id.clone()));
+                            }
                         }
-                    }
-                });
-            }
-            for detail in &files.details {
-                ui.label(detail);
+                    });
+                }
+                for detail in &files.details {
+                    ui.label(detail);
+                }
             }
             open = file_list(&files.files, "object files", ui);
         }

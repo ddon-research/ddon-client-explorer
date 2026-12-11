@@ -640,10 +640,9 @@ fn motion_camera_col_nav_sbc_and_model_3d_tabs_render_headlessly() {
         assert_eq!(built, Some(expected), "{class}");
     }
     select_and_tab(&mut h, "rCollision", "3D");
-    for lbl in ["Parts (1)", "None", "All", "Material Legend (2)"] {
-        h.get_by_label(lbl).click();
-        h.run();
-    }
+    assert!(h.query_by_label_contains("Parts (").is_none());
+    h.get_by_label("Material Legend (2)").click();
+    h.run();
     select_and_tab(&mut h, "rModel", "3D");
     for lbl in ["Bone Hierarchy (3)", "Show skeleton bones"] {
         h.get_by_label(lbl).click();

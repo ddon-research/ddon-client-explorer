@@ -377,12 +377,9 @@ fn the_3d_tab_is_driven_by_its_labels() {
     harness.get_by_label("Normals").click();
     harness.run();
     assert_eq!(harness.state().state.look.shading, Shading::Normals);
-    harness.get_by_label("Show helper proxies").click();
-    harness.run();
-    assert_eq!(
-        harness.state().state.look.proxies,
-        ddon_render::ShadowProxies::Show
-    );
+    assert!(harness.query_by_label("Show helper proxies").is_none());
+    assert!(harness.query_by_label("Night").is_none());
+    assert!(harness.query_by_label("Zone bounds").is_none());
     let framed = harness.state().state.orbit.expect("framed");
     harness.get_by_role_and_label(Role::Image, "3D view");
     harness.state_mut().state.orbit = Some(Orbit {

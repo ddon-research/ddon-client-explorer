@@ -49,4 +49,5 @@ mod steer;
 mod tabs;
 mod translation;
 mod ux;
+mod ux_cleanup;
 mod visual_editors;

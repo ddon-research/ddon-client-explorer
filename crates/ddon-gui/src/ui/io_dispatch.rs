@@ -628,10 +628,15 @@ fn export_bar_3d_buttons(
     } else {
         ExportAction::ModelGlb
     };
-    if ui.button("Export glTF + Sidecar...").clicked() {
+    let caps = crate::view3d::ExportBar3dCaps::from_state(
+        is_stage_preview,
+        state.game.preview_kind,
+        selected_class,
+    );
+    if caps.export_gltf && ui.button("Export glTF + Sidecar...").clicked() {
         *action = Some(Action::Export(gltf_export));
     }
-    if !is_stage_preview && ui.button("Export GLB + Sidecar...").clicked() {
+    if caps.export_glb && ui.button("Export GLB + Sidecar...").clicked() {
         *action = Some(Action::Export(glb_export));
     }
     for (enabled, label, imp) in [

@@ -292,7 +292,7 @@ fn objects_event_jump_opens_cutscene_timeline_in_inspector_and_scrubs() {
     runner.get_by_label_contains("st0100ev001").click();
     runner.run();
     runner.get_by_label("Open Cutscene Timeline").click();
-    runner.run();
+    runner.run_steps(8);
 
     runner.get_by_label_contains("rScheduler Timeline");
     runner.get_by_label("Cue Markers");
