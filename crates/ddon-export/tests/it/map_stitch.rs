@@ -3,15 +3,18 @@
 
 use ddon_client::Layout;
 use ddon_client::core::{Resource, Rest};
+use ddon_client::layout_group::AreaHitShape;
 use ddon_client::map::spot::Spot;
 use ddon_client::map::{FieldMapPoint, MapData, MapSetting};
 use ddon_client::tbl2::types::{Array, Bool, F32, List};
 use ddon_client::texture::Texture;
+use ddon_client::zone::{Aabb, Area, Cylinder, Obb, Shape, ShapeKind, Sphere};
 use ddon_client_test::fixture::archive::texture;
 use ddon_export::map_stitch::{
     MapScreen, Marker, MarkerKind, StitchOptions, TILE_SIDE, TileInput, decode_tile_texture,
-    draw_markers, floor_count, map_point, marker_from_field_point, marker_from_spot,
-    setting_res_id, spots_archive, stitch_floor, stitch_floor_png, tile_name,
+    draw_markers, floor_count, floor_id_from_pos, map_point, marker_from_field_point,
+    marker_from_spot, resolve_spot_floor, scale_marker_position, setting_res_id,
+    shape_contains_point, spots_archive, stitch_floor, stitch_floor_png, tile_name,
 };
 use ddon_export::texture::decode_png;
 use image::{Rgba, RgbaImage};
@@ -152,9 +155,7 @@ fn stitch_floor_refuses_invalid_grid_and_out_of_bounds_tiles() {
     assert!(stitch_floor(&oob, &StitchOptions::new(2, 2)).is_err());
 }
 
-#[test]
-fn stitch_floor_png_and_draw_markers_render_spots_and_labels() {
-    let setting = sample_setting(&[0]);
+fn sample_markers(setting: &MapSetting) -> [Marker; 6] {
     let spot = Spot {
         pos: Array([0.0, 0.0, 0.0].map(F32)),
         mess_id: 3,
@@ -168,13 +169,13 @@ fn stitch_floor_png_and_draw_markers_render_spots_and_labels() {
         id: 7,
         stage_no: 200,
         point: Array([F32(0.0), F32(0.0)]),
-        world_pos: Array([-1000.0, 0.0, 1000.0].map(F32)),
+        world_pos: Array([-3000.0, 0.0, 1000.0].map(F32)),
         disp_wide_map: Bool(true),
         quest_id: 0,
     };
-    let markers = [
-        marker_from_spot(&setting, MapScreen::Stage, &spot, "Gate!".to_owned()),
-        marker_from_field_point(&setting, MapScreen::Stage, &field_point, "Well".to_owned()),
+    [
+        marker_from_spot(setting, MapScreen::Stage, &spot, "Gate!".to_owned()),
+        marker_from_field_point(setting, MapScreen::Stage, &field_point, "Well".to_owned()),
         Marker {
             name: "Edge".to_owned(),
             position: [1018.0, 505.0],
@@ -195,7 +196,13 @@ fn stitch_floor_png_and_draw_markers_render_spots_and_labels() {
             position: [f32::NAN, 10.0],
             kind: MarkerKind::Spot,
         },
-    ];
+    ]
+}
+
+#[test]
+fn stitch_floor_png_and_draw_markers_render_spots_and_labels() {
+    let setting = sample_setting(&[0]);
+    let markers = sample_markers(&setting);
 
     let t0 = solid_tile(64, [30, 40, 50, 255]);
     let t1 = solid_tile(64, [40, 50, 60, 128]);
@@ -224,11 +231,198 @@ fn stitch_floor_png_and_draw_markers_render_spots_and_labels() {
 
     let decoded = decode_png(&marked_png).expect("valid PNG");
     assert_eq!((decoded.width(), decoded.height()), (1024, 512));
-    // Gate marker center at (512, 256) should have spot fill color [64, 200, 255, 255].
-    assert_eq!(decoded.get_pixel(512, 256).0, [64, 200, 255, 255]);
+    // Spot markers draw no pin dot at their base coordinate (512, 256).
+    assert_eq!(decoded.get_pixel(512, 256).0, [40, 50, 60, 128]);
+    // Spot label is centered near (512, 256 + 24 = 280), so pixels differ from the bare tile.
+    let base_decoded = decode_png(&base_png).expect("base PNG");
+    let spot_label_modified =
+        (273..=287).any(|y| decoded.get_pixel(512, y) != base_decoded.get_pixel(512, y));
+    assert!(
+        spot_label_modified,
+        "spot label should render around y = 256 + 24"
+    );
+
+    // FieldPoint ("Well") still draws an amber [255, 195, 50, 255] dot at its center.
+    let well_pos = markers[1].position;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "in-bounds test pixel"
+    )]
+    let (wx, wy) = (well_pos[0].round() as u32, well_pos[1].round() as u32);
+    assert_eq!(decoded.get_pixel(wx, wy).0, [255, 195, 50, 255]);
 
     // Direct draw_markers call reports exact number of finite in-bounds markers drawn (4 of 6).
     let mut img = stitch_floor(&tiles, &opts).expect("stitched");
     let drawn = draw_markers(&mut img, &markers).expect("markers draw");
     assert_eq!(drawn, 4);
+}
+
+fn hit_shape(kind: ShapeKind) -> AreaHitShape {
+    AreaHitShape {
+        name: ddon_client::Text::from("floor"),
+        check_angle: 0.0,
+        check_range: 0.0,
+        check_toward: 0.0,
+        angle_flag: Bool(false),
+        toward_flag: Bool(false),
+        shape_type: AreaHitShape::shape_type_of(&Shape {
+            decay: 1.0,
+            is_native_data: 0,
+            kind: kind.clone(),
+        })
+        .unwrap_or(0),
+        zone: Some(Shape {
+            decay: 1.0,
+            is_native_data: 0,
+            kind,
+        }),
+    }
+}
+
+#[test]
+fn resolve_spot_floor_tests_obb_and_shape_volumes_with_base_fallback() {
+    // Rotated OBB (45 deg in XZ) at center (1000, 3000, -2000), half-extents (500, 400, 300).
+    let c = std::f32::consts::FRAC_1_SQRT_2;
+    let floor1_obb = hit_shape(ShapeKind::Obb(Obb {
+        obb: [
+            c, 0.0, c, 0.0, 0.0, 1.0, 0.0, 0.0, -c, 0.0, c, 0.0, 1000.0, 3000.0, -2000.0, 1.0,
+            500.0, 400.0, 300.0, 0.0,
+        ],
+        decay_y: 1.0,
+        decay_z: 1.0,
+        is_enable_extended_decay: 0,
+    }));
+    let floor0_aabb = hit_shape(ShapeKind::Aabb(Aabb {
+        aabb: [-100.0, 0.0, -100.0, 0.0, 100.0, 500.0, 100.0, 0.0],
+        decay_y: 1.0,
+        decay_z: 1.0,
+        is_enable_extended_decay: 0,
+    }));
+    let setting = MapSetting {
+        floor_base_id: 2,
+        data: List(vec![
+            MapData {
+                shape: Some(floor0_aabb),
+                floor_id: 0,
+            },
+            MapData {
+                shape: Some(floor1_obb),
+                floor_id: 1,
+            },
+        ]),
+        ..sample_setting(&[])
+    };
+
+    let make_spot = |pos: [f32; 3], floor_no: i32, floor_check: bool| Spot {
+        pos: Array(pos.map(F32)),
+        mess_id: 1,
+        floor_no,
+        group_no: -9999,
+        floor_check: Bool(floor_check),
+    };
+
+    // floor_check = false always returns None (visible on all floors).
+    assert_eq!(
+        resolve_spot_floor(&setting, &make_spot([0.0, 100.0, 0.0], -9999, false)),
+        None
+    );
+    // Explicit non-negative floor_no ignores geometry.
+    assert_eq!(
+        resolve_spot_floor(&setting, &make_spot([0.0, 100.0, 0.0], 4, true)),
+        Some(4)
+    );
+    // -9999 resolves against AABB -> floor 0.
+    assert_eq!(
+        resolve_spot_floor(&setting, &make_spot([10.0, 200.0, -50.0], -9999, true)),
+        Some(0)
+    );
+    // -9999 resolves against rotated OBB -> floor 1.
+    assert_eq!(
+        resolve_spot_floor(
+            &setting,
+            &make_spot(
+                [1000.0 + 300.0 * c, 3100.0, -2000.0 + 300.0 * c],
+                -9999,
+                true
+            )
+        ),
+        Some(1)
+    );
+    // Outside all shapes falls back to floor_base_id (2).
+    assert_eq!(
+        resolve_spot_floor(
+            &setting,
+            &make_spot([99999.0, 99999.0, 99999.0], -9999, true)
+        ),
+        Some(2)
+    );
+
+    // Negative floor_base_id returns None when no shape matches.
+    let no_base = MapSetting {
+        floor_base_id: -1,
+        ..setting
+    };
+    assert_eq!(floor_id_from_pos(&no_base, [99999.0, 0.0, 0.0]), None);
+}
+
+#[test]
+fn shape_contains_point_tests_sphere_cylinder_and_area() {
+    let sphere = hit_shape(ShapeKind::Sphere(Sphere {
+        sphere: [10.0, 20.0, 30.0, 5.0],
+    }));
+    assert!(shape_contains_point(&sphere, [13.0, 24.0, 30.0]));
+    assert!(!shape_contains_point(&sphere, [16.0, 20.0, 30.0]));
+
+    let cyl = hit_shape(ShapeKind::Cylinder(Cylinder {
+        cylinder: [0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 4.0, 0.0, 0.0, 0.0],
+    }));
+    assert!(shape_contains_point(&cyl, [3.0, 5.0, 0.0]));
+    assert!(!shape_contains_point(&cyl, [3.0, 11.0, 0.0]));
+
+    let area = hit_shape(ShapeKind::Area(Area {
+        height: 10.0,
+        bottom: 5.0,
+        vertex: [
+            0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0,
+        ],
+        concave_cross_pos: [0.0; 4],
+        flg_convex: 1,
+        concave_status: 0,
+    }));
+    assert!(shape_contains_point(&area, [5.0, 10.0, 5.0]));
+    assert!(!shape_contains_point(&area, [5.0, 20.0, 5.0]));
+    assert!(!shape_contains_point(&area, [15.0, 10.0, 5.0]));
+}
+
+#[test]
+fn scale_marker_position_and_tile_side_256_scale_coordinates_and_labels() {
+    assert_eq!(scale_marker_position([512.0, 256.0], 512), [512.0, 256.0]);
+    assert_eq!(scale_marker_position([512.0, 256.0], 256), [256.0, 128.0]);
+
+    let tile = solid_tile(64, [30, 40, 50, 255]);
+    let tiles = [TileInput {
+        row: 0,
+        column: 0,
+        image: &tile,
+    }];
+    let opts = StitchOptions {
+        columns: 1,
+        rows: 1,
+        tile_side: 256,
+        background: [24, 24, 24, 255],
+    };
+    let marker = Marker {
+        name: "Hall".to_owned(),
+        position: scale_marker_position([256.0, 256.0], 256),
+        kind: MarkerKind::Spot,
+    };
+    let base = decode_png(&stitch_floor_png(&tiles, &opts, &[]).expect("base")).expect("png");
+    let marked =
+        decode_png(&stitch_floor_png(&tiles, &opts, &[marker]).expect("marked")).expect("png");
+    assert_eq!((marked.width(), marked.height()), (256, 256));
+    // Spot draws no dot at (128, 128), and renders centered label around y = 128 + 12 = 140.
+    assert_eq!(marked.get_pixel(128, 128).0, [30, 40, 50, 255]);
+    let labeled = (135..=145).any(|y| marked.get_pixel(128, y) != base.get_pixel(128, y));
+    assert!(labeled, "scaled spot label should render around y = 140");
 }

@@ -2,7 +2,10 @@
 //! `rFieldMapData` (`.fmd`), `rMapSpotData` (`.msd`), and tile `rTexture` (`.tex`) images.
 
 mod bitmap_font;
+mod floor_hit;
 mod render;
+
+pub use floor_hit::{floor_id_from_pos, resolve_spot_floor, shape_contains_point};
 
 use crate::texture::{Coverage, Pixels, encode_png, image_of};
 use ddon_client::Layout;
@@ -169,6 +172,20 @@ pub fn map_point(setting: &MapSetting, screen: MapScreen, world: [f32; 3]) -> [f
     [(x * scale + centre_x) as f32, (z * scale + centre_y) as f32]
 }
 
+/// Scales a native [`TILE_SIDE`] (512 px) marker position to a composite grid with `tile_side`.
+#[must_use]
+pub fn scale_marker_position(position: [f32; 2], tile_side: u32) -> [f32; 2] {
+    if tile_side == TILE_SIDE {
+        return position;
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "tile_side fits comfortably in f32 mantissa"
+    )]
+    let factor = tile_side as f32 / TILE_SIDE as f32;
+    [position[0] * factor, position[1] * factor]
+}
+
 /// Converts a stage [`Spot`] and resolved `label` into a [`Marker`].
 pub fn marker_from_spot(
     setting: &MapSetting,
@@ -287,9 +304,20 @@ fn blit_tile(canvas: &mut RgbaImage, tile: &TileInput<'_>, tile_side: u32) {
     }
 }
 
-/// Draws `markers` onto an already-stitched composite `image`, returning how many were rendered.
+/// Draws `markers` onto an already-stitched composite `image` at native [`TILE_SIDE`] scale,
+/// returning how many were rendered.
 pub fn draw_markers(image: &mut RgbaImage, markers: &[Marker]) -> Result<usize, MapStitchError> {
-    render::draw_markers(image, markers)
+    render::draw_markers(image, markers, TILE_SIDE)
+}
+
+/// Draws `markers` onto an already-stitched composite `image` whose tiles are `tile_side` pixels
+/// wide, returning how many were rendered.
+pub fn draw_markers_scaled(
+    image: &mut RgbaImage,
+    markers: &[Marker],
+    tile_side: u32,
+) -> Result<usize, MapStitchError> {
+    render::draw_markers(image, markers, tile_side)
 }
 
 /// Stitches `tiles` into a composite RGBA image, draws optional `markers`, and encodes PNG bytes.
@@ -300,7 +328,7 @@ pub fn stitch_floor_png(
 ) -> Result<Vec<u8>, MapStitchError> {
     let mut image = stitch_floor(tiles, options)?;
     if !markers.is_empty() {
-        render::draw_markers(&mut image, markers)?;
+        render::draw_markers(&mut image, markers, options.tile_side)?;
     }
     encode_png(&image).map_err(MapStitchError)
 }

@@ -2,25 +2,34 @@
 //! `tiny-skia` and the built-in 5x7 bitmap font.
 
 use super::bitmap_font::{draw_text_with_backdrop, measure_text};
-use super::{MapStitchError, Marker, MarkerKind};
+use super::{MapStitchError, Marker, MarkerKind, TILE_SIDE};
 use image::RgbaImage;
 use tiny_skia::{FillRule, IntSize, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
-/// Marker radius in composite image pixels.
+/// Marker radius in native composite image pixels.
 const MARKER_RADIUS: f32 = 6.0;
 /// Outline width around each marker dot.
 const MARKER_STROKE: f32 = 2.0;
+/// Vertical label offset in native 512-pixel tile units for `MarkerKind::Spot` (`uGUIMap`).
+const SPOT_LABEL_Y_OFFSET: f32 = 24.0;
 
-/// Renders `markers` (vector dots via `tiny-skia` plus readable labels) directly onto `image`,
+/// Renders `markers` (vector dots for field points plus readable labels) directly onto `image`,
 /// returning how many finite, in-bounds markers were drawn.
 pub(super) fn draw_markers(
     image: &mut RgbaImage,
     markers: &[Marker],
+    tile_side: u32,
 ) -> Result<usize, MapStitchError> {
     let (width, height) = (image.width(), image.height());
     if width == 0 || height == 0 || markers.is_empty() {
         return Ok(0);
     }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "tile_side fits comfortably in f32 mantissa"
+    )]
+    let tile_scale = tile_side.max(1) as f32 / TILE_SIDE as f32;
 
     let size = IntSize::from_wh(width, height).ok_or_else(|| {
         MapStitchError(format!(
@@ -48,30 +57,34 @@ pub(super) fn draw_markers(
         if cx < -32.0 || cy < -32.0 || cx > fw + 32.0 || cy > fh + 32.0 {
             continue;
         }
-        draw_marker_circle(&mut pixmap, cx, cy, marker.kind);
+        if marker.kind == MarkerKind::FieldPoint {
+            draw_marker_circle(&mut pixmap, cx, cy, tile_scale);
+        }
         drawn.push(marker);
     }
 
     premul = pixmap.take();
     write_unpremultiplied(&premul, image.as_mut());
 
-    let scale = if width >= 512 { 2 } else { 1 };
+    let font_scale = if width >= 512 && tile_side >= 384 {
+        2
+    } else {
+        1
+    };
     for marker in &drawn {
         if !marker.name.is_empty() {
-            draw_marker_label(image, marker, scale);
+            draw_marker_label(image, marker, font_scale, tile_scale);
         }
     }
     Ok(drawn.len())
 }
 
-fn draw_marker_circle(pixmap: &mut Pixmap, cx: f32, cy: f32, kind: MarkerKind) {
-    let Some(circle) = PathBuilder::from_circle(cx, cy, MARKER_RADIUS) else {
+fn draw_marker_circle(pixmap: &mut Pixmap, cx: f32, cy: f32, tile_scale: f32) {
+    let radius = MARKER_RADIUS * tile_scale.clamp(0.5, 2.0);
+    let Some(circle) = PathBuilder::from_circle(cx, cy, radius) else {
         return;
     };
-    let [r, g, b, a] = match kind {
-        MarkerKind::Spot => [64, 200, 255, 255],
-        MarkerKind::FieldPoint => [255, 195, 50, 255],
-    };
+    let [r, g, b, a] = [255, 195, 50, 255];
     let mut fill_paint = Paint {
         anti_alias: true,
         ..Paint::default()
@@ -91,43 +104,71 @@ fn draw_marker_circle(pixmap: &mut Pixmap, cx: f32, cy: f32, kind: MarkerKind) {
     };
     stroke_paint.set_color_rgba8(16, 16, 20, 255);
     let stroke = Stroke {
-        width: MARKER_STROKE,
+        width: MARKER_STROKE * tile_scale.clamp(0.5, 2.0),
         ..Stroke::default()
     };
     pixmap.stroke_path(&circle, &stroke_paint, &stroke, Transform::identity(), None);
 }
 
-fn draw_marker_label(image: &mut RgbaImage, marker: &Marker, scale: u32) {
-    let (text_w, text_h) = measure_text(&marker.name, scale);
-    let pad = scale.saturating_mul(2);
-    let total_w = i32::try_from(text_w.saturating_add(pad * 2)).unwrap_or(i32::MAX);
-    let total_h = i32::try_from(text_h.saturating_add(pad * 2)).unwrap_or(i32::MAX);
+fn draw_marker_label(image: &mut RgbaImage, marker: &Marker, font_scale: u32, tile_scale: f32) {
+    let (text_w, text_h) = measure_text(&marker.name, font_scale);
+    let pad = i32::try_from(font_scale.saturating_mul(2)).unwrap_or(2);
+    let text_w_i = i32::try_from(text_w).unwrap_or(i32::MAX);
+    let text_h_i = i32::try_from(text_h).unwrap_or(i32::MAX);
     let img_w = i32::try_from(image.width()).unwrap_or(i32::MAX);
     let img_h = i32::try_from(image.height()).unwrap_or(i32::MAX);
 
-    #[expect(clippy::cast_possible_truncation, reason = "bounded marker coordinate")]
-    let cx = marker.position[0].round() as i32;
-    #[expect(clippy::cast_possible_truncation, reason = "bounded marker coordinate")]
-    let cy = marker.position[1].round() as i32;
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "text width and height are small pixel counts"
+    )]
+    let (half_tw, half_th) = (text_w as f32 * 0.5, text_h as f32 * 0.5);
 
-    let mut x = cx.saturating_add(10);
-    if x.saturating_add(total_w) > img_w {
-        x = cx.saturating_sub(total_w).saturating_sub(6).max(2);
-    }
-    let half_h = i32::try_from(text_h / 2).unwrap_or(0);
-    let y = cy
-        .saturating_sub(half_h)
-        .clamp(2, img_h.saturating_sub(total_h).max(2));
+    let (x, y, fg, bg) = match marker.kind {
+        MarkerKind::Spot => {
+            #[expect(clippy::cast_possible_truncation, reason = "bounded marker coordinate")]
+            let raw_x = (marker.position[0] - half_tw).round() as i32;
+            #[expect(clippy::cast_possible_truncation, reason = "bounded marker coordinate")]
+            let raw_y =
+                (marker.position[1] + SPOT_LABEL_Y_OFFSET * tile_scale - half_th).round() as i32;
+            let min_x = pad.max(2);
+            let min_y = pad.max(2);
+            let max_x = img_w
+                .saturating_sub(text_w_i)
+                .saturating_sub(pad)
+                .max(min_x);
+            let max_y = img_h
+                .saturating_sub(text_h_i)
+                .saturating_sub(pad)
+                .max(min_y);
+            (
+                raw_x.clamp(min_x, max_x),
+                raw_y.clamp(min_y, max_y),
+                [255, 250, 238, 255],
+                [12, 14, 18, 195],
+            )
+        }
+        MarkerKind::FieldPoint => {
+            #[expect(clippy::cast_possible_truncation, reason = "bounded marker coordinate")]
+            let cx = marker.position[0].round() as i32;
+            #[expect(clippy::cast_possible_truncation, reason = "bounded marker coordinate")]
+            let cy = marker.position[1].round() as i32;
+            let total_w = text_w_i.saturating_add(pad * 2);
+            let total_h = text_h_i.saturating_add(pad * 2);
+            #[expect(clippy::cast_possible_truncation, reason = "small scaled offset")]
+            let dot_gap = (10.0 * tile_scale.clamp(0.5, 2.0)).round() as i32;
+            let mut ox = cx.saturating_add(dot_gap);
+            if ox.saturating_add(total_w) > img_w {
+                ox = cx.saturating_sub(total_w).saturating_sub(6).max(2);
+            }
+            let oy = cy
+                .saturating_sub(text_h_i / 2)
+                .clamp(2, img_h.saturating_sub(total_h).max(2));
+            (ox, oy, [255, 255, 255, 255], [12, 14, 18, 210])
+        }
+    };
 
-    draw_text_with_backdrop(
-        image,
-        x,
-        y,
-        &marker.name,
-        scale,
-        [255, 255, 255, 255],
-        [12, 14, 18, 210],
-    );
+    draw_text_with_backdrop(image, x, y, &marker.name, font_scale, fg, bg);
 }
 
 fn to_premultiplied(straight: &[u8]) -> Vec<u8> {

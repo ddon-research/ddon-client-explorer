@@ -1,12 +1,21 @@
 //! Structured Area, Land, FieldArea, Spot, Warp, and MSL data loader for `Kind::Area`.
 
 use crate::content::Records;
+use crate::field_map::{
+    LANDS, canonical_map_name, map_point, screen_of, setting_res_id, spots_archive,
+};
+use crate::objects::archived::ArchiveLists;
 use crate::objects::{Catalogue, Object, entries_by_ext, read_entry, read_res, stage_maps};
 use crate::tree::Tree;
+use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::deps::ResourceKey;
 use ddon_client::field_area::FieldAreaList;
-use ddon_client::framed::{AreaInfo, AreaInfoStage, LandInfo};
-use ddon_client::map::spot::MapSpotStageList;
-use ddon_client::tbl2::{StageToSpot, WarpLocation};
+use ddon_client::framed::{AreaInfoStage, LandInfo};
+use ddon_client::map::spot::{MapSpotData, MapSpotStageList};
+use ddon_client::map::{FieldMapData, GuiMapSetting, MapSetting};
+use ddon_client::tbl2::{CWarpLocation, StageToSpot, WarpLocation};
+use ddon_client::xfs::{StartPos, TypedClass, TypedValues};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Structured details for a chosen `Kind::Area` object (Area, Land, FieldArea, Spot, Warp, MSL).
@@ -74,6 +83,190 @@ impl AreaCtx<'_> {
         }
         map
     }
+
+    fn map_exists(&self, map_id: &str) -> bool {
+        let canonical = canonical_map_name(map_id);
+        self.stage_map
+            .values()
+            .any(|m| m.eq_ignore_ascii_case(canonical))
+            || ArchiveLists::new(self.records).holds(canonical)
+    }
+
+    fn land_map_for_area(&self, area_id: u32) -> Option<String> {
+        let lai = read_res::<LandInfo>(self.records, ddon_client::names::LAND_LIST).or_else(|| {
+            entries_by_ext(self.tree, "lai")
+                .first()
+                .and_then(|(_, e)| read_entry(self.records, e))
+        });
+        let land_id = if let Some(LandInfo::V2(body)) = lai {
+            body.land_info
+                .0
+                .iter()
+                .find(|land| land.area_array.0.iter().any(|a| a.area_id == area_id))
+                .map_or(1, |land| land.land_id)
+        } else {
+            1
+        };
+        let field_map = LANDS
+            .iter()
+            .find(|(id, _, _)| *id == land_id)
+            .map_or("field000_m00", |(_, field, _)| *field);
+        self.map_exists(field_map).then(|| field_map.to_owned())
+    }
+
+    fn load_map_setting(&self, map_id: &str) -> Option<MapSetting> {
+        let canonical = canonical_map_name(map_id);
+        let mut lists = ArchiveLists::new(self.records);
+        let tagged = lists.archive(canonical).ok()?;
+        let found = tagged
+            .resource(self.records, self.tree, &setting_res_id(canonical))
+            .ok()?;
+        let bytes = self.records.read(&found.holder).ok()?;
+        match GuiMapSetting::read(&bytes, Layout::Pc).ok()? {
+            GuiMapSetting::V6(setting) => Some(setting),
+            GuiMapSetting::Unknown { .. } => None,
+        }
+    }
+
+    fn find_fmd_world_pos(&self, spot_id: u32, map_id: &str) -> Option<[f32; 3]> {
+        if spot_id == 0 {
+            return None;
+        }
+        let canonical = canonical_map_name(map_id);
+        let mut prefixes: Vec<String> = vec![format!("{}_", canonical.to_ascii_lowercase())];
+        if let Some((_, field, land)) = LANDS.iter().find(|(_, f, l)| {
+            f.eq_ignore_ascii_case(canonical) || l.eq_ignore_ascii_case(canonical)
+        }) {
+            for sibling in [field, land] {
+                let prefix = format!("{}_", sibling.to_ascii_lowercase());
+                if !prefixes.contains(&prefix) {
+                    prefixes.push(prefix);
+                }
+            }
+        }
+        for (_, entry) in entries_by_ext(self.tree, "fmd") {
+            let name = entry.name().to_ascii_lowercase();
+            if !prefixes.iter().any(|p| name.starts_with(p)) {
+                continue;
+            }
+            if let Some(FieldMapData::V18(body)) = read_entry(self.records, entry) {
+                for point in &body.data.0 {
+                    if u32::try_from(point.mess_id).ok() == Some(spot_id) {
+                        return Some(point.world_pos.0.map(|v| v.0));
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn find_msd_world_pos(&self, spot_id: u32, stages: &[u32]) -> Option<[f32; 3]> {
+        if spot_id == 0 {
+            return None;
+        }
+        let mut lists = ArchiveLists::new(self.records);
+        for &st in stages {
+            let arc = spots_archive(st);
+            let Ok(tagged) = lists.archive(&arc) else {
+                continue;
+            };
+            let Ok(found) = tagged.resource(self.records, self.tree, "RES_ID_SPOT_NAME_MSD") else {
+                continue;
+            };
+            let Ok(bytes) = self.records.read(&found.holder) else {
+                continue;
+            };
+            if let Ok(MapSpotData::V0(spots)) = MapSpotData::read(&bytes, Layout::Pc)
+                && let Some(spot) = spots.data.0.iter().find(|s| s.mess_id == spot_id)
+            {
+                return Some(spot.pos.0.map(|v| v.0));
+            }
+        }
+        None
+    }
+
+    fn find_start_pos(&self, stage_no: u32, pos_no: u32) -> Option<[f32; 3]> {
+        let idx = usize::try_from(pos_no).ok()?;
+        let own = format!("stage/st{stage_no:04}/st{stage_no:04}.arc");
+        let etc = format!("scr\\st{stage_no:04}\\etc\\st{stage_no:04}");
+        let key = ResourceKey::of_class(StartPos::CLASS, &etc)?;
+        let bytes = self
+            .records
+            .resolver_for(Some(&own))
+            .lookup(&key)
+            .bytes
+            .ok()?;
+        let StartPos::V15(graph) = StartPos::read(&bytes, Layout::Pc).ok()? else {
+            return None;
+        };
+        let TypedClass::Instance { properties, .. } = &graph.root else {
+            return None;
+        };
+        let info_list = properties
+            .iter()
+            .filter_map(|p| match p {
+                TypedValues::Classes(v) => Some(v),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|l| match l {
+                TypedClass::Instance { properties, .. } => Some(properties),
+                _ => None,
+            })
+            .flatten()
+            .find_map(|sub| match sub {
+                TypedValues::Classes(v) if !v.is_empty() => Some(v),
+                _ => None,
+            })?;
+        let TypedClass::Instance { properties, .. } = info_list.get(idx)? else {
+            return None;
+        };
+        let pos = properties.iter().find_map(|prop| match prop {
+            TypedValues::Floats(vecs) => vecs.first(),
+            _ => None,
+        })?;
+        Some([pos.first()?.0, pos.get(1)?.0, pos.get(2)?.0])
+    }
+
+    fn project_world_or_center(
+        &self,
+        map_id: &str,
+        world_pos: Option<[f32; 3]>,
+    ) -> (Option<f32>, Option<f32>) {
+        let Some(setting) = self.load_map_setting(map_id) else {
+            return (None, None);
+        };
+        if let Some(pos) = world_pos {
+            let [x, y] = map_point(&setting, screen_of(map_id), pos);
+            return (Some(x), Some(y));
+        }
+        (Some(setting.center.0[0].0), Some(setting.center.0[1].0))
+    }
+
+    fn resolve_warp_world_pos(
+        &self,
+        row: &CWarpLocation,
+        map_id: &str,
+        map_stages: &[u32],
+        stage_no: Option<u32>,
+    ) -> Option<[f32; 3]> {
+        let stage_matches_map = stage_no
+            .and_then(|st| self.stage_map.get(&st))
+            .is_some_and(|m| m.eq_ignore_ascii_case(map_id));
+        self.find_fmd_world_pos(row.spot_id, map_id)
+            .or_else(|| {
+                stage_matches_map
+                    .then(|| self.find_msd_world_pos(row.spot_id, map_stages))
+                    .flatten()
+            })
+            .or_else(|| {
+                if stage_matches_map {
+                    stage_no.and_then(|st| self.find_start_pos(st, row.pos_no))
+                } else {
+                    None
+                }
+            })
+    }
 }
 
 /// Loads [`AreaWarpDetail`] for a chosen `Kind::Area` object.
@@ -138,9 +331,19 @@ fn load_warp(
         .find(|r| r.id == warp_id)
         .ok_or_else(|| format!("warp {warp_id} not in {stem}.wal"))?;
     let stage_no = u32::try_from(row.stage_no).ok();
-    let map_id = stage_no.and_then(|st| ctx.stage_map.get(&st).cloned());
+    let stage_own_map = stage_no.and_then(|st| ctx.stage_map.get(&st).cloned());
+    let map_id = if stem.eq_ignore_ascii_case("warpLocationList") {
+        ctx.land_map_for_area(row.area_id).or(stage_own_map)
+    } else {
+        stage_own_map
+    };
     let map_stages = map_id.as_deref().map_or_default(|m| ctx.stages_for_map(m));
-    let linked_stages = stage_no.map_or_else(Vec::new, |st| vec![(st, map_id.clone())]);
+    let (map_pos_x, map_pos_y) = map_id.as_deref().map_or((None, None), |mid| {
+        let world_pos = ctx.resolve_warp_world_pos(&row, mid, &map_stages, stage_no);
+        ctx.project_world_or_center(mid, world_pos)
+    });
+    let linked_stages =
+        stage_no.map_or_else(Vec::new, |st| vec![(st, ctx.stage_map.get(&st).cloned())]);
     let label = if object.name.is_empty() {
         format!("Warp {warp_id}")
     } else {
@@ -154,8 +357,8 @@ fn load_warp(
         spot_id: (row.spot_id != 0).then_some(row.spot_id),
         stage_no,
         map_id,
-        map_pos_x: Some(f32::from(row.map_pos_x)),
-        map_pos_y: Some(f32::from(row.map_pos_y)),
+        map_pos_x,
+        map_pos_y,
         map_stages,
         linked_stages,
         linked_areas: Vec::new(),
@@ -169,33 +372,36 @@ fn load_warp(
     })
 }
 
-#[expect(
-    clippy::cast_precision_loss,
-    reason = "2D area map coordinates fit cleanly within f32 mantissa"
-)]
 fn load_area(ctx: &AreaCtx<'_>, object: &Object, id_str: &str) -> Result<AreaWarpDetail, String> {
     let area_id: u32 = id_str
         .parse()
         .map_err(|_| format!("{id_str}: invalid area id"))?;
-    let ari = read_res::<AreaInfo>(ctx.records, ddon_client::names::AREA_LIST).or_else(|| {
-        entries_by_ext(ctx.tree, "ari")
-            .first()
-            .and_then(|(_, e)| read_entry(ctx.records, e))
-    });
-    let row = match ari {
-        Some(AreaInfo::V2(body)) => body.area_info.0.into_iter().find(|r| r.area_id == area_id),
-        _ => None,
-    };
     let stages = ctx.area_stages().remove(&area_id).unwrap_or_default();
     let linked_stages: Vec<(u32, Option<String>)> = stages
         .iter()
         .map(|&st| (st, ctx.stage_map.get(&st).cloned()))
         .collect();
     let first_stage = linked_stages.first().map(|(s, _)| *s);
-    let map_id = linked_stages.iter().find_map(|(_, m)| m.clone());
+    let map_id = ctx
+        .land_map_for_area(area_id)
+        .or_else(|| linked_stages.iter().find_map(|(_, m)| m.clone()));
     let map_stages = map_id.as_deref().map_or_default(|m| ctx.stages_for_map(m));
-    let (pos_x, pos_y) = row.as_ref().map_or((None, None), |r| {
-        (Some(r.pos_x as f32), Some(r.pos_y as f32))
+    let (pos_x, pos_y) = map_id.as_deref().map_or((None, None), |mid| {
+        let mut area_warps: Vec<CWarpLocation> = entries_by_ext(ctx.tree, "wal")
+            .into_iter()
+            .filter_map(|(_, e)| match read_entry(ctx.records, e) {
+                Some(WarpLocation::V352(body)) => Some(body.records),
+                _ => None,
+            })
+            .flatten()
+            .filter(|r| r.area_id == area_id && r.spot_id != 0)
+            .collect();
+        area_warps.sort_by_key(|r| (r.sort_no, r.id));
+        let world_pos = area_warps.iter().find_map(|r| {
+            let st = u32::try_from(r.stage_no).ok();
+            ctx.resolve_warp_world_pos(r, mid, &map_stages, st)
+        });
+        ctx.project_world_or_center(mid, world_pos)
     });
     Ok(AreaWarpDetail {
         kind_label: "Area",
@@ -333,15 +539,21 @@ fn load_spot(ctx: &AreaCtx<'_>, object: &Object, id_str: &str) -> Result<AreaWar
             }
         }
     }
-    let mut warp_pos = None;
+    let mut warp_match: Option<(bool, CWarpLocation)> = None;
     for (_, entry) in entries_by_ext(ctx.tree, "wal") {
+        let stem = entry.path.rsplit('\\').next().unwrap_or(&entry.path);
+        let is_world = stem.eq_ignore_ascii_case("warpLocationList");
         if let Some(WarpLocation::V352(body)) = read_entry(ctx.records, entry) {
             for r in body.records {
                 if r.spot_id == spot_id
                     && let Ok(st) = u32::try_from(r.stage_no)
                 {
                     stages.insert(st);
-                    warp_pos.get_or_insert((st, f32::from(r.map_pos_x), f32::from(r.map_pos_y)));
+                    if warp_match.is_none()
+                        || (is_world && !warp_match.as_ref().is_some_and(|(w, _)| *w))
+                    {
+                        warp_match = Some((is_world, r));
+                    }
                 }
             }
         }
@@ -350,14 +562,32 @@ fn load_spot(ctx: &AreaCtx<'_>, object: &Object, id_str: &str) -> Result<AreaWar
         .iter()
         .map(|&st| (st, ctx.stage_map.get(&st).cloned()))
         .collect();
-    let (stage_no, map_pos_x, map_pos_y) = match warp_pos {
-        Some((st, x, y)) => (Some(st), Some(x), Some(y)),
-        None => (linked_stages.first().map(|(s, _)| *s), None, None),
-    };
-    let map_id = stage_no
-        .and_then(|st| ctx.stage_map.get(&st).cloned())
+    let stage_no = warp_match
+        .as_ref()
+        .and_then(|(_, r)| u32::try_from(r.stage_no).ok())
+        .or_else(|| linked_stages.first().map(|(s, _)| *s));
+    let map_id = warp_match
+        .as_ref()
+        .filter(|(is_world, _)| *is_world)
+        .and_then(|(_, r)| ctx.land_map_for_area(r.area_id))
+        .or_else(|| stage_no.and_then(|st| ctx.stage_map.get(&st).cloned()))
         .or_else(|| linked_stages.iter().find_map(|(_, m)| m.clone()));
     let map_stages = map_id.as_deref().map_or_default(|m| ctx.stages_for_map(m));
+    let (map_pos_x, map_pos_y) = map_id.as_deref().map_or((None, None), |mid| {
+        let world_pos = ctx
+            .find_fmd_world_pos(spot_id, mid)
+            .or_else(|| ctx.find_msd_world_pos(spot_id, &map_stages))
+            .or_else(|| {
+                let (_, row) = warp_match.as_ref()?;
+                let st = u32::try_from(row.stage_no).ok()?;
+                let st_map = ctx.stage_map.get(&st)?;
+                st_map
+                    .eq_ignore_ascii_case(mid)
+                    .then(|| ctx.find_start_pos(st, row.pos_no))
+                    .flatten()
+            });
+        ctx.project_world_or_center(mid, world_pos)
+    });
     Ok(AreaWarpDetail {
         kind_label: "Spot",
         id: object.id.clone(),

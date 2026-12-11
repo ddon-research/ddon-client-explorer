@@ -15,6 +15,7 @@ use ddon_client::core::Resource;
 use ddon_client::enrich::{Enricher, NameKind};
 use ddon_client::map::spot::{MapSpotData, MapSpotStageList, Spot};
 use ddon_client::map::{FieldMapData, FieldMapPoint, GuiMapSetting, MapSetting};
+use ddon_export::map_stitch::{MarkerKind, resolve_spot_floor};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -105,12 +106,14 @@ impl Floor {
     }
 }
 
-/// A spot or point a map marks: its name, where on the map, the floor it is on, its record and
-/// its file.
+/// A spot or point a map marks: its name, kind, where on the map, the floor it is on, its
+/// record and its file.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mark {
     /// Its name in the spot names, or its kind and number where none names it.
     pub name: String,
+    /// Whether this mark came from a stage spot or a field map point.
+    pub kind: MarkerKind,
     /// Its pixel on the map.
     pub at: [f32; 2],
     /// The floor it is marked on; `None` for every floor.
@@ -337,6 +340,9 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Planning<'_, R> {
         match points.and_then(|found| field_points(self.records, found)) {
             Ok(read) => {
                 for (point, file) in read {
+                    if self.screen == Screen::Land && !point.disp_wide_map.0 {
+                        continue;
+                    }
                     let mark =
                         point_mark(&self.enricher, setting, self.screen, floor, &point, file);
                     self.marks.push(mark);
@@ -449,6 +455,7 @@ fn point_mark<R: Fn(&str) -> Option<Vec<u8>> + Sync>(
             u32::try_from(point.mess_id).ok(),
             format!("point {} (type {})", point.id, point.kind),
         ),
+        kind: MarkerKind::FieldPoint,
         at: map_point(setting, screen, world),
         floor: Some(floor),
         record: format!(
@@ -483,12 +490,9 @@ fn spot_mark<R: Fn(&str) -> Option<Vec<u8>> + Sync>(
             Some(spot.mess_id),
             format!("spot {}", spot.mess_id),
         ),
+        kind: MarkerKind::Spot,
         at: map_point(setting, screen, world),
-        floor: spot
-            .floor_check
-            .0
-            .then(|| u32::try_from(spot.floor_no).ok())
-            .flatten(),
+        floor: resolve_spot_floor(setting, spot),
         record: format!(
             "mPos ({}, {}, {}), mMessId {}, mFloorNo {}, mGroupNo {}, mFloorCheck {}",
             world[0],

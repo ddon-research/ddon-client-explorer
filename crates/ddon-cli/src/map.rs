@@ -14,15 +14,15 @@ use ddon_client::dti::ResPathId;
 use ddon_client::enemy;
 use ddon_client::enrich::{Enricher, NameKind};
 use ddon_client::gui_message::GuiMessage;
-use ddon_client::index::{ByteSource, stage_infos};
+use ddon_client::index::{ByteSource, SourceName, stage_infos};
 use ddon_client::map::spot::{MapSpotData, MapSpotStageList};
 use ddon_client::map::{FieldMapData, GuiMapSetting, MapSetting};
 use ddon_client::resolve::{ClientArchives, Resolver};
 use ddon_client::stage_info::{Info, StageInfo};
 use ddon_export::map_stitch::{
-    MapScreen, Marker, StitchOptions, TILE_SIDE, TileInput, decode_tile_texture, floor_count,
-    marker_from_field_point, marker_from_spot, setting_res_id, spots_archive, stitch_floor_png,
-    tile_name,
+    MapScreen, Marker, MarkerKind, StitchOptions, TILE_SIDE, TileInput, decode_tile_texture,
+    floor_count, marker_from_field_point, marker_from_spot, resolve_spot_floor,
+    scale_marker_position, setting_res_id, spots_archive, stitch_floor_png, tile_name,
 };
 use image::RgbaImage;
 use std::collections::{BTreeMap, BTreeSet};
@@ -397,8 +397,29 @@ fn collect_markers(
         ..Resolver::default()
     };
     let read_msg = |path: &str| -> Option<Vec<u8>> {
-        let key = ResourceKey::of_class(GuiMessage::CLASS, path)?;
-        resolver.lookup(&key).bytes.ok()
+        if let Some(loose) = lookup.client.index.loose_file(path)
+            && let Ok(bytes) = lookup
+                .client
+                .source
+                .read(&SourceName::Loose(loose.to_owned()))
+        {
+            return Some(bytes);
+        }
+        let stripped = path.strip_prefix("ui/gui_cmn/").unwrap_or(path);
+        let stripped = stripped.strip_suffix(".gmd").unwrap_or(stripped);
+        if let Some(key) = ResourceKey::of_class(GuiMessage::CLASS, stripped)
+            && let Ok(bytes) = resolver.lookup(&key).bytes
+        {
+            return Some(bytes);
+        }
+        let (_, ext) = path.rsplit_once('.')?;
+        let type_id = ddon_client::dti::type_id_of(ext)?;
+        let holder = lookup.client.index.find_file(path, type_id)?;
+        lookup
+            .client
+            .index
+            .read_entry(holder, &lookup.client.source, lookup.cipher)
+            .ok()
     };
     let enricher = Enricher::new(read_msg, None);
     let mut markers = Vec::new();
@@ -408,6 +429,9 @@ fn collect_markers(
             && let Ok(FieldMapData::V18(points)) = FieldMapData::read(&bytes, lookup.layout)
         {
             for point in &points.data.0 {
+                if screen == MapScreen::Land && !point.disp_wide_map.0 {
+                    continue;
+                }
                 let label = spot_label(
                     &enricher,
                     u32::try_from(point.mess_id).ok(),
@@ -418,7 +442,8 @@ fn collect_markers(
         }
     }
 
-    let allowed_spot_stages = spot_stage_filter(&resolver, lookup.layout);
+    let allowed_spot_stages =
+        spot_stage_filter(lookup.client, &resolver, lookup.cipher, lookup.layout);
     for &stage in stages {
         if allowed_spot_stages
             .as_ref()
@@ -432,7 +457,8 @@ fn collect_markers(
             && let Ok(MapSpotData::V0(spots)) = MapSpotData::read(&bytes, lookup.layout)
         {
             for spot in &spots.data.0 {
-                if spot.floor_check.0 && u32::try_from(spot.floor_no).ok() != Some(collected.floor)
+                if let Some(floor) = resolve_spot_floor(setting, spot)
+                    && floor != collected.floor
                 {
                     continue;
                 }
@@ -448,9 +474,22 @@ fn collect_markers(
     markers
 }
 
-fn spot_stage_filter(resolver: &Resolver<'_>, layout: Layout) -> Option<BTreeSet<u32>> {
-    let key = ResourceKey::of_class(MapSpotStageList::CLASS, MAP_SPOT_STAGE_LIST)?;
-    let bytes = resolver.lookup(&key).bytes.ok()?;
+fn spot_stage_filter(
+    client: &Client,
+    resolver: &Resolver<'_>,
+    cipher: &Cipher,
+    layout: Layout,
+) -> Option<BTreeSet<u32>> {
+    let stripped = MAP_SPOT_STAGE_LIST
+        .strip_prefix("ui/gui_cmn/")
+        .unwrap_or(MAP_SPOT_STAGE_LIST);
+    let bytes = ResourceKey::of_class(MapSpotStageList::CLASS, stripped)
+        .and_then(|key| resolver.lookup(&key).bytes.ok())
+        .or_else(|| {
+            let type_id = ddon_client::dti::type_id_of_class(MapSpotStageList::CLASS)?;
+            let holder = client.index.find_file(MAP_SPOT_STAGE_LIST, type_id)?;
+            client.index.read_entry(holder, &client.source, cipher).ok()
+        })?;
     let MapSpotStageList::V0(list) = MapSpotStageList::read(&bytes, layout).ok()? else {
         return None;
     };
@@ -508,13 +547,16 @@ fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Res
         args.variant,
         args.layout,
     )?;
-    let markers = if args.markers {
+    let tile_side = args.tile_side.unwrap_or(TILE_SIDE);
+    let mut markers = if args.markers {
         collect_markers(&mut lookup, &map_name, &setting, &collected, &stages)
     } else {
         Vec::new()
     };
+    for marker in &mut markers {
+        marker.position = scale_marker_position(marker.position, tile_side);
+    }
 
-    let tile_side = args.tile_side.unwrap_or(TILE_SIDE);
     let options = StitchOptions {
         columns: setting.texture_num_x,
         rows: setting.texture_num_y,
@@ -549,5 +591,16 @@ fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Res
         collected.tiles.len(),
         markers.len(),
     )?;
+    for marker in &markers {
+        let kind = match marker.kind {
+            MarkerKind::Spot => "spot",
+            MarkerKind::FieldPoint => "point",
+        };
+        writeln!(
+            out,
+            "marker\t{kind}\t{:.1}\t{:.1}\t{}",
+            marker.position[0], marker.position[1], marker.name
+        )?;
+    }
     Ok(())
 }

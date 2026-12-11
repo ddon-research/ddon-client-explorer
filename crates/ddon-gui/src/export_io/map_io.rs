@@ -5,7 +5,7 @@ use crate::field_map::MapPlan;
 use crate::state::{MapView, State};
 use ddon_client::Layout;
 use ddon_export::map_stitch::{
-    Marker, MarkerKind, StitchOptions, TileInput, decode_tile_texture, stitch_floor_png,
+    Marker, StitchOptions, TileInput, decode_tile_texture, stitch_floor_png,
 };
 use std::collections::BTreeMap;
 
@@ -114,15 +114,10 @@ pub fn markers_for_floor(plan: &MapPlan, floor_idx: usize) -> Vec<Marker> {
         .into_iter()
         .filter_map(|at| {
             let mark = plan.marks.get(at)?;
-            let kind = if mark.record.contains("FieldMapPoint") {
-                MarkerKind::FieldPoint
-            } else {
-                MarkerKind::Spot
-            };
             Some(Marker {
                 name: mark.name.clone(),
                 position: mark.at,
-                kind,
+                kind: mark.kind,
             })
         })
         .collect()
