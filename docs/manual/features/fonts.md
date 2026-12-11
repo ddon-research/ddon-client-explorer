@@ -35,7 +35,7 @@ A `.gfd` file carries `mAttr`, `mSuffix`, `mFontType`, `mFontSize`, `mTextureNum
 
 ### Launcher browser fonts (`rBrowserFont`)
 
-A browser font consists of two files, `fontjpn00.bft` and `fontjpn01.bft`, each holding a `1024 × 1024` 16-bit coverage buffer (`mpFontData`). Every 16-bit texel packs four 4-bit coverage pages (`0..=15`) at bits `4p..=4p+3`, each page arranged as a `32 × 32` grid of `32 × 32` texel cells holding a `30 × 30` glyph inset by 1 texel. Slots walk 9 Shift-JIS code ranges (`1,024` slots per page, `4,096` slots per file). `font export` writes 4 white-with-alpha PNG pages per file scaled in multiples of `17` (`255 / 15`) and records unmapped or duplicate Shift-JIS slots in `<name>.ddon.json` so round-trips remain exact.
+A browser font consists of two files, `fontjpn00.bft` and `fontjpn01.bft`, each holding a `1024 × 1024` 16-bit coverage buffer (`mpFontData`). Every 16-bit texel packs four 4-bit coverage pages (`0..=15`) at bits `4p..=4p+3`, each page arranged as a `32 × 32` grid of `32 × 32` texel cells holding a `30 × 30` glyph inset by 1 texel. Slots walk 9 Shift-JIS code ranges (`1,024` slots per page, `4,096` slots per file). `font export` writes 4 white-with-alpha PNG pages per file scaled in multiples of `17` (`255 / 15`) and records unmapped or duplicate Shift-JIS slots in `<name>.ddon.json` so [round trips](../../reference/glossary.md#round-trip) remain exact.
 
 For binary field details, see [rGUIFont](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rGUIFont/) and [rBrowserFont](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rBrowserFont/) on the client data site.
 
@@ -73,7 +73,7 @@ ddon-client-explorer font import work\font\font00.fnt --sidecar work\font\font00
 
 - `--pages <dir>` points to the original `.tex` pages used to preserve unchanged pages byte for byte (by default, the directory of `-o`).
 - `font import` prints `warning` lines if any character's `xoffset` is negative (clamped to `0`), if kerning pairs are dropped (the binary format stores none), or when a `yoffset` appends a new entry to `mpDescent`.
-- Each page reports whether it was kept unchanged or re-encoded.
+- `font import` reports whether each page was kept unchanged or re-encoded.
 
 Rebuild `.bft` files by passing `-o` as an output directory:
 
@@ -89,7 +89,7 @@ Selecting an `rGUIFont` or `rBrowserFont` entry in the **Tree** opens the font i
 
 - **Canvas and page controls:** Switch font texture pages with **Layer**, choose **Nearest** or **Linear** filtering, filter **R** / **G** / **B** / **A** channels, and zoom with **1:1**, **Fit**, drag-pan and the scroll wheel.
 - **Glyph boxes:** Toggle **Glyph boxes** to overlay every glyph's bounding rectangle on the active page.
-- **Click-to-inspect Selected glyph:** Hover any glyph box for a tooltip or click it to display **Selected glyph:** with its character, Unicode code point (`U+XXXX`), page coordinates (`x`, `y`) and dimensions (`width × height`).
+- **Selected glyph:** Hover any glyph box for a tooltip, or click it to display **Selected glyph:** with its character, Unicode code point (`U+XXXX`), page coordinates (`x`, `y`) and dimensions (`width × height`).
 - **Live Sample text preview:** Type any string into **Sample text** to render a live preview strip compositing glyphs straight from the font's pages and metrics.
 - **Export and import buttons:** Trigger **Export BMFont + PNG Pages…** and **Import BMFont…** directly from the **2D** toolbar.
 

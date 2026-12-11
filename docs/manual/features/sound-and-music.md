@@ -16,7 +16,7 @@ The explorer reads, plays, converts and replaces the client's sound waves, music
 
 ## Parsing, resolution and round-trip rules
 
-The diagram below answers how the explorer decodes and resolves each sound [class](../../reference/glossary.md#class) from raw client files to playable 16-bit PCM audio; arrows show data flow and dependency resolution.
+The diagram below answers how the explorer decodes and resolves each sound [class](../../reference/glossary.md#class) from raw client files to playable 16-bit PCM audio. Arrows show data flow and dependency resolution; node colours mark client sound files (amber), decoders (blue) and playable PCM output (green).
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
 ```
 
 - **`rSoundSourceMSADPCM` (`.xsew`):** Reads standard RIFF `WAVE` chunks inside the RIFF size (`fmt ` as `ADPCMWAVEFORMAT` or 16-bit `PCM`, `data`, and `smpl` sampler loops) as well as the `tIME` and `ver.` trailer chunks placed after the RIFF size. Any unrecognised chunk or non-canonical chunk body is preserved verbatim so the writer reproduces the original bytes on a [round trip](../../reference/glossary.md#round-trip).
-- **`rSoundSourceOggVorbis` (`.sngw`):** Stores a 4-byte cipher key in place of the first Ogg page's `OggS` capture pattern. Each subsequent byte at offset `i` is decoded by XORing with `key[i & 3]` and swapping nibbles, and encoded back by swapping nibbles and XORing with `key[i & 3]`. Because the transform is a bijection and the 4-byte key is stored unchanged, any `.sngw` file of four bytes or more round-trips byte for byte. Page CRC-32 checksums and Vorbis `LOOPSTART` and `LOOPLENGTH` comments are read directly from the decoded Ogg stream.
+- **`rSoundSourceOggVorbis` (`.sngw`):** Stores a 4-byte cipher key in place of the first Ogg page's `OggS` capture pattern. Each subsequent byte at offset `i` decodes by XORing with `key[i & 3]` and swapping nibbles, and encodes back by swapping nibbles and XORing with `key[i & 3]`. Because the nibble swap and XOR reverse cleanly and the 4-byte key stays unchanged, any `.sngw` file of four bytes or more round-trips byte for byte. The explorer reads page CRC-32 checksums and Vorbis `LOOPSTART` and `LOOPLENGTH` comments directly from the decoded Ogg stream.
 - **Containers and request tables:** `rSoundBank` (`.sbkr`), `rSoundRequest` (`.srqr`), `rSoundStreamRequest` (`.stqr`), `rSoundMotionSe` (`.mser`) and `rSoundSequenceSe` (`.ssqr`) support both PC and PS4 [layouts](../../reference/glossary.md#layout). When resolving playable clips, the explorer searches loose native files under the [client folder](../../reference/glossary.md#client-folder) first, then the selected record's own [archive](../../reference/glossary.md#archive), and then the remaining indexed archives. In `rSoundStreamRequest`, a stream entry whose `mDTIID` is `0` or `0x255d51cd` resolves as an `.sngw` file.
 
 ## Exporting, importing and editing
@@ -55,11 +55,11 @@ ddon-client-explorer sound import work\sound\bgm_001.ogg --like work\bgm_001.sng
   - **Replacing `.sngw`:** Accepts an `.ogg` file beginning with `OggS`, validates every Ogg page CRC-32 checksum, verifies matching channel count and sample rate against `--like`, and wraps the stream under the original 4-byte cipher key (`rewrapped`).
 - **Modding workflow:** You can pass `.wav`, `.flac` or `.ogg` replacement files directly to `mod add`, `mod build` and `mod check` ([Commands](../reference/commands.md#modding)).
 
-### Desktop window
+### In the window
 
 - **Objects -> Audio:** Lists stream groups and archives; clicking **Preview in Sound** opens the first playable stream, wave or bank directly in the **Sound** pane ([The window](../reference/window.md#game-objects)).
 - **Export and import:** The **Sound** pane provides **Export WAV...**, **Export FLAC...**, batch **Export All WAV...** and **Export All FLAC...** when a bank or request holds multiple clips, and **Import WAV / FLAC / OGG...** when an `.xsew` or `.sngw` record is selected (staging the compiled bytes into **Changes**). Right-clicking records or folders in **Tree** also offers **Batch Export WAV...**.
-- **Container editing:** `.sbkr`, `.srqr`, `.stqr`, `.mser` and `.ssqr` records export to JSON or YAML [documents](../../reference/glossary.md#document) (`export --to json|yaml`) and can be edited inline in the **Text** or **Table** panes.
+- **Container editing:** Export `.sbkr`, `.srqr`, `.stqr`, `.mser` and `.ssqr` records to JSON or YAML [documents](../../reference/glossary.md#document) (`export --to json|yaml`), or edit them inline in the **Text** or **Table** panes.
 
 ## Visualisation, playback and inspection
 

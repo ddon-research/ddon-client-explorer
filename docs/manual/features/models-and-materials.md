@@ -1,6 +1,6 @@
 # Models and materials
 
-The explorer reads, inspects, previews and edits the client's 3D meshes (`rModel`, `.mod`), their material tables (`rMaterial`, `.mrl`), and their colour-set and part montages (`rDDOModelMontage`, `.dmt`). You can export models with skeletons, materials, textures and presets to glTF 2.0 or GLB, edit them in Blender, adjust material bindings and shader constants live in the window, and build binary `.mod` and `.mrl` files back for a [mod](../../reference/glossary.md#mod).
+The explorer reads, inspects, previews and edits the client's 3D meshes (`rModel`, `.mod`), their material tables (`rMaterial`, `.mrl`), and their colour-set and part [montages](../../reference/glossary.md#montage) (`rDDOModelMontage`, `.dmt`). You can export models with skeletons, materials, textures and presets to glTF 2.0 or GLB, edit them in Blender, adjust material bindings and shader constants live in the window, and build binary `.mod` and `.mrl` files back for a [mod](../../reference/glossary.md#mod).
 
 ## At a glance
 
@@ -93,7 +93,7 @@ Selecting an `rMaterial` (`.mrl`) entry opens its interactive editor in the **In
 - **Texture Table:** Edit non-`LUT` texture paths inline and press `Enter` or **Apply** to update the path and stage the `.mrl` edit; click **Jump ->** to open a referenced `.tex` directly.
 - **Render States:** Inspect **Blend**, **Rasterizer / Cull** and **Depth / Stencil** summaries, and adjust **Blend Factor** with the colour picker or `0.0..=1.0` channel drag fields.
 - **Texture Slots:** Reassign bound texture slots to entries from the **Texture Table** via drop-downs.
-- **Scalar & Vector Parameters:** Adjust shader constant buffer floats, integer flags and RGBA colours live; changes push immediate patches to the **3D** viewport and commit to the staged edit buffer on release or **Apply**.
+- **Scalar & Vector Parameters:** Adjust shader constant buffer floats, integer flags and RGBA colours live; changes push immediate patches to the **3D** viewport and commit to the staged [edit buffer](../../reference/glossary.md#edit-buffer) on release or **Apply**.
 - **Function Switches** and **Samplers:** Expand read-only lists of shader switch and sampler states.
 
 ## Visualisation, playback and inspection

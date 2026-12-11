@@ -1,6 +1,6 @@
 # Documents, tables and text
 
-`ddon-client-explorer` converts every schema-readable client resource to and from a universal JSON or YAML [document](../../reference/glossary.md#document), enriches numeric IDs and resource paths with human-readable names, tracks which classes are fully editable via the [edit ledger](../../reference/glossary.md#edit-ledger), and provides a spreadsheet editor and global string search in the GUI.
+`ddon-client-explorer` converts every schema-readable client resource to and from a universal JSON or YAML [document](../../reference/glossary.md#document) and enriches numeric IDs and resource paths with human-readable names. It also tracks editable classes via the [edit ledger](../../reference/glossary.md#edit-ledger) and provides a spreadsheet editor and global string search in the window.
 
 ## At a glance
 
@@ -10,10 +10,10 @@
 | Supported layouts | `pc` (32-bit PC client) and `ps4` (64-bit PS4 client) |
 | Message & table formats | `rTbl2`, `XFS`, `rGUIMessage` (`.gmd`), `rMsgSet` (`.mss`), `rQuestTextData` (`.qtd`), `rLayout` (`.lot`), and `rTable`-style tables |
 | CLI commands | `export`, `import`, `check`, `fields`, `fields --edits`, `layouts` |
-| GUI panes & search | **Text** (inline JSON editor), **Table** (virtualised spreadsheet), **? ** global content search (`Ctrl+Shift+F`) |
+| GUI panes & search | **Text** (inline JSON editor), **Table** (virtualised spreadsheet), `?` global content search (`Ctrl+Shift+F`) |
 | Format reference | [rTbl2](https://ddon-research.github.io/ddon-data-s2/reference/formats/rtbl2/), [XFS](https://ddon-research.github.io/ddon-data-s2/reference/formats/xfs/), [rGUIMessage](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rGUIMessage/), [rMsgSet](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rMsgSet/), [rQuestTextData](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rQuestTextData/) |
 
-The diagram below traces how a binary client file becomes an enriched document or spreadsheet row, passes through validation, and returns to binary form. Arrows show conversion and validation steps across the document contract.
+The diagram below traces how a binary client file becomes an enriched document or spreadsheet row, passes through validation, and returns to binary form. Solid arrows show conversion and validation steps across the document contract; the dashed arrow shows optional [enrichment](../../reference/glossary.md#enrichment) from client tables and translations.
 
 ```mermaid
 flowchart LR
@@ -36,10 +36,10 @@ Every document exported by `export` follows a uniform envelope: the resource [cl
 
 Not every binary region of a class has named scalar fields. `fields --edits` prints the [edit ledger](../../reference/glossary.md#edit-ledger), classifying every [byte field](../../reference/glossary.md#byte-field) across all schema-readable classes into four kinds:
 
-- **`payload`**: raw bytes edited through a dedicated media or interchange command named in the `Route` column (such as `sound import`, `model import`, or `texture`).
-- **`derived`**: bytes recomputed automatically by the writer from other fields (such as counts or sizes); edits to these bytes in a document are ignored.
-- **`by-files`**: bytes preserved only for files holding values that the readable schema form cannot express; files without kept bytes are editable.
-- **`opaque`**: bytes preserved verbatim with no named schema or interchange importer; classes with opaque fields report `no` in the `Editable` column, though their named fields can still be modified.
+- **[`payload`](../../reference/glossary.md#payload)**: raw bytes edited through a dedicated media or interchange command named in the `Route` column (such as `sound import`, `model import`, or `texture`).
+- **[`derived`](../../reference/glossary.md#derived-field)**: bytes recomputed automatically by the writer from other fields (such as counts or sizes); edits to these bytes in a document are ignored.
+- **[`by-files`](../../reference/glossary.md#by-files)**: bytes preserved only for files holding values that the readable schema form cannot express; files without kept bytes are editable.
+- **[`opaque`](../../reference/glossary.md#opaque-field)**: bytes preserved verbatim with no named schema or interchange importer; classes with opaque fields report `no` in the `Editable` column, though their named fields can still be modified.
 
 When `export` runs with `--enrich <client>` (either `nativePC` or `rom`), the explorer reads the client's tables, message files, and archive index to write an `enriched` section alongside `data` (ignored by `import`). Enrichment resolves:
 
@@ -73,7 +73,7 @@ ddon-client-explorer import work\docs --layout pc -o work\rebuilt
 
 ### Graphical interface
 
-In `ddon-client-explorer-gui`, two panes specialise in document and table editing, both staging changes into the in-memory edit buffer:
+In `ddon-client-explorer-gui`, two panes specialise in document and table editing, both staging changes into the in-memory [edit buffer](../../reference/glossary.md#edit-buffer):
 
 - **Text pane**: displays the exported document with **Copy text** (`Ctrl+Shift+C`), **Edit JSON**, **Import file…**, **Undo** (`Ctrl+Z`), **Redo** (`Ctrl+Y` / `Ctrl+Shift+Z`), **Revert Entry**, **Find…** (`Ctrl+F` with **Prev** / **Next** match stepping), and a **Modified** byte delta readout. Inside **Edit JSON**, the editor provides a line-number gutter, **Validate**, **Apply** (`Ctrl+S`), and **Cancel**; clicking any validation error jumps the cursor directly to the offending line or JSON pointer.
 - **Table pane**: opens a virtualised spreadsheet for `rGUIMessage`, `rMsgSet`, `rQuestTextData`, every `rTbl2` and `XFS` class, plus 21 additional table classes including `rTable`-backed records and `rLayout` (`.lot`). It provides:
@@ -86,7 +86,7 @@ In `ddon-client-explorer-gui`, two panes specialise in document and table editin
 
 ## Visualisation, playback and inspection
 
-Press **Ctrl+Shift+F** (or click **Content search** on the toolbar or **Search content…** in **Tree**) to open the command palette in `? ` global content search mode. A background indexer scans `.gmd`, `.mss`/`.msg`, and `.qtd`/`.qtx` strings along with enriched client names across the loaded client and translation CSV. Typing multi-term queries ranks matching entries by prefix and length; picking a result selects the file and jumps directly to the matching **Table** row (or **Text** document).
+Press **Ctrl+Shift+F** (or click **Content search** on the toolbar or **Search content…** in **Tree**) to open the command palette in `?` global content search mode. A background indexer scans `.gmd`, `.mss`/`.msg`, and `.qtd`/`.qtx` strings along with enriched client names across the loaded client and translation CSV. Typing multi-term queries ranks matching entries by prefix and length; picking a result selects the file and jumps directly to the matching **Table** row (or **Text** document).
 
 ## Limits and further reading
 

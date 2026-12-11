@@ -1,6 +1,6 @@
 # NPCs, enemies and items
 
-`ddon-client-explorer` assembles multi-part 3D characters, monsters and equipable gear with runtime montage, colour-set, palette and erosion presets, plays `.lmt` animations interactively on NPCs and enemies, and provides rich **Details** browsers across gameplay tables alongside server-ready `names export` and `catalog export`.
+`ddon-client-explorer` assembles multi-part 3D characters, monsters and equippable gear with [montage](../../reference/glossary.md#montage), colour-set, palette and erosion presets. You can play `.lmt` animations on NPCs and enemies, browse linked **Details** tables, and export server-ready [names tables](../../reference/glossary.md#names-table) (`names export`) and [catalogues](../../reference/glossary.md#catalogue) (`catalog export`).
 
 ## At a glance
 
@@ -15,6 +15,8 @@
 
 Character and equipment assembly reconstructs the runtime hierarchy and material state the client builds in memory, rather than exporting isolated raw `.mod` files.
 
+The diagram below answers how NPC, enemy and montage rules resolve into an assembled 3D scene. Arrows follow lookup from ledgers or item tables through part visibility, palette/colour and erosion presets into the final glTF or viewport scene; node colours mark client tables (amber), unit checks (blue), part assembly (green), palette/erosion presets (purple) and 3D output (grey).
+
 ```mermaid
 flowchart TD
   LED["NPC ledger / Enemy tag / rItemList"]:::data --> BACK{"mUnitType == 3?"}:::framework
@@ -24,19 +26,11 @@ flowchart TD
   EM --> ERO["Erosion preset: Idle or Active (mScaleActiveRate / 1.14)"]:::foundation
   EDIT --> SCENE["Assembled glTF scene & live 3D preview"]:::external
   ERO --> SCENE
-
-  classDef foundation fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b
-  classDef framework fill:#dbeafe,stroke:#1d4ed8,color:#0c1a3d
-  classDef application fill:#dcfce7,stroke:#15803d,color:#052e16
-  classDef external fill:#f1f5f9,stroke:#64748b,color:#0f172a
-  classDef data fill:#fef3c7,stroke:#b45309,color:#451a03
 ```
 
-The diagram answers how NPC, enemy and montage rules resolve into an assembled 3D scene; arrows follow lookup from ledger or item tables through part visibility, palette/colour and erosion presets into the final glTF or viewport scene.
-
-- **Humanoid NPCs (`n<id>_<look>.ned`) and enemy-backed NPCs (`mUnitType == 3`):** Looking up an NPC in [`rNpcLedgerList`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/game-data-other/rNpcLedgerList/) (`etc\npc\npc`) checks `mUnitType`. Standard humanoid NPCs read [`rNpcEditData`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/game-data-other/rNpcEditData/) (`n<id>_<look>.ned`), resolve body/face joint presets, apply `pl_parts` and `equip_parts` hide words, bake character-edit palettes (skin, hair, beard) and montage colour sets, and attach weapons at `weapon_offset` joints. When `mUnitType == 3`, the NPC delegates to the enemy archive `EM%06X` named by `mUnitTypeParam`.
+- **Humanoid NPCs (`n<id>_<look>.ned`) and enemy-backed NPCs (`mUnitType == 3`):** Looking up an NPC in [`rNpcLedgerList`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/game-data-other/rNpcLedgerList/) (`etc\npc\npc`) checks `mUnitType`. Standard humanoid NPCs read [`rNpcEditData`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/game-data-other/rNpcEditData/) (`n<id>_<look>.ned`), resolve body/face joint presets, apply `pl_parts` and `equip_parts` hide words, bake character-edit palettes (skin, hair, beard) and montage colour sets, and attach weapons at `weapon_offset` joints. When `mUnitType == 3`, the NPC uses the enemy [archive](../../reference/glossary.md#archive) `EM%06X` named by `mUnitTypeParam`.
 - **Enemy spawn montages and `Idle`/`Active` erosion scaling:** Enemy lookup resolves the `EM%06X` tag in the archive lists for its `.mod`, material changes, [`rDDOModelMontageEm`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/model-and-mesh/rDDOModelMontageEm/), bit table (`rBitTable`), status changes ([`rEnemyStatusChange`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/game-data-tables/rEnemyStatusChange/)) and `.lmt` motion lists. Selecting `--erosion active` (or **Active** in **Enemies**) reads `mScaleActiveRate` from `rErosionSmallInfoRes` (`.eroSmall_info`, checking `.eroSuper_info` if present) and applies uniform root scaling, falling back to `1.14` when no positive table rate overrides it.
-- **Equipable item and weapon/armour assembly:** For [`rItemList`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/game-data-other/rItemList/) entries with weapon or protector records, the explorer resolves `rWeaponResTable` (`mp_model_res` / `mp_model_res2`) `.mod` paths and applies the item's `model_parts` mask and `color_no` preset from [`rDDOModelMontage`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/model-and-mesh/rDDOModelMontage/).
+- **Equippable item and weapon/armour assembly:** For [`rItemList`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/game-data-other/rItemList/) entries with weapon or protector records, the explorer resolves `rWeaponResTable` (`mp_model_res` / `mp_model_res2`) `.mod` paths and applies the item's `model_parts` mask and `color_no` preset from [`rDDOModelMontage`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/model-and-mesh/rDDOModelMontage/).
 
 ## Exporting, importing and editing
 
@@ -54,7 +48,7 @@ ddon-client-explorer names export "$env:DDON_CLIENT_DIR" -o work\names --check
 
 - `npc export <id>` accepts `--look <n>` (default `0`), `--client <folder>`, `--strict` / `--strict-applied` and `-o`/`--out`. It writes one editable folder per part (`<out>/<part>/<part>.gltf` with textures and `.ddon.json` [sidecar](../../reference/glossary.md#sidecar)) alongside the assembled `<out>/n<id>_<look>.gltf` scene and prints `part`, diagnostic and [completeness](../../reference/glossary.md#completeness) lines.
 - `enemy export <id>` accepts `<id>` as `0x010100`, `em010100` or decimal, `--montage <n>`, `--erosion idle|active` (default `idle`), `--client <folder>`, `--strict` / `--strict-applied` and `-o`/`--out`. It writes the enemy's editable model folder plus `<out>/em<id>.gltf` and `<out>/em<id>.ddon-motion.json` with every motion list baked as glTF animations.
-- Edited individual `.mod` parts from either export are brought back with `model import` ([Export a model to glTF](../how-to/export-a-model.md)).
+- Bring edited individual `.mod` parts from either export back with `model import` ([Export a model to glTF](../how-to/export-a-model.md)).
 - `catalog export` and `names export` share the same name and static-table resolution used across **Objects** and **Details**, writing JSON tables (`manifest.json`) and `names.tsv` (see [Export the catalogue and names for a server](../../developers/how-to/server-catalogue.md)).
 
 ### In the window
@@ -74,7 +68,7 @@ ddon-client-explorer names export "$env:DDON_CLIENT_DIR" -o work\names --check
 
 ## Limits and further reading
 
-- On humanoid NPCs, the face shape deformation is reported as not applied in the assembled glTF scene; `npc export` and `enemy export` are read-only assembly exporters that rely on `model import` for round-tripping individual part `.mod` files.
+- `npc export` notes that humanoid face shape deformation is not applied in the assembled glTF scene. Both `npc export` and `enemy export` are read-only assembly exporters; re-import edited part `.mod` files individually with `model import`.
 - Step-by-step walkthrough: [Export an NPC or enemy to glTF](../how-to/export-an-npc-or-enemy.md).
 - Full CLI and window reference: [Commands](../reference/commands.md#3d-and-scenes) and [The window](../reference/window.md#game-objects).
 - Underlying client formats and mechanics: [`rNpcEditData`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/game-data-other/rNpcEditData/), [`rDDOModelMontage`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/model-and-mesh/rDDOModelMontage/), [`rDDOModelMontageEm`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/model-and-mesh/rDDOModelMontageEm/), [Erosion](https://ddon-research.github.io/ddon-data-s2/explanation/resources/erosion/), [Equipment parts](https://ddon-research.github.io/ddon-data-s2/explanation/resources/equipment-parts/), [Character edit palettes](https://ddon-research.github.io/ddon-data-s2/explanation/resources/character-edit-palettes/), [NPCs](https://ddon-research.github.io/ddon-data-s2/explanation/features/npcs/), [Enemies](https://ddon-research.github.io/ddon-data-s2/explanation/features/enemies/), [Items](https://ddon-research.github.io/ddon-data-s2/explanation/features/items/), [Jobs](https://ddon-research.github.io/ddon-data-s2/explanation/features/jobs/), [Shops](https://ddon-research.github.io/ddon-data-s2/explanation/features/shops/), [Quests](https://ddon-research.github.io/ddon-data-s2/explanation/features/quests/), [Achievements](https://ddon-research.github.io/ddon-data-s2/explanation/features/achievements/) and [Tutorials](https://ddon-research.github.io/ddon-data-s2/explanation/features/tutorials/).

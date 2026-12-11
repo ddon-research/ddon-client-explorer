@@ -86,7 +86,7 @@ ddon-client-explorer camera export ev\ev001\cam.lcm --client -o work\cam.gltf
 ddon-client-explorer camera import work\cam.gltf --sidecar work\cam.ddon-camera.json --out-dir work\new
 ```
 
-Each cut is named `<list>_<slot>` in three digits. Both `.gltf`/`.glb` motion and camera exports can be added to a `mod.json` manifest for `mod build` and `mod check` (which verifies rotations within `0.5` degrees and translations within `0.01` cm).
+Each cut is named `<list>_<slot>` in three digits. You can add both `.gltf`/`.glb` motion and camera exports to a `mod.json` [manifest](../../reference/glossary.md#manifest) for `mod build` and `mod check` (which verifies rotations within `0.5` degrees and translations within `0.01` cm).
 
 ## Visualisation, playback and inspection
 
