@@ -684,6 +684,7 @@ impl Speaker for MockSpeaker {
     fn ended(&self) -> bool {
         self.2
     }
+    fn set_volume(&mut self, _volume: f32) {}
 }
 
 #[test]

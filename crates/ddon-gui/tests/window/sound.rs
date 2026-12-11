@@ -315,6 +315,8 @@ impl Speaker for FakeSpeaker {
     fn ended(&self) -> bool {
         self.0.lock().expect("the fake locks").ended
     }
+
+    fn set_volume(&mut self, _volume: f32) {}
 }
 
 fn fake() -> (Audio, Arc<Mutex<Heard>>) {

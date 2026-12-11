@@ -556,9 +556,8 @@ pub trait Speaker {
     /// Whether the output played what it was given to its end (a device may report its
     /// position a buffer short of it).
     fn ended(&self) -> bool;
-    /// Sets playback volume (`0.0` = silent, `1.0` = unity). Devices that do not support live
-    /// gain adjustment keep the default no-op while [`Player`] scales samples as needed.
-    fn set_volume(&mut self, _volume: f32) {}
+    /// Sets playback volume (`0.0` = silent, `1.0` = unity).
+    fn set_volume(&mut self, volume: f32);
 }
 
 /// Whether there is an audio output to play through.
@@ -687,12 +686,7 @@ impl Player {
                 } else {
                     self.at
                 };
-                let play_res = if (gain - 1.0).abs() > 1.0e-3 {
-                    let scaled = sound.scaled(gain);
-                    speaker.play(&scaled, from)
-                } else {
-                    speaker.play(sound, from)
-                };
+                let play_res = speaker.play(sound, from);
                 if let Err(why) = play_res {
                     self.refused = Some(why);
                     return;
@@ -744,12 +738,7 @@ impl Player {
         let gain = self.effective_volume();
         if let Audio::Device(speaker) = &mut self.audio {
             speaker.set_volume(gain);
-            let play_res = if (gain - 1.0).abs() > 1.0e-3 {
-                let scaled = sound.scaled(gain);
-                speaker.play(&scaled, frame)
-            } else {
-                speaker.play(sound, frame)
-            };
+            let play_res = speaker.play(sound, frame);
             match play_res {
                 Ok(()) => self.from = frame,
                 Err(why) => {

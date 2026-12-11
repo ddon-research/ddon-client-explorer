@@ -61,36 +61,48 @@ fn downmix_6ch_long_buffer_is_continuous_without_dropping_or_rotating() {
     let out = platform::downmix_to_stereo(6, &samples, platform::AudioMixMode::StereoDownmix);
     assert_eq!(out.len(), frames * 2);
 
-    let inv_sqrt3 = 1.0 / 3.0_f32.sqrt();
-    let expected_l = (0.1 + 0.2 + 0.3) * inv_sqrt3;
-    let expected_r = (-0.1 - 0.2 - 0.3) * inv_sqrt3;
+    let k = std::f32::consts::FRAC_1_SQRT_2;
+    let norm = 1.0 / (1.0 + 2.0 * k);
+    let expected_l = (0.1 + k * 0.2 + k * 0.3) * norm;
+    let expected_r = (-0.1 + k * 0.2 + k * -0.3) * norm;
     for pair in out.as_chunks::<2>().0 {
         assert!((pair[0] - expected_l).abs() < 1e-5, "left={}", pair[0]);
         assert!((pair[1] - expected_r).abs() < 1e-5, "right={}", pair[1]);
     }
 
-    // Verify channels 3-4 and 5-6 contribute individually without getting dropped.
-    let pair34_only: Vec<f32> = [0.0, 0.0, 0.4, -0.5, 0.0, 0.0].repeat(1_000);
-    let out34 = platform::downmix_to_stereo(6, &pair34_only, platform::AudioMixMode::StereoDownmix);
-    assert!((out34[0] - 0.4 * inv_sqrt3).abs() < 1e-5);
-    assert!((out34[1] + 0.5 * inv_sqrt3).abs() < 1e-5);
+    // Center (ch 2) folds equally to L and R while LFE (ch 3) is omitted from stereo downmix.
+    let center_lfe_only: Vec<f32> = [0.0, 0.0, 0.4, -0.9, 0.0, 0.0].repeat(1_000);
+    let out_clfe =
+        platform::downmix_to_stereo(6, &center_lfe_only, platform::AudioMixMode::StereoDownmix);
+    assert!((out_clfe[0] - k * 0.4 * norm).abs() < 1e-5);
+    assert!((out_clfe[1] - k * 0.4 * norm).abs() < 1e-5);
 
-    let pair56_only: Vec<f32> = [0.0, 0.0, 0.0, 0.0, -0.6, 0.7].repeat(1_000);
-    let out56 = platform::downmix_to_stereo(6, &pair56_only, platform::AudioMixMode::StereoDownmix);
-    assert!((out56[0] + 0.6 * inv_sqrt3).abs() < 1e-5);
-    assert!((out56[1] - 0.7 * inv_sqrt3).abs() < 1e-5);
+    // Surrounds RL (ch 4) and RR (ch 5) fold into L and R respectively.
+    let surrounds_only: Vec<f32> = [0.0, 0.0, 0.0, 0.0, -0.6, 0.7].repeat(1_000);
+    let out_surr =
+        platform::downmix_to_stereo(6, &surrounds_only, platform::AudioMixMode::StereoDownmix);
+    assert!((out_surr[0] + k * 0.6 * norm).abs() < 1e-5);
+    assert!((out_surr[1] - k * 0.7 * norm).abs() < 1e-5);
 }
 
 #[test]
 fn downmix_6ch_normalizes_peaks_above_one() {
-    let samples = [1.0_f32, -1.0, 1.0, -1.0, 1.0, -1.0].repeat(512);
-    let out = platform::downmix_to_stereo(6, &samples, platform::AudioMixMode::StereoDownmix);
-    assert_eq!(out.len(), 512 * 2);
-    for &sample in &out {
+    // ITU-R BS.775 normalization keeps unity inputs within [-1.0, 1.0] without clipping;
+    // inputs > 1.0 still trigger peak normalization.
+    let unity = [1.0_f32, -1.0, 1.0, -1.0, 1.0, -1.0].repeat(512);
+    let out_unity = platform::downmix_to_stereo(6, &unity, platform::AudioMixMode::StereoDownmix);
+    assert_eq!(out_unity.len(), 512 * 2);
+    for &sample in &out_unity {
         assert!(sample.abs() <= 1.0 + 1e-6, "clipped sample {sample}");
     }
-    assert!((out[0] - 1.0).abs() < 1e-5);
-    assert!((out[1] + 1.0).abs() < 1e-5);
+    assert!((out_unity[0] - 1.0).abs() < 1e-5);
+
+    let over = [2.0_f32, -2.0, 2.0, 0.0, 2.0, -2.0].repeat(64);
+    let out_over = platform::downmix_to_stereo(6, &over, platform::AudioMixMode::StereoDownmix);
+    for &sample in &out_over {
+        assert!(sample.abs() <= 1.0 + 1e-6, "clipped sample {sample}");
+    }
+    assert!((out_over[0] - 1.0).abs() < 1e-5);
 }
 
 #[rstest]
@@ -147,6 +159,7 @@ struct RecordedPlay {
 
 struct CapturingSpeaker {
     plays: Arc<Mutex<Vec<RecordedPlay>>>,
+    volumes: Arc<Mutex<Vec<f32>>>,
 }
 
 impl Speaker for CapturingSpeaker {
@@ -174,6 +187,10 @@ impl Speaker for CapturingSpeaker {
 
     fn ended(&self) -> bool {
         false
+    }
+
+    fn set_volume(&mut self, volume: f32) {
+        self.volumes.lock().expect("volumes lock").push(volume);
     }
 }
 
@@ -221,11 +238,13 @@ fn open_sound_tab(harness: &mut Harness<'static, Explorer>, path: &str) {
 #[test]
 fn viewsound_renders_mix_selector_for_6ch_hides_for_1ch_2ch_and_retriggers_on_switch() {
     let plays = Arc::new(Mutex::new(Vec::new()));
+    let volumes = Arc::new(Mutex::new(Vec::new()));
     let mut explorer = Explorer::new(at_once(), no_repaint()).expect("the cipher keys");
     explorer
         .state
         .set_audio(Audio::Device(Box::new(CapturingSpeaker {
             plays: Arc::clone(&plays),
+            volumes: Arc::clone(&volumes),
         })));
     explorer.state.open(client_of(
         Arc::new(multichannel_client().source()),
@@ -289,4 +308,22 @@ fn viewsound_renders_mix_selector_for_6ch_hides_for_1ch_2ch_and_retriggers_on_sw
         assert_eq!(log[2].samples[0], 16384);
         assert_eq!(log[2].samples[1], -16384);
     }
+
+    // Adjusting mute / volume updates speaker.set_volume live without re-triggering play().
+    let plays_before = plays.lock().expect("plays locks").len();
+    harness.get_by_label("Mute").click();
+    harness.run_steps(2);
+    assert_eq!(plays.lock().expect("plays locks").len(), plays_before);
+    assert_eq!(
+        volumes.lock().expect("volumes locks").last().copied(),
+        Some(0.0)
+    );
+
+    harness.get_by_label("Unmute").click();
+    harness.run_steps(2);
+    assert_eq!(plays.lock().expect("plays locks").len(), plays_before);
+    assert_eq!(
+        volumes.lock().expect("volumes locks").last().copied(),
+        Some(1.0)
+    );
 }

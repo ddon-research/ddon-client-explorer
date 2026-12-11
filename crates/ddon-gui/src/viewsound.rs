@@ -55,12 +55,17 @@ impl AudioMixMode {
 /// according to `mode`.
 ///
 /// Streams with `channels <= 2` are returned unchanged. For 6-channel streams in
-/// [`AudioMixMode::StereoDownmix`], the three stereo stem pairs `(0, 1)`, `(2, 3)`, and
-/// `(4, 5)` are summed with equal-power gain (`1 / sqrt(3)`) so no channel is dropped; for any
-/// other `channels > 2`, even channels fold into left and odd channels fold into right. Any
-/// output exceeding `1.0` amplitude is peak-normalized across the buffer to prevent clipping.
+/// [`AudioMixMode::StereoDownmix`], samples are interpreted in WAVE 5.1 channel order
+/// `[FL, FR, FC, LFE, RL, RR]` and folded down with ITU-R BS.775 coefficients
+/// (`L = (FL + FC/sqrt(2) + RL/sqrt(2)) * norm`, `R = (FR + FC/sqrt(2) + RR/sqrt(2)) * norm`,
+/// `norm = 1 / (1 + 2 / sqrt(2))`); for any other `channels > 2`, even channels fold into left
+/// and odd channels fold into right. Any output exceeding `1.0` amplitude is peak-normalized
+/// across the buffer to prevent clipping.
 #[must_use]
 pub fn downmix_to_stereo(channels: u16, samples: &[f32], mode: AudioMixMode) -> Vec<f32> {
+    const CENTER_OR_SURROUND: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    const SURROUND_NORM: f32 = 1.0 / (1.0 + 2.0 * std::f32::consts::FRAC_1_SQRT_2);
+
     if channels == 0 {
         return Vec::new();
     }
@@ -71,14 +76,15 @@ pub fn downmix_to_stereo(channels: u16, samples: &[f32], mode: AudioMixMode) -> 
     let frames = samples.len() / ch;
     let mut out = Vec::with_capacity(frames * 2);
     let mut peak = 0.0_f32;
-    let gain = if channels == 6 {
-        1.0 / 3.0_f32.sqrt()
-    } else {
-        1.0
-    };
 
     for frame in samples.chunks_exact(ch) {
         let (left, right) = match mode {
+            AudioMixMode::StereoDownmix if ch == 6 => (
+                (frame[0] + CENTER_OR_SURROUND * frame[2] + CENTER_OR_SURROUND * frame[4])
+                    * SURROUND_NORM,
+                (frame[1] + CENTER_OR_SURROUND * frame[2] + CENTER_OR_SURROUND * frame[5])
+                    * SURROUND_NORM,
+            ),
             AudioMixMode::StereoDownmix => {
                 let mut l = 0.0_f32;
                 let mut r = 0.0_f32;
@@ -89,7 +95,7 @@ pub fn downmix_to_stereo(channels: u16, samples: &[f32], mode: AudioMixMode) -> 
                         r += sample;
                     }
                 }
-                (l * gain, r * gain)
+                (l, r)
             }
             AudioMixMode::Pair1_2 => (
                 frame.first().copied().unwrap_or(0.0),
@@ -345,7 +351,7 @@ fn player(state: &mut State, sound: &Arc<Sound>, ui: &mut Ui) {
             state.player.stop();
         }
         ui.checkbox(&mut state.player.looping, "Loop");
-        volume_controls(state, &playback, ui);
+        volume_controls(state, ui);
         let length = playback.seconds(playback.frames());
         let mut seconds = playback.seconds(state.player.position(&playback));
         let slider = egui::Slider::new(&mut seconds, 0.0..=length)
@@ -376,7 +382,8 @@ fn player(state: &mut State, sound: &Arc<Sound>, ui: &mut Ui) {
         ErrorBanner::show(ui, Severity::Warning, &format!("Not played: {why}"));
     }
     if state.player.status == Status::Playing {
-        ui.ctx().request_repaint();
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
     }
     let at = state.player.position(&playback);
     if let Some(frame) = waveform(&playback, at, ui) {
@@ -384,15 +391,11 @@ fn player(state: &mut State, sound: &Arc<Sound>, ui: &mut Ui) {
     }
 }
 
-fn volume_controls(state: &mut State, playback: &Sound, ui: &mut Ui) {
+fn volume_controls(state: &mut State, ui: &mut Ui) {
     let mute_label = if state.player.muted { "Unmute" } else { "Mute" };
     if ui.button(mute_label).clicked() {
         let next = !state.player.muted;
         state.player.set_muted(next);
-        if state.player.status == Status::Playing {
-            let pos = state.player.position(playback);
-            state.player.seek(playback, pos);
-        }
     }
     let mut vol_pct = state.player.volume * 100.0;
     if ui
@@ -405,10 +408,6 @@ fn volume_controls(state: &mut State, playback: &Sound, ui: &mut Ui) {
         .changed()
     {
         state.player.set_volume(vol_pct / 100.0);
-        if state.player.status == Status::Playing {
-            let pos = state.player.position(playback);
-            state.player.seek(playback, pos);
-        }
     }
 }
 

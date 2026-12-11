@@ -575,6 +575,7 @@ pub(crate) fn audio() -> Audio {
                 sink,
                 player: None,
                 rate: 0,
+                volume: 1.0,
             }))
         }
         Err(error) => Audio::Unavailable(error.to_string()),
@@ -588,6 +589,8 @@ struct DeviceSpeaker {
     player: Option<rodio::Player>,
     /// The frames per second of what plays.
     rate: u32,
+    /// Playback volume in `0.0..=1.0`.
+    volume: f32,
 }
 
 impl Speaker for DeviceSpeaker {
@@ -612,8 +615,10 @@ impl Speaker for DeviceSpeaker {
             (channels, raw)
         };
         self.stop();
-        let player = rodio::Player::connect_new(self.sink.mixer());
+        let (player, source) = rodio::Player::new();
         player.append(SamplesBuffer::new(out_channels, rate, samples));
+        player.set_volume(self.volume);
+        self.sink.mixer().add(source);
         self.rate = rate.get();
         self.player = Some(player);
         Ok(())
@@ -647,5 +652,12 @@ impl Speaker for DeviceSpeaker {
 
     fn ended(&self) -> bool {
         self.player.as_ref().is_some_and(rodio::Player::empty)
+    }
+
+    fn set_volume(&mut self, volume: f32) {
+        self.volume = volume.clamp(0.0, 1.0);
+        if let Some(player) = &self.player {
+            player.set_volume(self.volume);
+        }
     }
 }

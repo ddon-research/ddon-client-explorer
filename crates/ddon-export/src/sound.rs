@@ -2,8 +2,8 @@
 //! from a reader ([`WaveBlocks`], [`StreamBlocks`], a `.sngw` file's bytes through
 //! [`SngwReader`]): a wave's Microsoft ADPCM decoded by symphonia's codec, its 16-bit PCM as
 //! stored, every other encoding refused with its reason; a stream's Ogg Vorbis
-//! ([`ddon_client::sound_source_ogg`]) read by symphonia's Ogg reader and decoded by its Vorbis
-//! codec, its first audio track's packets with the encoder's delay and padding trimmed. Decoded
+//! ([`ddon_client::sound_source_ogg`]) read by symphonia's Ogg reader and decoded by lewton,
+//! its first audio track's packets with the encoder's delay and padding trimmed. Decoded
 //! samples encode to 16-bit WAV ([`encode_wav`]) or FLAC ([`encode_flac`]). A WAV, FLAC or Ogg
 //! file goes back into a sound's class with the original as its template ([`import_wave`],
 //! [`import_stream`], [`rewrap_stream`]).
@@ -23,8 +23,10 @@ pub use import::{ImportError, Imported, import_stream, import_wave, read_source,
 
 use ddon_client::sound_source_ogg::OggVorbis;
 use ddon_client::wave::Wave;
+use lewton::audio::{PreviousWindowRight, read_audio_packet_generic};
+use lewton::header::{IdentHeader, SetupHeader, read_header_ident, read_header_setup};
+use lewton::samples::InterleavedSamples;
 use symphonia_codec_adpcm::AdpcmDecoder;
-use symphonia_codec_vorbis::VorbisDecoder;
 use symphonia_core::audio::Channels;
 use symphonia_core::codecs::audio::well_known::CODEC_ID_ADPCM_MS;
 use symphonia_core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
@@ -80,7 +82,7 @@ pub enum DecodeError {
     /// symphonia's Microsoft ADPCM decoder refused a block.
     #[error("Microsoft ADPCM: {0}")]
     Codec(String),
-    /// symphonia's Ogg reader or Vorbis decoder refused the stream.
+    /// symphonia's Ogg reader or lewton's Vorbis decoder refused the stream.
     #[error("Ogg Vorbis: {0}")]
     Vorbis(String),
     /// The reader the sound is decoded from failed.
@@ -310,6 +312,168 @@ fn run_decoder(
     Ok(samples)
 }
 
+/// Standard size of a Vorbis identification header packet in bytes.
+const VORBIS_IDENT_SIZE: usize = 30;
+/// Leading count byte for 3-packet Xiph-laced Vorbis codec extra data.
+const XIPH_LACED_LEADING_HEADER: u8 = 2;
+
+/// Splits Vorbis identification and setup header packets from codec extra data, supporting both
+/// raw concatenation (30-byte ident header followed by setup header) and Xiph-laced 3-packet
+/// framing.
+fn split_vorbis_extradata(extra_data: &[u8]) -> Result<(&[u8], &[u8]), DecodeError> {
+    if extra_data.first() == Some(&XIPH_LACED_LEADING_HEADER) {
+        let mut iter = extra_data[1..].iter();
+        let mut lengths = [0usize; 2];
+        for length in &mut lengths {
+            loop {
+                let &byte = iter.next().ok_or_else(|| {
+                    DecodeError::Vorbis("truncated Xiph header lacing".to_owned())
+                })?;
+                *length = length
+                    .checked_add(usize::from(byte))
+                    .ok_or_else(|| DecodeError::Vorbis("Xiph header length overflow".to_owned()))?;
+                if byte < 255 {
+                    break;
+                }
+            }
+        }
+        let [ident_len, comment_len] = lengths;
+        let body = iter.as_slice();
+        let ident_and_comment = ident_len
+            .checked_add(comment_len)
+            .filter(|&len| len <= body.len())
+            .ok_or_else(|| {
+                DecodeError::Vorbis("Xiph header lengths exceed extra data".to_owned())
+            })?;
+        Ok((&body[..ident_len], &body[ident_and_comment..]))
+    } else {
+        if extra_data.len() <= VORBIS_IDENT_SIZE {
+            return Err(DecodeError::Vorbis(
+                "missing Vorbis identification or setup header".to_owned(),
+            ));
+        }
+        Ok(extra_data.split_at(VORBIS_IDENT_SIZE))
+    }
+}
+
+/// Vorbis packet decoder over an Ogg track's identification and setup headers, keeping the
+/// previous window's right half for MDCT overlap-add across packets.
+pub(crate) struct VorbisTrackDecoder {
+    ident: IdentHeader,
+    setup: SetupHeader,
+    pwr: PreviousWindowRight,
+    channels: u16,
+    sample_rate: u32,
+}
+
+impl VorbisTrackDecoder {
+    fn from_extra_data(extra_data: &[u8]) -> Result<Self, DecodeError> {
+        let (ident_pkt, setup_pkt) = split_vorbis_extradata(extra_data)?;
+        let ident =
+            read_header_ident(ident_pkt).map_err(|error| DecodeError::Vorbis(error.to_string()))?;
+        let setup = read_header_setup(
+            setup_pkt,
+            ident.audio_channels,
+            (ident.blocksize_0, ident.blocksize_1),
+        )
+        .map_err(|error| DecodeError::Vorbis(error.to_string()))?;
+        Ok(Self {
+            channels: u16::from(ident.audio_channels),
+            sample_rate: ident.audio_sample_rate,
+            ident,
+            setup,
+            pwr: PreviousWindowRight::new(),
+        })
+    }
+
+    pub(crate) const fn channels(&self) -> u16 {
+        self.channels
+    }
+
+    pub(crate) const fn sample_rate(&self) -> u32 {
+        self.sample_rate
+    }
+
+    /// Decodes one Vorbis audio packet to interleaved 16-bit PCM, applying `packet.trim_start`
+    /// and `packet.trim_end` on subsequent packets (the first packet yields 0 samples after MDCT
+    /// windowing).
+    pub(crate) fn decode_packet(&mut self, packet: &Packet) -> Result<Vec<i16>, DecodeError> {
+        let is_first = self.pwr.is_empty();
+        let decoded = read_audio_packet_generic::<InterleavedSamples<i16>>(
+            &self.ident,
+            &self.setup,
+            &packet.data,
+            &mut self.pwr,
+        )
+        .map_err(|error| DecodeError::Vorbis(error.to_string()))?;
+        let mut samples = decoded.samples;
+        if !is_first {
+            let ch = usize::from(self.channels);
+            let total_frames = samples.len() / ch;
+            let trim_end = usize::try_from(packet.trim_end.get())
+                .unwrap_or(usize::MAX)
+                .min(total_frames);
+            let kept = total_frames - trim_end;
+            samples.truncate(kept * ch);
+            let trim_start = usize::try_from(packet.trim_start.get())
+                .unwrap_or(usize::MAX)
+                .min(kept);
+            if trim_start > 0 {
+                samples.drain(..trim_start * ch);
+            }
+        }
+        Ok(samples)
+    }
+}
+
+/// An opened Ogg container's default audio track and initialized Vorbis decoder.
+pub(crate) struct OpenedVorbis<'s> {
+    pub(crate) reader: symphonia_format_ogg::OggReader<'s>,
+    pub(crate) track_id: u32,
+    pub(crate) expected_samples: usize,
+    pub(crate) decoder: VorbisTrackDecoder,
+}
+
+/// Opens `source`'s Ogg container and initializes [`VorbisTrackDecoder`] for its default audio
+/// track.
+pub(crate) fn open_vorbis_track(
+    source: MediaSourceStream<'_>,
+) -> Result<OpenedVorbis<'_>, DecodeError> {
+    let vorbis = |error: symphonia_core::errors::Error| DecodeError::Vorbis(error.to_string());
+    let reader = symphonia_format_ogg::OggReader::try_new(source, FormatOptions::default())
+        .map_err(vorbis)?;
+    let track = reader
+        .default_track(TrackType::Audio)
+        .ok_or(DecodeError::Missing("an audio track"))?;
+    let track_id = track.id;
+    let params = track
+        .codec_params
+        .as_ref()
+        .and_then(|params| params.audio())
+        .ok_or(DecodeError::Shape(
+            "an audio track without its codec's parameters",
+        ))?;
+    let extra_data = params
+        .extra_data
+        .as_deref()
+        .ok_or_else(|| DecodeError::Vorbis("missing Vorbis headers".to_owned()))?;
+    let decoder = VorbisTrackDecoder::from_extra_data(extra_data)?;
+    let expected_samples = track
+        .num_frames
+        .and_then(|frames| {
+            usize::try_from(frames)
+                .ok()?
+                .checked_mul(usize::from(decoder.channels()))
+        })
+        .unwrap_or(0);
+    Ok(OpenedVorbis {
+        reader,
+        track_id,
+        expected_samples,
+        decoder,
+    })
+}
+
 /// The stream's samples: its first audio track's packets through the Vorbis decoder, in order,
 /// interleaved; a packet of another track is skipped.
 ///
@@ -323,49 +487,23 @@ pub fn decode_stream(stream: &OggVorbis) -> Result<Pcm, DecodeError> {
         Box::new(std::io::Cursor::new(stream.ogg())),
         MediaSourceStreamOptions::default(),
     );
-    let mut reader = symphonia_format_ogg::OggReader::try_new(source, FormatOptions::default())
-        .map_err(vorbis)?;
-    let track = reader
-        .default_track(TrackType::Audio)
-        .ok_or(DecodeError::Missing("an audio track"))?;
-    let id = track.id;
-    let params = track
-        .codec_params
-        .as_ref()
-        .and_then(|params| params.audio())
-        .ok_or(DecodeError::Shape(
-            "an audio track without its codec's parameters",
-        ))?
-        .clone();
-    let expected_samples = track
-        .num_frames
-        .and_then(|frames| {
-            let channels = params.channels.as_ref()?.count();
-            usize::try_from(frames).ok()?.checked_mul(channels)
-        })
-        .unwrap_or(0);
-    let mut decoder =
-        VorbisDecoder::try_new(&params, &AudioDecoderOptions::default()).map_err(vorbis)?;
-    let mut samples = Vec::with_capacity(expected_samples);
-    let mut spec = None;
-    while let Some(packet) = reader.next_packet().map_err(vorbis)? {
-        if packet.track_id != id {
+    let mut opened = open_vorbis_track(source)?;
+    let mut samples = Vec::with_capacity(opened.expected_samples);
+    let mut saw_packet = false;
+    while let Some(packet) = opened.reader.next_packet().map_err(vorbis)? {
+        if packet.track_id != opened.track_id {
             continue;
         }
-        let buffer = decoder.decode(&packet).map_err(vorbis)?;
-        spec.get_or_insert_with(|| buffer.spec().clone());
-        let count = buffer.samples_interleaved();
-        let start = samples.len();
-        samples.resize(start + count, 0);
-        buffer.copy_to_slice_interleaved(&mut samples[start..]);
+        saw_packet = true;
+        samples.extend(opened.decoder.decode_packet(&packet)?);
     }
-    let spec = spec.ok_or(DecodeError::Shape("a stream without an audio packet"))?;
-    let channels = u16::try_from(spec.channels().count())
-        .map_err(|_| DecodeError::Shape("more channels than a WAV file holds"))?;
+    if !saw_packet {
+        return Err(DecodeError::Shape("a stream without an audio packet"));
+    }
     Ok(Pcm {
         encoding: "OGG_VORBIS",
-        channels,
-        sample_rate: spec.rate(),
+        channels: opened.decoder.channels(),
+        sample_rate: opened.decoder.sample_rate(),
         samples,
     })
 }

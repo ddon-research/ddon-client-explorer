@@ -291,3 +291,36 @@ fn the_reverb_and_equalizer_lists_give_their_records_and_write_back() {
     assert_eq!((ids.len(), ids.first()), (9, Some(&0)));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }
+
+#[test]
+fn six_channel_streams_decode_cleanly() {
+    let Some(rom) = rom() else {
+        return;
+    };
+    let Some(native) = rom.parent() else {
+        return;
+    };
+    let cases = [
+        ("sound/stream/bgm/bgm_battle/wave/02bgm_b_007end.sngw", 326_400_usize),
+        ("sound/stream/sfx/id_start/wave/sfx_gamestart.sngw", 192_320_usize),
+    ];
+    for (rel, expected_frames) in cases {
+        let bytes = std::fs::read(native.join(rel)).expect("stream reads");
+        let stream = OggVorbis::read(&bytes, Layout::Pc).expect("stream parses");
+        let pcm = ddon_export::sound::decode_stream(&stream).expect("6-ch stream decodes");
+        assert_eq!(pcm.encoding, "OGG_VORBIS", "{rel}");
+        assert_eq!(pcm.channels, 6, "{rel}");
+        assert_eq!(pcm.sample_rate, 48_000, "{rel}");
+        assert_eq!(pcm.samples.len(), expected_frames * 6, "{rel}");
+        for ch in 0..6 {
+            let energy: u64 = pcm
+                .samples
+                .iter()
+                .skip(ch)
+                .step_by(6)
+                .map(|&s| u64::from(s.unsigned_abs()))
+                .sum();
+            assert!(energy > 0, "{rel}: channel {ch} is silent");
+        }
+    }
+}

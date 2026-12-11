@@ -663,6 +663,7 @@ impl Speaker for FakeSpeaker {
     fn ended(&self) -> bool {
         false
     }
+    fn set_volume(&mut self, _volume: f32) {}
 }
 
 fn pcm16_wave() -> Vec<u8> {
