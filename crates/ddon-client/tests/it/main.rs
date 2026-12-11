@@ -95,6 +95,7 @@ mod parts_info;
 mod pawn_ai;
 mod plant_tree;
 mod pose;
+mod resolve_content;
 mod rigid_body;
 mod rtable;
 mod scheduler;

@@ -76,7 +76,7 @@ fn build_harness(client: &SyntheticClient) -> Harness<'static, Explorer> {
     clippy::too_many_lines,
     reason = "explicit synthetic binary test fixture"
 )]
-fn build_simulated_efl_bytes(tex_path: &str) -> Vec<u8> {
+pub(super) fn build_simulated_efl_bytes(tex_path: &str) -> Vec<u8> {
     let mut generator = Generator {
         group_flag: 0,
         material_flag: 0,

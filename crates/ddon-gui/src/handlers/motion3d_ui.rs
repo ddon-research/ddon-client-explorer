@@ -137,20 +137,21 @@ pub(crate) fn draw_controls(
     ui: &mut Ui,
 ) {
     let dt = ui.input(|i| i.stable_dt);
+    let repaint_interval = std::time::Duration::from_millis(16);
     let mut changed = false;
     let mut bind_request: Option<(usize, String)> = None;
     match &mut scene3d.active {
         Some(Active3d::Motion(player)) => {
             player.advance(dt);
             if player.playing {
-                ui.ctx().request_repaint();
+                ui.ctx().request_repaint_after(repaint_interval);
             }
             draw_motion_controls(player, state, &mut bind_request, ui);
         }
         Some(Active3d::Camera(player)) => {
             player.advance(dt);
             if player.playing {
-                ui.ctx().request_repaint();
+                ui.ctx().request_repaint_after(repaint_interval);
             }
             draw_camera_controls(player, orbit, ui);
         }
@@ -167,8 +168,8 @@ pub(crate) fn draw_controls(
             changed = draw_nav_controls(nav, ui);
         }
         Some(Active3d::Effect(player)) => {
-            if player.advance(dt, state.records.as_ref()) {
-                ui.ctx().request_repaint();
+            if player.advance(dt, state.records.as_ref()) || player.playing {
+                ui.ctx().request_repaint_after(repaint_interval);
             }
             draw_effect_controls(player, state, ui);
         }
