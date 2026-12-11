@@ -1,0 +1,85 @@
+# Modding and editing
+
+`ddon-client-explorer` treats your [client folder](../../reference/glossary.md#client-folder) as read-only by default. Both the command-line [mod](../../reference/glossary.md#mod) workflow and the GUI's in-memory staging buffer validate edits, guard against stale client files with SHA-256 hashes, check round-trip tolerances, and build patched archives into a separate output directory—with an explicit, pre-flight-checked confirmation modal if you ever choose to overwrite a client `.arc` file in place.
+
+## At a glance
+
+| Topic | Details |
+| --- | --- |
+| Mod manifest | `mod.json` (or `mod.yaml`), storing `client` build and per-entry `document`, optional `sidecar`, `archive`, `entry`, and `base_sha256` |
+| Supported mod inputs | JSON/YAML documents, `.gui.json`/`.gui.yaml` screens, glTF/GLB (models, collisions, motions, cameras, navmeshes), PNG/DDS textures, BMFont descriptors, WAV/FLAC/OGG audio, extracted shader folders with `programs.json` |
+| CLI commands | `mod init`, `mod add`, `mod build`, `mod check`, `mod diff` |
+| Check tolerances | `0.01` cm vertex position, `0.5` deg rotation, `0.01` cm translation, `32` of `255` texel channel delta |
+| GUI workflow | **Changes** pane (Undo/Redo, field-level JSON diffs, validation jumps, **Save Mod…**, **Build Modded Archives…**, **Replace in Archive…**), **Command Palette** (`Ctrl+Shift+P`), **Activity Log** |
+
+The diagram below traces the safe modding workflow from staging an edit through SHA-256 verification and tolerance checks to writing output archives. Arrows indicate data progression and verification gates before bytes reach disk.
+
+```mermaid
+flowchart LR
+    Client["Client archives<br/>(read-only)"]:::data --> Edit["Edit document / asset<br/>or GUI Changes buffer"]:::application
+    Edit --> Manifest["mod.json<br/>(build + base_sha256)"]:::data
+    Manifest --> Build["mod build /<br/>Build Modded Archives..."]:::framework
+    Client --> Build
+    Build --> Out["Separate output folder<br/>(patched .arc files)"]:::application
+    Out --> Check["mod check<br/>(tolerances + byte-for-byte)"]:::foundation
+    Build -. "Explicit modal + .bak" .-> Overwrite["Replace in Archive..."]:::refused
+```
+
+## Parsing, resolution and round-trip rules
+
+Every mod folder is anchored by `mod.json` (or `mod.yaml`), created by `mod init` or exported by `Save Mod…` and `mod diff`:
+
+- **Build guard**: `mod.json` records `client` (the [client build](../../reference/glossary.md#client-build), such as `02030004`). Running with `--client-build` refuses a mismatch against the client folder's `dlinfo/versionlist`.
+- **Base SHA-256 guard**: each entry in `files` records `base_sha256`, the lowercase hex SHA-256 of the unmodified client entry. `mod build` and the GUI's **Confirm Archive Overwrite** modal refuse to patch an entry whose current archive bytes differ from `base_sha256`.
+- **Atomic failure**: if any edited file fails validation, lacks a matching entry, or fails its SHA-256 check, `mod build` writes no archives and exits `1` listing every finding.
+
+When `mod check` (and GUI validation) compares a built archive against both the mod's edited sources and the original client archive, it enforces per-format rules:
+
+- **Models** (`--position-tolerance`, default `0.01` cm): built vertex positions must stay within the configured distance of the glTF/GLB source.
+- **Motions and cameras** (`--rotation-tolerance`, default `0.5` degrees; `--translation-tolerance`, default `0.01` cm): sampled rotations and translations must remain within tolerance.
+- **Textures** (`--texel-tolerance`, default `32` of `255`): decoded texel channel differences must stay within the configured threshold.
+- **Documents, collisions, navmeshes, sounds, fonts, GUI screens, and shader packages**: re-read and verified through round-trip comparison.
+- **Unmodified entries and references**: every entry not named in `mod.json` is compared against the client archive byte for byte (`unchanged`), and newly introduced resource references are checked against the client index.
+
+## Exporting, importing and editing
+
+### Command line
+
+Initialise a mod folder, register an edited file (computing `base_sha256` from the client folder automatically, or supplying `--base-sha256` offline), build patched archives into a separate directory, and verify them:
+
+```powershell
+ddon-client-explorer mod init -o work\mod
+ddon-client-explorer mod add work\mod --archive "stage/st0100.arc" --entry "scr/st0100/etc/st0100.lot" --file st0100.lot.yaml
+ddon-client-explorer mod build work\mod --client "$env:DDON_CLIENT_DIR\rom" -o work\built
+ddon-client-explorer mod check work\mod work\built --client "$env:DDON_CLIENT_DIR\rom"
+```
+
+When an edited file uses a [sidecar](../../reference/glossary.md#sidecar) (such as glTF models, motions, cameras, navmeshes, or BMFont `.fnt` descriptors), pass `--sidecar <file>` to `mod add`. To convert already-patched archives back into a shareable source mod folder, run `mod diff`:
+
+```powershell
+ddon-client-explorer mod diff work\built --base "$env:DDON_CLIENT_DIR\rom" -o work\diff_mod --client-build 02030004 --to yaml
+```
+
+### Graphical interface
+
+In `ddon-client-explorer-gui`, edits made through **Text**, **Table**, **2D**, **3D**, **Sound**, **Inspector**, or **Import…** actions accumulate in an in-memory edit buffer with full **Undo** (`Ctrl+Z`) and **Redo** (`Ctrl+Y` / `Ctrl+Shift+Z`) history.
+
+The **Changes** pane (`Alt+C`) acts as the staging workbench:
+
+- **Staged entries table**: lists `Archive`, `Entry`, `Class`, `Delta` (byte size change), `Status` (`Valid`, `Warnings (N)`, or `Errors (N)`), and per-row **Inspect**, **Validate**, and **Revert Entry** buttons.
+- **Field-level diff & validation**: selecting a row displays `base_sha256`, byte size transition, round-trip summary, load findings, reference warnings, tolerance checks, and field-level JSON diffs. Clicking **Jump to field** or **Jump to document** on an error opens **Text** at the offending line or JSON pointer.
+- **Out-of-place output**: **Undo**, **Redo**, **Revert All**, **Save Mod…** (writes `mod.json` and edited documents/payloads to a new folder), and **Build Modded Archives…** (writes verified `.arc` files into a separate output directory).
+- **Guarded in-place overwrite**: clicking **Replace in Archive…** opens the **Confirm Archive Overwrite** modal showing the target archive path on disk, affected entries with byte deltas and `base_sha256`, pre-flight SHA-256 and read-back verification status, and a **Create .bak backup before overwriting** checkbox. **Confirm Overwrite** remains disabled if any pre-flight check fails.
+
+## Visualisation, playback and inspection
+
+Two workspace tools accelerate navigation and diagnostics during editing:
+
+- **Command Palette (`Ctrl+Shift+P`)**: launches window actions, pane switches (`Alt+1`..`Alt+9`, `Alt+T`, `Alt+I`, `Alt+D`, `Alt+C`), exports, imports, copied CLI commands (`fields`, `gui deps`, `stage deps`, `stage export`, `enemy export`, `npc export`), game objects, tree paths, and content matches. Prefix queries with `>` for actions only, `@` (or `＠`) for game objects only, or `?` for global indexed content search (`Ctrl+Shift+F`). Actions unavailable for the current selection stay visible with their refusal reason.
+- **Activity Log**: toggleable from **View → Activity log** above the status bar, retaining up to 256 sequential `INFO`, `WARN`, and `ERROR` entries from background jobs, indexing/rescan notices, stage import operations, and edit I/O events, with **Clear** and **Hide** controls.
+
+## Limits and further reading
+
+- `mod diff` records entries whose class has a document form; modified entries without a document schema are reported as findings.
+- `mod build` replaces existing entries in client archives and refuses duplicate replacements targeting the same `archive` and `entry`.
+- See [Your first edit](../tutorials/first-edit.md), [Commands](../reference/commands.md#modding), and [The window](../reference/window.md#the-command-palette).
