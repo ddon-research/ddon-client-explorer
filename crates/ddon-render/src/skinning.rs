@@ -81,6 +81,15 @@ pub fn deform_vertices(
     }
 }
 
+/// Transforms `vertices` by a rigid `matrix`, writing the result into `out`.
+pub fn transform_rigid_vertices(vertices: &[Vertex], matrix: Mat4, out: &mut Vec<Vertex>) {
+    out.clear();
+    out.reserve(vertices.len());
+    for &vertex in vertices {
+        out.push(transform_vertex(vertex, matrix));
+    }
+}
+
 fn blend_matrix(inf: &SkinVertex, skin_matrices: &[Mat4]) -> Mat4 {
     let mut sum_weight = 0.0f32;
     let mut accum = Mat4::ZERO;

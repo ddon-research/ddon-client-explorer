@@ -571,3 +571,71 @@ fn view3d_stage_controls_wire_lighting_time_double_sided_and_npc_motion_panel() 
     harness.get_by_label("Pause").click();
     harness.run_steps(2);
 }
+
+#[test]
+fn load_npc_joints_prefers_body_slot_over_armor_body_when_sorted_first() {
+    use ddon_client_test::fixture::model::{extra, model};
+    use ddon_gui::objects::File as ObjectFile;
+
+    let ex = extra(vec![element("TexCoord", 0, Format::F32, 2, 12)], &[0; 8]);
+    let armor_bytes = ModelFile::V210(model(&ex, 3))
+        .write(Layout::Pc)
+        .expect("armor");
+    let body_bytes = ModelFile::V210(model(&ex, 2))
+        .write(Layout::Pc)
+        .expect("body");
+    let mot = lmt(
+        &[MotionSpec {
+            frame_num: 12,
+            info: 0,
+            tracks: vec![keyed(
+                MotionTrackType::LinearKey,
+                1,
+                0,
+                None,
+                &[([0.0, 0.0, 0.0, 0.0], 5), ([2.0, 0.0, 0.0, 0.0], 0)],
+            )],
+        }],
+        &[Some(0)],
+    );
+    let client = SyntheticClient::pc(None).archive(
+        "npc/n0001.arc",
+        &[
+            entry(
+                "obj\\pl\\pl000000\\model\\armor_body",
+                "rModel",
+                armor_bytes,
+            ),
+            entry("obj\\pl\\pl000000\\model\\body", "rModel", body_bytes),
+            entry("obj\\pl\\pl000000\\motion\\n0001_00", "rMotionList", mot),
+        ],
+    );
+    let (records, tree) = records_of(&client);
+    let armor_entry = tree
+        .entries
+        .iter()
+        .position(|e| e.path.ends_with("armor_body"))
+        .expect("armor entry");
+    let body_entry = tree
+        .entries
+        .iter()
+        .position(|e| e.path.ends_with("\\body"))
+        .expect("body entry");
+    let files = objects::Files {
+        files: vec![
+            ObjectFile {
+                label: "model armor body pl000000".to_owned(),
+                entry: Some(armor_entry),
+            },
+            ObjectFile {
+                label: "model body pl000000".to_owned(),
+                entry: Some(body_entry),
+            },
+        ],
+        details: Vec::new(),
+        summary: String::new(),
+        links: Vec::new(),
+    };
+    let state = NpcMotionState::discover(&records, &tree, 1, Some(&files));
+    assert_eq!(state.joints.len(), 2);
+}

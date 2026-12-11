@@ -2,10 +2,13 @@
 //! scene in world space, its material and the base colour images.
 
 mod build;
+mod pose;
+
+pub use pose::{EvaluatedPose, SceneNode};
 
 use crate::camera::Bounds;
-use crate::skinning::{DrawSkin, Skin, deform_vertices};
-use glam::{Mat4, Vec3};
+use crate::skinning::{DrawSkin, Skin};
+use glam::Vec3;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
@@ -528,6 +531,15 @@ pub struct Scene {
     pub draw_skins: Vec<Option<DrawSkin>>,
     /// Stage or scene lights evaluated in `Lit` and `Shaded` modes when non-empty.
     pub lights: Vec<SceneLight>,
+    /// Document node hierarchy (`parent`, `local`, `rest_world`) in glTF node index order.
+    pub nodes: Vec<SceneNode>,
+    /// Node indices in [`Self::nodes`] ordered so every parent precedes its children.
+    pub topo_order: Vec<usize>,
+    /// Source node index for each draw in [`Self::draws`], when read from a glTF document.
+    pub draw_nodes: Vec<Option<usize>>,
+    /// Unposed source vertices (bind space for skinned draws, local space for rigid draws in
+    /// skinned scenes), parallel to [`Self::draws`] when populated.
+    pub source_vertices: Vec<Option<Vec<Vertex>>>,
 }
 
 /// Why a document could not be read at all.
@@ -642,46 +654,15 @@ impl Scene {
         self.draw_skins = draw_skins;
     }
 
-    /// Returns a clone of this scene with skin `0` deformed into `joint_worlds`.
-    #[must_use]
-    pub fn posed(&self, joint_worlds: &[Mat4]) -> Self {
-        self.posed_skin(0, joint_worlds)
-    }
-
-    /// Returns a clone of this scene with `skin_index` deformed into `joint_worlds`.
-    #[must_use]
-    pub fn posed_skin(&self, skin_index: usize, joint_worlds: &[Mat4]) -> Self {
-        let mut cloned = self.clone();
-        let Some(skin) = self.skins.get(skin_index) else {
-            return cloned;
-        };
-        let skin_matrices = skin.skin_matrices(joint_worlds);
-        let mut scratch = Vec::new();
-        for (idx, draw) in cloned.draws.iter_mut().enumerate() {
-            let Some(Some(binding)) = self.draw_skins.get(idx) else {
-                continue;
-            };
-            if binding.skin != skin_index {
-                continue;
-            }
-            deform_vertices(
-                &draw.vertices,
-                &binding.vertices,
-                &skin_matrices,
-                &mut scratch,
-            );
-            std::mem::swap(&mut draw.vertices, &mut scratch);
-        }
-        cloned
-    }
-
     /// Returns a clone keeping only draws for which `keep` returns `true`, preserving
-    /// aligned variant mappings and skin bindings.
+    /// aligned variant mappings, skin bindings, and node metadata.
     #[must_use]
     pub fn retain_draws(&self, mut keep: impl FnMut(&Draw) -> bool) -> Self {
         let mut draws = Vec::new();
         let mut variant_materials = Vec::new();
         let mut draw_skins = Vec::new();
+        let mut draw_nodes = Vec::new();
+        let mut source_vertices = Vec::new();
         for (idx, draw) in self.draws.iter().enumerate() {
             if keep(draw) {
                 draws.push(draw.clone());
@@ -694,6 +675,16 @@ impl Scene {
                     draw_skins.push(binding.clone());
                 } else if !self.draw_skins.is_empty() {
                     draw_skins.push(None);
+                }
+                if let Some(node) = self.draw_nodes.get(idx) {
+                    draw_nodes.push(*node);
+                } else if !self.draw_nodes.is_empty() {
+                    draw_nodes.push(None);
+                }
+                if let Some(source) = self.source_vertices.get(idx) {
+                    source_vertices.push(source.clone());
+                } else if !self.source_vertices.is_empty() {
+                    source_vertices.push(None);
                 }
             }
         }
@@ -708,6 +699,10 @@ impl Scene {
             skins: self.skins.clone(),
             draw_skins,
             lights: self.lights.clone(),
+            nodes: self.nodes.clone(),
+            topo_order: self.topo_order.clone(),
+            draw_nodes,
+            source_vertices,
         }
     }
 }

@@ -39,11 +39,13 @@ pub use gpu::{
 };
 pub use plan::InstanceInput;
 pub use scene::{
-    Alpha, CompressedFormat, CompressedImage, DecodedImage, Draw, FallbackDecoder, Image,
-    ImageDecoder, Input, Material, MaterialPatch, Sampler, Scene, SceneError, Texture, UvTransform,
-    Vertex, Wrap,
+    Alpha, CompressedFormat, CompressedImage, DecodedImage, Draw, EvaluatedPose, FallbackDecoder,
+    Image, ImageDecoder, Input, Material, MaterialPatch, Sampler, Scene, SceneError, SceneNode,
+    Texture, UvTransform, Vertex, Wrap,
 };
-pub use skinning::{DrawSkin, MAX_INFLUENCES, Skin, SkinVertex};
+pub use skinning::{
+    DrawSkin, MAX_INFLUENCES, Skin, SkinVertex, deform_vertices, transform_rigid_vertices,
+};
 pub use wire::{WIRE_VERTEX_BYTES, WireColor, WireDepth, WireLine, WireOverlay, WireShape};
 
 /// Why a scene could not be drawn.

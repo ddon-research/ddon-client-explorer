@@ -3,7 +3,8 @@
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::plan::{
     BatchLimits, CompressedImagePlan, DrawPass, INSTANCE_BYTES, ImageKind, InstanceInput,
-    InstancedDrawList, InstancedPlan, ScenePlan,
+    InstancedDrawList, InstancedPlan, LightingTime, PipelineKey, SceneLight, ScenePlan,
+    frame_uniform_bytes_with_lights,
 };
 use ddon_render::{
     Alpha, Camera, CompressedFormat, CompressedImage, Draw, Look, Material, Projection, Scene,
@@ -222,5 +223,93 @@ fn compressed_image_plan_validates_alignment_mips_and_srgb_kind() {
     assert_eq!(
         CompressedImagePlan::build(&truncated, ImageKind::ColorSrgb, 8192),
         None
+    );
+}
+
+#[test]
+fn instanced_draw_list_honors_double_sided_override_and_lighting_time_with_lights() {
+    let (proto0, _, plan0, _) = two_instanced_prototypes();
+    let instances = [InstanceInput {
+        prototype: 0,
+        model: Mat4::IDENTITY,
+        world_bounds: None,
+    }];
+    let instanced = InstancedPlan::build(&instances, None);
+    let mut shot = Shot {
+        camera: Camera {
+            eye: Vec3::ZERO,
+            target: Vec3::new(0.0, 0.0, -10.0),
+            up: Vec3::Y,
+            fov_y: Camera::FOV_Y,
+            aspect: 1.0,
+            near: 0.5,
+            far: 100.0,
+            projection: Projection::Perspective,
+        },
+        look: Look {
+            lighting_time: LightingTime::Night,
+            double_sided_override: true,
+            ..Look::default()
+        },
+        background: View::BACKGROUND,
+    };
+    let lights = [
+        SceneLight::Directional {
+            direction: [0.0, 1.0, 0.0],
+            day_color: [1.0, 0.9, 0.8],
+            night_color: [0.1, 0.2, 0.4],
+        },
+        SceneLight::Point {
+            position: [1.0, 2.0, 3.0],
+            day_color: [0.9, 0.6, 0.3],
+            night_color: [0.2, 0.4, 0.9],
+            start: 1.0,
+            end: 5.0,
+        },
+    ];
+
+    let overridden = InstancedDrawList::build_with_lights(
+        &[&plan0.meshes],
+        &[proto0.materials.len()],
+        &[plan0.batches.len()],
+        &instanced,
+        &shot,
+        &lights,
+    );
+    assert_eq!(
+        overridden
+            .steps
+            .iter()
+            .map(|s| s.pipeline)
+            .collect::<Vec<_>>(),
+        vec![
+            PipelineKey::OpaqueDoubleSided,
+            PipelineKey::BlendedDoubleSided
+        ]
+    );
+    assert_eq!(
+        overridden.frame_uniform,
+        frame_uniform_bytes_with_lights(&shot, &lights)
+    );
+
+    shot.look.double_sided_override = false;
+    shot.look.lighting_time = LightingTime::Day;
+    let single = InstancedDrawList::build(
+        &[&plan0.meshes],
+        &[proto0.materials.len()],
+        &[plan0.batches.len()],
+        &instanced,
+        &shot,
+    );
+    assert_eq!(
+        single.steps.iter().map(|s| s.pipeline).collect::<Vec<_>>(),
+        vec![
+            PipelineKey::OpaqueSingleSided,
+            PipelineKey::BlendedSingleSided
+        ]
+    );
+    assert_eq!(
+        single.frame_uniform,
+        frame_uniform_bytes_with_lights(&shot, &[])
     );
 }

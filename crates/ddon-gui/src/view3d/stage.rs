@@ -64,6 +64,7 @@ impl StageGpuCache {
         renderer: &Renderer,
         stage: &InstancedStage,
         shot: &ddon_render::Shot,
+        lights: &[ddon_render::plan::SceneLight],
         target: &ddon_render::Target,
         encoder: &mut wgpu::CommandEncoder,
     ) {
@@ -73,10 +74,11 @@ impl StageGpuCache {
             .map(|slot| slot.as_ref().map(|(_, u)| u))
             .collect();
         let instances = stage.visible_instances();
-        renderer.encode_instanced(
+        renderer.encode_instanced_with_lights(
             &refs,
             &instances,
             shot,
+            lights,
             target,
             &mut self.instance_buffer,
             encoder,
@@ -128,7 +130,14 @@ impl super::Viewport {
             self.source = None;
             return;
         }
-        cache.encode(&self.renderer, stage, &paint.shot, target, encoder);
+        cache.encode(
+            &self.renderer,
+            stage,
+            &paint.shot,
+            &paint.mesh.scene.lights,
+            target,
+            encoder,
+        );
         if let Some(wire) =
             super::overlays::sync_wire(&self.renderer, &mut self.uploaded_wire, paint.wire.as_ref())
         {

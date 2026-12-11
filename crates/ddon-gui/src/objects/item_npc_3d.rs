@@ -12,7 +12,7 @@ use crate::state::{PreviewKind, State, Viewing};
 use crate::tree::Tree;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::deps::ResourceKey;
+use ddon_client::deps::{Edge, ResourceKey};
 use ddon_client::dti::type_id_of_class;
 use ddon_client::model::{Joint, ModelFile};
 use ddon_client::motion_list::MotionList;
@@ -168,6 +168,16 @@ impl NpcMotionState {
     /// Discovers candidate `.lmt` entries for `npc_id`, loads the primary `rModel` skeleton
     /// joints, and opens the first `.lmt` (initially paused in the default look pose).
     pub fn discover(records: &Records, tree: &Tree, npc_id: u32, files: Option<&Files>) -> Self {
+        Self::discover_matching(records, tree, npc_id, files, None)
+    }
+
+    fn discover_matching(
+        records: &Records,
+        tree: &Tree,
+        npc_id: u32,
+        files: Option<&Files>,
+        expected_joints: Option<usize>,
+    ) -> Self {
         let (entries, mut error) = match npc::motions_for_npc(
             &records.index,
             records.source.as_ref(),
@@ -178,7 +188,8 @@ impl NpcMotionState {
             Ok(entries) => (entries, None),
             Err(why) => (Vec::new(), Some(why.0)),
         };
-        let (skeleton_label, joints) = load_npc_joints(records, tree, npc_id, files);
+        let (skeleton_label, joints) =
+            load_npc_joints_matching(records, tree, npc_id, files, expected_joints);
         let mut state = Self {
             npc_id,
             entries,
@@ -392,9 +403,16 @@ pub(crate) fn stage_npc_motion_panel(
     });
     let entry = cached.get_or_insert_with(|| {
         let files = state.game.files.as_ref().and_then(|res| res.as_ref().ok());
+        let expected_joints = mesh.scene.skins().first().map(|skin| skin.joints.len());
         CachedNpcMotion {
             mesh_addr,
-            state: NpcMotionState::discover(records, &state.tree, npc_id, files),
+            state: NpcMotionState::discover_matching(
+                records,
+                &state.tree,
+                npc_id,
+                files,
+                expected_joints,
+            ),
         }
     });
     let dt = ui.input(|i| i.stable_dt);
@@ -446,34 +464,43 @@ fn read_motion_list_bytes(records: &Records, entry: &NpcMotionEntry) -> Result<V
         .bytes
 }
 
-fn load_npc_joints(
+fn load_npc_joints_matching(
     records: &Records,
     tree: &Tree,
     npc_id: u32,
     files: Option<&Files>,
+    expected_joints: Option<usize>,
 ) -> (String, Vec<Joint>) {
     if let Some(files) = files {
-        let preferred = files
+        let mut candidates: Vec<(u8, usize, &crate::tree::Entry)> = files
             .files
             .iter()
-            .filter_map(|f| Some((f, f.entry?, tree.entries.get(f.entry?)?)))
-            .find(|(f, _, entry)| {
-                entry.class == "rModel"
-                    && (f.label.contains("body")
-                        || entry.path.to_ascii_lowercase().contains("pl000000"))
+            .enumerate()
+            .filter_map(|(idx, f)| {
+                let entry = tree.entries.get(f.entry?)?;
+                if entry.class != "rModel" {
+                    return None;
+                }
+                let lower = entry.path.to_ascii_lowercase();
+                let priority = if f.label.starts_with("model body ") || f.label == "model body" {
+                    0
+                } else if lower.contains("pl000000_") {
+                    1
+                } else if lower.contains("pl000000") {
+                    2
+                } else {
+                    3
+                };
+                Some((priority, idx, entry))
             })
-            .or_else(|| {
-                files
-                    .files
-                    .iter()
-                    .filter_map(|f| Some((f, f.entry?, tree.entries.get(f.entry?)?)))
-                    .find(|(_, _, entry)| entry.class == "rModel")
-            });
-        if let Some((_, _, entry)) = preferred
-            && let Ok(bytes) = records.read_held(&entry.held)
-            && let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc)
-        {
-            return (entry.name(), model.joints);
+            .collect();
+        candidates.sort_by_key(|(priority, idx, _)| (*priority, *idx));
+        if let Some(found) = pick_matching_joints(
+            records,
+            candidates.into_iter().map(|(_, _, entry)| entry),
+            expected_joints,
+        ) {
+            return found;
         }
     }
     if let Ok(res) = npc::inspect(
@@ -484,17 +511,57 @@ fn load_npc_joints(
         npc_id,
         0,
     ) {
-        let model_origin = res.tree.walk().into_iter().find_map(|placed| {
-            let entry_idx = super::entry_of(tree, &placed.node.origin)?;
-            let entry = tree.entries.get(entry_idx)?;
-            (entry.class == "rModel").then_some(entry)
-        });
-        if let Some(entry) = model_origin
-            && let Ok(bytes) = records.read_held(&entry.held)
-            && let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc)
-        {
-            return (entry.name(), model.joints);
+        let mut candidates: Vec<(u8, usize, &crate::tree::Entry)> = res
+            .tree
+            .walk()
+            .into_iter()
+            .enumerate()
+            .filter_map(|(idx, placed)| {
+                let entry_idx = super::entry_of(tree, &placed.node.origin)?;
+                let entry = tree.entries.get(entry_idx)?;
+                if entry.class != "rModel" {
+                    return None;
+                }
+                let priority = match &placed.node.edge {
+                    Some(Edge::EquipModel { slot }) if slot == "body" => 0,
+                    _ if entry.path.to_ascii_lowercase().contains("pl000000_") => 1,
+                    _ if entry.path.to_ascii_lowercase().contains("pl000000") => 2,
+                    _ => 3,
+                };
+                Some((priority, idx, entry))
+            })
+            .collect();
+        candidates.sort_by_key(|(priority, idx, _)| (*priority, *idx));
+        if let Some(found) = pick_matching_joints(
+            records,
+            candidates.into_iter().map(|(_, _, entry)| entry),
+            expected_joints,
+        ) {
+            return found;
         }
     }
     ("No skeleton".to_owned(), Vec::new())
+}
+
+fn pick_matching_joints<'a>(
+    records: &Records,
+    entries: impl Iterator<Item = &'a crate::tree::Entry>,
+    expected_joints: Option<usize>,
+) -> Option<(String, Vec<Joint>)> {
+    let mut fallback: Option<(String, Vec<Joint>)> = None;
+    for entry in entries {
+        let Ok(bytes) = records.read_held(&entry.held) else {
+            continue;
+        };
+        let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc) else {
+            continue;
+        };
+        if expected_joints.is_none_or(|expected| model.joints.len() == expected) {
+            return Some((entry.name(), model.joints));
+        }
+        if fallback.is_none() {
+            fallback = Some((entry.name(), model.joints));
+        }
+    }
+    fallback
 }

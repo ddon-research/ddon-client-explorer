@@ -2,7 +2,7 @@
 
 use super::VERTEX_BYTES;
 use crate::scene::{Alpha, Draw, Material, Scene, Vertex};
-use crate::skinning::deform_vertices;
+use crate::skinning::{deform_vertices, transform_rigid_vertices};
 use glam::Mat4;
 
 /// Limits governing how scene draws are merged into vertex and index buffers.
@@ -141,7 +141,8 @@ impl ScenePlan {
     }
 
     /// Packs deformed vertex buffers for each batch in `self` using `joint_worlds` on skin `0`
-    /// (or bind-pose vertices when `joint_worlds` is empty or the scene has no skin).
+    /// (propagating to all skins and attached rigid nodes, or rest-pose vertices when
+    /// `joint_worlds` is empty or the scene has no skin).
     #[must_use]
     pub fn pack_posed_batches(&self, scene: &Scene, joint_worlds: &[Mat4]) -> Vec<Vec<u8>> {
         let mut out: Vec<Vec<u8>> = self
@@ -149,14 +150,8 @@ impl ScenePlan {
             .iter()
             .map(|b| Vec::with_capacity(b.vertices.len()))
             .collect();
-        let skin_matrices = (!joint_worlds.is_empty())
-            .then(|| {
-                scene
-                    .skins()
-                    .first()
-                    .map(|skin| skin.skin_matrices(joint_worlds))
-            })
-            .flatten();
+        let evaluated = (!joint_worlds.is_empty() && !scene.skins.is_empty())
+            .then(|| scene.pose_from_skin0_worlds(Some(joint_worlds)));
         let mut scratch = Vec::new();
         let draw_indices = scene
             .draws
@@ -167,12 +162,33 @@ impl ScenePlan {
             let Some(dst) = out.get_mut(slice.batch) else {
                 continue;
             };
-            let vertices = match (skin_matrices.as_deref(), scene.draw_skin(draw_idx)) {
-                (Some(mats), Some(binding)) if binding.skin == 0 => {
-                    deform_vertices(&draw.vertices, &binding.vertices, mats, &mut scratch);
-                    scratch.as_slice()
+            let vertices = match &evaluated {
+                Some(eval) => {
+                    if let Some(binding) = scene.draw_skin(draw_idx)
+                        && let Some(mats) = eval.skin_matrices.get(binding.skin)
+                    {
+                        let source = scene
+                            .source_vertices
+                            .get(draw_idx)
+                            .and_then(Option::as_deref)
+                            .unwrap_or(&draw.vertices);
+                        deform_vertices(source, &binding.vertices, mats, &mut scratch);
+                        scratch.as_slice()
+                    } else if let Some(Some(node_idx)) = scene.draw_nodes.get(draw_idx)
+                        && let Some(&world) = eval.node_worlds.get(*node_idx)
+                        && scene
+                            .nodes
+                            .get(*node_idx)
+                            .is_some_and(|node| node.rest_world != world)
+                        && let Some(Some(local_verts)) = scene.source_vertices.get(draw_idx)
+                    {
+                        transform_rigid_vertices(local_verts, world, &mut scratch);
+                        scratch.as_slice()
+                    } else {
+                        draw.vertices.as_slice()
+                    }
                 }
-                _ => draw.vertices.as_slice(),
+                None => draw.vertices.as_slice(),
             };
             for vertex in vertices {
                 push_vertex(dst, vertex);
