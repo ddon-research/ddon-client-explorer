@@ -1,0 +1,143 @@
+{
+  "ddon-orchestration-guards": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-run-command",
+            "timeout": 120
+          }
+        ]
+      },
+      {
+        "matcher": "edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-edit-write",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-read",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-invoke-subagent",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "manage_subagents",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-manage-subagents",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "call_mcp_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-call-mcp-tool",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": ".*save_database|.*close_database",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-ida-deny",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": ".*open_database",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-ida-open",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py session-start",
+        "timeout": 120
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py stop",
+        "timeout": 30
+      }
+    ]
+  },
+  "ddon-token-efficiency": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-efficiency-command",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "read_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-efficiency-read",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "manage_task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-efficiency-poll",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python -X utf8 -I D:/ddon-client-explorer/.agents/scripts/agy_hook_bridge.py pre-invocation-context",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -15,3 +15,9 @@
 /tools/docs/site/
 /tools/docs/.cache/
 /tools/docs/.venv/
+
+# Agent bytecode and scratch research dumps.
+__pycache__/
+*.pyc
+/specs/*/research/scripts/
+/specs/*/research/**/out/

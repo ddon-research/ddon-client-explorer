@@ -1,0 +1,88 @@
+# The subscription routes' API list prices (031 plan-ROUTE-COST-1, B1160): USD per million
+# tokens at each vendor's paid-tier Standard rates, from the two pages the user named on
+# 2026-11-28 and from no other source. Reporting only: no cap, admission or stop reads this
+# table; `report --cycles` and `report --cycle` price each agy and Codex turn at it, as what the
+# call would have cost on the vendor's API ("theoretical"), never as money billed.
+#
+# Each route's `models` maps the priced model's id to its rates. A row's model no table lists a
+# rate for stays unpriced: its tokens are counted and never priced at 0 or guessed.
+#
+# agy (read 2026-11-28, https://aistudio.google.com/docs/pricing, "Paid tier", "Standard"):
+#   each model's row "Output price (including thinking tokens)" and its "Context caching price"
+#   ("Implicit caching only"). agy's `thinking_tokens` lie inside its `output_tokens` (the
+#   recorded calls `specs/026-lifting-engine/research/agy/calls/c2-usage.out`: input 13,767 +
+#   output 428 = total 14,195 with thinking 374), so output is priced once and thinking with it.
+#   Its `cache_read_tokens` lie outside its `input_tokens` (the ledger's gemini-3.8-flash-high
+#   turns of the cycle from 2026-10-11 read 405,841,910 cached against 32,541,513 input), so
+#   input is priced at the input rate and cache reads at the caching rate, each once.
+#   The page's scheduled changes: Gemini 4 Argon to $4.00 / $0.20 / $20.00 from 2026-12-01 and
+#   Gemini 3.8 Flash to $1.50 / $0.15 / $7.50 from 2027-01-01; both families are retired (no
+#   call may name them), so their past calls keep the rates below. The page prices no Claude
+#   model: agy's Claude models are priced at Anthropic's own API list price instead, the Claude
+#   card `meter/prices.rs` reads (`tools/llm/src/ddon_llm/prices.toml`; the user, 2026-11-28),
+#   and their rows say so (`priced_from: "claude"`). Any other model no table lists stays
+#   unpriced.
+#
+# Codex (read 2026-11-28,
+#   https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true, "Standard"):
+#   the short-context rates (the page: "Short context: <=272K input tokens. Long context: >272K
+#   input tokens", long context at twice the input and cached input and 1.5x the output). A
+#   ledger row holds a turn's tokens summed over its requests, never one request's prompt, so
+#   every turn is priced short and the Codex figure is approximate: a turn is several requests,
+#   so a turn whose input passed 272K need not hold one request past it. The report counts
+#   those turns (`long_context_turns`). Codex's reasoning tokens lie inside its output tokens
+#   (`codex/events.rs`: `total_tokens` = uncached input + output), priced once as output.
+
+[routes.agy]
+url = "https://aistudio.google.com/docs/pricing"
+read_on = 2026-11-28
+
+[routes.agy.models.gemini-4-hydrogen]
+input = 1.50
+cached_input = 0.075
+output = 7.50
+
+[routes.agy.models.gemini-4-neon]
+input = 3.00
+cached_input = 0.15
+output = 15.00
+
+[routes.agy.models.gemini-4-argon]
+input = 2.00
+cached_input = 0.10
+output = 10.00
+
+[routes.agy.models."gemini-3.8-flash"]
+input = 0.75
+cached_input = 0.075
+output = 3.75
+
+[routes.codex]
+url = "https://developers.openai.com/api/docs/pricing?latest-pricing-expanded=true"
+read_on = 2026-11-28
+long_context_above = 272000
+
+[routes.codex.models."gpt-6.2-sol"]
+input = 2.00
+cached_input = 0.10
+output = 10.00
+
+[routes.codex.models."gpt-6.1-sol"]
+input = 2.00
+cached_input = 0.10
+output = 10.00
+
+[routes.codex.models."gpt-6.1-terra"]
+input = 1.00
+cached_input = 0.05
+output = 5.00
+
+[routes.codex.models.gpt-6-luna]
+input = 0.10
+cached_input = 0.01
+output = 0.50
+
+[routes.codex.models.gpt-6-astra]
+input = 10.00
+cached_input = 1.00
+output = 50.00

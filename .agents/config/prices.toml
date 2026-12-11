@@ -1,0 +1,45 @@
+# The price table (plan 030 §1.2, review-P36): USD per million tokens at standard rates, from the
+# pricing page, read on `read_on`. Admission refuses it 30 days after that date: the refresh is a
+# named step (read the page, write the rates and the date here, land it with the tool's gates).
+# Each card applies to a prompt above `above_prompt_tokens` (cache reads and writes counted).
+#
+# Read 2026-11-13 (031 plan-T50): every rate below as the page's "Model pricing" table states it,
+# the Batch API's 50 percent on input and output ("Batch processing"), and Haiku 5.5's second
+# card for a prompt over 100,000 tokens ("Long context pricing"; every other model here bills the
+# full 1M window at its one card). Cache hits are 0.025x input on Fable 5.2 and 0.05x on Opus 5.5
+# and Sonnet 5.5 (the page's notes 1 and 2), as the cache_read column holds.
+#
+# The advisor tool (beta `advisor-tool-2026-03-01`): the pricing page names no rate of its own.
+# The tool's page: "Advisor calls run as a separate sub-inference billed at the advisor model's
+# rates"; "Iterations with `type: "advisor_message"` are billed at the advisor model's rates, and
+# iterations with `type: "message"` are billed at the executor model's rates"; the top-level
+# `usage` "reflect[s] executor tokens only". So an advisor iteration is priced on its own model's
+# card below (`prices.advisor_cost`), never on the executor's.
+version = "2026-11-13"
+url = "https://platform.claude.com/docs/en/about-claude/pricing"
+read_on = 2026-11-13
+
+[models.claude-fable-5-2]
+batch_factor = 0.5
+cards = [
+    { above_prompt_tokens = 0, input = 8.0, write_5m = 10.0, write_1h = 16.0, cache_read = 0.20, output = 40.0 },
+]
+
+[models.claude-opus-5-5]
+batch_factor = 0.5
+cards = [
+    { above_prompt_tokens = 0, input = 4.0, write_5m = 5.0, write_1h = 8.0, cache_read = 0.20, output = 20.0 },
+]
+
+[models.claude-sonnet-5-5]
+batch_factor = 0.5
+cards = [
+    { above_prompt_tokens = 0, input = 2.0, write_5m = 2.5, write_1h = 4.0, cache_read = 0.10, output = 10.0 },
+]
+
+[models.claude-haiku-5-5]
+batch_factor = 0.5
+cards = [
+    { above_prompt_tokens = 0, input = 0.10, write_5m = 0.125, write_1h = 0.20, cache_read = 0.01, output = 0.50 },
+    { above_prompt_tokens = 100000, input = 0.50, write_5m = 0.625, write_1h = 1.00, cache_read = 0.05, output = 2.50 },
+]
