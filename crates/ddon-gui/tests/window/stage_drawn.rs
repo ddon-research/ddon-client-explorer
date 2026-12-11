@@ -449,10 +449,10 @@ fn stage_window_with_quad() -> (
     harness.run_steps(8);
 
     let quad = quad_scene([
-        [-50.0, -50.0, 0.0],
-        [50.0, -50.0, 0.0],
-        [50.0, 50.0, 0.0],
-        [-50.0, 50.0, 0.0],
+        [-20.0, -20.0, 0.0],
+        [20.0, -20.0, 0.0],
+        [20.0, 20.0, 0.0],
+        [-20.0, 20.0, 0.0],
     ]);
     let (target_index, target_bounds) = {
         let stage = harness
@@ -509,6 +509,8 @@ fn stage_ref<'a>(harness: &'a Harness<'static, Explorer>) -> &'a ddon_gui::state
 #[test]
 fn focus_click_does_not_pick_and_frame_selection_frames_picked_place() {
     let (mut harness, target_index, target_bounds, screen_pos, rect) = stage_window_with_quad();
+
+    assert!(harness.query_by_label("Frame selection").is_none());
 
     // First click focuses the unfocused canvas without picking.
     click_pos(&mut harness, screen_pos);

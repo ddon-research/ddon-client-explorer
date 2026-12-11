@@ -1,5 +1,6 @@
 //! Dedicated right-hand `Details` pane (`Pane::ObjectDetails`) for rich domain panels:
-//! Dialogs, Jobs & Skills, Areas & Warps, Shops & Crafting, Awards & Guides, and Quests.
+//! Items, Equipment, Dialogs, Jobs & Skills, Areas & Warps, Shops & Crafting, Awards & Guides,
+//! and Quests.
 
 pub mod areas;
 pub mod awards;
@@ -8,6 +9,7 @@ pub mod data_areas;
 pub mod data_more;
 pub mod data_quest;
 pub mod dialog;
+pub mod item;
 pub mod jobs;
 pub mod quest;
 pub mod shop_craft;
@@ -21,6 +23,7 @@ use data_areas::{AreaWarpDetail, load_area_warp};
 use data_more::{AwardDetail, ShopCraftDetail, load_award, load_shop_craft};
 use data_quest::{QuestDetail, load_quest};
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions, Ui};
+use item::{ItemDetail, load_item_detail};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -29,7 +32,9 @@ use std::sync::Arc;
 pub const fn supports_rich_panel(kind: Kind) -> bool {
     matches!(
         kind,
-        Kind::Dialog
+        Kind::Item
+            | Kind::Equipment
+            | Kind::Dialog
             | Kind::JobSkill
             | Kind::Area
             | Kind::ShopCraft
@@ -41,6 +46,8 @@ pub const fn supports_rich_panel(kind: Kind) -> bool {
 /// Loaded rich payload for the currently chosen object.
 #[derive(Debug, Clone)]
 pub enum RichPayload {
+    /// Item or equipment payload.
+    Item(Result<ItemDetail, String>),
     /// Dialog reader payload.
     Dialog(DialogDetail),
     /// Job, skill, or ability payload.
@@ -141,6 +148,9 @@ impl RichPanelState {
         self.tutorial_page = 0;
         let catalogue = state.game.catalogue.as_deref();
         self.payload = Some(match object.kind {
+            Kind::Item | Kind::Equipment => {
+                RichPayload::Item(load_item_detail(records, &state.tree, &object))
+            }
             Kind::Dialog => RichPayload::Dialog(load_dialog(records, &state.tree, &object)),
             Kind::JobSkill => RichPayload::JobSkill(load_job_skill(records, &state.tree, &object)),
             Kind::Area => {
@@ -175,10 +185,14 @@ pub(crate) fn tab(
     }
     panel.ensure(state);
     let Some(payload) = panel.payload.clone() else {
-        ui.label("Choose a Dialog, Job & Skill, Area/Warp, Shop/Craft, Award/Guide, or Quest in Objects to view its details.");
+        ui.label("Choose an Item, Equipment, Dialog, Job & Skill, Area/Warp, Shop/Craft, Award/Guide, or Quest in Objects to view its details.");
         return;
     };
     match payload {
+        RichPayload::Item(res) => match res {
+            Ok(detail) => item::show(state, &detail, icon_cache, ui),
+            Err(why) => drop(ui.label(format!("Not read: {why}"))),
+        },
         RichPayload::Dialog(detail) => dialog::show(state, &detail, &mut panel.dialog_query, ui),
         RichPayload::JobSkill(res) => match res {
             Ok(detail) => jobs::show(state, &detail, panel, ui),

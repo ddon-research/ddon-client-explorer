@@ -57,19 +57,21 @@ pub(crate) fn camera_controls(orbit: &mut Orbit, ui: &mut Ui) -> bool {
         }
     }
     ui.separator();
-    let fov_label = ui.label("FOV");
-    let mut fov = orbit.fov_degrees();
-    if ui
-        .add(
-            egui::Slider::new(&mut fov, Orbit::FOV_DEGREES.0..=Orbit::FOV_DEGREES.1)
-                .suffix("°")
-                .max_decimals(0),
-        )
-        .labelled_by(fov_label.id)
-        .on_hover_text("Vertical field of view in degrees")
-        .changed()
-    {
-        orbit.set_fov_degrees(fov);
+    if orbit.projection == Projection::Perspective {
+        let fov_label = ui.label("FOV");
+        let mut fov = orbit.fov_degrees();
+        if ui
+            .add(
+                egui::Slider::new(&mut fov, Orbit::FOV_DEGREES.0..=Orbit::FOV_DEGREES.1)
+                    .suffix("°")
+                    .max_decimals(0),
+            )
+            .labelled_by(fov_label.id)
+            .on_hover_text("Vertical field of view in degrees")
+            .changed()
+        {
+            orbit.set_fov_degrees(fov);
+        }
     }
     let mut sensitivity = orbit.sensitivity;
     if multiplier_drag(
@@ -295,25 +297,29 @@ fn draw_motion_controls(
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(format!("rMotionList ({} clips)", player.clips.len()));
-        draw_clip_picker(player, ui);
-        let play_label = if player.playing { "Pause" } else { "Play" };
-        if ui.button(play_label).clicked() {
-            player.playing = !player.playing;
-        }
-        ui.checkbox(&mut player.looping, "Loop");
-        #[expect(clippy::cast_precision_loss, reason = "frame counts fit in f32")]
-        let max_frame = player
-            .current_clip()
-            .map_or(1.0, |c| c.frames.max(1) as f32);
-        ui.add(egui::Slider::new(&mut player.frame, 0.0..=max_frame).text("Frame"));
-        ui.selectable_value(&mut player.root_mode, RootMode::Travel, "Root Travel");
-        ui.selectable_value(&mut player.root_mode, RootMode::InPlace, "In-Place");
-        let mut mirrored = player.mirror == Mirror::On;
-        if ui.checkbox(&mut mirrored, "Mirror").changed() {
-            player.mirror = if mirrored { Mirror::On } else { Mirror::Off };
+        if !player.clips.is_empty() {
+            draw_clip_picker(player, ui);
+            let play_label = if player.playing { "Pause" } else { "Play" };
+            if ui.button(play_label).clicked() {
+                player.playing = !player.playing;
+            }
+            ui.checkbox(&mut player.looping, "Loop");
+            #[expect(clippy::cast_precision_loss, reason = "frame counts fit in f32")]
+            let max_frame = player
+                .current_clip()
+                .map_or(1.0, |c| c.frames.max(1) as f32);
+            ui.add(egui::Slider::new(&mut player.frame, 0.0..=max_frame).text("Frame"));
+            ui.selectable_value(&mut player.root_mode, RootMode::Travel, "Root Travel");
+            ui.selectable_value(&mut player.root_mode, RootMode::InPlace, "In-Place");
+            let mut mirrored = player.mirror == Mirror::On;
+            if ui.checkbox(&mut mirrored, "Mirror").changed() {
+                player.mirror = if mirrored { Mirror::On } else { Mirror::Off };
+            }
         }
     });
-    draw_skeleton_picker(player, state, bind_request, ui);
+    if !player.clips.is_empty() {
+        draw_skeleton_picker(player, state, bind_request, ui);
+    }
     if let Some(err) = &player.pose_error {
         ui.weak(format!("Pose note: {err}"));
     }
@@ -428,20 +434,22 @@ fn draw_camera_controls(player: &mut CameraPlayer, orbit: &mut Option<Orbit>, ui
                         }
                     }
                 });
+            let play_label = if player.playing { "Pause" } else { "Play" };
+            if ui.button(play_label).clicked() {
+                player.playing = !player.playing;
+            }
+            ui.checkbox(&mut player.looping, "Loop");
+            #[expect(clippy::cast_precision_loss, reason = "frame counts fit in f32")]
+            let max_frame = player
+                .current()
+                .map_or(1.0, |c| c.frame_num.saturating_sub(1).max(1) as f32);
+            ui.add(egui::Slider::new(&mut player.frame, 0.0..=max_frame).text("Frame"));
+            ui.checkbox(&mut player.preview_from_cut, "View from cut");
         }
-        let play_label = if player.playing { "Pause" } else { "Play" };
-        if ui.button(play_label).clicked() {
-            player.playing = !player.playing;
-        }
-        ui.checkbox(&mut player.looping, "Loop");
-        #[expect(clippy::cast_precision_loss, reason = "frame counts fit in f32")]
-        let max_frame = player
-            .current()
-            .map_or(1.0, |c| c.frame_num.saturating_sub(1).max(1) as f32);
-        ui.add(egui::Slider::new(&mut player.frame, 0.0..=max_frame).text("Frame"));
-        ui.checkbox(&mut player.preview_from_cut, "View from cut");
     });
-    if let Some(view) = player.current_view() {
+    if !player.cameras.is_empty()
+        && let Some(view) = player.current_view()
+    {
         let quat = ddon_export::camera::look_at(view.eye, view.target, view.up);
         ui.monospace(format!(
             "eye=({:.1},{:.1},{:.1}) target=({:.1},{:.1},{:.1}) up=({:.2},{:.2},{:.2}) fov={:.1}° q=({:.2},{:.2},{:.2},{:.2})",
@@ -570,47 +578,54 @@ fn draw_collision_controls(col: &mut CollisionOverlay, ui: &mut Ui) -> bool {
             ui.weak("Click a triangle on the 3D collision mesh to inspect it");
         }
     });
-    ui.horizontal_wrapped(|ui| {
-        ui.collapsing(format!("Parts ({})", col.parts.len()), |ui| {
-            ui.horizontal(|ui| {
-                if ui.small_button("All").clicked() {
-                    for v in col.visible_parts.values_mut() {
-                        *v = true;
+    if col.parts.len() > 1 || !col.materials.is_empty() {
+        ui.horizontal_wrapped(|ui| {
+            if col.parts.len() > 1 {
+                ui.collapsing(format!("Parts ({})", col.parts.len()), |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.small_button("All").clicked() {
+                            for v in col.visible_parts.values_mut() {
+                                *v = true;
+                            }
+                            changed = true;
+                        }
+                        if ui.small_button("None").clicked() {
+                            for v in col.visible_parts.values_mut() {
+                                *v = false;
+                            }
+                            changed = true;
+                        }
+                    });
+                    for (&part, vis) in &mut col.visible_parts {
+                        let c = part_colour(part);
+                        ui.horizontal(|ui| {
+                            let color =
+                                Color32::from_rgb(to_byte(c[0]), to_byte(c[1]), to_byte(c[2]));
+                            paint_swatch(ui, color);
+                            if ui.checkbox(vis, format!("Part {part}")).changed() {
+                                changed = true;
+                            }
+                        });
                     }
-                    changed = true;
-                }
-                if ui.small_button("None").clicked() {
-                    for v in col.visible_parts.values_mut() {
-                        *v = false;
-                    }
-                    changed = true;
-                }
-            });
-            for (&part, vis) in &mut col.visible_parts {
-                let c = part_colour(part);
-                ui.horizontal(|ui| {
-                    let color = Color32::from_rgb(to_byte(c[0]), to_byte(c[1]), to_byte(c[2]));
-                    paint_swatch(ui, color);
-                    if ui.checkbox(vis, format!("Part {part}")).changed() {
-                        changed = true;
+                });
+            }
+            if !col.materials.is_empty() {
+                ui.collapsing(format!("Material Legend ({})", col.materials.len()), |ui| {
+                    for (idx, info, tris) in &col.materials {
+                        let c = part_colour(*idx);
+                        let color = Color32::from_rgb(to_byte(c[0]), to_byte(c[1]), to_byte(c[2]));
+                        ui.horizontal(|ui| {
+                            paint_swatch(ui, color);
+                            ui.monospace(format!(
+                                "mat #{idx}: attr={:#x} extra={:?} ({tris} tris)",
+                                info.attribute, info.attr
+                            ));
+                        });
                     }
                 });
             }
         });
-        ui.collapsing(format!("Material Legend ({})", col.materials.len()), |ui| {
-            for (idx, info, tris) in &col.materials {
-                let c = part_colour(*idx);
-                let color = Color32::from_rgb(to_byte(c[0]), to_byte(c[1]), to_byte(c[2]));
-                ui.horizontal(|ui| {
-                    paint_swatch(ui, color);
-                    ui.monospace(format!(
-                        "mat #{idx}: attr={:#x} extra={:?} ({tris} tris)",
-                        info.attribute, info.attr
-                    ));
-                });
-            }
-        });
-    });
+    }
     changed
 }
 
@@ -620,45 +635,54 @@ fn paint_swatch(ui: &mut Ui, color: Color32) {
 }
 
 fn draw_model_controls(model: &mut ModelOverlay, ui: &mut Ui) -> bool {
+    let show_bones = !model.joints.is_empty();
+    let show_parts = model.part_ids.len() > 1;
+    if !show_bones && !show_parts {
+        return false;
+    }
     let mut changed = false;
     ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut model.show_bones, "Show skeleton bones");
-        ui.collapsing(format!("Bone Hierarchy ({})", model.joints.len()), |ui| {
-            ScrollArea::vertical()
-                .id_salt("model_bones")
-                .max_height(140.0)
-                .show(ui, |ui| {
-                    for (idx, joint) in model.joints.iter().enumerate() {
-                        let parent = if usize::from(joint.parent) < model.joints.len() {
-                            format!("p={}", joint.parent)
-                        } else {
-                            "root".to_owned()
-                        };
-                        let label = format!(
-                            "#{idx} no={} ({parent}) len={:.1} ofs=({:.1},{:.1},{:.1})",
-                            joint.no,
-                            joint.length,
-                            joint.offset[0],
-                            joint.offset[1],
-                            joint.offset[2]
-                        );
-                        if ui
-                            .selectable_label(model.selected_joint == Some(idx), label)
-                            .clicked()
-                        {
-                            model.selected_joint = Some(idx);
-                            model.show_bones = true;
+        if show_bones {
+            ui.checkbox(&mut model.show_bones, "Show skeleton bones");
+            ui.collapsing(format!("Bone Hierarchy ({})", model.joints.len()), |ui| {
+                ScrollArea::vertical()
+                    .id_salt("model_bones")
+                    .max_height(140.0)
+                    .show(ui, |ui| {
+                        for (idx, joint) in model.joints.iter().enumerate() {
+                            let parent = if usize::from(joint.parent) < model.joints.len() {
+                                format!("p={}", joint.parent)
+                            } else {
+                                "root".to_owned()
+                            };
+                            let label = format!(
+                                "#{idx} no={} ({parent}) len={:.1} ofs=({:.1},{:.1},{:.1})",
+                                joint.no,
+                                joint.length,
+                                joint.offset[0],
+                                joint.offset[1],
+                                joint.offset[2]
+                            );
+                            if ui
+                                .selectable_label(model.selected_joint == Some(idx), label)
+                                .clicked()
+                            {
+                                model.selected_joint = Some(idx);
+                                model.show_bones = true;
+                            }
                         }
+                    });
+            });
+        }
+        if show_parts {
+            ui.collapsing(format!("Parts ({})", model.part_ids.len()), |ui| {
+                for (&part, vis) in &mut model.visible_parts {
+                    if ui.checkbox(vis, format!("Part {part}")).changed() {
+                        changed = true;
                     }
-                });
-        });
-        ui.collapsing(format!("Parts ({})", model.part_ids.len()), |ui| {
-            for (&part, vis) in &mut model.visible_parts {
-                if ui.checkbox(vis, format!("Part {part}")).changed() {
-                    changed = true;
                 }
-            }
-        });
+            });
+        }
     });
     changed
 }

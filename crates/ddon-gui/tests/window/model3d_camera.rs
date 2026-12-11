@@ -11,7 +11,10 @@ use egui_kittest::kittest::Queryable;
 fn camera_presets_orthographic_and_preferences_persist_without_blocking_alt_history() {
     let mut harness = window();
     shown_in_3d(&mut harness, "obj/m02/m02.mod");
+    assert!(harness.query_all_by_label("FOV").next().is_some());
     harness.get_by_label("Orthographic").click();
+    harness.run();
+    assert!(harness.query_all_by_label("FOV").next().is_none());
     harness.get_by_label("Invert Y").click();
     harness.get_by_label("Top").click();
     harness.run();

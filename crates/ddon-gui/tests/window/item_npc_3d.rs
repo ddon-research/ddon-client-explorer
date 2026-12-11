@@ -548,17 +548,9 @@ fn view3d_stage_controls_wire_lighting_time_double_sided_and_npc_motion_panel() 
 
     assert_eq!(harness.state().state.look.lighting_time, LightingTime::Day);
     assert!(!harness.state().state.look.double_sided_override);
-
-    harness.get_by_label("Night").click();
-    harness.run_steps(2);
-    assert_eq!(
-        harness.state().state.look.lighting_time,
-        LightingTime::Night
-    );
-
-    harness.get_by_label("Day").click();
-    harness.run_steps(2);
-    assert_eq!(harness.state().state.look.lighting_time, LightingTime::Day);
+    assert!(harness.query_by_label("Night").is_none());
+    assert!(harness.query_by_label("Day").is_none());
+    assert!(harness.query_by_label("Zone bounds").is_none());
 
     harness.get_by_label("Interior 2-sided").click();
     harness.run_steps(2);

@@ -187,6 +187,11 @@ impl ExportAction {
 }
 
 fn model_refusal(selection: &Selection<'_>) -> Option<String> {
+    if matches!(selection.object, Some((Kind::Equipment | Kind::Item, _)))
+        && selection.file.is_none()
+    {
+        return Some("equipment 3D preview has no standalone glTF export".to_owned());
+    }
     if selection.stage == StageShown::Shown
         || matches!(
             selection.object,

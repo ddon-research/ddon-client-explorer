@@ -335,26 +335,27 @@ fn draw_player_controls(
     player: &mut MotionPlayer,
     ui: &mut Ui,
 ) -> (Option<usize>, bool) {
-    let mut pick_clip = None;
-    if !player.clips.is_empty() {
-        let clip_label = player
-            .current_clip()
-            .map_or("<none>", |c| c.name.as_str())
-            .to_owned();
-        egui::ComboBox::from_id_salt(("npc_clip", npc_id))
-            .selected_text(clip_label)
-            .show_ui(ui, |ui| {
-                for (idx, clip) in player.clips.iter().enumerate() {
-                    let text = format!("{} ({} f, {} trk)", clip.name, clip.frames, clip.tracks);
-                    if ui
-                        .selectable_label(player.active_clip == idx, text)
-                        .clicked()
-                    {
-                        pick_clip = Some(idx);
-                    }
-                }
-            });
+    if player.clips.is_empty() {
+        return (None, false);
     }
+    let mut pick_clip = None;
+    let clip_label = player
+        .current_clip()
+        .map_or("<none>", |c| c.name.as_str())
+        .to_owned();
+    egui::ComboBox::from_id_salt(("npc_clip", npc_id))
+        .selected_text(clip_label)
+        .show_ui(ui, |ui| {
+            for (idx, clip) in player.clips.iter().enumerate() {
+                let text = format!("{} ({} f, {} trk)", clip.name, clip.frames, clip.tracks);
+                if ui
+                    .selectable_label(player.active_clip == idx, text)
+                    .clicked()
+                {
+                    pick_clip = Some(idx);
+                }
+            }
+        });
     let play_label = if player.playing { "Pause" } else { "Play" };
     if ui.button(play_label).clicked() {
         player.playing = !player.playing;
@@ -419,7 +420,8 @@ pub(crate) fn stage_npc_motion_panel(
     entry.state.advance(dt);
     let playing = entry.state.ui(Some(records), ui);
     if playing {
-        ui.ctx().request_repaint();
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
     }
     let pose = entry.state.current_pose();
     let updated = entry.clone();
