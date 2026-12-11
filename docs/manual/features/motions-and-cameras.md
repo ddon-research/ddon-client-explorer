@@ -1,6 +1,6 @@
 # Motions and cameras
 
-The explorer decodes, plays back, exports and rebuilds skeletal motion lists (`rMotionList`, `.lmt`) and cutscene/event camera lists (`rCameraList`, `.lcm`). You can bind `.lmt` animations onto any `.mod` skeleton in the **3D** viewport, step through `.lcm` camera cuts with live frustum overlays or from the cut's own viewpoint, edit animations in Blender at 30 frames per second, and rebuild `.lmt` and `.lcm` files with byte-identical preservation for unedited tracks.
+The explorer decodes, plays back, exports and rebuilds skeletal motion lists (`rMotionList`, `.lmt`) and cutscene/event camera lists (`rCameraList`, `.lcm`). You can bind `.lmt` animations onto any `.mod` skeleton or step through `.lcm` camera cuts live in `ddon-client-explorer-gui`, or export and edit animations in Blender at 30 frames per second and rebuild `.lmt` and `.lcm` files with byte-identical preservation for unedited tracks.
 
 ## At a glance
 
@@ -9,8 +9,10 @@ The explorer decodes, plays back, exports and rebuilds skeletal motion lists (`r
 | Classes and extensions | [`rMotionList`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/animation-and-motion/rMotionList/) (`.lmt`), [`rCameraList`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/event-and-camera/rCameraList/) (`.lcm`) |
 | Supported versions and layouts | `.lmt` version `67` (`LMT\0`), `.lcm`; `pc` (32-bit offsets) and `ps4` (64-bit offsets) [layouts](../../reference/glossary.md#layout) |
 | Interchange format | glTF 2.0 / GLB animations at `30` fps + `.ddon-motion.json` or `.ddon-camera.json` [sidecar](../../reference/glossary.md#sidecar) |
-| CLI commands | `motion export`, `motion import`, `camera export`, `camera import` ([Commands](../reference/commands.md#3d-and-scenes)) |
-| Window panes | **3D** viewport (clip player, skeleton binder, camera cut player and frustum overlay) ([The window](../reference/window.md#the-panes)) |
+| GUI mode | **3D** viewport (clip player, **Root Travel** / **In-Place**, **Mirror**, `.mod` skeleton binding, bone overlay, camera cut player with **View from cut** and frustum overlay, glTF/GLB export and import into **Changes**) ([The window](../reference/window.md#the-panes)) |
+| CLI mode | `motion export`, `motion import`, `camera export`, `camera import`, plus `mod build` and `mod check` ([Commands](../reference/commands.md#3d-and-scenes)) |
+
+## Parsing, resolution and round-trip rules
 
 How do `rMotionList` tracks, skeleton joints and `rCameraList` cuts map between client binaries, glTF animations and rebuilt files? Solid arrows show export and import paths; dashed arrows show tolerance checks in `mod check`.
 
@@ -24,8 +26,6 @@ flowchart LR
   LMT_OUT -.->|"mod check"| MGLTF
   LCM_OUT -.->|"mod check"| CGLTF
 ```
-
-## Parsing, resolution and round-trip rules
 
 ### Motion track codecs (`rMotionList`)
 
@@ -52,7 +52,27 @@ Each cut in an `.lcm` file holds `frame_num`, `aspect`, an up vector, and four a
 
 For binary structure and client animation behaviour, see [character animation](https://ddon-research.github.io/ddon-data-s2/explanation/resources/character-animation/), [rMotionList](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/animation-and-motion/rMotionList/) and [rCameraList](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/event-and-camera/rCameraList/) on the client data site.
 
-## Exporting, importing and editing
+## GUI mode
+
+![3D pane playing em010100_at.lmt on bound em010100.mod skeleton in In-Place mode at Frame 75.0 with skeleton bone overlay](../../images/features/motions-and-cameras.png)
+
+*The **3D** pane playing `obj/em/em010100/motion/em010100_at/em010100_at.lmt` (`rMotionList (11 clips)`, clip `em010100_at_000`) with **Loop** enabled at **Frame** `75.0` in **In-Place** mode, bound to `obj/em/em010100/model/em010100.mod` (`25 joints`, `33 primitives, 7319 triangles, 11 materials, 13 images`) in **Shaded** mode with the skeleton bone overlay over the posed mesh, alongside **Export glTF + Sidecar…**, **Export GLB + Sidecar…**, **Import Motion glTF / GLB…**, **Save 3D Screenshot PNG…**, **Bind .mod skeleton**, and camera controls. Click the image to zoom and pan in the lightbox (double-click to reset).*
+
+### Opening and locating motions and cameras
+
+In `ddon-client-explorer-gui`, select an `rMotionList` (`.lmt`) or `rCameraList` (`.lcm`) entry in the **Tree** (filtered by **Class**, **Archive**, **Glob**, or **Search**) to open interactive playback in the **3D** pane. You can also cycle `.lmt` motion clips on assembled characters directly from **NPCs** or **Enemies** in **Objects**.
+
+### Motion and camera playback controls
+
+- **Motion playback (`rMotionList`):** Pick any motion from **Clip**, toggle **Play** / **Pause** and **Loop**, scrub **Frame**, switch root placement between **Root Travel** and **In-Place**, and flip clips laterally with **Mirror**. Expand **Bind .mod skeleton** to filter and bind any `rModel` from the tree for posed skinned mesh playback, or click **Use synthetic** to revert to the bone-only stick skeleton.
+- **Camera playback (`rCameraList`):** Pick any cut from **Cut**, toggle **Play** / **Pause** and **Loop**, scrub **Frame**, inspect live `eye`, `target`, `up`, `fov` and look-at quaternion `q` coordinates, and toggle **View from cut** to snap the 3D orbit camera directly to the active cut's eye, target and FOV. When **View from cut** is off, the viewport overlays the camera's eye trajectory, eye/target/up gizmo and viewing frustum wireframe.
+- **3D viewport controls:** Switch shading (**Unlit**, **Lit**, **Shaded**, **Normals**), toggle **Wireframe**, **Orthographic** (`5`) and axis views (**Top** `7`, **Front** `1`, **Right** `3`, `Ctrl+` for opposite faces), **Frame all** (`F`), or adjust **FOV**, **Sensitivity**, **Invert Y** and **Fly speed**.
+
+### Interactive export, import and Changes
+
+From the **3D** toolbar (and **Export** menu), run **Export glTF + Sidecar…** / **Export Motion glTF + Sidecar…**, **Export GLB + Sidecar…** / **Export Motion GLB + Sidecar…**, **Import Motion glTF / GLB…**, **Export Camera glTF + Sidecar…**, **Export Camera GLB + Sidecar…**, **Import Camera glTF / GLB…**, and **Save 3D Screenshot PNG…**. Importing an edited motion or camera glTF/GLB stages the rebuilt `.lmt` or `.lcm` into the in-memory edit buffer (`* ` in the **Tree**). Open **Changes** to inspect diffs, validate, undo/redo, and write output via **Save Mod…**, **Build Modded Archives…**, or **Replace in Archive…**.
+
+## CLI mode
 
 ### Motions (`motion export` and `motion import`)
 
@@ -71,7 +91,7 @@ ddon-client-explorer motion export obj\pl\pl000\motion\pl000.lmt --client --mode
 | `--client [<folder>]` / `--archive <arc>` | Read `.lmt` entries directly from the client's archives (`--archive` checked first) |
 | `-o, --out <gltf\|glb>` | Output `.gltf` (with `.bin`) or `.glb` plus `<name>.ddon-motion.json` sidecar |
 
-Animations are named `<list>_<index>` (zero-padded to three digits, with `-2`, `-3`, … appended on duplicate list stems). After editing keyframes in Blender on the `30` fps grid (`1 / 30` s), rebuild each `.lmt`:
+Animations are named `<list>_<index>` (zero-padded to three digits, with `-2`, `-3`, … appended on duplicate list stems). After editing keyframes in Blender on the `30` fps grid (`1 / 30` s), export back to glTF/GLB and rebuild each `.lmt`:
 
 ```powershell
 ddon-client-explorer motion import work\pl000_motions.gltf --sidecar work\pl000_motions.ddon-motion.json --out-dir work\new
@@ -86,15 +106,18 @@ ddon-client-explorer camera export ev\ev001\cam.lcm --client -o work\cam.gltf
 ddon-client-explorer camera import work\cam.gltf --sidecar work\cam.ddon-camera.json --out-dir work\new
 ```
 
-Each cut is named `<list>_<slot>` in three digits. You can add both `.gltf`/`.glb` motion and camera exports to a `mod.json` [manifest](../../reference/glossary.md#manifest) for `mod build` and `mod check` (which verifies rotations within `0.5` degrees and translations within `0.01` cm).
+Each cut is named `<list>_<slot>` in three digits.
 
-## Visualisation, playback and inspection
+| Flag | Purpose |
+| --- | --- |
+| `--layout pc\|ps4` | Binary layout of input `.lcm` files |
+| `--client [<folder>]` / `--archive <arc>` | Read `.lcm` entries directly from the client's archives (`--archive` checked first) |
+| `-o, --out <gltf\|glb>` | Output `.gltf` (with `.bin`) or `.glb` plus `<name>.ddon-camera.json` sidecar (`camera export`) |
+| `--sidecar <ddon-camera.json>` / `--out-dir <dir>` | Sidecar path and output directory for rebuilt `.lcm` files (`camera import`) |
 
-Selecting an `rMotionList` or `rCameraList` entry in the **Tree** opens interactive playback in the **3D** pane:
+### Packaging and checking a mod (`mod build` and `mod check`)
 
-- **Motion playback (`rMotionList`):** Pick any motion from **Clip**, toggle **Play** / **Pause** and **Loop**, scrub **Frame**, switch root placement between **Root Travel** and **In-Place**, and flip clips laterally with **Mirror**. Expand **Bind .mod skeleton** to filter and bind any `rModel` from the tree for posed skinned mesh playback, or click **Use synthetic** to revert to the bone-only stick skeleton.
-- **Camera playback (`rCameraList`):** Pick any cut from **Cut**, toggle **Play** / **Pause** and **Loop**, scrub **Frame**, inspect live `eye`, `target`, `up`, `fov` and look-at quaternion `q` coordinates, and toggle **View from cut** to snap the 3D orbit camera directly to the active cut's eye, target and FOV. When **View from cut** is off, the viewport overlays the camera's eye trajectory, eye/target/up gizmo and viewing frustum wireframe.
-- **Exports and screenshots:** Run **Export Motion glTF + Sidecar…**, **Export Motion GLB + Sidecar…**, **Import Motion glTF / GLB…**, **Export Camera glTF + Sidecar…**, **Export Camera GLB + Sidecar…**, **Import Camera glTF / GLB…**, and **Save 3D Screenshot PNG…** straight from the **3D** toolbar.
+Add either `.gltf`/`.glb` motion or camera export (with `--sidecar` if renamed) to a `mod.json` [manifest](../../reference/glossary.md#manifest) via `mod add`, then run `mod build` and `mod check` (which verifies rotations within `0.5` degrees and translations within `0.01` cm).
 
 ## Limits and further reading
 

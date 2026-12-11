@@ -9,8 +9,10 @@ The explorer decodes, previews, converts and rebuilds MT Framework textures (`rT
 | Class and extension | [`rTexture`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/texture-and-material/rTexture/) (`.tex`) |
 | Supported versions and layouts | `0x209d` (sRGB) and `0xa09d` (linear), `TEX\0`; `pc` (32-bit offsets) and `ps4` (64-bit offsets) [layouts](../../reference/glossary.md#layout) |
 | Interchange formats | DDS (all stored blocks and mip levels) or RGBA PNG (one mip level per layer) with `<png>.json` pixel-hash [sidecar](../../reference/glossary.md#sidecar) |
-| CLI commands | `texture` (`--to dds\|png`, `--from dds\|png --like`) ([Commands](../reference/commands.md#2d-gui-and-audio)) |
-| Window panes | **2D** canvas, **Objects** (**Items**, **Equipment**, **Jobs & Skills**, **Shops & Craft**) ([The window](../reference/window.md#the-panes)) |
+| GUI mode | **2D** canvas (channel toggles, filtering, mip/layer navigation, `BCX_YCCA` **Coverage**, PNG/DDS export and import into **Changes**) and **Objects** 64×64 icon browsers (**Items**, **Equipment**, **Jobs & Skills**, **Shops & Craft**) ([The window](../reference/window.md#the-panes)) |
+| CLI mode | `texture` (`--to dds\|png`, `--from dds\|png --like`), plus `mod build` and `mod check` ([Commands](../reference/commands.md#2d-gui-and-audio)) |
+
+## Parsing, resolution and round-trip rules
 
 How does a `.tex` file move between stored blocks, DDS containers, and editable PNG layers with byte-identical fallback? Arrows show the conversion paths and hash checks run by `texture`.
 
@@ -23,8 +25,6 @@ flowchart LR
   CHECK -->|"Yes: unchanged"| ORIG["Original .tex bytes"]:::data
   CHECK -->|"No: encoded"| REBUILD
 ```
-
-## Parsing, resolution and round-trip rules
 
 A `.tex` file begins with a 16-byte `HEADER` (`TEX\0`, version `0x209d` or `0xa09d`, `level_count`, `width`, `height`, `array_count`, `format`, `depth`, and flags), followed on cube maps (`type == 6`) by 27 `f32` spherical-harmonic factors (`SHFACTOR`), an offset table of `level_count × array_count` subresource offsets (`u32` on PC, `u64` on PS4), and the subresource pixel blocks stored layer by layer and mip level by mip level.
 
@@ -54,16 +54,39 @@ In the window's **Objects** pane, **Items**, **Equipment**, **Shops & Craft** an
 
 For format layouts, see the [rTexture](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/texture-and-material/rTexture/) reference on the client data site.
 
-## Exporting, importing and editing
+## GUI mode
 
-Convert `.tex` files (or walk a directory recursively while preserving relative paths) to PNG or DDS:
+![2D pane showing bd110014_BM.tex at BC3_UNORM_SRGB 512×256 with mip level, Nearest/Linear filtering, RGBA channel toggles, and Export/Import buttons](../../images/features/textures-and-icons.png)
+
+*The **2D** pane displaying `obj/bd/bd110014/model/bd110014_BM.tex` (`BC3_UNORM_SRGB 512×256, 9 levels, 1 layers`) over a transparency checkerboard, with the mip **Level** selector (`0`), **Nearest** / **Linear** filtering, **R** / **G** / **B** / **A** channel toggles, **1:1** / **Fit** (`100%`) zoom controls, and **Export PNG…**, **Export DDS…**, and **Import PNG / DDS…** buttons. Click the image to zoom and pan in the lightbox (double-click to reset).*
+
+### Opening and locating textures and icons
+
+In `ddon-client-explorer-gui`, select any `rTexture` (`.tex`) entry in the **Tree** (or follow a **Jump ->** link from an `.mrl` **Texture Table** in **Inspector** or a model's **Dependencies** tab) to open it in the **2D** pane. To browse decoded 64×64 icons alongside stats and recipes, open **Items**, **Equipment**, **Shops & Craft** or **Jobs & Skills** in **Objects**.
+
+### 2D viewport controls and inspection
+
+- **Channel toggles:** Toggle **R**, **G**, **B** and **A** individually to isolate packed masks, normal channels, height maps or alpha coverage.
+- **Filtering and zoom:** Switch between **Nearest** (crisp texel inspection) and **Linear** filtering, reset zoom with **1:1** or fit the canvas with **Fit**, pan by dragging, and zoom with the scroll wheel.
+- **Multi-layer and mip navigation:** Choose individual array layers or cube faces with **Layer** and inspect mip levels with **Level**.
+- **YCCA coverage mode:** For `BCX_YCCA` and `BCX_YCCA_SRGB` textures, switch **Coverage** between **Colour** and **Alpha**; **Export PNG…** and **Import PNG / DDS…** honour the active **Coverage** selection.
+
+### Interactive export, import and Changes
+
+Click **Export PNG…** (writing `<png>.json` beside single-layer PNGs, or a folder for array/cube layers) or **Export DDS…** directly from the **2D** toolbar (or right-click a selection in the **Tree** for **Batch Export Selected PNG…** / **Batch Export Folder PNG…**). When you finish editing, click **Import PNG / DDS…** (supporting multi-layer cube/array PNG selections) to validate hashes or DDS headers against the open `.tex` and stage the rebuilt texture into the in-memory edit buffer (`* ` in the **Tree**). Review diffs, validate, undo/redo, or write patched files from **Changes** via **Save Mod…**, **Build Modded Archives…**, or **Replace in Archive…**.
+
+## CLI mode
+
+### Converting and rebuilding (`texture`)
+
+Convert `.tex` files (or walk a directory recursively while preserving relative paths) to PNG or DDS from local files or directly from the [client folder](../../reference/glossary.md#client-folder):
 
 ```powershell
 ddon-client-explorer texture work\files\rom\ui\00_common\Item\icon_item000001_ID.tex --to png -o work\tex
 ddon-client-explorer texture ui/00_common/Item/icon_item000001_ID.tex --client --to dds -o work\tex
 ```
 
-For multi-layer 2D texture arrays or 6-face cube maps, `--to png` writes `<name>.<layer>.png` (and `<name>.<layer>.png.json`) in layer order, whereas `--to dds` writes a single `<name>.dds` holding all layers, faces and mip levels. Pass `--mip <n>` to inspect a lower mip level as PNG, or `--coverage alpha` on `BCX_YCCA` font pages to view and edit alpha over white.
+For multi-layer 2D texture arrays or 6-face cube maps, `--to png` writes `<name>.<layer>.png` (and `<name>.<layer>.png.json`) in layer order, whereas `--to dds` writes a single `<name>.dds` holding all layers, faces and mip levels.
 
 Import an edited DDS or one PNG per layer back into `.tex`, taking header metadata, `SHFACTOR` values and version from `--like`:
 
@@ -71,17 +94,22 @@ Import an edited DDS or one PNG per layer back into `.tex`, taking header metada
 ddon-client-explorer texture work\tex\icon_item000001_ID.png --from png --like work\files\rom\ui\00_common\Item\icon_item000001_ID.tex -o work\new\icon_item000001_ID.tex
 ```
 
-When importing a multi-layer cube map or texture array from PNG, pass every layer's PNG path in layer order before `--from png --like <tex>`. For PC textures using default `--coverage colour`, PNGs and DDS files can also be added straight to `mod.json` for `mod build` and `mod check` (which verifies decoded texels within `32` of `255` for PNGs and exact read-back for DDS).
+When importing a multi-layer cube map or texture array from PNG, pass every layer's PNG path in layer order before `--from png --like <tex>`.
 
-## Visualisation and inspection
+| Flag | Purpose |
+| --- | --- |
+| `--to dds\|png` | Convert `.tex` inputs (files, directories or archived paths) to DDS or PNG + `<png>.json` |
+| `--from dds\|png` | Rebuild a `.tex` from an edited DDS or layer PNGs |
+| `--like <tex>` | Template `.tex` supplying format, version, flags and `SHFACTOR` values for `--from` |
+| `--mip <n>` | Mip level to extract on PNG export (`0` by default) |
+| `--coverage colour\|alpha` | Select YCbCr colour or alpha-over-white decoding/encoding on `BCX_YCCA` / `BCX_YCCA_SRGB` textures |
+| `--layout pc\|ps4` | Select input/output binary layout (`pc` 32-bit or `ps4` 64-bit offsets) |
+| `--client [<folder>]` / `--archive <arc>` | Read `.tex` entries straight from the client's archives (`DDON_CLIENT_DIR` when `--client` is bare) |
+| `-o, --out <dir\|tex>` | Output directory for `--to` or output `.tex` path for `--from` |
 
-Selecting any `rTexture` entry in the **Tree** opens it in the **2D** pane:
+### Packaging and checking a mod (`mod build` and `mod check`)
 
-- **Channel toggles:** Toggle **R**, **G**, **B** and **A** individually to isolate packed masks, normal channels, height maps or alpha coverage.
-- **Filtering and zoom:** Switch between **Nearest** (crisp texel inspection) and **Linear** filtering, reset zoom with **1:1** or fit the canvas with **Fit**, pan by dragging, and zoom with the scroll wheel.
-- **Multi-layer and mip navigation:** Choose individual array layers or cube faces with **Layer** and inspect mip levels with **Level**.
-- **YCCA coverage mode:** For `BCX_YCCA` and `BCX_YCCA_SRGB` textures, switch **Coverage** between **Colour** and **Alpha**; **Export PNG…** and **Import PNG / DDS…** honour the active **Coverage** selection.
-- **Interactive export and import:** Use **Export PNG…** (writing `<png>.json` beside single-layer PNGs, or a folder for array/cube layers), **Export DDS…**, and **Import PNG / DDS…** (supporting multi-layer cube/array PNG selections) directly from the **2D** toolbar.
+For PC textures using default `--coverage colour`, add edited PNGs or DDS files straight to a `mod.json` [manifest](../../reference/glossary.md#manifest) with `mod add`, then run `mod build` and `mod check` (which verifies decoded texels within `32` of `255` for PNGs and exact read-back for DDS).
 
 ## Limits and further reading
 

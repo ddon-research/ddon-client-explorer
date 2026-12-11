@@ -1,6 +1,6 @@
 # Fonts
 
-The explorer reads, previews, exports and rebuilds both in-game GUI fonts (`rGUIFont`, `.gfd`) and the launcher browser font (`rBrowserFont`, `.bft`). You can export either font family to AngelCode BMFont descriptors with PNG pages, inspect every glyph box and metric live in the **2D** pane, type live sample text, and compile edited descriptors and pages back into the client's binary formats.
+The explorer reads, previews, exports and rebuilds both in-game GUI fonts (`rGUIFont`, `.gfd`) and the launcher browser font (`rBrowserFont`, `.bft`). You can inspect every glyph box and type live sample text in `ddon-client-explorer-gui`, or export either font family to AngelCode BMFont descriptors with PNG pages and compile edited descriptors and pages back into the client's binary formats.
 
 ## At a glance
 
@@ -9,8 +9,10 @@ The explorer reads, previews, exports and rebuilds both in-game GUI fonts (`rGUI
 | Classes and extensions | [`rGUIFont`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rGUIFont/) (`.gfd` + `.tex` pages), [`rBrowserFont`](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rBrowserFont/) (`.bft`) |
 | Supported versions and layouts | `.gfd` version `0x10c06` (`GFD\0`), `.bft` version `0x20140000`; identical binary bytes in `pc` and `ps4` [layouts](../../reference/glossary.md#layout) |
 | Interchange format | AngelCode BMFont text (`.fnt`) and XML (`.xml.fnt`) descriptors + PNG pages + `<name>.ddon.json` [sidecar](../../reference/glossary.md#sidecar) |
-| CLI commands | `font export`, `font import` ([Commands](../reference/commands.md#2d-gui-and-audio)) |
-| Window panes | **2D** canvas with glyph inspector and sample text preview ([The window](../reference/window.md#the-panes)) |
+| GUI mode | **2D** canvas (page, channel and filter controls, **Glyph boxes**, click-to-inspect **Selected glyph**, live **Sample text** preview, **Export BMFont + PNG Pages…**, and **Import BMFont…** into **Changes**) ([The window](../reference/window.md#the-panes)) |
+| CLI mode | `font export`, `font import`, plus `mod build` and `mod check` ([Commands](../reference/commands.md#2d-gui-and-audio)) |
+
+## Parsing, resolution and round-trip rules
 
 How are GUI fonts and browser fonts converted to BMFont descriptors and rebuilt with byte-identical page preservation? Arrows show the data flow between font descriptors, texture pages, and the `.ddon.json` sidecar.
 
@@ -23,8 +25,6 @@ flowchart LR
   CHK -->|"No (.gfd)"| ENC["Re-encode .tex page"]:::data
   BMF -->|"font import (.bft)"| REB["Rebuild 4-bit coverage .bft"]:::data
 ```
-
-## Parsing, resolution and round-trip rules
 
 ### GUI fonts (`rGUIFont`)
 
@@ -39,9 +39,30 @@ A browser font consists of two files, `fontjpn00.bft` and `fontjpn01.bft`, each 
 
 For binary field details, see [rGUIFont](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rGUIFont/) and [rBrowserFont](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rBrowserFont/) on the client data site.
 
-## Exporting, importing and editing
+## GUI mode
 
-### Exporting to BMFont
+![2D pane displaying ddo_font_jpn.gfd on page 0 with Glyph boxes enabled and live Sample text preview](../../images/features/fonts.png)
+
+*The **2D** pane displaying `ui/00_font/ddo_font_jpn.gfd` (`5 pages, 7325 glyphs`), with **Layer** set to `page 0: ddo_font_jpn_00_ID_HQ.tex`, **Nearest** / **Linear** filtering, **R** / **G** / **B** / **A** toggles, **Glyph boxes** highlighting every glyph cell on the atlas, **1:1** / **Fit** (`100%`) zoom controls, **Export BMFont + PNG Pages…**, **Import BMFont…**, and the live **Sample text** preview rendering `Sample 0123 ABC`. Click the image to zoom and pan in the lightbox (double-click to reset).*
+
+### Opening and locating fonts
+
+In `ddon-client-explorer-gui`, locate an `rGUIFont` (`.gfd`) or `rBrowserFont` (`.bft`) entry in the **Tree** (or filter **Class** to `rGUIFont` or `rBrowserFont`). Selecting the entry opens the font inspector inside the **2D** pane.
+
+### 2D controls, glyph inspection and Sample text preview
+
+- **Canvas and page controls:** Switch font texture pages with **Layer**, choose **Nearest** or **Linear** filtering, filter **R** / **G** / **B** / **A** channels, and zoom with **1:1**, **Fit**, drag-pan and the scroll wheel.
+- **Glyph boxes:** Toggle **Glyph boxes** to overlay every glyph's bounding rectangle on the active page.
+- **Selected glyph:** Hover any glyph box for a tooltip, or click it to display **Selected glyph:** with its character, Unicode code point (`U+XXXX`), page coordinates (`x`, `y`) and dimensions (`width × height`).
+- **Live Sample text preview:** Type any string into **Sample text** to render a live preview strip compositing glyphs straight from the font's pages and metrics.
+
+### Interactive export, import and Changes
+
+Click **Export BMFont + PNG Pages…** from the **2D** toolbar to write `<name>.fnt`, `<name>.xml.fnt`, `<name>.ddon.json`, and page PNGs. Click **Import BMFont…** to load an edited `.fnt` or `.xml.fnt` alongside its sidecar and stage the rebuilt `.gfd` (or `.bft`) into the in-memory edit buffer (`* ` in the **Tree**). Open **Changes** to review diffs, validate, undo/redo, and write output via **Save Mod…**, **Build Modded Archives…**, or **Replace in Archive…**.
+
+## CLI mode
+
+### Exporting to BMFont (`font export`)
 
 Export a local or archived `.gfd` font to `<name>.fnt`, `<name>.xml.fnt`, `<name>.ddon.json`, and page PNGs:
 
@@ -60,10 +81,10 @@ ddon-client-explorer font export work\files\rom\fontjpn00.bft work\files\rom\fon
 | `--file 0\|1` | Name a single `.bft` input's slot half (`0` or `1`) when the file is not named `fontjpn00` or `fontjpn01` |
 | `--pages` | Export `.bft` coverage page PNGs only, omitting `.fnt`, `.xml.fnt` and `.ddon.json` |
 | `--layout pc\|ps4` | Specify input or output layout (`.gfd` and `.bft` share identical bytes across layouts) |
-| `--client [<folder>]` / `--archive <arc>` | Read `.gfd` (and its `.tex` pages) or `.bft` entries straight from the client's archives |
+| `--client [<folder>]` / `--archive <arc>` | Read `.gfd` (and its `.tex` pages) or `.bft` entries straight from the client's archives (`DDON_CLIENT_DIR` when `--client` is bare) |
 | `-o, --out <dir>` | Output directory for descriptors, sidecar and PNG pages |
 
-### Importing back
+### Importing back (`font import`)
 
 Rebuild a `.gfd` font and its `.tex` pages from either `<name>.fnt` or `<name>.xml.fnt`:
 
@@ -81,17 +102,9 @@ Rebuild `.bft` files by passing `-o` as an output directory:
 ddon-client-explorer font import work\bft\fontjpn.fnt --sidecar work\bft\fontjpn.ddon.json -o work\new
 ```
 
-You can also add an edited `.fnt` (with `--sidecar <name>.ddon.json`) directly to a [mod](../../reference/glossary.md#mod) manifest and build/verify it with `mod build` and `mod check`.
+### Packaging and checking a mod (`mod build` and `mod check`)
 
-## Visualisation and inspection
-
-Selecting an `rGUIFont` or `rBrowserFont` entry in the **Tree** opens the font inspector inside the **2D** pane:
-
-- **Canvas and page controls:** Switch font texture pages with **Layer**, choose **Nearest** or **Linear** filtering, filter **R** / **G** / **B** / **A** channels, and zoom with **1:1**, **Fit**, drag-pan and the scroll wheel.
-- **Glyph boxes:** Toggle **Glyph boxes** to overlay every glyph's bounding rectangle on the active page.
-- **Selected glyph:** Hover any glyph box for a tooltip, or click it to display **Selected glyph:** with its character, Unicode code point (`U+XXXX`), page coordinates (`x`, `y`) and dimensions (`width × height`).
-- **Live Sample text preview:** Type any string into **Sample text** to render a live preview strip compositing glyphs straight from the font's pages and metrics.
-- **Export and import buttons:** Trigger **Export BMFont + PNG Pages…** and **Import BMFont…** directly from the **2D** toolbar.
+Add an edited `.fnt` (with `--sidecar <name>.ddon.json`) directly to a [mod](../../reference/glossary.md#mod) [manifest](../../reference/glossary.md#manifest) via `mod add`, then build and verify it with `mod build` and `mod check`.
 
 ## Limits and further reading
 
