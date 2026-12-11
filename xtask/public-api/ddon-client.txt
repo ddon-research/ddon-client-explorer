@@ -1042,6 +1042,7 @@ impl ddon_client::resolve::Resolver<'_>
 pub fn ddon_client::resolve::Resolver<'_>::append_children(&self, &mut ddon_client::resolve::Node, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>)
 pub fn ddon_client::resolve::Resolver<'_>::locate(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Origin
 pub fn ddon_client::resolve::Resolver<'_>::lookup(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Lookup
+pub fn ddon_client::resolve::Resolver<'_>::read_content(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Lookup
 pub fn ddon_client::resolve::Resolver<'_>::references(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::resolve::Referenced>, alloc::string::String>
 pub fn ddon_client::resolve::Resolver<'_>::tree(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
 pub fn ddon_client::resolve::Resolver<'_>::tree_with(&self, &ddon_client::deps::ResourceKey, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node

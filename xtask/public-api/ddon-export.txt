@@ -1153,11 +1153,16 @@ pub const ddon_export::map_stitch::LANDS: [(u32, &str, &str); 3]
 pub const ddon_export::map_stitch::TILE_SIDE: u32
 pub fn ddon_export::map_stitch::decode_tile_texture(&[u8], ddon_schema_api::Layout) -> core::result::Result<image::images::buffer::RgbaImage, ddon_export::map_stitch::MapStitchError>
 pub fn ddon_export::map_stitch::draw_markers(&mut image::images::buffer::RgbaImage, &[ddon_export::map_stitch::Marker]) -> core::result::Result<usize, ddon_export::map_stitch::MapStitchError>
+pub fn ddon_export::map_stitch::draw_markers_scaled(&mut image::images::buffer::RgbaImage, &[ddon_export::map_stitch::Marker], u32) -> core::result::Result<usize, ddon_export::map_stitch::MapStitchError>
 pub fn ddon_export::map_stitch::floor_count(&ddon_schema::map::MapSetting) -> u32
+pub fn ddon_export::map_stitch::floor_id_from_pos(&ddon_schema::map::MapSetting, [f32; 3]) -> core::option::Option<u32>
 pub fn ddon_export::map_stitch::map_point(&ddon_schema::map::MapSetting, ddon_export::map_stitch::MapScreen, [f32; 3]) -> [f32; 2]
 pub fn ddon_export::map_stitch::marker_from_field_point(&ddon_schema::map::MapSetting, ddon_export::map_stitch::MapScreen, &ddon_schema::map::FieldMapPoint, alloc::string::String) -> ddon_export::map_stitch::Marker
 pub fn ddon_export::map_stitch::marker_from_spot(&ddon_schema::map::MapSetting, ddon_export::map_stitch::MapScreen, &ddon_schema::map::spot::Spot, alloc::string::String) -> ddon_export::map_stitch::Marker
+pub fn ddon_export::map_stitch::resolve_spot_floor(&ddon_schema::map::MapSetting, &ddon_schema::map::spot::Spot) -> core::option::Option<u32>
+pub fn ddon_export::map_stitch::scale_marker_position([f32; 2], u32) -> [f32; 2]
 pub fn ddon_export::map_stitch::setting_res_id(&str) -> alloc::string::String
+pub fn ddon_export::map_stitch::shape_contains_point(&ddon_schema::layout_group::group::AreaHitShape, [f32; 3]) -> bool
 pub fn ddon_export::map_stitch::spots_archive(u32) -> alloc::string::String
 pub fn ddon_export::map_stitch::stitch_floor(&[ddon_export::map_stitch::TileInput<'_>], &ddon_export::map_stitch::StitchOptions) -> core::result::Result<image::images::buffer::RgbaImage, ddon_export::map_stitch::MapStitchError>
 pub fn ddon_export::map_stitch::stitch_floor_png(&[ddon_export::map_stitch::TileInput<'_>], &ddon_export::map_stitch::StitchOptions, &[ddon_export::map_stitch::Marker]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::map_stitch::MapStitchError>
