@@ -44,4 +44,5 @@ families!(
     xfs,
     xfs_readability,
     start_pos,
+    map,
 );

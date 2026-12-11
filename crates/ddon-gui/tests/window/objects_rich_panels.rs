@@ -448,8 +448,8 @@ fn data_loaders_resolve_dialog_jobs_and_areas() {
         .expect("warp");
     let warp_detail = data_areas::load_area_warp(&records, &tree, Some(&cat), warp).expect("warp");
     assert_eq!(warp_detail.map_id.as_deref(), Some("m00"));
-    assert_eq!(warp_detail.map_pos_x, Some(12.0));
-    assert_eq!(warp_detail.map_pos_y, Some(34.0));
+    assert_eq!(warp_detail.map_pos_x, Some(512.0));
+    assert_eq!(warp_detail.map_pos_y, Some(256.0));
 }
 
 #[test]

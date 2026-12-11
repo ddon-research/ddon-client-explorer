@@ -8,6 +8,7 @@ use crate::objects::File;
 use crate::pick;
 use crate::picture::Rgba;
 use crate::state::{MapView, State};
+use ddon_export::map_stitch::MarkerKind;
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
     self, Align2, Color32, ColorImage, FontId, Pos2, Rect, Sense, Stroke, TextureHandle,
@@ -255,9 +256,18 @@ fn canvas(
     painter.rect_filled(rect, 0.0, Color32::from_gray(24));
     draw_tiles(map, plan, tiles, placing, (&painter, rect), ui);
     let hovered = if map.show_markers {
-        response
-            .hover_pos()
-            .and_then(|at| plan.mark_at(map.floor, placing.on_map(at), MARKER * 2.0 / zoom))
+        response.hover_pos().and_then(|at| {
+            let map_pt = placing.on_map(at);
+            plan.mark_at(map.floor, map_pt, MARKER * 2.0 / zoom)
+                .or_else(|| {
+                    plan.mark_at(map.floor, [map_pt[0], map_pt[1] - 24.0], 14.0 / zoom)
+                        .filter(|&idx| {
+                            plan.marks
+                                .get(idx)
+                                .is_some_and(|mark| mark.kind == MarkerKind::Spot)
+                        })
+                })
+        })
     } else {
         None
     };
@@ -356,8 +366,8 @@ fn draw_focus_pin(map: &MapView, placing: Placing, (painter, rect): (&egui::Pain
     }
 }
 
-/// The floor's marks, each a dot, named beside it at a zoom that leaves room or where it is
-/// hovered or picked.
+/// The floor's marks: field points as dots with labels when zoomed/hovered/picked, and map
+/// spots as centered text labels at `y + 24` with no pin dot (`uGUIMap`).
 fn draw_marks(
     map: &MapView,
     plan: &MapPlan,
@@ -370,26 +380,65 @@ fn draw_marks(
         let Some(mark) = plan.marks.get(at) else {
             continue;
         };
-        let centre = placing.on_screen(mark.at);
-        if !rect.contains(centre) {
-            continue;
-        }
-        let colour = if map.picked == Some(at) {
-            Color32::from_rgb(255, 200, 40)
-        } else if hovered == Some(at) {
-            Color32::WHITE
-        } else {
-            Color32::from_rgb(64, 200, 255)
-        };
-        painter.circle(centre, MARKER, colour, Stroke::new(1.0, Color32::BLACK));
-        if placing.zoom >= NAMED_ZOOM || hovered == Some(at) || map.picked == Some(at) {
-            painter.text(
-                centre + Vec2::new(MARKER + 2.0, 0.0),
-                Align2::LEFT_CENTER,
-                &mark.name,
-                font.clone(),
-                Color32::WHITE,
-            );
+        let is_picked = map.picked == Some(at);
+        let is_hovered = hovered == Some(at);
+        match mark.kind {
+            MarkerKind::Spot => {
+                if mark.name.is_empty() {
+                    continue;
+                }
+                let label_pos = placing.on_screen([mark.at[0], mark.at[1] + 24.0]);
+                if !rect.expand(48.0).contains(label_pos) {
+                    continue;
+                }
+                let text_color = if is_picked {
+                    Color32::from_rgb(255, 208, 64)
+                } else if is_hovered {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgb(255, 250, 238)
+                };
+                let galley = painter.layout_no_wrap(mark.name.clone(), font.clone(), text_color);
+                let text_rect = Align2::CENTER_CENTER.anchor_size(label_pos, galley.size());
+                let pill_rect = text_rect.expand2(Vec2::new(5.0, 2.0));
+                painter.rect_filled(
+                    pill_rect,
+                    3.0,
+                    Color32::from_rgba_unmultiplied(12, 14, 18, 190),
+                );
+                if is_picked || is_hovered {
+                    painter.rect_stroke(
+                        pill_rect,
+                        3.0,
+                        Stroke::new(1.0, text_color),
+                        egui::StrokeKind::Outside,
+                    );
+                }
+                painter.galley(text_rect.min, galley, text_color);
+            }
+            MarkerKind::FieldPoint => {
+                let centre = placing.on_screen(mark.at);
+                if !rect.contains(centre) {
+                    continue;
+                }
+                let colour = if is_picked {
+                    Color32::from_rgb(255, 200, 40)
+                } else if is_hovered {
+                    Color32::WHITE
+                } else {
+                    Color32::from_rgb(255, 195, 50)
+                };
+                painter.circle(centre, MARKER, colour, Stroke::new(1.0, Color32::BLACK));
+                if placing.zoom >= NAMED_ZOOM || is_hovered || is_picked {
+                    painter.text(
+                        centre + Vec2::new(MARKER + 2.0, 0.0),
+                        Align2::LEFT_CENTER,
+                        &mark.name,
+                        font.clone(),
+                        Color32::WHITE,
+                    );
+                }
+            }
         }
     }
 }
