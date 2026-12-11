@@ -401,6 +401,33 @@ impl Renderer {
         instance_buffer: &mut InstanceBuffer,
         encoder: &mut CommandEncoder,
     ) -> InstancedPlan {
+        self.encode_instanced_with_lights(
+            prototypes,
+            instances,
+            shot,
+            &[],
+            target,
+            instance_buffer,
+            encoder,
+        )
+    }
+
+    /// Encodes an instanced frame over `prototypes` with `instances` and `lights`, applying
+    /// reversed-Z frustum culling against `shot.camera` and reusing `instance_buffer`.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "instanced frame encoding binds prototypes, instances, camera shot, lights, target, instance buffer, and encoder"
+    )]
+    pub fn encode_instanced_with_lights(
+        &self,
+        prototypes: &[Option<&Uploaded>],
+        instances: &[InstanceInput],
+        shot: &Shot,
+        lights: &[SceneLight],
+        target: &Target,
+        instance_buffer: &mut InstanceBuffer,
+        encoder: &mut CommandEncoder,
+    ) -> InstancedPlan {
         let frustum = Frustum::from_view_projection(shot.camera.view_projection());
         let instanced = InstancedPlan::build(instances, Some(&frustum));
         let mut proto_meshes: Vec<&[MeshSlice]> = Vec::with_capacity(prototypes.len());
@@ -417,12 +444,13 @@ impl Renderer {
                 proto_batches.push(0);
             }
         }
-        let draw_list = InstancedDrawList::build(
+        let draw_list = InstancedDrawList::build_with_lights(
             &proto_meshes,
             &proto_surfaces,
             &proto_batches,
             &instanced,
             shot,
+            lights,
         );
         if !instanced.instance_bytes.is_empty() {
             let needed = u64::try_from(instanced.instance_bytes.len()).unwrap_or(u64::MAX);
@@ -521,6 +549,20 @@ impl Renderer {
         width: u32,
         height: u32,
     ) -> Result<Image, RenderError> {
+        self.draw_instanced_shot_with_lights(prototypes, instances, shot, &[], width, height)
+    }
+
+    /// Draws an instanced scene (`prototypes` and `instances`) with `lights` into an offscreen
+    /// image of `width` by `height` pixels through `shot`.
+    pub fn draw_instanced_shot_with_lights(
+        &self,
+        prototypes: &[&Scene],
+        instances: &[InstanceInput],
+        shot: &Shot,
+        lights: &[SceneLight],
+        width: u32,
+        height: u32,
+    ) -> Result<Image, RenderError> {
         validate_size(width, height, self.device.limits().max_texture_dimension_2d)?;
         let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let mut cache = TextureCache::new();
@@ -536,10 +578,11 @@ impl Renderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("ddon-render instanced"),
             });
-        self.encode_instanced(
+        self.encode_instanced_with_lights(
             &refs,
             instances,
             shot,
+            lights,
             &target,
             &mut instance_buffer,
             &mut encoder,

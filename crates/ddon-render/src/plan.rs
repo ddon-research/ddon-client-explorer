@@ -331,20 +331,6 @@ pub fn frame_uniform_bytes_with_lights(shot: &Shot, lights: &[SceneLight]) -> [u
     )
 }
 
-pub(crate) fn frame_uniform_from_parts(
-    view_projection: Mat4,
-    camera_eye: Vec3,
-    shading: Shading,
-) -> [u8; FRAME_BYTES] {
-    frame_uniform_with_lights_from_parts(
-        view_projection,
-        camera_eye,
-        shading,
-        LightingTime::Day,
-        &[],
-    )
-}
-
 struct PackedLights {
     dir: Vec3,
     dir_color: [f32; 3],

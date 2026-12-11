@@ -1,8 +1,9 @@
 //! Device-free instanced draw planning and reversed-Z frustum culling.
 
-use super::{DrawPass, FRAME_BYTES, MeshSlice, PipelineKey, frame_uniform_from_parts};
+use super::{DrawPass, FRAME_BYTES, MeshSlice, PipelineKey, frame_uniform_bytes_with_lights};
 use crate::camera::{Bounds, Frustum};
 use crate::plan::{Fill, Shading, ShadowProxies, Shot};
+use crate::scene::SceneLight;
 use glam::Mat4;
 
 /// Size in bytes of one packed instance transform (`4 * vec4<f32>`).
@@ -172,7 +173,8 @@ pub struct InstancedDrawList {
 }
 
 impl InstancedDrawList {
-    /// Builds ordered instanced draw steps across `prototypes` for surviving `instanced.ranges`.
+    /// Builds ordered instanced draw steps across `prototypes` for surviving `instanced.ranges`
+    /// using default lighting.
     #[must_use]
     pub fn build(
         prototype_meshes: &[&[MeshSlice]],
@@ -180,6 +182,27 @@ impl InstancedDrawList {
         prototype_batch_counts: &[usize],
         instanced: &InstancedPlan,
         shot: &Shot,
+    ) -> Self {
+        Self::build_with_lights(
+            prototype_meshes,
+            prototype_surface_counts,
+            prototype_batch_counts,
+            instanced,
+            shot,
+            &[],
+        )
+    }
+
+    /// Builds ordered instanced draw steps across `prototypes` for surviving `instanced.ranges`
+    /// with `lights`, honoring `shot.look.double_sided_override` and `shot.look.lighting_time`.
+    #[must_use]
+    pub fn build_with_lights(
+        prototype_meshes: &[&[MeshSlice]],
+        prototype_surface_counts: &[usize],
+        prototype_batch_counts: &[usize],
+        instanced: &InstancedPlan,
+        shot: &Shot,
+        lights: &[SceneLight],
     ) -> Self {
         let passes: &[DrawPass] = match shot.look.fill {
             Fill::Faces => &[DrawPass::Opaque, DrawPass::Blend],
@@ -217,7 +240,10 @@ impl InstancedDrawList {
                         DrawPass::Opaque if mesh.blend => continue,
                         DrawPass::Blend if !mesh.blend => continue,
                         DrawPass::Opaque | DrawPass::Blend => (
-                            PipelineKey::faces(mesh.blend, mesh.double_sided),
+                            PipelineKey::faces(
+                                mesh.blend,
+                                mesh.double_sided || shot.look.double_sided_override,
+                            ),
                             mesh.first_index,
                             mesh.triangle_indices,
                         ),
@@ -258,11 +284,7 @@ impl InstancedDrawList {
         }
 
         Self {
-            frame_uniform: frame_uniform_from_parts(
-                shot.camera.view_projection(),
-                shot.camera.eye,
-                shot.look.shading,
-            ),
+            frame_uniform: frame_uniform_bytes_with_lights(shot, lights),
             background: shot.background,
             shading: shot.look.shading,
             fill: shot.look.fill,

@@ -1,10 +1,10 @@
 //! A glTF document's default scene walked into draws, materials and images.
 
 use super::{
-    Alpha, DecodedImage, Draw, Image, Input, Material, Sampler, Scene, SceneError, Texture,
-    UvTransform, Vertex, Wrap,
+    Alpha, DecodedImage, Draw, Image, Input, Material, Sampler, Scene, SceneError, SceneNode,
+    Texture, UvTransform, Vertex, Wrap,
 };
-use crate::skinning::{DrawSkin, Skin, SkinVertex};
+use crate::skinning::{DrawSkin, Skin, SkinVertex, deform_vertices, transform_rigid_vertices};
 use glam::{Mat3, Mat4, Vec3};
 use gltf::Gltf;
 use gltf::mesh::Mode;
@@ -25,6 +25,8 @@ struct Builder<'a> {
     materials: BTreeMap<Option<usize>, usize>,
     images: BTreeMap<usize, Option<usize>>,
     node_worlds: BTreeMap<usize, Mat4>,
+    visited: Vec<bool>,
+    has_skins: bool,
 }
 
 struct BuiltPrimitive {
@@ -56,13 +58,37 @@ pub(super) fn read_decoded(
     let mut gltf =
         Gltf::from_slice(document).map_err(|error| SceneError::Document(error.to_string()))?;
     let buffers = buffers(&gltf.document, gltf.blob.take(), file)?;
+    let node_count = gltf.document.nodes().len();
+    let has_skins = gltf.document.skins().len() > 0;
+    let mut nodes: Vec<SceneNode> = gltf
+        .document
+        .nodes()
+        .map(|node| SceneNode {
+            parent: None,
+            local: Mat4::from_cols_array_2d(&node.transform().matrix()),
+            rest_world: Mat4::IDENTITY,
+        })
+        .collect();
+    for node in gltf.document.nodes() {
+        let parent_idx = node.index();
+        for child in node.children() {
+            if let Some(slot) = nodes.get_mut(child.index()) {
+                slot.parent = Some(parent_idx);
+            }
+        }
+    }
     let mut builder = Builder {
         decode_image,
         buffers: &buffers,
-        scene: Scene::default(),
+        scene: Scene {
+            nodes,
+            ..Scene::default()
+        },
         materials: BTreeMap::new(),
         images: BTreeMap::new(),
         node_worlds: BTreeMap::new(),
+        visited: vec![false; node_count],
+        has_skins,
     };
     if let Some(variants) = gltf.document.variants() {
         builder.scene.variants = variants.map(|v| v.name().to_owned()).collect();
@@ -74,7 +100,7 @@ pub(super) fn read_decoded(
     match scene {
         Some(scene) => {
             for node in scene.nodes() {
-                builder.node(&node, Mat4::IDENTITY);
+                builder.node(&node, None, Mat4::IDENTITY);
             }
         }
         None => builder
@@ -82,7 +108,21 @@ pub(super) fn read_decoded(
             .notes
             .push("the document has no scene".to_owned()),
     }
+    let all_nodes: Vec<gltf::Node<'_>> = gltf.document.nodes().collect();
+    for node in &all_nodes {
+        let idx = node.index();
+        let is_unvisited_root = !builder.visited.get(idx).copied().unwrap_or(true)
+            && builder
+                .scene
+                .nodes
+                .get(idx)
+                .is_none_or(|entry| entry.parent.is_none());
+        if is_unvisited_root {
+            builder.visit_unlisted(node, None, Mat4::IDENTITY);
+        }
+    }
     builder.scene.skins = read_skins(&gltf.document, &buffers, &builder.node_worlds);
+    apply_rest_skinning(&mut builder.scene);
     Ok(builder.scene)
 }
 
@@ -121,14 +161,49 @@ fn buffers(
 }
 
 impl Builder<'_> {
-    /// `node` and its children under `parent`'s transform. A skinned mesh is drawn in its bind
-    /// pose, where its vertices already are: its node's transform does not apply.
-    fn node(&mut self, node: &gltf::Node<'_>, parent: Mat4) {
-        let world = parent * Mat4::from_cols_array_2d(&node.transform().matrix());
-        self.node_worlds.insert(node.index(), world);
+    fn record_node(
+        &mut self,
+        node: &gltf::Node<'_>,
+        parent_idx: Option<usize>,
+        parent: Mat4,
+    ) -> Mat4 {
+        let idx = node.index();
+        let local = self.scene.nodes.get(idx).map_or_else(
+            || Mat4::from_cols_array_2d(&node.transform().matrix()),
+            |n| n.local,
+        );
+        let world = parent * local;
+        if let Some(slot) = self.visited.get_mut(idx)
+            && !*slot
+        {
+            *slot = true;
+            self.scene.topo_order.push(idx);
+        }
+        if let Some(slot) = self.scene.nodes.get_mut(idx) {
+            slot.parent = parent_idx;
+            slot.rest_world = world;
+        }
+        self.node_worlds.insert(idx, world);
+        world
+    }
+
+    fn visit_unlisted(&mut self, node: &gltf::Node<'_>, parent_idx: Option<usize>, parent: Mat4) {
+        let world = self.record_node(node, parent_idx, parent);
+        let idx = node.index();
+        for child in node.children() {
+            self.visit_unlisted(&child, Some(idx), world);
+        }
+    }
+
+    /// `node` and its children under `parent`'s transform. A skinned mesh is evaluated in its
+    /// rest pose via [`apply_rest_skinning`].
+    fn node(&mut self, node: &gltf::Node<'_>, parent_idx: Option<usize>, parent: Mat4) {
+        let world = self.record_node(node, parent_idx, parent);
+        let idx = node.index();
         let skin_index = node.skin().map(|skin| skin.index());
         if let Some(mesh) = node.mesh() {
-            let transform = if skin_index.is_some() {
+            let is_skinned_node = skin_index.is_some();
+            let transform = if is_skinned_node || self.has_skins {
                 Mat4::IDENTITY
             } else {
                 world
@@ -136,10 +211,28 @@ impl Builder<'_> {
             for primitive in mesh.primitives() {
                 let place = format!("mesh {} primitive {}", mesh.index(), primitive.index());
                 match self.primitive(&primitive, mesh.index(), transform, skin_index) {
-                    Ok(Some(built)) => {
+                    Ok(Some(mut built)) => {
+                        if self.has_skins {
+                            if built.draw_skin.is_some() {
+                                self.scene
+                                    .source_vertices
+                                    .push(Some(built.draw.vertices.clone()));
+                            } else if !is_skinned_node {
+                                let local = built.draw.vertices.clone();
+                                if world != Mat4::IDENTITY {
+                                    let mut transformed = Vec::new();
+                                    transform_rigid_vertices(&local, world, &mut transformed);
+                                    built.draw.vertices = transformed;
+                                }
+                                self.scene.source_vertices.push(Some(local));
+                            } else {
+                                self.scene.source_vertices.push(None);
+                            }
+                        }
                         self.scene.draws.push(built.draw);
                         self.scene.variant_materials.push(built.variant_materials);
                         self.scene.draw_skins.push(built.draw_skin);
+                        self.scene.draw_nodes.push(Some(idx));
                     }
                     Ok(None) => {}
                     Err(why) => self.scene.notes.push(format!("{place}: {why}")),
@@ -147,7 +240,7 @@ impl Builder<'_> {
             }
         }
         for child in node.children() {
-            self.node(&child, world);
+            self.node(&child, Some(idx), world);
         }
     }
 
@@ -629,6 +722,30 @@ fn read_skins(
             }
         })
         .collect()
+}
+
+fn apply_rest_skinning(scene: &mut Scene) {
+    if scene.skins.is_empty() {
+        return;
+    }
+    let evaluated = scene.pose_from_skin0_worlds(None);
+    let mut scratch = Vec::new();
+    for (draw_idx, draw) in scene.draws.iter_mut().enumerate() {
+        let Some(Some(binding)) = scene.draw_skins.get(draw_idx) else {
+            continue;
+        };
+        let Some(mats) = evaluated.skin_matrices.get(binding.skin) else {
+            continue;
+        };
+        if mats.iter().all(|&m| m == Mat4::IDENTITY) {
+            continue;
+        }
+        let Some(Some(bind_verts)) = scene.source_vertices.get(draw_idx) else {
+            continue;
+        };
+        deform_vertices(bind_verts, &binding.vertices, mats, &mut scratch);
+        std::mem::swap(&mut draw.vertices, &mut scratch);
+    }
 }
 
 fn wrap(mode: WrappingMode) -> Wrap {
