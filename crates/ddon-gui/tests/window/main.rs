@@ -8,6 +8,7 @@
 )]
 
 mod common;
+mod doc_shots;
 mod drawn;
 mod driven;
 mod edit;

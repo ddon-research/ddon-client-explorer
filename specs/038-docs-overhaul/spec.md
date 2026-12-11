@@ -56,11 +56,12 @@ Site entry points (`docs/index.md`, `docs/manual/index.md`), navigation (`zensic
 - **FR-003**: `.github/workflows/docs.yml` MUST fetch full git history (`fetch-depth: 0`) so `git-revision-date-localized` populates commit revision dates.
 - **FR-004**: `docs/manual/features/` MUST contain `index.md` plus 16 dedicated feature pages documenting exact implemented CLI and GUI behavior verified against `crates/`.
 - **FR-005**: All new and updated pages MUST adhere to British spelling, present-tense as-is descriptions, `xtask/src/site/internals.rs` prose checks, valid `ddon-data-s2` cross-links, and technical editing via `ddon-editor`.
+- **FR-006**: Each of the 16 feature pages under `docs/manual/features/` MUST include a visually verified real window screenshot captured headlessly into `docs/images/features/<slug>.png` and explicit, consistently structured **GUI mode** and **CLI mode** sections.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: `cargo xtask site --data-docs D:\ddon-data-s2\docs` exits 0 with zero findings across draw.io diagrams, internals checks, glossary abbreviations, and external `ddon-data-s2` cross-links.
-- **SC-002**: `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml` exits 0 and emits built HTML containing `width.css`, `zoom.css`, `zoom.js`, `tablesort.js`, `mermaid-palette.js`, theme features, and all 17 `manual/features/` pages.
-- **SC-003**: `cargo xtask lint` exits 0, `ddon-editor` technical review completes across all new/edited pages, and `.github/workflows/docs.yml` builds and deploys cleanly to GitHub Pages on `origin/main`.
+- **SC-002**: `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml` exits 0 and emits built HTML containing `width.css`, `zoom.css`, `zoom.js`, `tablesort.js`, `mermaid-palette.js`, theme features, all 17 `manual/features/` pages, and all 16 `images/features/*.png` screenshots wrapped with `glightbox`.
+- **SC-003**: `cargo xtask check` passes cleanly (`schemas --check`, `lint`, `deny`, `coverage`), all 16 feature screenshots pass visual QA, and `.github/workflows/docs.yml` builds and deploys cleanly to GitHub Pages on `origin/main`.
