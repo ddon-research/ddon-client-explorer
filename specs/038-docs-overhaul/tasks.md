@@ -16,26 +16,26 @@
 
 ## Phase 3: Wave 2 — Dedicated Feature Pages (Parallel)
 
-- [ ] T006 [P] [US2] Author `docs/manual/features/archives-and-containers.md` (`feat/docs-core`)
-- [ ] T007 [P] [US2] Author `docs/manual/features/documents-tables-and-text.md` (`feat/docs-core`)
-- [ ] T008 [P] [US2] Author `docs/manual/features/shaders.md` (`feat/docs-core`)
-- [ ] T009 [P] [US2] Author `docs/manual/features/modding-and-editing.md` (`feat/docs-core`)
-- [ ] T010 [P] [US2] Author `docs/manual/features/models-and-materials.md` (`feat/docs-3d-assets`)
-- [ ] T011 [P] [US2] Author `docs/manual/features/textures-and-icons.md` (`feat/docs-3d-assets`)
-- [ ] T012 [P] [US2] Author `docs/manual/features/fonts.md` (`feat/docs-3d-assets`)
-- [ ] T013 [P] [US2] Author `docs/manual/features/motions-and-cameras.md` (`feat/docs-3d-assets`)
-- [ ] T014 [P] [US2] Author `docs/manual/features/collisions-and-navmeshes.md` (`feat/docs-world-objects`)
-- [ ] T015 [P] [US2] Author `docs/manual/features/stages-and-layouts.md` (`feat/docs-world-objects`)
-- [ ] T016 [P] [US2] Author `docs/manual/features/maps-and-markers.md` (`feat/docs-world-objects`)
-- [ ] T017 [P] [US2] Author `docs/manual/features/npcs-enemies-and-items.md` (`feat/docs-world-objects`)
-- [ ] T018 [P] [US2] Author `docs/manual/features/sound-and-music.md` (`feat/docs-media-interactive`)
-- [ ] T019 [P] [US2] Author `docs/manual/features/gui-screens.md` (`feat/docs-media-interactive`)
-- [ ] T020 [P] [US2] Author `docs/manual/features/visual-effects.md` (`feat/docs-media-interactive`)
-- [ ] T021 [P] [US2] Author `docs/manual/features/events-cutscenes-and-dialogue.md` (`feat/docs-media-interactive`)
+- [x] T006 [P] [US2] Author `docs/manual/features/archives-and-containers.md` (`feat/docs-core`)
+- [x] T007 [P] [US2] Author `docs/manual/features/documents-tables-and-text.md` (`feat/docs-core`)
+- [x] T008 [P] [US2] Author `docs/manual/features/shaders.md` (`feat/docs-core`)
+- [x] T009 [P] [US2] Author `docs/manual/features/modding-and-editing.md` (`feat/docs-core`)
+- [x] T010 [P] [US2] Author `docs/manual/features/models-and-materials.md` (`feat/docs-3d-assets`)
+- [x] T011 [P] [US2] Author `docs/manual/features/textures-and-icons.md` (`feat/docs-3d-assets`)
+- [x] T012 [P] [US2] Author `docs/manual/features/fonts.md` (`feat/docs-3d-assets`)
+- [x] T013 [P] [US2] Author `docs/manual/features/motions-and-cameras.md` (`feat/docs-3d-assets`)
+- [x] T014 [P] [US2] Author `docs/manual/features/collisions-and-navmeshes.md` (`feat/docs-world-objects`)
+- [x] T015 [P] [US2] Author `docs/manual/features/stages-and-layouts.md` (`feat/docs-world-objects`)
+- [x] T016 [P] [US2] Author `docs/manual/features/maps-and-markers.md` (`feat/docs-world-objects`)
+- [x] T017 [P] [US2] Author `docs/manual/features/npcs-enemies-and-items.md` (`feat/docs-world-objects`)
+- [x] T018 [P] [US2] Author `docs/manual/features/sound-and-music.md` (`feat/docs-media-interactive`)
+- [x] T019 [P] [US2] Author `docs/manual/features/gui-screens.md` (`feat/docs-media-interactive`)
+- [x] T020 [P] [US2] Author `docs/manual/features/visual-effects.md` (`feat/docs-media-interactive`)
+- [x] T021 [P] [US2] Author `docs/manual/features/events-cutscenes-and-dialogue.md` (`feat/docs-media-interactive`)
 
 ## Phase 4: Wave 3 — Index, Navigation, Writing Guide & Glossary
 
-- [ ] T022 Merge Wave 2 branches, author `docs/manual/features/index.md`, update `zensical.toml` `nav`, `docs/index.md`, `docs/manual/index.md`, `docs/about/writing.md`, `docs/reference/glossary.md`, regenerate `docs/includes/abbreviations.md`, and run strict Zensical check
+- [x] T022 Merge Wave 2 branches, author `docs/manual/features/index.md`, update `zensical.toml` `nav`, `docs/index.md`, `docs/manual/index.md`, `docs/about/writing.md`, `docs/reference/glossary.md`, regenerate `docs/includes/abbreviations.md`, and run strict Zensical check
 
 ## Phase 5: Wave 4 — Technical Editor Review & Final Verification
 

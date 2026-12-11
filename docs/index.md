@@ -10,7 +10,7 @@ These pages have two parts, one for each reason to be here.
 
 <div class="grid cards" markdown>
 
-- **[The user manual](manual/index.md)**: you play or mod the game and want to look at its files, export a model or a texture, change a value, replace a sound, and put the result back. No programming is assumed.
+- **[The user manual](manual/index.md)**: you play or mod the game and want to explore its [features](manual/features/index.md), export a model, texture, sound or stage, edit data, visualise cutscenes, or build a checked mod. No programming is assumed.
 - **[The developer guide](developers/index.md)**: you want to know how the explorer works, use its crates from your own program (a game server links `ddon-client`), or change the explorer itself.
 
 </div>

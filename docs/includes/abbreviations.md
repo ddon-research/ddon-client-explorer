@@ -114,6 +114,46 @@
 
 *[mods]: a folder of edited files and its manifest, from which mod build writes new archives and mod check checks them against the client
 
+*[Edit buffer]: the in-memory store of staged edits held by the window until exported as a mod or written back with explicit confirmation
+
+*[Edit buffers]: the in-memory store of staged edits held by the window until exported as a mod or written back with explicit confirmation
+
+*[edit buffer]: the in-memory store of staged edits held by the window until exported as a mod or written back with explicit confirmation
+
+*[edit buffers]: the in-memory store of staged edits held by the window until exported as a mod or written back with explicit confirmation
+
+*[Enrichment]: optional human-readable metadata (enriched) added beside raw document fields from client tables and translations; import ignores it
+
+*[Enrichments]: optional human-readable metadata (enriched) added beside raw document fields from client tables and translations; import ignores it
+
+*[enrichment]: optional human-readable metadata (enriched) added beside raw document fields from client tables and translations; import ignores it
+
+*[enrichments]: optional human-readable metadata (enriched) added beside raw document fields from client tables and translations; import ignores it
+
+*[Montage]: a named combination of model parts, colour sets and material presets (rDDOModelMontage) applied when drawing or exporting a character or enemy
+
+*[Montages]: a named combination of model parts, colour sets and material presets (rDDOModelMontage) applied when drawing or exporting a character or enemy
+
+*[montage]: a named combination of model parts, colour sets and material presets (rDDOModelMontage) applied when drawing or exporting a character or enemy
+
+*[montages]: a named combination of model parts, colour sets and material presets (rDDOModelMontage) applied when drawing or exporting a character or enemy
+
+*[Navmesh]: a stage polygon mesh (rNavigationMesh) marking walkable surfaces and links used for pathfinding
+
+*[Navmeshes]: a stage polygon mesh (rNavigationMesh) marking walkable surfaces and links used for pathfinding
+
+*[navmesh]: a stage polygon mesh (rNavigationMesh) marking walkable surfaces and links used for pathfinding
+
+*[navmeshes]: a stage polygon mesh (rNavigationMesh) marking walkable surfaces and links used for pathfinding
+
+*[navigation mesh]: a stage polygon mesh (rNavigationMesh) marking walkable surfaces and links used for pathfinding
+
+*[navigation meshes]: a stage polygon mesh (rNavigationMesh) marking walkable surfaces and links used for pathfinding
+
+*[Navigation mesh]: a stage polygon mesh (rNavigationMesh) marking walkable surfaces and links used for pathfinding
+
+*[Navigation meshes]: a stage polygon mesh (rNavigationMesh) marking walkable surfaces and links used for pathfinding
+
 *[Byte field]: a field of a document that holds raw bytes rather than named values; the edit ledger says what each one is to someone editing
 
 *[Byte fields]: a field of a document that holds raw bytes rather than named values; the edit ledger says what each one is to someone editing

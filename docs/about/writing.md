@@ -34,10 +34,16 @@ A term from the explorer or the client that a reader cannot assume goes in the [
 
 ## Diagrams
 
-Each page of the architecture, and any page that shows a flow, has one draw.io diagram: a `.drawio` source in `docs/diagrams/` and its SVG export beside it, which the page embeds. The sentence before the diagram says what question it answers and what an arrow means.
+Each architecture diagram is a draw.io drawing: a `.drawio` source in `docs/diagrams/` and its SVG export beside it, which the page embeds. Feature pages may also include inline Mermaid diagrams fenced with `mermaid`. The sentence before any diagram says what question it answers and what an arrow means.
 
-- Colours come from the palette in `docs/stylesheets/ddon-palette.css`, as `light-dark()` pairs, so a diagram follows the reader's light or dark scheme. A diagram of more than one colour, or with a dashed line, has a legend.
-- `bash tools/docs/check.sh --export` exports each changed diagram with draw.io Desktop and stamps it with its source's hash; the check refuses an export that does not match its source.
+- Draw.io sources and Mermaid diagrams use the palette in `docs/stylesheets/ddon-palette.css` (`light-dark()` pairs in draw.io, and `:::foundation`, `:::framework`, `:::application`, `:::external`, `:::data`, `:::host`, `:::refused` classes in Mermaid via `docs/javascripts/mermaid-palette.js`) so diagrams follow the reader's light or dark scheme. A diagram of more than one colour, or with a dashed line, has a legend.
+- Clicking any picture, SVG diagram or Mermaid diagram opens it in a pan-and-zoom lightbox (`docs/javascripts/zoom.js` and `docs/stylesheets/zoom.css`); double-clicking resets the fit.
+- `bash tools/docs/check.sh --export` exports each changed draw.io diagram with draw.io Desktop and stamps it with its source's hash; the check refuses an export that does not match its source.
+
+## Layout and tables
+
+- Wide tables, code blocks and diagrams expand to fill the column (up to 96% of the window via `docs/stylesheets/width.css`), while running prose keeps a comfortable reading width of at most 45rem.
+- Standard Markdown data tables are sortable by column header (`docs/javascripts/tablesort.js`).
 
 ## Form
 
