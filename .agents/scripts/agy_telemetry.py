@@ -27,8 +27,9 @@ AUTONOMOUS_037_PATH = ORCH_STATE_DIR / "autonomous-037.json"
 BACKLOG_ID_RE = re.compile(r"\b(B\d+)\b")
 AGY_USAGE_CACHE_PATH = ORCH_STATE_DIR / "agy-usage-cache.json"
 AGY_REMOTE_USAGE_PATH = ORCH_STATE_DIR / "agy-remote-usage.json"
-CACHE_VERSION = 2
+CACHE_VERSION = 3
 REMOTE_STALE_SECONDS = 600
+SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
 
 LOCAL_BRAIN_ROOTS = (
     Path.home() / ".gemini/antigravity/brain",
@@ -42,12 +43,8 @@ REMOTE_HOSTS = (
 
 DDON_MARKERS = (
     "ddon-client-explorer",
-    "ddon-dwarf-reconstructor-rust",
     "ddon_02030004",
     "037-client-explorer",
-    "036-packet-io",
-    "039-season2-server",
-    "035-",
     "gui-edit-",
     "shader2-edit-",
     "efl-edit-",
@@ -60,13 +57,36 @@ SPEC_PATTERNS = (
     ("035", ("specs/035", "specs\\035", "035-")),
 )
 SPEC_CODE_RE = re.compile(
-    r"(?:specs[/\\]|plan-|worktrees[/\\]|\bspec\s+)(0(?:2[4-9]|3[0-9]))(?:[-_/\s\"'.,;:)\]]|$)"
+    r"(?:specs[/\\]|plan-|worktrees[/\\]|\bspec\s+)(\d{3})(?:[-_/\s\"'.,;:)\]]|$)"
 )
 BARE_SPEC_RE = re.compile(
-    r"(?<![:\da-fA-Fx.])(0(?:2[4-9]|3[0-9]))(?=[-_\s/\\\"'.,;:)\]]|$)"
+    r"(?<![:\da-fA-Fx.])(0(?:2[4-9]|3[0-9]|4[0-9]))(?=[-_\s/\\\"'.,;:)\]]|$)"
 )
 
 PKG_ID_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)+)\b")
+
+
+def discover_local_specs() -> list[tuple[str, str, Path]]:
+    """Return sorted (code, dir_name, tasks_path) for specs created in D:/ddon-client-explorer/specs/."""
+    found: list[tuple[str, str, Path]] = []
+    if SPECS_ROOT.exists():
+        for entry in sorted(SPECS_ROOT.iterdir(), key=lambda p: p.name):
+            if not entry.is_dir():
+                continue
+            m = SPEC_DIR_RE.match(entry.name)
+            if not m:
+                continue
+            tasks = entry / "tasks.md"
+            spec_md = entry / "spec.md"
+            if tasks.exists() or spec_md.exists():
+                found.append((m.group(1), entry.name, tasks))
+    if not found:
+        found.append(("037", "037-client-explorer", SPECS_ROOT / "037-client-explorer/tasks.md"))
+    return found
+
+
+def local_spec_codes() -> set[str]:
+    return {code for code, _, _ in discover_local_specs()}
 
 
 def atomic_write_json(path: Path, data: Any) -> None:
@@ -176,6 +196,9 @@ def compute_turn_usd(
 
 
 def infer_spec_from_text(text_lower: str) -> str:
+    for code, slug, _ in discover_local_specs():
+        if slug.lower() in text_lower or f"specs/{code}" in text_lower or f"specs\\{code}" in text_lower:
+            return code
     m = SPEC_CODE_RE.search(text_lower)
     if m:
         return m.group(1)
@@ -389,9 +412,9 @@ def scan_local_transcripts(sessions: dict[str, Any]) -> list[dict[str, Any]]:
 REMOTE_SCAN_SCRIPT = r"""
 import json, pathlib, re
 MARKERS = (
-    "ddon-client-explorer", "ddon-dwarf-reconstructor-rust", "ddon_02030004",
-    "037-client-explorer", "036-packet-io", "039-season2-server",
-    "035-", "gui-edit-", "shader2-edit-", "efl-edit-"
+    "ddon-client-explorer", "ddon_02030004",
+    "037-client-explorer",
+    "gui-edit-", "shader2-edit-", "efl-edit-"
 )
 SPEC_PATTERNS = (
     ("037", ("037-client-explorer", "ddon-client-explorer", "ddon_02030004", "gui-edit-", "shader2-edit-", "efl-edit-", "specs/037", "specs\\037")),
@@ -400,7 +423,7 @@ SPEC_PATTERNS = (
     ("035", ("specs/035", "specs\\035", "035-")),
 )
 SPEC_CODE_RE = re.compile(
-    r"(?:specs[/\\]|plan-|worktrees[/\\]|\bspec\s+)(0(?:2[4-9]|3[0-9]))(?:[-_/\s\"'.,;:)\]]|$)"
+    r"(?:specs[/\\]|plan-|worktrees[/\\]|\bspec\s+)(\d{3})(?:[-_/\s\"'.,;:)\]]|$)"
 )
 out = []
 seen = set()
@@ -621,9 +644,12 @@ def compute_agy_spend(
     else:
         remote_doc = cached_remote
 
-    all_convs: list[dict[str, Any]] = list(local_convs)
+    allowed_specs = local_spec_codes()
+    all_convs: list[dict[str, Any]] = [
+        c for c in local_convs if str(c.get("spec") or "") in allowed_specs
+    ]
     for rc in remote_doc.get("conversations") or []:
-        if isinstance(rc, dict):
+        if isinstance(rc, dict) and str(rc.get("spec") or "") in allowed_specs:
             all_convs.append(rc)
 
     by_spec_acc: dict[str, dict[str, Any]] = {}
@@ -832,7 +858,8 @@ def compute_agy_spend(
 
 def _parse_local_spec_tasks() -> dict[str, Any]:
     """Parse specs/037-client-explorer/tasks.md directly with zero external harness binary."""
-    tasks_path = SPECS_ROOT / "037-client-explorer/tasks.md"
+def _parse_local_spec_tasks(spec_code: str, spec_name: str, tasks_path: Path) -> dict[str, Any]:
+    """Parse one spec's tasks.md directly with zero external harness binary."""
     open_items: list[dict[str, str]] = []
     done_cards: list[dict[str, Any]] = []
     task_total = 0
@@ -864,7 +891,7 @@ def _parse_local_spec_tasks() -> dict[str, Any]:
                     m_pkg = PKG_ID_RE.search(rest)
                     done_cards.append(
                         {
-                            "spec": "037",
+                            "spec": spec_code,
                             "id": m_pkg.group(1) if m_pkg else bid,
                             "item": bid,
                             "title": title,
@@ -877,6 +904,8 @@ def _parse_local_spec_tasks() -> dict[str, Any]:
     pct = round((backlog_done * 100.0) / backlog_total) if backlog_total else 100
     tpct = round((task_done * 100.0) / task_total) if task_total else 100
     return {
+        "spec_code": spec_code,
+        "spec_name": spec_name,
         "open_items": open_items,
         "done_cards": list(reversed(done_cards)),
         "backlog_done": backlog_done,
@@ -889,12 +918,26 @@ def _parse_local_spec_tasks() -> dict[str, Any]:
 
 
 def build_local_board() -> dict[str, Any]:
-    parsed = _parse_local_spec_tasks()
-    open_items = parsed["open_items"]
-    done_cards = parsed["done_cards"]
+    local_specs = discover_local_specs()
+    parsed_list = [_parse_local_spec_tasks(code, name, path) for code, name, path in local_specs]
+    spec_names = [p["spec_name"] for p in parsed_list]
+    spec_codes = [p["spec_code"] for p in parsed_list]
+    backlog_groups = [
+        {
+            "spec": p["spec_code"],
+            "category": f"{p['spec_name']} · Open / Deferred",
+            "count": len(p["open_items"]),
+            "items": p["open_items"],
+        }
+        for p in parsed_list
+        if p["open_items"]
+    ]
+    total_open = sum(len(p["open_items"]) for p in parsed_list)
+    all_done = [c for p in parsed_list for c in p["done_cards"]]
     return {
-        "spec": "037-client-explorer",
-        "specs": ["037-client-explorer"],
+        "spec": " + ".join(spec_names),
+        "specs": spec_names,
+        "spec_codes": spec_codes,
         "at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
         "stale_minutes": 20,
         "error": None,
@@ -905,21 +948,25 @@ def build_local_board() -> dict[str, Any]:
             {"name": "Parked", "count": 0, "more": 0, "cards": []},
             {
                 "name": "Backlog",
-                "count": len(open_items),
+                "count": total_open,
                 "more": 0,
-                "cards": [
-                    {"spec": "037", "category": "Deferred / Open", "count": len(open_items), "items": open_items}
-                ]
-                if open_items
-                else [],
+                "cards": backlog_groups,
             },
-            {"name": "Done", "count": len(done_cards), "more": 0, "cards": done_cards[:12]},
+            {"name": "Done", "count": len(all_done), "more": 0, "cards": all_done[:30]},
         ],
     }
 
 
 def build_local_progress() -> dict[str, Any]:
-    parsed = _parse_local_spec_tasks()
+    local_specs = discover_local_specs()
+    parsed_list = [_parse_local_spec_tasks(code, name, path) for code, name, path in local_specs]
+    backlog_done = sum(p["backlog_done"] for p in parsed_list)
+    backlog_total = sum(p["backlog_total"] for p in parsed_list)
+    open_total = sum(len(p["open_items"]) for p in parsed_list)
+    task_done = sum(p["task_done"] for p in parsed_list)
+    task_total = sum(p["task_total"] for p in parsed_list)
+    backlog_pct = round((backlog_done * 100.0) / backlog_total) if backlog_total else 100
+    task_pct = round((task_done * 100.0) / task_total) if task_total else 100
     return {
         "product": [
             {
@@ -930,35 +977,36 @@ def build_local_progress() -> dict[str, Any]:
                 "detail": ["356,445 / 356,445 verified"],
             },
             {
-                "name": "Spec 037 Backlog Items",
-                "done": parsed["backlog_done"],
-                "total": parsed["backlog_total"],
-                "percent": parsed["backlog_pct"],
-                "detail": [f"{len(parsed['open_items'])} deferred/open"],
+                "name": "Explorer Spec Backlog Items",
+                "done": backlog_done,
+                "total": backlog_total,
+                "percent": backlog_pct,
+                "detail": [f"{open_total} deferred/open across {len(parsed_list)} spec(s)"],
             },
             {
-                "name": "Spec 037 Checklist Tasks",
-                "done": parsed["task_done"],
-                "total": parsed["task_total"],
-                "percent": parsed["task_pct"],
-                "detail": ["Phases 1-26 complete"],
+                "name": "Explorer Checklist Tasks",
+                "done": task_done,
+                "total": task_total,
+                "percent": task_pct,
+                "detail": [f"{task_done} of {task_total} tasks complete"],
             },
         ],
         "specs": [
             {
-                "name": "037-client-explorer",
-                "done": parsed["backlog_done"],
-                "total": parsed["backlog_total"],
-                "percent": parsed["backlog_pct"],
-                "detail": [f"Tasks {parsed['task_done']}/{parsed['task_total']}"],
+                "name": p["spec_name"],
+                "done": p["backlog_done"],
+                "total": p["backlog_total"],
+                "percent": p["backlog_pct"],
+                "detail": [f"Tasks {p['task_done']}/{p['task_total']}"],
             }
+            for p in parsed_list
         ],
         "program": {
             "name": "program",
-            "done": parsed["backlog_done"],
-            "total": parsed["backlog_total"],
-            "percent": parsed["backlog_pct"],
-            "detail": ["Standalone ddon-client-explorer tracking"],
+            "done": backlog_done,
+            "total": backlog_total,
+            "percent": backlog_pct,
+            "detail": [f"{len(parsed_list)} explorer spec(s) tracked"],
         },
         "spend": {"total": {"api_usd": 0.0, "theoretical_usd": 0.0}, "rows": []},
     }
@@ -1127,8 +1175,12 @@ def build_board_merge() -> dict[str, Any]:
                 item = m.group(1)
         return item
 
+    allowed_specs = local_spec_codes()
     active_pkg_ids: set[str] = set()
     for ent in active_entries:
+        ent_spec = str(ent.get("spec") or "").strip()
+        if ent_spec and ent_spec not in allowed_specs:
+            continue
         pkg_id = ent.get("pkg_id")
         if pkg_id and pkg_id in seen_landing_pkgs:
             continue

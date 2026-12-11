@@ -19,7 +19,7 @@ AGY_REMOTES_PATH = ORCH_STATE_DIR / "agy-remotes.json"
 AUTONOMOUS_STATE_PATH = ORCH_STATE_DIR / "autonomous-037.json"
 
 PKG_ID_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)+)\b")
-SPEC_NUM_RE = re.compile(r"\b(03[5-9])\b")
+SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
 
 PROTECTED_COORDINATOR_FILES = (
     "/agents.md",
@@ -171,10 +171,30 @@ def _save_hook_state(path: Path, state: dict) -> None:
     os.replace(tmp, path)
 
 
+def _local_spec_codes() -> set[str]:
+    codes: set[str] = set()
+    specs_dir = EXPLORER_ROOT / "specs"
+    if specs_dir.exists():
+        for entry in specs_dir.iterdir():
+            if entry.is_dir():
+                m = SPEC_DIR_RE.match(entry.name)
+                if m:
+                    codes.add(m.group(1))
+    return codes or {"037"}
+
+
 def _infer_spec_and_pkg(data: dict, role: str = "", prompt: str = "") -> tuple[str, str | None]:
     hay = f"{role}\n{prompt[:600]}\n{data.get('cwd', '')}"
-    m_spec = SPEC_NUM_RE.search(hay)
-    spec = m_spec.group(1) if m_spec else "037"
+    codes = sorted(_local_spec_codes())
+    spec = "037"
+    m_path = re.search(r"specs[/\\](\d{3})-", hay)
+    if m_path and m_path.group(1) in codes:
+        spec = m_path.group(1)
+    else:
+        for code in reversed(codes):
+            if re.search(rf"\b{re.escape(code)}\b", hay):
+                spec = code
+                break
     m_pkg = PKG_ID_RE.search(role or "") or PKG_ID_RE.search(prompt[:300] or "")
     pkg_id = m_pkg.group(1) if m_pkg else None
     return spec, pkg_id
