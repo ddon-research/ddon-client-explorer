@@ -14,7 +14,8 @@
 //!
 //! Where every primitive has its vertex and index counts, the buffers are written as the
 //! sidecar lays them out, with its gaps. Otherwise they are laid out again, the primitives one
-//! after another (`vertex_ofs` 0, `vertex_base` the byte where its vertices start, `index_ofs`
+//! after another (`vertex_ofs` 0, `index_base` 0, `vertex_base` the byte where its vertices
+//! start, `index_ofs`
 //! the index where its indices start), and the counts the header holds computed again. A
 //! position an edit moved past the model's box or sphere, a part's sphere or a boundary of its
 //! primitive computes them again from the positions ([`bounds`]), which for a skinned model

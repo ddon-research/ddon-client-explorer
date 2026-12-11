@@ -476,3 +476,223 @@ fn report(scene: &Scene, census: &Census) {
         eprintln!("conformance: glTF {sname} elements in {format}: {count}");
     }
 }
+
+/// Loads a model file from `rom`, preferring the loose path and falling back to `archive`.
+fn read_stage_model(rom: &Path, loose: &str, archive: &str, entry_path: &str) -> Vec<u8> {
+    let path = rom.join(loose);
+    if let Ok(bytes) = crate::support::read(&path) {
+        return bytes;
+    }
+    let source = crate::support::ddon_client_fs::FsSource::archives(rom);
+    let cipher = ddon_client::container::Cipher::pc().expect("the PC key suits Blowfish");
+    let names = [ddon_client::index::SourceName::Archive(archive.to_owned())];
+    let index = ddon_client::index::ArchiveIndex::build(&source, &names, &cipher, crate::support::PC);
+    let resolver = ddon_client::resolve::Resolver {
+        archives: Some(ddon_client::resolve::ClientArchives {
+            index: &index,
+            source: &source,
+            cipher: &cipher,
+            own: Some(archive),
+        }),
+        ..ddon_client::resolve::Resolver::default()
+    };
+    let key = ddon_client::deps::ResourceKey::of_class("rModel", entry_path)
+        .expect("rModel is a known class");
+    resolver
+        .lookup(&key)
+        .bytes
+        .expect("the stage model reads from its archive")
+}
+
+/// Checks that `model`'s primitive vertex ranges cover `model.vertices` with zero overlaps or gaps.
+fn check_vertex_ranges(model: &Model, exported: &ddon_export::model::Exported, label: &str) {
+    let mut ranges: Vec<(usize, usize)> = model
+        .primitives
+        .iter()
+        .map(|prim| {
+            let range = prim.vertex_range().expect("primitive vertex_range");
+            assert!(
+                range.end <= model.vertices.len(),
+                "{label}: range {range:?} exceeds buffer {}",
+                model.vertices.len()
+            );
+            (range.start, range.end)
+        })
+        .collect();
+    ranges.sort_unstable();
+    let mut cursor = 0usize;
+    for (start, end) in ranges {
+        assert!(start >= cursor, "{label}: overlap at {start} < {cursor}");
+        assert_eq!(start, cursor, "{label}: gap between {cursor} and {start}");
+        cursor = end;
+    }
+    assert_eq!(cursor, model.vertices.len(), "{label}: trailing gap");
+    assert!(
+        exported.sidecar.vertex_gaps.is_empty(),
+        "{label}: unexpected sidecar vertex gaps: {:?}",
+        exported.sidecar.vertex_gaps
+    );
+}
+
+/// Checks vertex bounds in `exported` against `model`'s box and each primitive's own boundary
+/// AABB (joint 255), and returns the longest triangle edge in centimetres.
+fn max_triangle_edge(model: &Model, exported: &ddon_export::model::Exported, label: &str) -> f32 {
+    let gltf = gltf::Gltf::from_slice(&exported.document).expect("exported glb validates");
+    let blob = gltf.blob.as_deref();
+    let data = |buffer: gltf::Buffer<'_>| match buffer.source() {
+        gltf::buffer::Source::Bin => blob,
+        gltf::buffer::Source::Uri(_) => None,
+    };
+    let mut max_edge = 0.0f32;
+    let [min_x, min_y, min_z, _, max_x, max_y, max_z, _] = model.bounding_box;
+    let margin = 1e-2;
+    for (mesh_idx, mesh) in gltf.document.meshes().enumerate() {
+        let prim_aabb = model
+            .primitives
+            .get(mesh_idx)
+            .and_then(|p| p.boundaries.iter().find(|b| b.joint == 255))
+            .map(|b| b.aabb);
+        for prim in mesh.primitives() {
+            let reader = prim.reader(data);
+            let positions: Vec<[f32; 3]> = reader
+                .read_positions()
+                .expect("exported primitive has positions")
+                .collect();
+            for p in &positions {
+                assert!(
+                    p.iter().all(|v| v.is_finite())
+                        && p[0] >= min_x - margin
+                        && p[0] <= max_x + margin
+                        && p[1] >= min_y - margin
+                        && p[1] <= max_y + margin
+                        && p[2] >= min_z - margin
+                        && p[2] <= max_z + margin,
+                    "{label} mesh {mesh_idx}: vertex {p:?} out of model bounds"
+                );
+                if let Some([ax0, ay0, az0, _, ax1, ay1, az1, _]) = prim_aabb {
+                    assert!(
+                        p[0] >= ax0 - margin
+                            && p[0] <= ax1 + margin
+                            && p[1] >= ay0 - margin
+                            && p[1] <= ay1 + margin
+                            && p[2] >= az0 - margin
+                            && p[2] <= az1 + margin,
+                        "{label} mesh {mesh_idx}: vertex {p:?} out of primitive AABB [{ax0}, {ay0}, {az0}]..[{ax1}, {ay1}, {az1}]"
+                    );
+                }
+            }
+            let indices: Vec<usize> = match reader.read_indices() {
+                Some(indices) => indices
+                    .into_u32()
+                    .map(|i| usize::try_from(i).expect("index fits usize"))
+                    .collect(),
+                None => (0..positions.len()).collect(),
+            };
+            max_edge = max_edge.max(longest_edge(prim.mode(), &positions, &indices));
+        }
+    }
+    max_edge
+}
+
+/// Longest non-degenerate triangle edge in a single glTF primitive.
+fn longest_edge(mode: gltf::mesh::Mode, positions: &[[f32; 3]], indices: &[usize]) -> f32 {
+    let triangles: Vec<[usize; 3]> = match mode {
+        gltf::mesh::Mode::Triangles => indices.as_chunks::<3>().0.to_vec(),
+        gltf::mesh::Mode::TriangleStrip => indices.windows(3).map(|w| [w[0], w[1], w[2]]).collect(),
+        _ => Vec::new(),
+    };
+    let mut max_edge = 0.0f32;
+    for [a, b, c] in triangles {
+        if a == b || b == c || a == c {
+            continue;
+        }
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            let pu = positions[u];
+            let pv = positions[v];
+            let len = ((pu[0] - pv[0]).powi(2)
+                + (pu[1] - pv[1]).powi(2)
+                + (pu[2] - pv[2]).powi(2))
+            .sqrt();
+            max_edge = max_edge.max(len);
+        }
+    }
+    max_edge
+}
+
+#[test]
+fn stage_202_and_331_models_with_index_base_export_without_stretched_edges_or_gaps() {
+    let Some(rom) = crate::support::rom() else {
+        return;
+    };
+    let native = rom.parent().map_or_else(PathBuf::new, Path::to_path_buf);
+    let Ok(effect_bytes) = crate::support::read(native.join(EFFECT)) else {
+        eprintln!("conformance: glTF stage test unavailable (no {EFFECT} beside rom)");
+        return;
+    };
+    let shader = Shader::read(&effect_bytes, Layout::Pc).expect("the effect file reads");
+    let effect = shader.effect().expect("version 33");
+    let no_texture = |_: &str| ddon_export::model::TextureLookup::from(Err("not read here".to_owned()));
+
+    let fixtures = [
+        (
+            "stage 202 lb002_00_md03",
+            "stage/st0202/st0202/scr/lb/lb002/model/lb002_00_md03.mod",
+            "stage/st0202/st0202.arc",
+            "scr\\lb\\lb002\\model\\lb002_00_md03",
+        ),
+        (
+            "stage 331 rm000_01_md00",
+            "stage/st0331/st0331/scr/rm/rm000/model/rm000_01_md00.mod",
+            "stage/st0331/st0331.arc",
+            "scr\\rm\\rm000\\model\\rm000_01_md00",
+        ),
+    ];
+
+    for (label, loose, archive, entry) in fixtures {
+        let bytes = read_stage_model(&rom, loose, archive, entry);
+        let model = match ModelFile::read(&bytes, Layout::Pc).expect("model reads") {
+            ModelFile::V210(model) => Some(model),
+            ModelFile::Unknown { .. } => None,
+        }
+        .expect("V210 model");
+        let nonzero_index_base = model
+            .primitives
+            .iter()
+            .filter(|p| p.index_base != 0)
+            .count();
+        assert!(
+            nonzero_index_base > 0,
+            "{label}: expected primitives with nonzero index_base"
+        );
+        let source = Source {
+            model: &model,
+            layout: Layout::Pc,
+            effect,
+            materials: None,
+            texture: &no_texture,
+        };
+        let exported = export(&source, Container::Glb, "stage").expect("model exports");
+        check_vertex_ranges(&model, &exported, label);
+        let max_edge = max_triangle_edge(&model, &exported, label);
+        let formats = normal_formats(&exported.sidecar);
+        let scene = scene::check(&exported.document, &model, &formats, label);
+        assert_eq!(scene.outside, 0, "{label}: vertices outside model box");
+        assert!(
+            scene::percent(scene.corners_off, scene.corners) < 10.0,
+            "{label}: too many corners off their triangle ({}/{})",
+            scene.corners_off,
+            scene.corners
+        );
+        eprintln!(
+            "conformance: {label}: {} primitives ({nonzero_index_base} with nonzero index_base), \
+             max_edge = {max_edge:.3} cm ({:.3} m), corners_off = {:.2}%",
+            model.primitives.len(),
+            max_edge * 0.01,
+            scene::percent(scene.corners_off, scene.corners)
+        );
+        assert!(
+            max_edge < 2500.0,
+            "{label}: stretched triangle edge {max_edge:.3} cm >= 2500.0 cm"
+        );
+    }
+}

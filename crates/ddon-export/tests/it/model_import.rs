@@ -357,3 +357,105 @@ fn a_document_without_what_an_editor_leaves_out_is_refused_with_the_option_that_
         assert_eq!(read.primitives[0].vertex_num, 3);
     }
 }
+
+/// Two primitives where the second uses a nonzero `index_base` (and optional `vertex_ofs`) to
+/// select its vertices after the first primitive's three vertices.
+fn two_primitives_with_index_base(vertex_ofs: u16, index_base: u16) -> Model {
+    let extra = extra(Vec::new(), &[]);
+    let mut model = model(&extra, 0);
+    let second_positions = [
+        [10.0f32, 20.0, 30.0],
+        [11.0, 20.0, 30.0],
+        [10.0, 21.0, 30.0],
+    ];
+    let prefix = usize::from(vertex_ofs) + usize::from(index_base);
+    model.vertices.resize(prefix * 12, 0);
+    for pos in second_positions {
+        for value in pos {
+            model.vertices.extend(value.to_le_bytes());
+        }
+    }
+    let mut second = model.primitives[0].clone();
+    second.vertex_ofs = u32::from(vertex_ofs);
+    second.index_base = u32::from(index_base);
+    second.index_ofs = 3;
+    second.min_index = vertex_ofs;
+    second.max_index = vertex_ofs + 2;
+    model.primitives.push(second);
+    model.indices.extend(
+        [vertex_ofs, vertex_ofs + 1, vertex_ofs + 2]
+            .iter()
+            .flat_map(|idx| idx.to_le_bytes()),
+    );
+    model
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IndexBaseEdit {
+    Unedited,
+    Edited,
+}
+
+#[rstest]
+#[case::unedited_nonzero_index_base(0, 3, IndexBaseEdit::Unedited)]
+#[case::edited_nonzero_index_base_clears_on_relayout(0, 3, IndexBaseEdit::Edited)]
+#[case::edited_combined_vertex_ofs_and_index_base(1, 3, IndexBaseEdit::Edited)]
+fn a_model_with_nonzero_index_base_exports_and_reimports(
+    #[case] vertex_ofs: u16,
+    #[case] index_base: u16,
+    #[case] edit: IndexBaseEdit,
+) {
+    let extra = extra(Vec::new(), &[]);
+    let original = two_primitives_with_index_base(vertex_ofs, index_base);
+    let effect = effect(&extra);
+    let (mut document, sidecar) = exported(&original, &effect);
+
+    // Exported glTF mesh 1 must hold the second primitive's own positions, not primitive 0's.
+    let gltf = gltf::Gltf::from_slice(&document).expect("the exported glb reads");
+    let blob = gltf.blob.as_deref().expect("binary chunk");
+    let mesh1 = gltf.document.meshes().nth(1).expect("second mesh");
+    let positions1: Vec<[f32; 3]> = mesh1
+        .primitives()
+        .next()
+        .expect("primitive")
+        .reader(|_| Some(blob))
+        .read_positions()
+        .expect("positions")
+        .collect();
+    assert_eq!(
+        positions1,
+        vec![[10.0, 20.0, 30.0], [11.0, 20.0, 30.0], [10.0, 21.0, 30.0]]
+    );
+
+    if edit == IndexBaseEdit::Edited {
+        document = edited(&document, [0.5, 0.5, 0.5], 1, [1.0, 0.5, 0.5]);
+    }
+    let imported = imported(&document, &sidecar, &effect).expect("the model imports");
+    match edit {
+        IndexBaseEdit::Unedited => {
+            assert_eq!(imported.notes, Vec::<String>::new());
+            assert_eq!(written(imported.model), written(original));
+        }
+        IndexBaseEdit::Edited => {
+            assert_eq!(imported.model.primitives[1].index_base, 0);
+            assert_eq!(imported.model.primitives[1].vertex_ofs, 0);
+            let read = read_back(&written(imported.model));
+            assert_eq!(read.primitives[1].index_base, 0);
+            let decoded = read
+                .vertices(1, &effect, ddon_client::Layout::Pc)
+                .expect("primitive 1 vertices decode");
+            assert_eq!(
+                decoded.semantic("Position", 0, 0),
+                Some(vec![10.0, 20.0, 30.0])
+            );
+            assert_eq!(
+                decoded.semantic("Position", 0, 1),
+                Some(vec![11.0, 20.0, 30.0])
+            );
+            assert_eq!(
+                decoded.semantic("Position", 0, 2),
+                Some(vec![10.0, 21.0, 30.0])
+            );
+        }
+    }
+}

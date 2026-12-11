@@ -4,8 +4,8 @@
 //! `rModel::load` turns each primitive's handle into the effect file's object through
 //! `sShader2::remapObjectHandle`; the handle's low 12 bits are that object's index in the
 //! effect file's table, an input layout whose `stride` is the primitive's `vertex_stride`. The
-//! primitive's vertices start `vertex_base` bytes and `vertex_ofs` vertices into the vertex
-//! buffer and are `vertex_num` vertices of `vertex_stride` bytes.
+//! primitive's vertices start `vertex_base` bytes and `vertex_ofs + index_base` vertices into the
+//! vertex buffer and are `vertex_num` vertices of `vertex_stride` bytes.
 //!
 //! Each `nDraw::INPUT_ELEMENT` holds `count` units of its [`Format`] at `offset` bytes into a
 //! vertex; `nDraw::InputLayout::read` puts its values at `start` among its semantic's
@@ -322,12 +322,21 @@ impl Primitive {
         }
     }
 
-    /// Where its vertices lie in the vertex buffer: from `vertex_base` bytes and `vertex_ofs`
-    /// vertices in, `vertex_num` vertices of `vertex_stride` bytes.
+    /// Where its vertices lie in the vertex buffer: from `vertex_base` bytes and
+    /// `vertex_ofs + index_base` vertices in, `vertex_num` vertices of `vertex_stride` bytes.
     pub fn vertex_range(&self) -> Result<Range<usize>, Error> {
         let stride = u64::from(self.vertex_stride);
-        let start = u64::from(self.vertex_base) + u64::from(self.vertex_ofs) * stride;
-        let end = start + u64::from(self.vertex_num) * stride;
+        let offset_vertices = u64::from(self.vertex_ofs)
+            .checked_add(u64::from(self.index_base))
+            .and_then(|vertices| vertices.checked_mul(stride))
+            .ok_or(PAST_THE_BUFFER)?;
+        let start = u64::from(self.vertex_base)
+            .checked_add(offset_vertices)
+            .ok_or(PAST_THE_BUFFER)?;
+        let span = u64::from(self.vertex_num)
+            .checked_mul(stride)
+            .ok_or(PAST_THE_BUFFER)?;
+        let end = start.checked_add(span).ok_or(PAST_THE_BUFFER)?;
         let start = usize::try_from(start).map_err(|_| PAST_THE_BUFFER)?;
         let end = usize::try_from(end).map_err(|_| PAST_THE_BUFFER)?;
         Ok(start..end)
