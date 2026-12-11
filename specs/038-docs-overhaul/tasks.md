@@ -9,10 +9,10 @@
 
 ## Phase 2: Wave 1 — Zensical Styling, Wide Layout & Interactive Assets
 
-- [ ] T002 Port `docs/stylesheets/width.css` and `docs/stylesheets/zoom.css` from `D:\ddon-data-s2`
-- [ ] T003 [P] Port `docs/javascripts/mermaid-palette.js`, `zoom.js`, and `tablesort.js` from `D:\ddon-data-s2`
-- [ ] T004 Update `zensical.toml` with `extra_css`, `extra_javascript`, privacy/glightbox/meta-descriptions/git-revision-date plugins, and `mermaid` + `tasklist` markdown extensions
-- [ ] T005 Update `.github/workflows/docs.yml` checkout step with `fetch-depth: 0` and verify Wave 1 with `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `zensical build --strict --clean`
+- [x] T002 Port `docs/stylesheets/width.css` and `docs/stylesheets/zoom.css` from `D:\ddon-data-s2`
+- [x] T003 [P] Port `docs/javascripts/mermaid-palette.js`, `zoom.js`, and `tablesort.js` from `D:\ddon-data-s2`
+- [x] T004 Update `zensical.toml` with `extra_css`, `extra_javascript`, privacy/glightbox/meta-descriptions/git-revision-date plugins, and `mermaid` + `tasklist` markdown extensions
+- [x] T005 Update `.github/workflows/docs.yml` checkout step with `fetch-depth: 0` and verify Wave 1 with `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `zensical build --strict --clean`
 
 ## Phase 3: Wave 2 — Dedicated Feature Pages (Parallel)
 
