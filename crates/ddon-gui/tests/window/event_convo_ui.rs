@@ -61,6 +61,8 @@ impl Speaker for RecordingSpeaker {
     fn ended(&self) -> bool {
         false
     }
+
+    fn set_volume(&mut self, _volume: f32) {}
 }
 
 fn open_window(client: &SyntheticClient) -> Harness<'static, Explorer> {

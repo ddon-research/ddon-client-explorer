@@ -3,13 +3,14 @@
 //! Vorbis stream a packet at a time ([`StreamBlocks`]), and a `.sngw` file's bytes as its Ogg
 //! stream's as they are read ([`SngwReader`]).
 
-use super::{AdpcmShape, DecodeError, FORMAT_ADPCM, FORMAT_PCM, Format, Pcm, pcm16};
+use super::{
+    AdpcmShape, DecodeError, FORMAT_ADPCM, FORMAT_PCM, Format, Pcm, VorbisTrackDecoder,
+    open_vorbis_track, pcm16,
+};
 use ddon_client::sound_source_ogg::{self, CAPTURE_PATTERN};
 use ddon_client::wave::Wave;
 use std::io::{self, Read};
-use symphonia_codec_vorbis::VorbisDecoder;
-use symphonia_core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
-use symphonia_core::formats::{FormatOptions, FormatReader, TrackType};
+use symphonia_core::formats::FormatReader;
 use symphonia_core::io::{MediaSourceStream, MediaSourceStreamOptions, ReadOnlySource};
 
 /// The frames of a 16-bit PCM block, which has no block of its own.
@@ -148,7 +149,7 @@ impl<R: Read> Iterator for WaveBlocks<R> {
 /// it reads no more.
 pub struct StreamBlocks<'s> {
     reader: symphonia_format_ogg::OggReader<'s>,
-    decoder: VorbisDecoder,
+    decoder: VorbisTrackDecoder,
     track: u32,
     done: bool,
 }
@@ -161,31 +162,15 @@ impl<'s> StreamBlocks<'s> {
     /// [`DecodeError::Vorbis`] where the stream's headers do not read, and
     /// [`DecodeError::Missing`] or [`DecodeError::Shape`] where it has no audio track.
     pub fn new<R: Read + Send + Sync + 's>(ogg: R) -> Result<Self, DecodeError> {
-        let vorbis = |error: symphonia_core::errors::Error| DecodeError::Vorbis(error.to_string());
         let source = MediaSourceStream::new(
             Box::new(ReadOnlySource::new(ogg)),
             MediaSourceStreamOptions::default(),
         );
-        let reader = symphonia_format_ogg::OggReader::try_new(source, FormatOptions::default())
-            .map_err(vorbis)?;
-        let track = reader
-            .default_track(TrackType::Audio)
-            .ok_or(DecodeError::Missing("an audio track"))?;
-        let id = track.id;
-        let params = track
-            .codec_params
-            .as_ref()
-            .and_then(|params| params.audio())
-            .ok_or(DecodeError::Shape(
-                "an audio track without its codec's parameters",
-            ))?
-            .clone();
-        let decoder =
-            VorbisDecoder::try_new(&params, &AudioDecoderOptions::default()).map_err(vorbis)?;
+        let opened = open_vorbis_track(source)?;
         Ok(Self {
-            reader,
-            decoder,
-            track: id,
+            reader: opened.reader,
+            decoder: opened.decoder,
+            track: opened.track_id,
             done: false,
         })
     }
@@ -197,16 +182,11 @@ impl<'s> StreamBlocks<'s> {
             if packet.track_id != self.track {
                 continue;
             }
-            let buffer = self.decoder.decode(&packet).map_err(vorbis)?;
-            let spec = buffer.spec().clone();
-            let mut samples = Vec::new();
-            buffer.copy_to_vec_interleaved::<i16>(&mut samples);
-            let channels = u16::try_from(spec.channels().count())
-                .map_err(|_| DecodeError::Shape("more channels than a WAV file holds"))?;
+            let samples = self.decoder.decode_packet(&packet)?;
             return Ok(Some(Pcm {
                 encoding: "OGG_VORBIS",
-                channels,
-                sample_rate: spec.rate(),
+                channels: self.decoder.channels(),
+                sample_rate: self.decoder.sample_rate(),
                 samples,
             }));
         }

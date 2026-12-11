@@ -34,7 +34,7 @@ texpresso = { workspace = true, optional = true }
 symphonia-core = { workspace = true, optional = true }
 symphonia-codec-adpcm = { workspace = true, optional = true }
 symphonia-format-ogg = { workspace = true, optional = true }
-symphonia-codec-vorbis = { workspace = true, optional = true }
+lewton = { workspace = true, optional = true }
 claxon = { workspace = true, optional = true }
 hound = { workspace = true, optional = true }
 flacenc = { workspace = true, optional = true }
@@ -61,7 +61,7 @@ sound = [
     "dep:symphonia-core",
     "dep:symphonia-codec-adpcm",
     "dep:symphonia-format-ogg",
-    "dep:symphonia-codec-vorbis",
+    "dep:lewton",
     "dep:claxon",
     "dep:hound",
     "dep:flacenc",
