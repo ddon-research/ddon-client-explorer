@@ -1,6 +1,6 @@
 # Visual effects
 
-The explorer parses, edits, inspects and previews the client's five visual effect resource classes—emitter lists, provider tables, texture-atlas animations, 2D effects and joint-following strip meshes—with clickable resource jumps in **Inspector** and camera-facing particle billboard simulation in **3D**.
+The explorer parses, edits, inspects and previews the client's five visual effect [resource classes](../../reference/glossary.md#class)—emitter lists, provider tables, texture-atlas animations, 2D effects and joint-following strip meshes—with clickable resource jumps in **Inspector** and camera-facing particle billboard simulation in **3D**.
 
 ## At a glance
 
@@ -14,7 +14,7 @@ The explorer parses, edits, inspects and previews the client's five visual effec
 
 ## Parsing, resolution and round-trip rules
 
-The diagram below answers how the five effect classes link to one another and feed the **Inspector** tree and **3D** particle simulation; arrows show resource references and preview flow.
+The diagram below answers how the five effect classes link to one another and feed the **Inspector** tree and **3D** particle simulation. Arrows show resource references and preview flow; node colours mark effect files (amber), referenced textures and models (grey), the particle simulator (blue) and **Inspector** or **3D** views (green).
 
 ```mermaid
 flowchart LR
@@ -35,11 +35,13 @@ flowchart LR
 - **Shared PC and PS4 bytes:** All five effect classes store fixed-width structures without pointer-sized fields in their binary files, so the PC and PS4 [layouts](../../reference/glossary.md#layout) produce identical bytes.
 - **`rEffectList` (`.efl`) and `rEffect2D` (`.e2d`):** Both store a fixed header (`BaseFps`, `ParamBuffSize` and index counts) followed by an offset-addressed parameter buffer containing emitter indices (`Generator`, `Particle`, `Life`, `Move`) and typed parameter or keyframe blocks (`KeyframesU32`, `KeyframesF32`, `KeyframesColor`, `KeyframesVector3`, `Billboard`, `Model`, `Polygon`, `Line`, `Screen`). The writer validates buffer boundaries and recomputes `ParamBuffSize` and block offsets cleanly on [round trip](../../reference/glossary.md#round-trip).
 - **`rEffectProvider` (`.epv`), `rEffectAnim` (`.ean`) and `rEffectStrip` (`.efs`):** `rEffectProvider` holds three counted lists (`mpEffectIndex` elements each naming up to 8 `.efl` lists and 1 `.e2d`, `mpMotSyncList` and `mpEventList`). `rEffectAnim` stores sequential `SEQ_INDEX` and `SEQ_PAT` UV pattern records and refuses zero-byte parameter buffers. `rEffectStrip` computes `PartsNum` and `ParamBuffSize` from its vertex and triangle part list.
-- **Asset resolution:** For 3D preview and **Inspector** jumps, referenced `.tex`, `.mod`, `.ean`, `.efs`, `.efl`, `.e2d` and `.srqr` paths are resolved through the client's archives and native loose files once per selected record and cached in memory.
+- **Asset resolution:** For **3D** preview and **Inspector** jumps, the explorer resolves referenced `.tex`, `.mod`, `.ean`, `.efs`, `.efl`, `.e2d` and `.srqr` paths through the client's [archives](../../reference/glossary.md#archive) and loose native files once per selected record and caches them in memory.
 
 ## Exporting, importing and editing
 
 Every effect class supports lossless [document](../../reference/glossary.md#document) export, validation, re-import and modding through both the CLI and the window:
+
+### Command line
 
 ```powershell
 ddon-client-explorer export work\effect\ef_fire.efl --to json -o work\docs
@@ -47,7 +49,10 @@ ddon-client-explorer check work\docs\ef_fire.efl.json
 ddon-client-explorer import work\docs\ef_fire.efl.json -o work\rebuilt
 ```
 
-- **CLI documents and mods:** `export --to json|yaml`, `check` and `import` round-trip all five effect formats ([Commands](../reference/commands.md#modding)). You can stage edited JSON or YAML effect documents in `mod.json` via `mod add` and verify them with `mod build` and `mod check`.
+- **CLI documents and mods:** `export --to json|yaml`, `check` and `import` round-trip all five effect formats ([Commands](../reference/commands.md#modding)). Stage edited JSON or YAML effect documents in `mod.json` with `mod add`, then verify them with `mod build` and `mod check`.
+
+### In the window
+
 - **Window editing:** In the **Text** pane (`Alt+3`), **Edit JSON** opens an inline editor with line numbers, **Validate**, **Apply** (`Ctrl+S`) and **Cancel**, staging modified effect binaries into **Changes** (`Alt+C`). **Fields** (`Alt+7`), **Hex** (`Alt+8`) and **Dependencies** (`Alt+9`) remain available alongside the structured **Inspector**.
 
 ## Visualisation, playback and inspection

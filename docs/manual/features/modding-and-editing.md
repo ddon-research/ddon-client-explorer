@@ -1,6 +1,6 @@
 # Modding and editing
 
-`ddon-client-explorer` treats your [client folder](../../reference/glossary.md#client-folder) as read-only by default. Both the command-line [mod](../../reference/glossary.md#mod) workflow and the GUI's in-memory staging buffer validate edits, guard against stale client files with SHA-256 hashes, check round-trip tolerances, and build patched archives into a separate output directory—with an explicit, pre-flight-checked confirmation modal if you ever choose to overwrite a client `.arc` file in place.
+`ddon-client-explorer` treats your [client folder](../../reference/glossary.md#client-folder) as read-only by default. Both the command-line [mod](../../reference/glossary.md#mod) workflow and the window's in-memory [edit buffer](../../reference/glossary.md#edit-buffer) validate edits, guard against stale client files with SHA-256 hashes, check [round-trip](../../reference/glossary.md#round-trip) tolerances and build patched [archives](../../reference/glossary.md#archive) into a separate output folder. Overwriting a client `.arc` file in place requires confirming a pre-flight check modal.
 
 ## At a glance
 
@@ -12,7 +12,7 @@
 | Check tolerances | `0.01` cm vertex position, `0.5` deg rotation, `0.01` cm translation, `32` of `255` texel channel delta |
 | GUI workflow | **Changes** pane (Undo/Redo, field-level JSON diffs, validation jumps, **Save Mod…**, **Build Modded Archives…**, **Replace in Archive…**), **Command Palette** (`Ctrl+Shift+P`), **Activity Log** |
 
-The diagram below traces the safe modding workflow from staging an edit through SHA-256 verification and tolerance checks to writing output archives. Arrows indicate data progression and verification gates before bytes reach disk.
+The diagram below answers how staged edits move through SHA-256 verification and tolerance checks to output archives. Solid arrows show the default read-only build and check flow, and the dashed arrow marks the explicitly confirmed in-place overwrite path; node colours mark read-only files and manifests (amber), user edits and output archives (green), build steps (blue), checks (purple) and guarded overwrite (red).
 
 ```mermaid
 flowchart LR
@@ -27,7 +27,7 @@ flowchart LR
 
 ## Parsing, resolution and round-trip rules
 
-Every mod folder is anchored by `mod.json` (or `mod.yaml`), created by `mod init` or exported by `Save Mod…` and `mod diff`:
+Every mod folder uses a `mod.json` (or `mod.yaml`) [manifest](../../reference/glossary.md#manifest), created by `mod init` or exported by `Save Mod…` and `mod diff`:
 
 - **Build guard**: `mod.json` records `client` (the [client build](../../reference/glossary.md#client-build), such as `02030004`). Running with `--client-build` refuses a mismatch against the client folder's `dlinfo/versionlist`.
 - **Base SHA-256 guard**: each entry in `files` records `base_sha256`, the lowercase hex SHA-256 of the unmodified client entry. `mod build` and the GUI's **Confirm Archive Overwrite** modal refuse to patch an entry whose current archive bytes differ from `base_sha256`.
@@ -60,7 +60,7 @@ When an edited file uses a [sidecar](../../reference/glossary.md#sidecar) (such 
 ddon-client-explorer mod diff work\built --base "$env:DDON_CLIENT_DIR\rom" -o work\diff_mod --client-build 02030004 --to yaml
 ```
 
-### Graphical interface
+### In the window
 
 In `ddon-client-explorer-gui`, edits made through **Text**, **Table**, **2D**, **3D**, **Sound**, **Inspector**, or **Import…** actions accumulate in an in-memory edit buffer with full **Undo** (`Ctrl+Z`) and **Redo** (`Ctrl+Y` / `Ctrl+Shift+Z`) history.
 
@@ -73,13 +73,13 @@ The **Changes** pane (`Alt+C`) acts as the staging workbench:
 
 ## Visualisation, playback and inspection
 
-Two workspace tools accelerate navigation and diagnostics during editing:
+Two workspace tools help you navigate and inspect edits:
 
 - **Command Palette (`Ctrl+Shift+P`)**: launches window actions, pane switches (`Alt+1`..`Alt+9`, `Alt+T`, `Alt+I`, `Alt+D`, `Alt+C`), exports, imports, copied CLI commands (`fields`, `gui deps`, `stage deps`, `stage export`, `enemy export`, `npc export`), game objects, tree paths, and content matches. Prefix queries with `>` for actions only, `@` (or `＠`) for game objects only, or `?` for global indexed content search (`Ctrl+Shift+F`). Actions unavailable for the current selection stay visible with their refusal reason.
 - **Activity Log**: toggleable from **View → Activity log** above the status bar, retaining up to 256 sequential `INFO`, `WARN`, and `ERROR` entries from background jobs, indexing/rescan notices, stage import operations, and edit I/O events, with **Clear** and **Hide** controls.
 
 ## Limits and further reading
 
-- `mod diff` records entries whose class has a document form; modified entries without a document schema are reported as findings.
+- `mod diff` records entries whose [class](../../reference/glossary.md#class) has a [document](../../reference/glossary.md#document) form; modified entries without a document schema are reported as findings.
 - `mod build` replaces existing entries in client archives and refuses duplicate replacements targeting the same `archive` and `entry`.
 - See [Your first edit](../tutorials/first-edit.md), [Commands](../reference/commands.md#modding), and [The window](../reference/window.md#the-command-palette).

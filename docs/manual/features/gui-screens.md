@@ -1,6 +1,6 @@
 # GUI screens
 
-The explorer inspects dependencies, rasterises animated frames, exports and recompiles editable documents, and provides an interactive 2D screen player and inline widget editor for `rGUI` (`.gui`) screens.
+The explorer inspects dependencies, rasterises animated frames, exports and recompiles editable [documents](../../reference/glossary.md#document), and provides an interactive 2D screen player and inline widget editor for `rGUI` (`.gui`) screens.
 
 ## At a glance
 
@@ -8,13 +8,13 @@ The explorer inspects dependencies, rasterises animated frames, exports and reco
 | --- | --- | --- | --- |
 | Class & extension | `rGUI` (`.gui`) | Magic `GUI\0`, version `0x21f13` | [rGUI](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/gui-and-text/rGUI/) |
 | Layouts | `pc`, `ps4` | PC 32-bit pointer slots widened to 64-bit on PS4 | [Layout](../../reference/glossary.md#layout) |
-| CLI commands | `gui deps`, `gui render`, `gui export`, `gui import` | Dependency tree, frame PNG rasteriser, JSON/YAML document round-trip | [Commands](../reference/commands.md#2d-gui-and-audio) |
+| CLI commands | `gui deps`, `gui render`, `gui export`, `gui import` | Dependency tree, frame PNG rasteriser, JSON/YAML document [round-trip](../../reference/glossary.md#round-trip) | [Commands](../reference/commands.md#2d-gui-and-audio) |
 | Window views | **Objects -> Screens**, **2D** pane | Sequence/language player, **Widget boxes** editor, **GUI Nodes** filter | [The window](../reference/window.md#the-panes) |
 | Dependencies | `rTexture`, `rGUIFont`, `rGUIMessage`, `rGUI`, `rShader2` | Blend states loaded from `usershader/DDOShaderPackage.mfx` | [Inspect and render a GUI screen](../how-to/inspect-and-render-a-screen.md) |
 
 ## Parsing, resolution and round-trip rules
 
-The diagram below answers how an `rGUI` screen resolves its external assets, compiles a frame draw list and supports document round-trips; arrows show lookup and compilation flow.
+The diagram below answers how an `rGUI` screen resolves its external assets, compiles a frame draw list and supports document round-trips. Arrows show lookup and compilation flow; node colours mark client assets (amber), searched archives (grey), shader blend states (purple), the draw-list compiler (blue) and rendered or document outputs (green).
 
 ```mermaid
 flowchart LR
@@ -58,9 +58,9 @@ ddon-client-explorer gui import work\files\damage.gui work\gui\damage.gui.yaml -
 
 - **`gui export`:** Writes `<stem>.gui.json` (or `<stem>.gui.yaml` with `--yaml`), including view-only resolved archive paths and `need_counters`. Passing `--sprites` crops referenced `mTextureRect` atlas regions into view-only PNGs under `<out>/sprites/` alongside `sprites/sprites.json` (ignored by `gui import`).
 - **`gui import <gui> <doc> -o <gui>`:** Compiles an edited `.gui.json` or `.gui.yaml` against the original `.gui` template. Reports `identical` (returning original bytes unchanged), `values-edited` (patching parameter values in place) or `rebuilt` (recomputing sequence pools, string offsets and `need` object/instance counters), and verifies that the output reads back cleanly.
-- **Modding integration:** Edited `.gui.json` and `.gui.yaml` documents can be registered directly with `mod add` and compiled by `mod build` and `mod check` ([Commands](../reference/commands.md#modding)).
+- **Modding integration:** Register edited `.gui.json` and `.gui.yaml` documents directly with `mod add` and compile them with `mod build` and `mod check` ([Commands](../reference/commands.md#modding)).
 
-### Desktop window editing
+### In the window
 
 In the **2D** pane (`Alt+4`):
 

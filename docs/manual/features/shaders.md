@@ -13,7 +13,7 @@
 | GUI pane | **Inspector** (`.spkg` program table, `D3DXSHADER_CONSTANTTABLE`, **HLSL** / **WGSL** tabs, package actions; `.mfx` techniques, passes, constant buffers) |
 | Format reference | [Shaders](https://ddon-research.github.io/ddon-data-s2/explanation/architecture/rendering/shaders/), [rMaterial](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/texture-and-material/rMaterial/) |
 
-The diagram below shows how `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation, and repacking. Arrows represent data transformation from binary shader resources to source outputs or patched packages.
+The diagram below answers how `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation and repacking. Arrows show data flow from binary shader resources to source outputs or patched packages; node colours mark shader binaries (amber), CLI extraction and packing steps (blue) and translated source outputs (green).
 
 ```mermaid
 flowchart LR
@@ -30,14 +30,14 @@ flowchart LR
 
 The explorer separates shader assets into two complementary classes:
 
-- **`rShaderPackage` (`.spkg`)** stores compiled shader programs in vertex, pixel, and geometry lists (`vs_list`, `ps_list`, `gs_list`), input layouts, and `SHADER` lookup tables. On the PC layout, each program is a little-endian 32-bit Direct3D 9 token stream starting with a version token (`0xFFFE` for vertex or `0xFFFF` for pixel plus shader model major/minor bytes), optional `CTAB` (`D3DXSHADER_CONSTANTTABLE`) comment blocks naming uniforms, register sets, and array dimensions, decoded Shader Model 3 opcodes and register operands, and the end token `0x0000FFFF`.
-- **`rShader2` (`.mfx`)** stores effect-level definitions: object tables of techniques, passes, render states (blend, rasterizer, depth-stencil), constant buffers with initial values, and statement trees for shader functions.
+- **`rShaderPackage` (`.spkg`)** stores compiled shader programs in vertex, pixel, and geometry lists (`vs_list`, `ps_list`, `gs_list`), input layouts, and `SHADER` lookup tables. On the PC [layout](../../reference/glossary.md#layout), each program is a little-endian 32-bit Direct3D 9 token stream starting with a version token (`0xFFFE` for vertex or `0xFFFF` for pixel plus shader model major/minor bytes), optional `CTAB` (`D3DXSHADER_CONSTANTTABLE`) comment blocks naming uniforms, register sets, and array dimensions, decoded Shader Model 3 opcodes and register operands, and the end token `0x0000FFFF`.
+- **`rShader2` (`.mfx`)** stores effect-level definitions: object tables of techniques, passes, render states (blend, rasteriser, depth-stencil), constant buffers with initial values, and statement trees for shader functions.
 
 When extracting or replacing programs:
 
-- `shader extract --client [<dir>]` (or `DDON_CLIENT_DIR`) resolves the client's `rMaterial` requests against the `.spkg` request table and records matching hits (technique, pass, draw-state switches, and function slots) inside `programs.json`.
+- `shader extract --client [<dir>]` (or `DDON_CLIENT_DIR`) resolves the [client folder's](../../reference/glossary.md#client-folder) `rMaterial` requests against the `.spkg` request table and records matching hits (technique, pass, draw-state switches, and function slots) inside `programs.json`.
 - `shader replace` checks that the replacement file is a valid Direct3D 9 token stream matching the target program's shader stage before updating offsets and sizes.
-- `shader pack` rebuilds a `.spkg` by reading every program file named in `programs.json` and recomputing package offsets and sizes. You can also pass an extracted folder containing `programs.json` to `mod add --file` so `mod build` packs it directly into a mod archive.
+- `shader pack` rebuilds a `.spkg` by reading every program file named in `programs.json` and recomputing package offsets and sizes. You can also pass an extracted folder containing `programs.json` to `mod add --file` so `mod build` packs it directly into a [mod](../../reference/glossary.md#mod) archive.
 - `shader hlsl` decompiles programs to HLSL; when `fxc.exe` is present, it compiles each generated HLSL file back with row-major packing and records in `hlsl.json` whether the result is `byte_identical`, `instruction_identical`, `differs`, `compile_failed`, or `refused`.
 - `shader naga` translates vertex and pixel programs into naga modules, validates them with naga's validator, and optionally writes validated `.wgsl` files.
 
@@ -72,7 +72,7 @@ ddon-client-explorer shader source "$env:DDON_CLIENT_DIR\usershader\DDOShaderPac
 ddon-client-explorer shader programs "$env:DDON_CLIENT_DIR\usershader\DDOShaderPackage.mfx" --package work\files\pkg.spkg -o work\mfx_programs
 ```
 
-### Graphical interface
+### In the window
 
 Selecting an `rShaderPackage` or `rShader2` file opens its dedicated view in the **Inspector** pane (alongside **Text** JSON/YAML export and raw extraction):
 

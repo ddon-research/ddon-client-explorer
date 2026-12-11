@@ -1,6 +1,6 @@
 # Events, cutscenes and dialogue
 
-The explorer resolves, exports and interactively plays the client's cutscene timelines, AI state machines, conversation scripts and localised message packages—bridging `event` CLI exports (animated glTF/GLB cutscenes, WebVTT subtitles and audio cues) with live 3D cutscene scrubbing, pan/zoom node graphs and a searchable dialogue reader in the window.
+The explorer resolves, exports and plays the client's cutscene timelines, AI state machines, conversation scripts and localised message packages. It pairs `event` CLI exports (animated glTF/GLB cutscenes, WebVTT subtitles and audio cues) with live 3D cutscene scrubbing, pan-and-zoom node graphs and a searchable dialogue reader in the window.
 
 ## At a glance
 
@@ -14,7 +14,7 @@ The explorer resolves, exports and interactively plays the client's cutscene tim
 
 ## Parsing, resolution and round-trip rules
 
-The diagram below answers how an event (`stNNNNevMMM`) or dialogue flow connects `.sdl` timelines, `.fsm`/`.sce`/`.pqt` graphs and `.gmd` messages into exported files and interactive panes; arrows show resolution and export flow.
+The diagram below answers how an event (`stNNNNevMMM`) or dialogue flow connects `.sdl` timelines, `.fsm`/`.sce`/`.pqt` graphs and `.gmd` messages into exported files and interactive panes. Arrows show resolution and export flow; node colours mark client files (amber) and exported or window outputs (green).
 
 ```mermaid
 flowchart LR
@@ -33,10 +33,10 @@ flowchart LR
   Sdl --> Insp["Inspector Timeline, 3D Preview & Node Graph"]:::application
 ```
 
-- **`rScheduler` (`.sdl`):** Reads `HEADER` (`frame_max`, `floor_frame`, `crc`), `TRACK` hierarchy and keyframe/value blocks relative to the data block start. Supports both PC and PS4 [layouts](../../reference/glossary.md#layout) (`pc32` rules widen header, tracks and resource values to 8-byte alignment on PS4). Timeline frame rates run at 30 frames per second.
+- **`rScheduler` (`.sdl`):** The explorer reads `HEADER` (`frame_max`, `floor_frame`, `crc`), `TRACK` hierarchy and keyframe/value blocks relative to the data block start. It supports both PC and PS4 [layouts](../../reference/glossary.md#layout) (`pc32` rules widen header, tracks and resource values to 8-byte alignment on PS4) at 30 frames per second.
 - **Event lookup (`event_list.evp`):** `base/event/event_list.evp` registers event IDs, `stNNNNevMMM` names, types, flags and archive paths under `rom/event/stNNNN/stNNNNevMMM.arc`. Resolution searches the event's own [archive](../../reference/glossary.md#archive), any `--loaded` archives in order, remaining indexed archives and loose native files.
 - **State and dialogue graphs (`.fsm`, `.sce`, `.pqt`):** `rAIFSM` and `rScenario` are [XFS](../../reference/glossary.md#xfs) graphs; `rPawnQuestTalk` is a versioned framed class (`PQT\0` version `1`). All three round-trip as JSON/YAML [documents](../../reference/glossary.md#document) (`rAIFSM` and `rScenario` retain [by-files](../../reference/glossary.md#by-files) raw bytes only when a file carries values without a typed XFS representation).
-- **`rGUIMessage` (`.gmd`):** Stores key names, a 256-bucket `HASH_TABLE_NODE` table and NUL-terminated message strings (UTF-8 or code page 932). Hashes, flags, links and buffer sizes are recomputed automatically when keys or strings are edited.
+- **`rGUIMessage` (`.gmd`):** Stores key names, a 256-bucket `HASH_TABLE_NODE` table and NUL-terminated message strings (UTF-8 or code page 932). The writer recomputes hashes, flags, links and buffer sizes automatically when you edit keys or strings.
 
 ## Exporting, importing and editing
 
@@ -75,7 +75,7 @@ ddon-client-explorer event export st0120ev045 --stage --audio -o work\events\st0
 
 - **Objects -> Dialogs & Details pane (`Alt+D`):** Lists NPC dialogue groups (`ui\00_message\npc\base\nNNNN`) and displays a searchable `.gmd` dialogue reader (**Search dialogue:** input, **Clear**, **Copy** per message, **Open Conversation Graph** and **Show NPC in 3D**).
 - **Objects -> Scenarios:** Lists `rScenario` (`.sce`) files and opens the conversation graph automatically in **Inspector**.
-- **2D pan/zoom node-graph viewer (`Alt+I`):** Renders `.fsm`, `.sce` and `.pqt` graphs with drag-to-pan, scroll-to-zoom, **Find node** search (**Clear**, **Prev Match**, **Next Match**), **Center Selected**, **Fit**, **1:1**, `-` / `+` zoom buttons, and a **Messages (.gmd)** selector (with `[msg #N]` fallback when no `.gmd` is chosen). The right-hand detail panel lists node metadata, **Actions** or **Dialogue Text**, clickable **Outgoing Transitions (`-> ...`)** and **Incoming Transitions (`<- ...`)** jump buttons, and a filtered node directory.
+- **2D pan-and-zoom node-graph viewer (`Alt+I`):** Renders `.fsm`, `.sce` and `.pqt` graphs with drag-to-pan, scroll-to-zoom, **Find node** search (**Clear**, **Prev Match**, **Next Match**), **Center Selected**, **Fit**, **1:1**, `-` / `+` zoom buttons, and a **Messages (.gmd)** selector (with `[msg #N]` fallback when no `.gmd` is chosen). The right-hand detail panel lists node metadata, **Actions** or **Dialogue Text**, clickable **Outgoing Transitions (`-> ...`)** and **Incoming Transitions (`<- ...`)** jump buttons, and a filtered node directory.
 
 ## Limits and further reading
 
