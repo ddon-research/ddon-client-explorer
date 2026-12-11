@@ -1,6 +1,6 @@
 # Features
 
-This section covers one capability of `ddon-client-explorer` per page: reading and writing client files, resolving dependencies, exporting and importing editable formats, visualising 2D, 3D and node-graph assets, playing back audio, effects and cutscenes, and checking mods before they reach the client's [archives](../../reference/glossary.md#archive).
+This section covers one capability of `ddon-client-explorer` per page: reading and writing client files, resolving dependencies, exporting and importing editable formats, visualising 2D, 3D and node-graph assets, playing back audio, effects and cutscenes, and checking mods before they reach the client's [archives](../../reference/glossary.md#archive). Every page outlines both **GUI mode** (with a clickable pan-and-zoom window screenshot) and **CLI mode** workflows.
 
 | Feature | Client formats and classes | What the page covers | Related guides |
 | --- | --- | --- | --- |

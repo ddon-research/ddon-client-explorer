@@ -48,8 +48,8 @@
 - [x] T026 Extend `specs/038-docs-overhaul/{spec.md,plan.md,tasks.md}` for Phase 6
 - [x] T027 Implement headless `wgpu` + `egui` offscreen screenshot capture harness in `crates/ddon-gui/tests/window/doc_shots.rs` (wired into `main.rs`)
 - [x] T028 Capture and visually inspect all 16 real client screenshots under `docs/images/features/<slug>.png` and verify `cargo xtask lint`
-- [ ] T029 [P] [US2] Add screenshots and explicit **GUI mode** / **CLI mode** outlines to `docs/manual/features/{archives-and-containers,documents-tables-and-text,shaders,modding-and-editing}.md` (`feat/docs-modes-core`)
-- [ ] T030 [P] [US2] Add screenshots and explicit **GUI mode** / **CLI mode** outlines to `docs/manual/features/{models-and-materials,textures-and-icons,fonts,motions-and-cameras}.md` (`feat/docs-modes-3d`)
-- [ ] T031 [P] [US2] Add screenshots and explicit **GUI mode** / **CLI mode** outlines to `docs/manual/features/{collisions-and-navmeshes,stages-and-layouts,maps-and-markers,npcs-enemies-and-items}.md` (`feat/docs-modes-world`)
-- [ ] T032 [P] [US2] Add screenshots and explicit **GUI mode** / **CLI mode** outlines to `docs/manual/features/{sound-and-music,gui-screens,visual-effects,events-cutscenes-and-dialogue}.md` (`feat/docs-modes-media`)
-- [ ] T033 Merge all 4 branches, update `docs/manual/features/index.md` & `docs/about/writing.md`, run `cargo xtask site`, `zensical build --strict --clean`, and `cargo xtask check`, commit signed `main`, push, and verify GitHub Actions `docs` + `CI` deploy
+- [x] T029 [P] [US2] Add screenshots and explicit **GUI mode** / **CLI mode** outlines to `docs/manual/features/{archives-and-containers,documents-tables-and-text,shaders,modding-and-editing}.md` (`feat/docs-modes-core`)
+- [x] T030 [P] [US2] Add screenshots and explicit **GUI mode** / **CLI mode** outlines to `docs/manual/features/{models-and-materials,textures-and-icons,fonts,motions-and-cameras}.md` (`feat/docs-modes-3d`)
+- [x] T031 [P] [US2] Add screenshots and explicit **GUI mode** / **CLI mode** outlines to `docs/manual/features/{collisions-and-navmeshes,stages-and-layouts,maps-and-markers,npcs-enemies-and-items}.md` (`feat/docs-modes-world`)
+- [x] T032 [P] [US2] Add screenshots and explicit **GUI mode** / **CLI mode** outlines to `docs/manual/features/{sound-and-music,gui-screens,visual-effects,events-cutscenes-and-dialogue}.md` (`feat/docs-modes-media`)
+- [x] T033 Merge all 4 branches, update `docs/manual/features/index.md` & `docs/about/writing.md`, run `cargo xtask site`, `zensical build --strict --clean`, and `cargo xtask check`, commit signed `main`, push, and verify GitHub Actions `docs` + `CI` deploy

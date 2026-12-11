@@ -40,10 +40,11 @@ Each architecture diagram is a draw.io drawing: a `.drawio` source in `docs/diag
 - Clicking any picture, SVG diagram or Mermaid diagram opens it in a pan-and-zoom lightbox (`docs/javascripts/zoom.js` and `docs/stylesheets/zoom.css`); double-clicking resets the fit.
 - `bash tools/docs/check.sh --export` exports each changed draw.io diagram with draw.io Desktop and stamps it with its source's hash; the check refuses an export that does not match its source.
 
-## Layout and tables
+## Layout, screenshots and tables
 
 - Wide tables, code blocks and diagrams expand to fill the column (up to 96% of the window via `docs/stylesheets/width.css`), while running prose keeps a comfortable reading width of at most 45rem.
 - Standard Markdown data tables are sortable by column header (`docs/javascripts/tablesort.js`).
+- Feature screenshots live under `docs/images/features/` as PNG files captured from the live window and open in the same GLightbox pan-and-zoom viewer (`docs/javascripts/zoom.js` and `docs/stylesheets/zoom.css`).
 
 ## Form
 
