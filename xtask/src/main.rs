@@ -522,8 +522,10 @@ fn public_api(root: &Path, mode: Mode) -> Result<()> {
 /// unifies) and `cargo hakari manage-deps --dry-run` (the crates it serves depend on it). A failure names
 /// the command that fixes it.
 fn hakari(root: &Path) -> Result<()> {
-    cargo(root, &["hakari", "verify"])
-        .context("the workspace-hack is out of date: run `cargo hakari generate`")?;
+    cargo(root, &["hakari", "verify"]).context(
+        "the workspace-hack is out of date (`cargo hakari generate`), or cargo-hakari is not \
+             installed (`cargo install --locked cargo-hakari`)",
+    )?;
     cargo(root, &["hakari", "manage-deps", "--dry-run"])
         .context("a crate does not depend on the workspace-hack: run `cargo hakari manage-deps`")
 }
@@ -648,7 +650,7 @@ fn tool(root: &Path, program: &str, args: &[&str], client: ClientEnv) -> Result<
     if !status.success() {
         // A cargo subcommand that is not installed fails here too (`no such command`).
         bail!(
-            "`{program} {}` failed ({status}); the tools: cargo-deny, cargo-llvm-cov, ast-grep",
+            "`{program} {}` failed ({status}); the tools: cargo-deny, cargo-llvm-cov, ast-grep, cargo-hakari",
             args.join(" ")
         );
     }
