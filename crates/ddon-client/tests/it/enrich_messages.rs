@@ -628,19 +628,27 @@ fn a_skill_s_description_and_command_follow_its_name(
     let enrichment = enricher.enrich_file(class, Some(file), &records, "data");
     let name = enrichment.named.get(&format!("data[0].{field}"));
     let command = enrichment.named.get(&format!("data[0].{field}.command"));
-    match expected {
-        Some((description, text)) => {
-            let name = name.expect("the skill's name");
-            assert_eq!(name.description, Some(Text::from(description)));
-            let command = command.expect("the skill's command");
-            assert_eq!(command.kind, NameKind::Command);
-            assert_eq!(command.name, Text::from(text));
-            assert_eq!(command.japanese.as_deref(), Some("ボタンを押す"));
-            assert_eq!(command.english.as_deref(), Some("Press the button"));
-        }
-        None => {
-            assert_eq!(name.map(|name| &name.description), Some(&None));
-            assert_eq!(command, None);
-        }
-    }
+    let found = (
+        name.map(|name| name.description.clone()),
+        command.map(|command| {
+            (
+                command.kind,
+                command.name.clone(),
+                command.japanese.clone(),
+                command.english.clone(),
+            )
+        }),
+    );
+    let wanted = expected.map_or((Some(None), None), |(description, text)| {
+        (
+            Some(Some(Text::from(description))),
+            Some((
+                NameKind::Command,
+                Text::from(text),
+                Some("ボタンを押す".to_owned()),
+                Some("Press the button".to_owned()),
+            )),
+        )
+    });
+    assert_eq!(found, wanted);
 }
