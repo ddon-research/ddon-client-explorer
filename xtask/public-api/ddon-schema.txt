@@ -1624,6 +1624,10 @@ pub type ddon_schema::deform_weight_map::HalfRow = ddon_schema::tbl2::types::Arr
 pub type ddon_schema::deform_weight_map::HalfTexel = ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F16, 4>
 pub mod ddon_schema::document
 pub enum ddon_schema::document::DocumentError
+pub ddon_schema::document::DocumentError::Collision
+pub ddon_schema::document::DocumentError::Collision::field: alloc::string::String
+pub ddon_schema::document::DocumentError::Collision::place: alloc::string::String
+pub ddon_schema::document::DocumentError::Enriched
 pub ddon_schema::document::DocumentError::Family
 pub ddon_schema::document::DocumentError::Family::class: alloc::string::String
 pub ddon_schema::document::DocumentError::Family::data: &'static str
@@ -1638,12 +1642,20 @@ pub ddon_schema::document::DocumentError::PixelsRead::error: core::io::error::Er
 pub ddon_schema::document::DocumentError::PixelsRead::file: alloc::string::String
 pub ddon_schema::document::DocumentError::Schema(ddon_schema_api::Error)
 pub ddon_schema::document::DocumentError::UnknownClass(alloc::string::String)
+pub ddon_schema::document::DocumentError::Unplaced(alloc::string::String)
 pub ddon_schema::document::DocumentError::Yaml(alloc::string::String)
+pub enum ddon_schema::document::Placement
+pub ddon_schema::document::Placement::Inline
+pub ddon_schema::document::Placement::Keyed
 pub enum ddon_schema::document::Plain
 impl ddon_schema::document::Enrich for ddon_schema::document::Plain
 pub type ddon_schema::document::Plain::Named = ddon_schema::document::Plain
 pub type ddon_schema::document::Plain::Unnamed = ddon_schema::document::Plain
 pub fn ddon_schema::document::Plain::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<Self, Self>
+pub fn ddon_schema::document::Plain::placement(&self) -> ddon_schema::document::Placement
+impl ddon_schema::document::Inline for ddon_schema::document::Plain
+pub fn ddon_schema::document::Plain::anchor<'p>(&self, &'p str) -> &'p str
+pub fn ddon_schema::document::Plain::fields(&self, &str) -> alloc::vec::Vec<(alloc::string::String, serde_json::value::Value)>
 pub enum ddon_schema::document::TextForm
 pub ddon_schema::document::TextForm::Json
 pub ddon_schema::document::TextForm::Yaml
@@ -1672,13 +1684,21 @@ impl<E> core::default::Default for ddon_schema::document::Views<'_, E>
 pub fn ddon_schema::document::Views<'_, E>::default() -> Self
 impl<E> core::marker::Copy for ddon_schema::document::Views<'_, E>
 pub trait ddon_schema::document::Enrich
-pub type ddon_schema::document::Enrich::Named: serde_core::ser::Serialize + schemars::JsonSchema
+pub type ddon_schema::document::Enrich::Named: serde_core::ser::Serialize + schemars::JsonSchema + ddon_schema::document::Inline
 pub type ddon_schema::document::Enrich::Unnamed
 pub fn ddon_schema::document::Enrich::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<Self::Named, Self::Unnamed>
+pub fn ddon_schema::document::Enrich::placement(&self) -> ddon_schema::document::Placement
 impl ddon_schema::document::Enrich for ddon_schema::document::Plain
 pub type ddon_schema::document::Plain::Named = ddon_schema::document::Plain
 pub type ddon_schema::document::Plain::Unnamed = ddon_schema::document::Plain
 pub fn ddon_schema::document::Plain::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<Self, Self>
+pub fn ddon_schema::document::Plain::placement(&self) -> ddon_schema::document::Placement
+pub trait ddon_schema::document::Inline
+pub fn ddon_schema::document::Inline::anchor<'p>(&self, &'p str) -> &'p str
+pub fn ddon_schema::document::Inline::fields(&self, &str) -> alloc::vec::Vec<(alloc::string::String, serde_json::value::Value)>
+impl ddon_schema::document::Inline for ddon_schema::document::Plain
+pub fn ddon_schema::document::Plain::anchor<'p>(&self, &'p str) -> &'p str
+pub fn ddon_schema::document::Plain::fields(&self, &str) -> alloc::vec::Vec<(alloc::string::String, serde_json::value::Value)>
 pub fn ddon_schema::document::export(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str) -> core::result::Result<ddon_schema::document::Exported, ddon_schema::document::DocumentError>
 pub fn ddon_schema::document::export_named(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str, core::option::Option<&ddon_schema::shader::Effect>) -> core::result::Result<ddon_schema::document::Exported, ddon_schema::document::DocumentError>
 pub fn ddon_schema::document::export_viewed<E: ddon_schema::document::Enrich>(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::build::ClientBuild, ddon_schema::document::TextForm, &str, &ddon_schema::document::Views<'_, E>) -> core::result::Result<ddon_schema::document::Exported<<E as ddon_schema::document::Enrich>::Unnamed>, ddon_schema::document::DocumentError>

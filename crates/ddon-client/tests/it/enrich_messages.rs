@@ -105,6 +105,14 @@ fn beside(gmd: &str) -> Named {
     message(gmd, 1, None, gmd)
 }
 
+/// The enumerators of a flag set's bits.
+fn flags(enumeration: &str, name: &str) -> Named {
+    Named {
+        kind: NameKind::Flags,
+        ..enumerator(enumeration, name)
+    }
+}
+
 fn enumerator(enumeration: &str, name: &str) -> Named {
     Named {
         kind: NameKind::Enum,
@@ -441,7 +449,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "flag",
     0,
     None,
-    Ok(enumerator("cEventParam::EVENT_FLAG", "FLAG_NONE"))
+    Ok(flags("cEventParam::EVENT_FLAG", "FLAG_NONE"))
 )]
 #[case::event_flags_one_bit(
     "rEventParam",
@@ -449,7 +457,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "flag",
     1,
     None,
-    Ok(enumerator("cEventParam::EVENT_FLAG", "FLAG_LIGHT1"))
+    Ok(flags("cEventParam::EVENT_FLAG", "FLAG_LIGHT1"))
 )]
 #[case::event_flags_many_bits(
     "rEventParam",
@@ -457,7 +465,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "flag",
     20,
     None,
-    Ok(enumerator("cEventParam::EVENT_FLAG", "FLAG_NO_FSM_SDL / FLAG_CHG_SUB_MIXER"))
+    Ok(flags("cEventParam::EVENT_FLAG", "FLAG_NO_FSM_SDL / FLAG_CHG_SUB_MIXER"))
 )]
 #[case::event_flags_unknown_bit(
     "rEventParam",
@@ -465,7 +473,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "flag",
     129,
     None,
-    Err(NameKind::Enum)
+    Err(NameKind::Flags)
 )]
 #[case::event_flags_negative(
     "rEventParam",
@@ -473,7 +481,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "flag",
     -1,
     None,
-    Err(NameKind::Enum)
+    Err(NameKind::Flags)
 )]
 #[case::enemy_categories_empty(
     "rEmBaseInfoSv",
@@ -481,7 +489,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "em_category",
     0,
     None,
-    Err(NameKind::Enum)
+    Err(NameKind::Flags)
 )]
 #[case::enemy_categories_aliased_bit(
     "rEmBaseInfoSv",
@@ -489,7 +497,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "em_category",
     2,
     None,
-    Ok(enumerator("nEnemy::ENEMY_CATEGORY", "EM_CATEGORY_INIT / EM_CATEGORY_DEMI_HUMAN"))
+    Ok(flags("nEnemy::ENEMY_CATEGORY", "EM_CATEGORY_INIT / EM_CATEGORY_DEMI_HUMAN"))
 )]
 #[case::enemy_categories_many_bits(
     "rEmBaseInfoSv",
@@ -497,7 +505,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "em_category",
     (1 << 2) | (1 << 14),
     None,
-    Ok(enumerator("nEnemy::ENEMY_CATEGORY", "EM_CATEGORY_BEAST / EM_CATEGORY_DRAGON"))
+    Ok(flags("nEnemy::ENEMY_CATEGORY", "EM_CATEGORY_BEAST / EM_CATEGORY_DRAGON"))
 )]
 #[case::enemy_categories_unknown_bit(
     "rEmBaseInfoSv",
@@ -505,7 +513,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "em_category",
     (1 << 2) | (1 << 20),
     None,
-    Err(NameKind::Enum)
+    Err(NameKind::Flags)
 )]
 #[case::enemy_categories_negative(
     "rEmBaseInfoSv",
@@ -513,7 +521,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "em_category",
     -1,
     None,
-    Err(NameKind::Enum)
+    Err(NameKind::Flags)
 )]
 fn each_message_and_enum_value_is_named(
     #[case] class: &str,

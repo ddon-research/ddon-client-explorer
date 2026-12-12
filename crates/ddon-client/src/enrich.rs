@@ -18,6 +18,8 @@
 mod elf_enums;
 mod enum_lookup;
 mod enum_rules;
+#[cfg(feature = "document")]
+mod inline;
 #[rustfmt::skip]
 mod enums;
 mod rules;
@@ -89,6 +91,8 @@ pub enum NameKind {
     Message,
     /// A value of an enum the field is declared as: the enumerator of that value.
     Enum,
+    /// A set of flags an enum names: the enumerator of each flag set.
+    Flags,
     /// A resource a `cResPath` names (`mrModel`, `mEfcColorZone`, …): its class, by the id's
     /// high word, and its path and document, by the archive entry whose resource key the id is.
     Resource,
@@ -113,6 +117,7 @@ impl NameKind {
             Self::Land => "land",
             Self::Message => "message",
             Self::Enum => "enum",
+            Self::Flags => "flags",
             Self::Resource => "resource",
         }
     }
@@ -375,7 +380,8 @@ impl Lookup {
         match self {
             Self::Kind(kind) => kind,
             Self::Message(_) => NameKind::Message,
-            Self::Enum(_) | Self::Flags(_, _) => NameKind::Enum,
+            Self::Enum(_) => NameKind::Enum,
+            Self::Flags(_, _) => NameKind::Flags,
             Self::Resource => NameKind::Resource,
         }
     }
@@ -434,6 +440,9 @@ pub struct Enricher<R> {
     resources: Option<Resources>,
     tables: Mutex<HashMap<Table, Cell<HashMap<u32, u32>>>>,
     gmds: Mutex<HashMap<String, Cell<Gmd>>>,
+    /// Where a document's names go.
+    #[cfg(feature = "document")]
+    placement: crate::document::Placement,
 }
 
 impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
@@ -446,7 +455,17 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             resources: None,
             tables: Mutex::new(HashMap::new()),
             gmds: Mutex::new(HashMap::new()),
+            #[cfg(feature = "document")]
+            placement: crate::document::Placement::Keyed,
         }
+    }
+
+    /// The enricher placing a document's names as `placement` says.
+    #[cfg(feature = "document")]
+    #[must_use]
+    pub const fn with_placement(mut self, placement: crate::document::Placement) -> Self {
+        self.placement = placement;
+        self
     }
 
     /// The enricher naming each `cResPath`'s resource through `resources`; without them, those
@@ -630,7 +649,9 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             NameKind::Land => (LAND_NAMES.to_owned(), At::Index(value.checked_sub(1)?)),
             // A message, an enum value or a resource is looked up by its rule, never by its kind
             // alone.
-            NameKind::Message | NameKind::Enum | NameKind::Resource => return None,
+            NameKind::Message | NameKind::Enum | NameKind::Flags | NameKind::Resource => {
+                return None;
+            }
         })
     }
 
@@ -723,6 +744,10 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
 impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> crate::document::Enrich for Enricher<R> {
     type Named = Named;
     type Unnamed = Unnamed;
+
+    fn placement(&self) -> crate::document::Placement {
+        self.placement
+    }
 
     fn enrich<T: Serialize + ?Sized>(
         &self,

@@ -12,12 +12,12 @@ fn find_enum(enumeration: &str) -> Option<&'static [(i64, &'static str)]> {
         .map(|&(_, enumerators)| enumerators)
 }
 
-fn enum_named(enumeration: &str, names: &[&str]) -> Option<Named> {
+fn enum_named(kind: NameKind, enumeration: &str, names: &[&str]) -> Option<Named> {
     if names.is_empty() {
         return None;
     }
     Some(Named {
-        kind: NameKind::Enum,
+        kind,
         name: Text::Utf8(names.join(" / ")),
         gmd: None,
         message: None,
@@ -40,7 +40,7 @@ pub(super) fn enumerator(enumeration: &str, value: i128) -> Option<Named> {
         .filter(|(number, _)| i128::from(*number) == value)
         .map(|&(_, name)| name)
         .collect();
-    enum_named(enumeration, &names)
+    enum_named(NameKind::Enum, enumeration, &names)
 }
 
 /// Each set bit of `value` named by `enumeration` (`Bits::Mask` tests the enumerator's value
@@ -78,5 +78,5 @@ pub(super) fn flags(enumeration: &str, bits: Bits, value: i128) -> Option<Named>
             return None;
         }
     }
-    enum_named(enumeration, &names)
+    enum_named(NameKind::Flags, enumeration, &names)
 }

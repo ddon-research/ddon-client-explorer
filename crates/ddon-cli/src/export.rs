@@ -8,11 +8,12 @@
 //! `export --enrich <client folder> [--translation <csv>]` also names each document's stage
 //! numbers, its quest, item, NPC, enemy, job, area, spot and land ids and its message indices
 //! from that folder's files, and its enum values by their enumerators
-//! ([`ddon_client::enrich`]), and each `cResPath`'s resource by the entry of that folder's
-//! archives that has its id, with its class and the document an export of the folder writes for
-//! the entry's file beside its archive, in the document's `enriched` section, and reports how many
-//! it named and each value no file, enum or archive names. A document whose message file is named
-//! after its own file is named only when its file is in that folder.
+//! ([`ddon_client::enrich`]), and each `cResPath`'s resource by the path of the entry of that
+//! folder's archives that has its id, and reports how many it named and each value no file, enum
+//! or archive names. A document whose message file is named after its own file is named only
+//! when its file is in that folder. Each name is a field beside the value it names, in the same
+//! record (`category: 1, category_name: "CATEGORY_USE_ITEM"`), each `null` field is left out and
+//! `enriched: true` marks the document: it is for reading, and `import` and `check` refuse it.
 
 use crate::Failure;
 use crate::document::{self, ClientEnricher, ClientReader, TextForm, Views};
@@ -22,6 +23,7 @@ use clap::Args;
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
+use ddon_client::document::Placement;
 use ddon_client::dti;
 use ddon_client::enrich::{Enricher, NameKind, ResourceFile, Resources, Translation, Unnamed};
 use ddon_client::shader::Shader;
@@ -55,8 +57,9 @@ pub(crate) struct ExportArgs {
     effect: Option<PathBuf>,
     /// A client folder (its `rom`) whose tables and message files name each document's stage
     /// numbers, its quest, item, NPC, enemy, job, area, spot and land ids and its message
-    /// indices, in its `enriched` section, with its enum values' enumerators and the resources
-    /// its `cResPath`s name in the folder's archives.
+    /// indices, with its enum values' enumerators and the resources its `cResPath`s name in the
+    /// folder's archives, each beside its value; the document is for reading, and does not
+    /// import.
     #[arg(long, visible_alias = "client")]
     enrich: Option<PathBuf>,
     /// A translation's CSV whose Japanese and English text go beside each name.
@@ -200,7 +203,9 @@ fn enricher(
     let resources = resources(folder, form, build, cache_mode);
     let folder = folder.to_path_buf();
     let read: ClientReader = Box::new(move |path| std::fs::read(folder.join(path)).ok());
-    Ok(Enricher::new(read, translation).with_resources(resources))
+    Ok(Enricher::new(read, translation)
+        .with_resources(resources)
+        .with_placement(Placement::Inline))
 }
 
 /// The resources of `folder`'s archives by resource key, through the index of every archive

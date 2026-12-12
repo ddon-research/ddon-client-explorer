@@ -100,7 +100,6 @@ fn a_quest_s_texts_are_named_by_its_own_message_file(
         &std::fs::read(out.join("q00000015_00.qtd.json")).expect("the document"),
     )
     .expect("JSON");
-    let name =
-        document["enriched"]["data.class.quest_text.V2.texts[0].msg_gmd_idx"]["name"].as_str();
-    assert_eq!(name, expected, "{}", document["enriched"]);
+    let record = &document["data"]["class"]["quest_text"]["V2"]["texts"][0];
+    assert_eq!(record["msg_gmd_idx_text"].as_str(), expected, "{record}");
 }

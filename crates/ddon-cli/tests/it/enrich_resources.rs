@@ -1,6 +1,6 @@
 //! `export --enrich` through the CLI's `run`: an object parameter table's `cResPath`s are named
-//! by the entries of the client folder's archives, each with its class and its document beside
-//! the archive, and an id no archive entry has is reported unnamed.
+//! by the entries of the client folder's archives, each by its path beside its id, and an id no
+//! archive entry has is reported unnamed.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -64,15 +64,11 @@ fn om_params(models: &[ResPathId]) -> Vec<u8> {
 }
 
 #[rstest]
-#[case::a_model_the_archives_hold(
-    HELD,
-    Some("obj/om/om/om0001/model/om0001.mod.json"),
-    "enriched\t1\n"
-)]
+#[case::a_model_the_archives_hold(HELD, Some(HELD), "enriched\t1\n")]
 #[case::a_model_no_archive_holds(NOT_HELD, None, "enriched\t0\nunnamed\tresource\t")]
 fn an_object_s_resources_are_named_by_the_archives(
     #[case] model: &str,
-    #[case] document: Option<&str>,
+    #[case] path: Option<&str>,
     #[case] report: &str,
 ) {
     let root = TempDir::new().expect("a temporary folder");
@@ -112,15 +108,6 @@ fn an_object_s_resources_are_named_by_the_archives(
     let exported: Value =
         serde_json::from_slice(&std::fs::read(out.join("pmparam.omp.json")).expect("the document"))
             .expect("JSON");
-    let named = &exported["enriched"]["data.class.om_param_table.V56.records[0].model"];
-    assert_eq!(
-        named["document"].as_str(),
-        document,
-        "{}",
-        exported["enriched"]
-    );
-    if document.is_some() {
-        assert_eq!(named["class"].as_str(), Some("rModel"));
-        assert_eq!(named["name"].as_str(), Some(HELD));
-    }
+    let record = &exported["data"]["class"]["om_param_table"]["V56"]["records"][0];
+    assert_eq!(record["model_path"].as_str(), path, "{record}");
 }

@@ -78,8 +78,8 @@ ddon-client-explorer import work\docs\ef_fire.efl.json -o work\rebuilt
 | `export <in…>` | `--to json\|yaml` | Output [document](../../reference/glossary.md#document) format |
 | `export <in…>` | `-o, --out <dir>` | Destination folder; recursive input folders keep their relative paths |
 | `export <in…>` | `--layout pc\|ps4` | Binary layout of input files (default `pc`) |
-| `export <in…>` | `--enrich <rom>` | Resolve `cResPath` resource references and enum names into an ignored `enriched` section (alias `--client`) |
-| `export <in…>` | `--translation <csv>` / `--no-cache` / `--rescan` | Add translation CSV text to `enriched`, bypass the index cache, or rescan archives |
+| `export <in…>` | `--enrich <rom>` | Write `cResPath` resource paths and enum names beside their values, in a document for reading (alias `--client`) |
+| `export <in…>` | `--translation <csv>` / `--no-cache` / `--rescan` | Add translation CSV text beside each name, bypass the index cache, or rescan archives |
 | `check <in…>` | `--layout pc\|ps4` | Validate edited documents in memory against writer rules; defaults to each document's layout |
 | `import <in…>` | `-o, --out <dir>` | Destination folder for rebuilt `.efl`, `.epv`, `.ean`, `.e2d` or `.efs` files |
 | `import <in…>` | `--layout pc\|ps4` | Override the layout recorded in the document |

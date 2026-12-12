@@ -112,7 +112,10 @@ pub fn error_from_document(error: &DocumentError) -> ValidationError {
             let pointer = extract_located_pointer(&message);
             ValidationError { pointer, message }
         }
-        DocumentError::Schema(_) => ValidationError {
+        DocumentError::Schema(_)
+        | DocumentError::Collision { .. }
+        | DocumentError::Unplaced(_)
+        | DocumentError::Enriched => ValidationError {
             pointer: None,
             message,
         },

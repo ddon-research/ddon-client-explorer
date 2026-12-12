@@ -15,13 +15,13 @@
 
 ## Parsing, resolution and round-trip rules
 
-The diagram below traces how a binary client file becomes an enriched document or spreadsheet row, passes through validation, and returns to binary form. Solid arrows show conversion and validation steps across the document contract; the dashed arrow shows optional [enrichment](../../reference/glossary.md#enrichment) from client tables and translations; node colours mark binary/document data (amber), conversion steps (blue), GUI/text editing (green), client tables and translations (teal), and validation checks (purple).
+The diagram below traces how a binary client file becomes a document or spreadsheet row, passes through validation, and returns to binary form. Solid arrows show conversion and validation steps across the document contract; the dashed arrow shows optional [enrichment](../../reference/glossary.md#enrichment) from client tables and translations; node colours mark binary/document data (amber), conversion steps (blue), GUI/text editing (green), client tables and translations (teal), and validation checks (purple).
 
 ```mermaid
 flowchart LR
     Bin["Binary client file<br/>(pc or ps4)"]:::data --> Export["export<br/>(--to json|yaml)"]:::framework
     Client["Client tables &<br/>translation CSV"]:::external -. "--enrich" .-> Export
-    Export --> Doc["Document + optional<br/>enriched section"]:::data
+    Export --> Doc["Document, or with --enrich<br/>a readable one"]:::data
     Doc --> Edit["Text editor /<br/>GUI Text or Table"]:::application
     Edit --> Check["check / Validate<br/>(schema + load findings)"]:::foundation
     Check --> Import["import<br/>(--layout pc|ps4)"]:::framework
@@ -41,11 +41,38 @@ Not every binary region of a class has named scalar fields. `fields --edits` pri
 - **[`by-files`](../../reference/glossary.md#by-files):** bytes preserved only for files holding values that the readable schema form cannot express; files without kept bytes are editable.
 - **[`opaque`](../../reference/glossary.md#opaque-field):** bytes preserved verbatim with no named schema or interchange importer; classes with opaque fields report `no` in the `Editable` column, though their named fields can still be modified.
 
-When `export` runs with `--enrich <client>` (either `nativePC` or `rom`), the explorer reads the client's tables, message files, and archive index to write an `enriched` section alongside `data` (ignored by `import`). Enrichment resolves:
+When `export` runs with `--enrich <client>` (either `nativePC` or `rom`), the explorer reads the client's tables, message files, and archive index and writes a document for reading: each name is a field beside the value it names, in the same record, and each field whose value is `null` is left out (an absent field reads as `null`). An item of `base/etc/itemlist.ipa.json`:
 
-- **Named game IDs:** stage, quest, item, NPC, enemy, enemy group, named enemy, job, area, stage-area, field area, spot, and land IDs, plus message indices (`mMsgIndex`, `mGmdIdx`).
-- **Enums and `cResPath` targets:** enum integer values mapped to their enumerators, and `cResPath` references resolved to their resource class, archive entry path, and relative document path.
-- **Translations and caching:** `--translation <csv>` attaches Japanese and English translation text beside each resolved name, while `--no-cache` and `--rescan` control the shared archive index cache used to resolve `cResPath` targets.
+```json
+{
+  "item_id": 34,
+  "item_id_name": "Healing Potion",
+  "item_id_description": "Recovers a portion of the user's health.",
+  "name_id": 0,
+  "name_id_text": "Healing Potion",
+  "flag": 5,
+  "flag_names": ["FLAG_TYPE_SELL", "FLAG_TYPE_UNUSE_LOBBY"],
+  "category": 1,
+  "category_name": "CATEGORY_USE_ITEM",
+  "params": [{ "kind_type": 1, "kind_type_name": "HP_RECOVER", "param1": 200, "param2": 0, "param3": 0 }],
+  "vs_enemy": []
+}
+```
+
+Each raw value stays; the field beside it is named after it:
+
+| Value | Field beside it | Holds |
+| --- | --- | --- |
+| an enum value | `<field>_name` | its enumerator |
+| a set of flags | `<field>_names` | each set flag's enumerator, as a list |
+| a message index or key (`mMsgIndex`, `mGmdIdx`) | `<field>_text` | the message's text |
+| a stage, quest, item, NPC, enemy, enemy group, named enemy, job, area, field area, spot or land ID | `<field>_name` | its name |
+| a stage number | `<field>_area_name` | its area's name |
+| a `cResPath` | `<field>_path` | the resource's path in the archives |
+
+An item's and an achievement's name also write `<field>_description`. With `--translation <csv>`, a name's Japanese and English text follow it as `<name field>_japanese` and `<name field>_english`. A number in a list is named by a list beside the list, one entry per element and `null` for an element without a name. `--no-cache` and `--rescan` control the shared archive index cache used to find `cResPath` targets.
+
+The document is marked `"enriched": true` and is for reading only: `import` and `check` refuse it, naming `--enrich`. To edit a file, export it without `--enrich`; that document imports back byte for byte.
 
 ## GUI mode
 
@@ -99,5 +126,5 @@ Unlike asset-specific exporters such as `texture` or `model export`, `export`, `
 ## Limits and further reading
 
 - **Table** inline editing modifies scalar and string fields backed by JSON pointers; composite array/struct cells are read-only and edited in **Text**.
-- `export --enrich` writes the `enriched` section only for inspection; `import` ignores `enriched`, so editing enriched names does not alter binary output.
+- A document exported with `--enrich` is for reading: `import` and `check` refuse it. Export the file without `--enrich` to edit it.
 - See [Check which classes can be edited](../how-to/check-editable-classes.md), [Commands](../reference/commands.md#modding), and [The window](../reference/window.md#the-panes).

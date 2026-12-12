@@ -23,6 +23,14 @@ impl Serialize for Record {
     }
 }
 
+/// The enumerators of a flag set's bits.
+fn flags(enumeration: &str, name: &str) -> Named {
+    Named {
+        kind: NameKind::Flags,
+        ..enumerator(enumeration, name)
+    }
+}
+
 fn enumerator(enumeration: &str, name: &str) -> Named {
     Named {
         kind: NameKind::Enum,
@@ -174,7 +182,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "CShotReqInfo2",
     "data_elems_0_shot_flag",
     6,
-    Ok(enumerator(
+    Ok(flags(
         "cShotReqInfo2::SHOT_REQ_TYPE",
         "SHOT_REQ_TYPE_DEFAULT / SHOT_REQ_TYPE_FURY"
     ))
@@ -184,7 +192,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "CShotReqInfo2",
     "data_elems_1_shot_flag",
     0,
-    Err(NameKind::Enum)
+    Err(NameKind::Flags)
 )]
 #[case::shot_req_info2_element(
     "rShotReqInfo2",
@@ -201,7 +209,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "CKeyCustomParam",
     "kbm_flags",
     17,
-    Ok(enumerator(
+    Ok(flags(
         "cKeyCustomParam::KBM_FLAG_BIT",
         "KBM_FLAG_BIT_VALID_KEY / KBM_FLAG_BIT_CTRL"
     ))
@@ -211,7 +219,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "CKeyCustomParam",
     "pad_flags",
     9,
-    Ok(enumerator(
+    Ok(flags(
         "cKeyCustomParam::PAD_FLAG_BIT",
         "PAD_FLAG_BIT_VALID_PAD / PAD_FLAG_BIT_LB"
     ))
@@ -263,14 +271,14 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "ItemParam",
     "is_use_job",
     (1 << 1) | (1 << 5),
-    Ok(enumerator("nHuman::JOB_ENUM", "JOB_ID_TOP / JOB_ID_01 / JOB_ID_05"))
+    Ok(flags("nHuman::JOB_ENUM", "JOB_ID_TOP / JOB_ID_01 / JOB_ID_05"))
 )]
 #[case::item_flag(
     "rItemList",
     "ItemParam",
     "flag",
     5,
-    Ok(enumerator(
+    Ok(flags(
         "rItemList::rItemParam::FLAG_TYPE",
         "FLAG_TYPE_SELL / FLAG_TYPE_UNUSE_LOBBY"
     ))
@@ -331,14 +339,14 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
     "Info",
     "sce_load_flag",
     5,
-    Ok(enumerator("rStageInfo::LOAD_FLAG", "LOAD_FLAG_SCE_DOOR / LOAD_FLAG_TREE"))
+    Ok(flags("rStageInfo::LOAD_FLAG", "LOAD_FLAG_SCE_DOOR / LOAD_FLAG_TREE"))
 )]
 #[case::ai_pawn_act_switch_type_flag(
     "rAIPawnActNoSwitch",
     "CAIPawnActNoSwitch",
     "type_flag",
     10,
-    Ok(enumerator(
+    Ok(flags(
         "PW_ACT_SW_TYPE",
         "PW_ACT_SW_TYPE_MOVE_RUN / PW_ACT_SW_TYPE_PAY_WEAPON"
     ))
@@ -399,9 +407,9 @@ impl Serialize for OrderedMap<'_> {
         ("$raw", json!({"type": 6, "count": 1, "bytes": [2, 0, 0, 0]})),
     ],
     &[
-        ("data.mBootType", "SCENARIO_BOOT_ENUM", "SCENARIO_BOOT_BTN"),
-        ("data.mPriority", "SCENARIO_PRIO_ENUM", "SCENARIO_PRIO_04_DEF"),
-        ("data.mTaskType", "SCENARIO_TASK_ENUM", "SCENARIO_TASK_FSM"),
+        ("data.mBootType", NameKind::Enum, "SCENARIO_BOOT_ENUM", "SCENARIO_BOOT_BTN"),
+        ("data.mPriority", NameKind::Enum, "SCENARIO_PRIO_ENUM", "SCENARIO_PRIO_04_DEF"),
+        ("data.mTaskType", NameKind::Enum, "SCENARIO_TASK_ENUM", "SCENARIO_TASK_FSM"),
     ],
     &[]
 )]
@@ -413,8 +421,8 @@ impl Serialize for OrderedMap<'_> {
         ("$class", json!("cScenarioParam")),
     ],
     &[
-        ("data.mBootType", "SCENARIO_BOOT_ENUM", "SCENARIO_BOOT_BTN_ONCE"),
-        ("data.mTaskType", "SCENARIO_TASK_ENUM", "SCENARIO_TASK_DOOR"),
+        ("data.mBootType", NameKind::Enum, "SCENARIO_BOOT_ENUM", "SCENARIO_BOOT_BTN_ONCE"),
+        ("data.mTaskType", NameKind::Enum, "SCENARIO_TASK_ENUM", "SCENARIO_TASK_DOOR"),
     ],
     &[]
 )]
@@ -429,7 +437,7 @@ impl Serialize for OrderedMap<'_> {
         ("$class", json!("cScenario")),
     ],
     &[
-        ("data.mpParam.mTaskType", "SCENARIO_TASK_ENUM", "SCENARIO_TASK_CUSTOM"),
+        ("data.mpParam.mTaskType", NameKind::Enum, "SCENARIO_TASK_ENUM", "SCENARIO_TASK_CUSTOM"),
     ],
     &[]
 )]
@@ -450,8 +458,8 @@ impl Serialize for OrderedMap<'_> {
         ("mStatus", json!(129)),
     ],
     &[
-        ("data.mCheckType", "SCENARIO_CHECK_ENUM", "SCENARIO_CHECK_AND"),
-        ("data.mStatus", "SCENARIO_STATUS_FLAG", "SCENARIO_STATUS_HIT / SCENARIO_STATUS_INIT"),
+        ("data.mCheckType", NameKind::Enum, "SCENARIO_CHECK_ENUM", "SCENARIO_CHECK_AND"),
+        ("data.mStatus", NameKind::Flags, "SCENARIO_STATUS_FLAG", "SCENARIO_STATUS_HIT / SCENARIO_STATUS_INIT"),
     ],
     &[]
 )]
@@ -462,21 +470,27 @@ impl Serialize for OrderedMap<'_> {
         ("mType", json!(2)),
     ],
     &[
-        ("data.mType", "rTexDetailEdit::DETAIL_TYPE", "DETAIL_TYPE_MEDIUM"),
+        ("data.mType", NameKind::Enum, "rTexDetailEdit::DETAIL_TYPE", "DETAIL_TYPE_MEDIUM"),
     ],
     &[]
 )]
 fn xfs_objects_are_enriched_by_class_and_property(
     #[case] class: &str,
     #[case] entries: &[(&str, Value)],
-    #[case] expected: &[(&str, &str, &str)],
+    #[case] expected: &[(&str, NameKind, &str, &str)],
     #[case] unnamed: &[(&str, i128)],
 ) {
     let enricher = Enricher::new(|_: &str| None, None);
     let enrichment = enricher.enrich(class, &OrderedMap(entries), "data");
     let expected: BTreeMap<String, Named> = expected
         .iter()
-        .map(|&(path, enumeration, name)| (path.to_owned(), enumerator(enumeration, name)))
+        .map(|&(path, kind, enumeration, name)| {
+            let named = Named {
+                kind,
+                ..enumerator(enumeration, name)
+            };
+            (path.to_owned(), named)
+        })
         .collect();
     let unnamed: Vec<Unnamed> = unnamed
         .iter()

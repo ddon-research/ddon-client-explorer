@@ -25,11 +25,19 @@
 //! states named by it ([`NamedMaterial`]), or why they are not. It is a view of `data`, which
 //! the import ignores.
 //!
-//! A document exported with an [`Enrich`] also holds `enriched`: what the values stand for, as
-//! the enricher names them, keyed by the value's place as the import names a value it refuses
-//! (`data.tbl2.event_param.V18.records[0].stage`). It too is a view the import ignores, and its
-//! schema is the enricher's [`Enrich::Named`].
+//! A document exported with an [`Enrich`] is placed as the enricher's [`Placement`] says:
+//!
+//! - [`Placement::Inline`]: a document to read. Each name is written as fields beside the field
+//!   it explains, in the same record ([`Inline`]: `category: 1, category_name:
+//!   "CATEGORY_USE_ITEM"`), each field whose value is `null` is left out, and `enriched: true`
+//!   marks it. The import refuses it: such a document is for reading, and its plain export is
+//!   the one to edit.
+//! - [`Placement::Keyed`]: the values as the plain export writes them, and `enriched`: what the
+//!   values stand for, keyed by the value's place as the import names a value it refuses
+//!   (`data.tbl2.event_param.V18.records[0].stage`). It is a view the import ignores, and its
+//!   schema is the enricher's [`Enrich::Named`].
 
+mod inline;
 mod schema;
 mod xfs;
 
@@ -80,13 +88,42 @@ impl TextForm {
     }
 }
 
-/// What names a document's values beside them: the names go to the document's `enriched`
-/// section, those it found no name for back to the caller.
+/// Where an enriched document's names go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Placement {
+    /// In the document's `enriched` section, keyed by each value's place; the values as the
+    /// plain export writes them, so the document imports.
+    #[default]
+    Keyed,
+    /// Beside each value, in its record, with `null` fields left out: a document to read, which
+    /// the import refuses.
+    Inline,
+}
+
+/// A value's name as fields beside the field it explains.
+pub trait Inline {
+    /// The place of the field the name explains, given the name's own place: the place itself
+    /// unless the name is of a part of the value.
+    fn anchor<'p>(&self, place: &'p str) -> &'p str {
+        place
+    }
+
+    /// The fields beside the field `key`, each its key and value, in the order they follow it.
+    fn fields(&self, key: &str) -> Vec<(String, serde_json::Value)>;
+}
+
+/// What names a document's values beside them: the names go into the document as
+/// [`placement`](Self::placement) says, those it found no name for back to the caller.
 pub trait Enrich {
     /// A value's name, as the document's `enriched` section holds it.
-    type Named: Serialize + JsonSchema;
+    type Named: Serialize + JsonSchema + Inline;
     /// A value it found no name for.
     type Unnamed;
+
+    /// Where the names go.
+    fn placement(&self) -> Placement {
+        Placement::Keyed
+    }
 
     /// The names of the values of `data`, a document's values of the class `class` whose
     /// file is `file` (its path in the client folder with `/` separators, where known), each
@@ -123,6 +160,12 @@ impl Enrich for Plain {
         _data: &T,
         _root: &str,
     ) -> Enriched<Self, Self> {
+        match *self {}
+    }
+}
+
+impl Inline for Plain {
+    fn fields(&self, _key: &str) -> Vec<(String, serde_json::Value)> {
         match *self {}
     }
 }
@@ -171,6 +214,24 @@ pub enum DocumentError {
         /// The lengths' sum.
         expected: usize,
     },
+    /// A name's field is one its record already has.
+    #[error("{place}: the name's field `{field}` is one the record already has")]
+    Collision {
+        /// The record's place.
+        place: String,
+        /// The field.
+        field: String,
+    },
+    /// A name's place is no field of the document.
+    #[error("{0}: a name's place is no field of the document")]
+    Unplaced(String),
+    /// The document was exported with `--enrich`, to be read: its names sit beside the values
+    /// and its `null` fields are left out.
+    #[error(
+        "the document was exported with --enrich, for reading, and does not import; export the \
+         file without --enrich to edit it"
+    )]
+    Enriched,
 }
 
 /// A document: the class, the layout its file was read in, and the values. A class's schema
@@ -429,33 +490,31 @@ pub fn export_viewed<E: Enrich>(
         Kind::Resource(id) => Data::Single(ClassData(id.read(bytes, layout)?)),
     };
     let mut unnamed = Vec::new();
-    // A document with no value named holds no section.
-    let enriched = views
-        .enricher
-        .map(|enricher| {
-            let enrichment = enricher.enrich(format.class, views.file, &data, "data");
-            unnamed = enrichment.unnamed;
-            enrichment.named
-        })
-        .filter(|named| !named.is_empty());
-    let named_count = enriched.as_ref().map_or(0, BTreeMap::len);
-    let document = Document {
+    let enrichment = views.enricher.map(|enricher| {
+        let enrichment = enricher.enrich(format.class, views.file, &data, "data");
+        unnamed = enrichment.unnamed;
+        (enricher.placement(), enrichment.named)
+    });
+    let named_count = enrichment.as_ref().map_or(0, |(_, named)| named.len());
+    let mut document = Document {
         class: format.class.to_owned(),
         layout,
         build: build.number,
         data,
         named,
-        enriched,
+        enriched: None,
     };
-    let document = match form {
-        TextForm::Json => {
-            let mut text = serde_json::to_vec_pretty(&document)?;
-            text.push(b'\n');
-            text
+    let document = match enrichment {
+        Some((Placement::Inline, names)) => {
+            let values: inline::Node = serde_json::from_slice(&serde_json::to_vec(&document)?)?;
+            written(&inline::readable(values, &names)?, form)?
         }
-        TextForm::Yaml => serde_saphyr::to_string_with_options(&document, yaml_writing())
-            .map_err(|error| DocumentError::Yaml(error.to_string()))?
-            .into_bytes(),
+        // A document with no value named holds no section.
+        Some((Placement::Keyed, names)) => {
+            document.enriched = Some(names).filter(|names| !names.is_empty());
+            written(&document, form)?
+        }
+        None => written(&document, form)?,
     };
     Ok(Exported {
         document,
@@ -463,6 +522,48 @@ pub fn export_viewed<E: Enrich>(
         named: named_count,
         unnamed,
     })
+}
+
+/// `document`'s text in `form`.
+fn written<T: Serialize>(document: &T, form: TextForm) -> Result<Vec<u8>, DocumentError> {
+    Ok(match form {
+        TextForm::Json => {
+            let mut text = serde_json::to_vec_pretty(document)?;
+            text.push(b'\n');
+            text
+        }
+        TextForm::Yaml => serde_saphyr::to_string_with_options(document, yaml_writing())
+            .map_err(|error| DocumentError::Yaml(error.to_string()))?
+            .into_bytes(),
+    })
+}
+
+/// Whether a document that does not read is a readable one ([`Placement::Inline`]), by its
+/// mark.
+fn is_readable(document: &[u8], form: TextForm) -> bool {
+    /// A document's mark alone.
+    #[derive(Deserialize)]
+    struct Marked {
+        #[serde(default)]
+        enriched: Option<Mark>,
+    }
+    /// The mark: `true` in a readable document, the keyed section in another.
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Mark {
+        Readable(bool),
+        Keyed(IgnoredAny),
+    }
+    let marked: Option<Marked> = match form {
+        TextForm::Json => serde_json::from_slice(document).ok(),
+        TextForm::Yaml => serde_saphyr::from_slice_with_options(document, yaml_reading()).ok(),
+    };
+    matches!(
+        marked,
+        Some(Marked {
+            enriched: Some(Mark::Readable(true))
+        })
+    )
 }
 
 /// The file a document holds, written in `layout` or, without one, the document's; a
@@ -478,10 +579,15 @@ pub fn import(
     layout: Option<Layout>,
     pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
 ) -> Result<Imported, DocumentError> {
-    let Located(document): Located<Document> = match form {
-        TextForm::Json => serde_json::from_slice(document)?,
+    let read: Result<Located<Document>, DocumentError> = match form {
+        TextForm::Json => serde_json::from_slice(document).map_err(DocumentError::from),
         TextForm::Yaml => serde_saphyr::from_slice_with_options(document, yaml_reading())
-            .map_err(|error| DocumentError::Yaml(error.to_string()))?,
+            .map_err(|error| DocumentError::Yaml(error.to_string())),
+    };
+    let Located(document) = match read {
+        Ok(read) => read,
+        Err(_) if is_readable(document, form) => return Err(DocumentError::Enriched),
+        Err(error) => return Err(error),
     };
     let format = catalog::by_class(&document.class)
         .ok_or_else(|| DocumentError::UnknownClass(document.class.clone()))?;

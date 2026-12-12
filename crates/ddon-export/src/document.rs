@@ -1,10 +1,11 @@
 //! A resource's document with its values named from the client's files.
 //!
 //! The schema's document ([`ddon_client::document`]) with [`ClientEnricher`] as its enricher:
-//! a document exported with one holds `enriched`, what each stage number and each quest, item,
-//! NPC, enemy, job, area, spot or land id among its values stands for
-//! ([`ddon_client::enrich::Named`]), keyed by the value's place as the import names a value it
-//! refuses. The import reads past it.
+//! a document exported with one names each stage number and each quest, item, NPC, enemy, job,
+//! area, spot or land id among its values ([`ddon_client::enrich::Named`]) as its enricher's
+//! [`Placement`](ddon_client::document::Placement) says: in an `enriched` section keyed by the
+//! value's place, which the import reads past, or as fields beside each value, in a document
+//! the import refuses.
 
 use ddon_client::catalog::ClassInfo;
 use ddon_client::document::{self as plain, Plain};

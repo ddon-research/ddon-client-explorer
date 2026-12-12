@@ -18,6 +18,8 @@ mod edit_ledger;
 mod enemy;
 #[cfg(feature = "document")]
 mod enrich;
+#[cfg(feature = "document")]
+mod enrich_inline;
 #[cfg(feature = "model")]
 mod event_export;
 #[cfg(feature = "font")]

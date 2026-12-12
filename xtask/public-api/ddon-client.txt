@@ -355,6 +355,7 @@ pub ddon_client::enrich::NameKind::Enemy
 pub ddon_client::enrich::NameKind::EnemyGroup
 pub ddon_client::enrich::NameKind::Enum
 pub ddon_client::enrich::NameKind::FieldArea
+pub ddon_client::enrich::NameKind::Flags
 pub ddon_client::enrich::NameKind::Item
 pub ddon_client::enrich::NameKind::Job
 pub ddon_client::enrich::NameKind::Land
@@ -381,11 +382,13 @@ pub fn ddon_client::enrich::Enricher<R>::keys(&self, &str) -> alloc::vec::Vec<(d
 pub fn ddon_client::enrich::Enricher<R>::message(&self, ddon_client::enrich::NameKind, u32) -> core::option::Option<ddon_client::enrich::Message>
 pub fn ddon_client::enrich::Enricher<R>::message_in(&self, &str, u32) -> core::option::Option<ddon_client::enrich::Message>
 pub fn ddon_client::enrich::Enricher<R>::new(R, core::option::Option<ddon_client::enrich::Translation>) -> Self
+pub const fn ddon_client::enrich::Enricher<R>::with_placement(self, ddon_schema::document::Placement) -> Self
 pub fn ddon_client::enrich::Enricher<R>::with_resources(self, ddon_client::enrich::Resources) -> Self
 impl<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync> ddon_schema::document::Enrich for ddon_client::enrich::Enricher<R>
 pub type ddon_client::enrich::Enricher<R>::Named = ddon_client::enrich::Named
 pub type ddon_client::enrich::Enricher<R>::Unnamed = ddon_client::enrich::Unnamed
 pub fn ddon_client::enrich::Enricher<R>::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<ddon_client::enrich::Named, ddon_client::enrich::Unnamed>
+pub fn ddon_client::enrich::Enricher<R>::placement(&self) -> ddon_schema::document::Placement
 pub struct ddon_client::enrich::Enrichment
 pub ddon_client::enrich::Enrichment::named: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_client::enrich::Named>
 pub ddon_client::enrich::Enrichment::unnamed: alloc::vec::Vec<ddon_client::enrich::Unnamed>
@@ -406,6 +409,9 @@ pub ddon_client::enrich::Named::key: core::option::Option<ddon_schema_api::Text>
 pub ddon_client::enrich::Named::kind: ddon_client::enrich::NameKind
 pub ddon_client::enrich::Named::message: core::option::Option<u32>
 pub ddon_client::enrich::Named::name: ddon_schema_api::Text
+impl ddon_schema::document::Inline for ddon_client::enrich::Named
+pub fn ddon_client::enrich::Named::anchor<'p>(&self, &'p str) -> &'p str
+pub fn ddon_client::enrich::Named::fields(&self, &str) -> alloc::vec::Vec<(alloc::string::String, serde_json::value::Value)>
 pub struct ddon_client::enrich::ResourceFile
 pub ddon_client::enrich::ResourceFile::document: alloc::string::String
 pub ddon_client::enrich::ResourceFile::path: alloc::string::String
