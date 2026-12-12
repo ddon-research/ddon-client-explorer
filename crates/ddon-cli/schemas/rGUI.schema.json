@@ -985,6 +985,12 @@
       "description": "What a raw value stands for, and where its name is.",
       "oneOf": [
         {
+          "enum": [
+            "flags"
+          ],
+          "type": "string"
+        },
+        {
           "const": "stage",
           "description": "A stage number (`mStageNo`): `rStageList`'s `mMessageId` for it, a message of\n[`STAGE_NAMES`].",
           "type": "string"

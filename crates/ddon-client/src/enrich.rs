@@ -91,7 +91,7 @@ pub enum NameKind {
     Message,
     /// A value of an enum the field is declared as: the enumerator of that value.
     Enum,
-    /// A set of flags an enum names: the enumerator of each flag set.
+    //// A set of flags an enum names: each set flag's enumerator.
     Flags,
     /// A resource a `cResPath` names (`mrModel`, `mEfcColorZone`, …): its class, by the id's
     /// high word, and its path and document, by the archive entry whose resource key the id is.
