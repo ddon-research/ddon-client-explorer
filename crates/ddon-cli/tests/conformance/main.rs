@@ -45,4 +45,5 @@ families!(
     xfs_readability,
     start_pos,
     map,
+    linkage_enemy,
 );
