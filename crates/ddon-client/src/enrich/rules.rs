@@ -2,9 +2,10 @@
 //! name and the field's key, with what its value is looked up as.
 
 use super::{
-    ABILITY_INFO, ABILITY_NAMES, ACHIEVEMENT_NAMES, ENEMY_NAMES, FIELD_AREA_NAMES,
-    FURNITURE_GROUP_NAMES, FURNITURE_LAYOUT_NAMES, ITEM_NAMES, NPC_CLASS_NAMES, NPC_NAMES,
-    NameKind, SPOT_CATEGORY, STAGE_NAMES, TUTORIAL_GUIDE, TUTORIAL_GUIDE_CATEGORY,
+    ABILITY_INFO, ABILITY_NAMES, ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_NAMES, ENEMY_NAMES,
+    FIELD_AREA_NAMES, FURNITURE_GROUP_NAMES, FURNITURE_LAYOUT_NAMES, INSTITUTION_NAMES, ITEM_NAMES,
+    NPC_CLASS_NAMES, NPC_NAMES, NameKind, SPOT_CATEGORY, STAGE_NAMES, TUTORIAL_GUIDE,
+    TUTORIAL_GUIDE_CATEGORY,
 };
 
 /// One field whose value is looked up: the document's class, the struct's type name and the
@@ -212,6 +213,15 @@ pub(super) const RULES: &[Rule] = &[
     stage("rStageAdjoinList", "AdjoinInfoV3", "next_stage_no"),
     stage("rStageInfo", "Info", "stage_no"),
     stage("rStageList", "Info", "stage_no"),
+    // `rQuestList`'s quest stage object (class `0x210bb508`): the stage its quest groups are
+    // set in.
+    stage("rQuestList", "0x210bb508", "mStageNo"),
+    // `rScenario`'s area jump argument (class `0x40bcb086`): the stage jumped to, beside the
+    // position number `mPosNo` in it.
+    stage("rScenario", "0x40bcb086", "mStageNo"),
+    quest("rAIFSM", "cFSMOrderParamIsMyQuestFlag", "mQuestId"),
+    quest("rAIFSM", "cFSMOrderParamQuestInfo", "mQuestId"),
+    quest("rAIFSM", "cFSMOrderParamFlagQuest", "mQuestNo"),
     quest("rEventParam", "CEventParam", "quest_id"),
     quest("rJobMasterCtrl", "CJobMasterCtrl", "job_tutorial_quest_id"),
     quest(
@@ -298,6 +308,7 @@ pub(super) const RULES: &[Rule] = &[
         "gather_npc_id",
     ),
     rule(NameKind::Npc, "rLayout", "Npc", "npc_id"),
+    rule(NameKind::Npc, "rQuestList", "cSetInfoNpc", "mNpcId"),
     rule(NameKind::Npc, "rMsgSet", "MsgGroup", "npc_id"),
     rule(NameKind::Npc, "rNpcLedgerList", "Item", "npc_id"),
     rule(
@@ -325,6 +336,8 @@ pub(super) const RULES: &[Rule] = &[
         "em_id",
     ),
     rule(NameKind::Enemy, "rSoundBossBgm", "BossBgm", "enemy_id"),
+    // `cLayoutPreset::mID`: the enemy a layout's preset keyword (`em010100`) sets.
+    rule(NameKind::Enemy, "rLayoutPreset", "CLayoutPreset", "id"),
     rule(
         NameKind::EnemyGroup,
         "rAreaMasterSpotDetailData",
@@ -475,6 +488,18 @@ pub(super) const RULES: &[Rule] = &[
         "CAchievementData",
         "message_index",
         MessageFile::At(ACHIEVEMENT_NAMES),
+    ),
+    message(
+        "rAchievement",
+        "CAchievementData",
+        "category",
+        MessageFile::Keyed(ACHIEVEMENT_CATEGORIES, "ACHIEVEMENT_CATEGORY_"),
+    ),
+    message(
+        "rNpcLedgerList",
+        "Institution",
+        "institution_id",
+        MessageFile::Keyed(INSTITUTION_NAMES, "FUNC_SELECT_NAME_"),
     ),
     message(
         "rAcquirement-rAbilityData",

@@ -9,11 +9,11 @@
 
 use ddon_client::core::Resource;
 use ddon_client::enrich::{
-    ACHIEVEMENT_INFO, ACHIEVEMENT_NAMES, AREA_NAMES, AREA_STAGES, ENEMY_GROUPS, ENEMY_NAMES,
-    Enricher, Enrichment, FIELD_AREA_LIST, FIELD_AREA_NAMES, ITEM_INFO, ITEM_LIST, ITEM_NAMES,
-    JOB_NAMES, LAND_NAMES, NAMED_PARAMS, NPC_LEDGER, NPC_NAMES, NameKind, Named, SPOT_CATEGORY,
-    SPOT_NAMES, STAGE_LIST, STAGE_NAMES, TUTORIAL_GUIDE_CATEGORY, Translated, Translation,
-    TranslationError, Unnamed, quest_names,
+    ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_INFO, ACHIEVEMENT_NAMES, AREA_NAMES, AREA_STAGES,
+    ENEMY_GROUPS, ENEMY_NAMES, Enricher, Enrichment, FIELD_AREA_LIST, FIELD_AREA_NAMES,
+    INSTITUTION_NAMES, ITEM_INFO, ITEM_LIST, ITEM_NAMES, JOB_NAMES, LAND_NAMES, NAMED_PARAMS,
+    NPC_LEDGER, NPC_NAMES, NameKind, Named, SPOT_CATEGORY, SPOT_NAMES, STAGE_LIST, STAGE_NAMES,
+    TUTORIAL_GUIDE_CATEGORY, Translated, Translation, TranslationError, Unnamed, quest_names,
 };
 use ddon_client::field_area::FieldAreaList;
 use ddon_client::framed::AreaInfoStage;
@@ -380,6 +380,17 @@ fn extra_tables() -> BTreeMap<String, Vec<u8>> {
         ),
         (STAGE_NAMES.to_owned(), messages(&["", "Hidell Catacombs"])),
         (quest_names(42), messages(&["Dragon Hunt"])),
+        (
+            ACHIEVEMENT_CATEGORIES.to_owned(),
+            keyed_messages(&["Travel", "Battle"], &[("ACHIEVEMENT_CATEGORY_3", 1)]),
+        ),
+        (
+            INSTITUTION_NAMES.to_owned(),
+            keyed_messages(
+                &["Dragon Force Augmentation"],
+                &[("FUNC_SELECT_NAME_18", 0)],
+            ),
+        ),
     ]);
     files
 }
@@ -523,6 +534,66 @@ fn found(named: Named, key: Option<&str>, description: Option<&str>) -> Named {
     "rSoundBossBgm", "BossBgm", "enemy_id", 65792,
     Ok(named(NameKind::Enemy, "Goblin", ENEMY_NAMES.to_owned(), 1))
 )]
+#[case::a_layout_preset_s_enemy(
+    "rLayoutPreset", "CLayoutPreset", "id", 65792,
+    Ok(named(NameKind::Enemy, "Goblin", ENEMY_NAMES.to_owned(), 1))
+)]
+#[case::a_layout_preset_s_enemy_in_no_group(
+    "rLayoutPreset",
+    "CLayoutPreset",
+    "id",
+    65793,
+    Err(NameKind::Enemy)
+)]
+#[case::a_quest_list_s_npc(
+    "rQuestList", "cSetInfoNpc", "mNpcId", 251,
+    Ok(named(NameKind::Npc, "Leo", NPC_NAMES.to_owned(), 0))
+)]
+#[case::a_quest_list_s_npc_not_listed("rQuestList", "cSetInfoNpc", "mNpcId", 2, Err(NameKind::Npc))]
+#[case::an_fsm_s_quest_flag_quest(
+    "rAIFSM",
+    "cFSMOrderParamIsMyQuestFlag",
+    "mQuestId",
+    42,
+    Ok(named(NameKind::Quest, "Dragon Hunt", quest_names(42), 0))
+)]
+#[case::an_fsm_s_quest_with_no_file(
+    "rAIFSM",
+    "cFSMOrderParamFlagQuest",
+    "mQuestNo",
+    43,
+    Err(NameKind::Quest)
+)]
+#[case::an_achievement_s_category_by_its_key(
+    "rAchievement", "CAchievementData", "category", 3,
+    Ok(found(
+        named(NameKind::Message, "Battle", ACHIEVEMENT_CATEGORIES.to_owned(), 1),
+        Some("ACHIEVEMENT_CATEGORY_3"),
+        None
+    ))
+)]
+#[case::an_achievement_s_category_without_a_key(
+    "rAchievement",
+    "CAchievementData",
+    "category",
+    4,
+    Err(NameKind::Message)
+)]
+#[case::an_institution_by_its_key(
+    "rNpcLedgerList", "Institution", "institution_id", 18,
+    Ok(found(
+        named(NameKind::Message, "Dragon Force Augmentation", INSTITUTION_NAMES.to_owned(), 0),
+        Some("FUNC_SELECT_NAME_18"),
+        None
+    ))
+)]
+#[case::an_institution_without_a_key(
+    "rNpcLedgerList",
+    "Institution",
+    "institution_id",
+    99,
+    Err(NameKind::Message)
+)]
 fn each_kind_is_named_by_its_table(
     #[case] class: &str,
     #[case] shape: &'static str,
@@ -626,4 +697,26 @@ fn stage_no_derives_stage_area_from_area_info_stage_and_area_list() {
             value: 999,
         }]
     );
+}
+
+#[test]
+fn a_layout_preset_s_enemy_carries_both_languages_of_its_translation() {
+    let files = extra_tables();
+    let csv = format!(
+        "{HEADER}1,,ゴブリン,Goblin,ui\\00_message\\enemy\\enemy_name.gmd,\\ui\\gui_cmn.arc,gui_cmn.arc,1\n"
+    );
+    let translation = Translation::read(csv.as_bytes()).expect("reads");
+    let enricher = Enricher::new(|path: &str| files.get(path).cloned(), Some(translation));
+    let records = vec![Record {
+        shape: "CLayoutPreset",
+        field: "id",
+        value: 65792,
+    }];
+    let enrichment = enricher.enrich("rLayoutPreset", &records, "data");
+    let expected = Named {
+        japanese: Some("ゴブリン".to_owned()),
+        english: Some("Goblin".to_owned()),
+        ..named(NameKind::Enemy, "Goblin", ENEMY_NAMES.to_owned(), 1)
+    };
+    assert_eq!(enrichment.named.get("data[0].id"), Some(&expected));
 }

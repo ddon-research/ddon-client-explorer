@@ -247,6 +247,11 @@ pub const TUTORIAL_GUIDE: &str = "tutorial_guide/ui/00_message/tutorial_guide/tu
 /// The tutorials' categories' message file.
 pub const TUTORIAL_GUIDE_CATEGORY: &str =
     "ui/uGUIMenuTutorial/ui/00_message/tutorial_guide/tutorial_guide_category.gmd";
+/// The achievements' categories' message file, each keyed `ACHIEVEMENT_CATEGORY_<category>`.
+pub const ACHIEVEMENT_CATEGORIES: &str =
+    "ui/uGUIAchievement/ui/00_message/achievement/achievement_category.gmd";
+/// The NPC institutions' names' message file, each keyed `FUNC_SELECT_NAME_<institution>`.
+pub const INSTITUTION_NAMES: &str = "game_common/ui/00_message/npc/func_select_name.gmd";
 /// The area master spot categories' message file, indexed one-based (`category_no - 1`).
 pub const SPOT_CATEGORY: &str = "ui/uGUIAreaMaster/ui/00_message/master/spot_category.gmd";
 

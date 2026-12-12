@@ -71,6 +71,12 @@ pub(crate) struct ExportArgs {
     /// With `--enrich`, walk the folder to refresh the shared index cache with added archives.
     #[arg(long, requires = "enrich")]
     rescan: bool,
+    /// With `--enrich`, the input folders' place in the client folder (`stage/st0100`, `/`
+    /// separators), for inputs outside it such as an extracted archive's folder: each file's
+    /// place is this place joined with its path under its input, so a document whose message
+    /// file is named after its own file is named.
+    #[arg(long, requires = "enrich")]
+    place: Option<String>,
 }
 
 /// The arguments of `import`.
@@ -268,6 +274,20 @@ fn place_in(folder: &Path, path: &Path) -> Option<String> {
     slashed(&relative)
 }
 
+/// `job`'s place in the client folder when its input folder's place is `place`: `place` joined
+/// with the job's path under `out`, which is its path under its input folder; none for an empty
+/// place's empty join or a path that is not UTF-8.
+fn placed(place: &str, out: &Path, job: &Job) -> Option<String> {
+    let relative = slashed(job.output.strip_prefix(out).ok()?)?;
+    let place = place.replace('\\', "/");
+    let place = place.trim_matches('/');
+    Some(if place.is_empty() {
+        relative
+    } else {
+        format!("{place}/{relative}")
+    })
+}
+
 /// The relative `path` with `/` separators; none for a part that is not a name in UTF-8.
 fn slashed(path: &Path) -> Option<String> {
     let parts: Option<Vec<&str>> = path
@@ -383,10 +403,9 @@ fn export_one(
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| format!("{} is not a UTF-8 name", pixels.display()))?;
-    let file = args
-        .enrich
-        .as_deref()
-        .and_then(|folder| place_in(folder, &job.input));
+    let file = args.enrich.as_deref().and_then(|folder| {
+        place_in(folder, &job.input).or_else(|| placed(args.place.as_deref()?, &args.out, job))
+    });
     let views = Views {
         file: file.as_deref(),
         ..*views

@@ -29,16 +29,19 @@ fn text(path: &Path) -> &str {
     path.to_str().expect("a UTF-8 temporary path")
 }
 
-/// Where the exported file is: in the client folder, or in a folder of its own.
+/// Where the exported file is: in the client folder, in a folder of its own, or in a folder
+/// of its own whose place in the client folder `--place` names.
 #[derive(Clone, Copy, Debug)]
 enum Input {
     InTheFolder,
     Elsewhere,
+    ElsewherePlaced,
 }
 
 #[rstest]
 #[case::a_file_in_the_client_folder(Input::InTheFolder, Some("Go to the gate"), "enriched\t2\n")]
 #[case::a_file_outside_it(Input::Elsewhere, None, "enriched\t1\nunnamed\tmessage\t1\t1\t")]
+#[case::a_folder_outside_it_placed(Input::ElsewherePlaced, Some("Go to the gate"), "enriched\t2\n")]
 fn a_quest_s_texts_are_named_by_its_own_message_file(
     #[case] input: Input,
     #[case] expected: Option<&str>,
@@ -67,9 +70,20 @@ fn a_quest_s_texts_are_named_by_its_own_message_file(
     write(&rom.join(MESSAGES), &messages);
     let exported = match input {
         Input::InTheFolder => rom.join(TEXTS),
-        Input::Elsewhere => root.path().join("copy").join(TEXTS),
+        Input::Elsewhere | Input::ElsewherePlaced => root.path().join("copy").join(TEXTS),
     };
     write(&exported, &texts);
+    // A placed input is the extracted folder of `quest/q00000015`, its files under it.
+    let (argument, place, document) = match input {
+        Input::ElsewherePlaced => (
+            root.path().join("copy/quest/q00000015"),
+            vec!["--place", "quest/q00000015"],
+            "ui/00_param/quest_text/q00000015_00.qtd.json",
+        ),
+        Input::InTheFolder | Input::Elsewhere => {
+            (exported.clone(), vec![], "q00000015_00.qtd.json")
+        }
+    };
     let out = root.path().join("out");
     let context = Context {
         renderer: ddon_render::Renderer::new,
@@ -81,10 +95,10 @@ fn a_quest_s_texts_are_named_by_its_own_message_file(
         },
     };
     let mut printed = Vec::new();
-    let args = [
+    let mut args = vec![
         "ddon-client-explorer",
         "export",
-        text(&exported),
+        text(&argument),
         "--to",
         "json",
         "--out",
@@ -92,14 +106,14 @@ fn a_quest_s_texts_are_named_by_its_own_message_file(
         "--enrich",
         text(&rom),
     ];
+    args.extend(place);
     let result = run(args.into_iter(), &context, &mut printed);
     let printed = String::from_utf8(printed).expect("UTF-8");
     assert!(result.is_ok(), "{printed}");
     assert!(printed.starts_with(report), "{printed}");
-    let document: Value = serde_json::from_slice(
-        &std::fs::read(out.join("q00000015_00.qtd.json")).expect("the document"),
-    )
-    .expect("JSON");
+    let document: Value =
+        serde_json::from_slice(&std::fs::read(out.join(document)).expect("the document"))
+            .expect("JSON");
     let record = &document["data"]["class"]["quest_text"]["V2"]["texts"][0];
     assert_eq!(record["msg_gmd_idx_text"].as_str(), expected, "{record}");
 }
