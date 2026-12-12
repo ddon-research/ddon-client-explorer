@@ -48,6 +48,41 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
 }
 
 #[rstest]
+#[case::a_message_group_s_type(
+    "rMsgSet",
+    "MsgGroup",
+    "group_type",
+    0,
+    Ok(enumerator("MsgGroupType", "MSG_GROUP_TYPE_NONE / MSG_GROUP_TYPE_NORMAL"))
+)]
+#[case::a_message_group_s_type_not_listed(
+    "rMsgSet",
+    "MsgGroup",
+    "group_type",
+    2,
+    Err(NameKind::Enum)
+)]
+#[case::a_gathering_point_s_type(
+    "rLayout",
+    "OmGather",
+    "gathering_type",
+    13,
+    Ok(enumerator("SetInfoOmGatherType", "OM_GATHER_KEY_LV2"))
+)]
+#[case::a_treasure_box_s_type(
+    "rLayout",
+    "OmTreasureBox",
+    "gathering_type",
+    34,
+    Ok(enumerator("SetInfoOmGatherType", "OM_GATHER_TREA_GOLD"))
+)]
+#[case::a_gathering_type_past_the_enum(
+    "rLayout",
+    "OmGather",
+    "gathering_type",
+    37,
+    Err(NameKind::Enum)
+)]
 #[case::scheduler_track_type(
     "rScheduler",
     "Track",

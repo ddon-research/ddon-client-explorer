@@ -34,6 +34,22 @@ const fn flags(
 
 /// Enum and bitflag fields named by their declared enum or reader's conversion.
 pub(super) const ENUM_RULES: &[Rule] = &[
+    // `cMsgGroup::mGroupType`, `cSetInfoOmGather::mGatheringType` (a treasure box reads its
+    // own as a gathering point does): named by ddon-extractor's tables, which no client dump
+    // here names (ENRICH-PARITY-2's enums.tsv).
+    enumerated("rMsgSet", "MsgGroup", "group_type", "MsgGroupType"),
+    enumerated(
+        "rLayout",
+        "OmGather",
+        "gathering_type",
+        "SetInfoOmGatherType",
+    ),
+    enumerated(
+        "rLayout",
+        "OmTreasureBox",
+        "gathering_type",
+        "SetInfoOmGatherType",
+    ),
     enumerated(
         "rLayoutGroupParamList",
         "GroupParam",
