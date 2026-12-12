@@ -25,6 +25,7 @@ walkdir.workspace = true
 regex.workspace = true
 # The architecture rules read the pure crates' sources' paths (syn's visitor, MIT OR Apache-2.0).
 syn = { workspace = true, features = ["visit"] }
+workspace-hack.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true

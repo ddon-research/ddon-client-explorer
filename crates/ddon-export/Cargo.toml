@@ -42,6 +42,7 @@ nanoaudio-adpcm = { workspace = true, optional = true }
 nanoaudio-core = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 tiny-skia = { workspace = true, optional = true }
+workspace-hack.workspace = true
 
 # Each format is a feature of its own, and none is on by default.
 [features]

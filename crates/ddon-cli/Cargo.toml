@@ -44,6 +44,7 @@ ddon-export = { workspace = true, features = ["document", "font", "gui", "model"
 ddon-render.workspace = true
 walkdir.workspace = true
 which.workspace = true
+workspace-hack.workspace = true
 
 [dev-dependencies]
 ddon-client-test = { workspace = true, features = ["model"] }

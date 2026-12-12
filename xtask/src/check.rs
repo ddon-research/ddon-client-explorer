@@ -103,6 +103,9 @@ pub fn test_run(gpu: Gpu) -> TestRun {
 pub enum Step {
     /// The committed schemas are what the schema crate gives.
     Schemas,
+    /// The workspace-hack is what `cargo hakari generate` writes, and the crates it serves depend
+    /// on it.
+    Hakari,
     /// The format check, clippy, the ast-grep rules and the file-size pin.
     Lint,
     /// The API documentation at `-D warnings` and the public API snapshots.
@@ -123,6 +126,7 @@ impl Step {
     pub fn name(self) -> &'static str {
         match self {
             Self::Schemas => "schemas",
+            Self::Hakari => "hakari",
             Self::Lint => "lint",
             Self::Doc => "doc",
             Self::Deny => "deny",
@@ -154,6 +158,7 @@ pub fn check_plan(folder: &ClientFolder) -> CheckPlan {
     CheckPlan {
         steps: vec![
             Step::Schemas,
+            Step::Hakari,
             Step::Lint,
             Step::Deny,
             Step::XtaskTests,

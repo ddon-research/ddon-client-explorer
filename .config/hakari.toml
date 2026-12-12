@@ -1,0 +1,66 @@
+# cargo-hakari's settings for `crates/workspace-hack` (cargo hakari generate).
+#
+# Cargo unifies a dependency's features only within one invocation, so steps that build
+# different sets of crates (`cargo test -p xtask`, clippy over the workspace, coverage without
+# xtask) build a shared dependency with different features, and everything above it again
+# under a new hash. The workspace-hack depends on each such dependency with the union of its
+# features, and every crate but the window and the renderer depends on the workspace-hack, so
+# each invocation builds one variant.
+
+hakari-package = "workspace-hack"
+
+# Format version for hakari's output. Version 4 requires cargo-hakari 0.9.22 or above.
+dep-format-version = "4"
+
+# The resolver of the workspace (`resolver = "3"`), the same as version 2 for features.
+resolver = "2"
+
+# The platforms the workspace is built on: Windows first, as CI builds it.
+platforms = ["x86_64-pc-windows-msvc"]
+
+# Each crate names the workspace-hack as `workspace-hack.workspace = true`; the workspace's
+# dependency carries a version as well as the path, so a published package depends on
+# crates.io's empty `workspace-hack` 0.1.0 in its place.
+workspace-hack-line-style = "workspace-dotted"
+
+# Each requirement's floor is the version the lockfile resolves, as for every other
+# dependency, so the build at the lowest allowed versions (`release-check`) keeps it.
+exact-versions = true
+
+# The window and the renderer are left out: their graphics and windowing crates (wgpu, eframe,
+# `windows`) are built only where they are, with the same features in every step that builds
+# them, and the workspace-hack would put them under every crate.
+[traversal-excludes]
+workspace-members = ["ddon-render", "ddon-gui"]
+
+# A heavy crate stays in the crates `xtask/architecture/externals.tsv` names, so the
+# workspace-hack depends on none of them.
+[final-excludes]
+third-party = [
+    { name = "rayon" },
+    { name = "walkdir" },
+    { name = "clap" },
+    { name = "globset" },
+    { name = "which" },
+    { name = "image" },
+    { name = "image_dds" },
+    { name = "texpresso" },
+    { name = "gltf" },
+    { name = "wgpu" },
+    { name = "eframe" },
+    { name = "egui_dock" },
+    { name = "rfd" },
+    { name = "rodio" },
+    { name = "hound" },
+    { name = "flacenc" },
+    { name = "symphonia-core" },
+    { name = "symphonia-codec-adpcm" },
+    { name = "symphonia-format-ogg" },
+    { name = "lewton" },
+    { name = "claxon" },
+    { name = "nanoaudio-adpcm" },
+    { name = "nanoaudio-core" },
+    { name = "bmfont_rs" },
+    { name = "serde-saphyr" },
+    { name = "naga" },
+]

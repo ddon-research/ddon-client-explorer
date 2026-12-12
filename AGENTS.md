@@ -6,7 +6,7 @@ every agent; `CLAUDE.md` imports this file.
 ## Commands
 
 - `cargo xtask fmt | lint | test | doc | public-api [--check] | deny | coverage | conformance |
-  check | release-check`.
+  check | release-check | clean-stale [--days N] [--dry-run]`.
 - **Publishing:** the library crates without `publish = false` publish to crates.io.
   `cargo xtask release-check` (minutes, not part of `check`) runs `doc`, judges each
   package's files, runs `cargo publish --dry-run` of them all in dependency order, and builds
@@ -15,7 +15,7 @@ every agent; `CLAUDE.md` imports this file.
   path alone with no `version`, so the package leaves it out.
 - **A change's gate** is `cargo xtask check` and `cargo xtask conformance <the families it
   touched>`; a change is done when both pass.
-  - `check` is what CI runs: `schemas --check`, `lint`, `deny` and `coverage`. It runs no test
+  - `check` is what CI runs: `schemas --check`, `hakari`, `lint`, `deny` and `coverage`. It runs no test
     that reads the client folder, whatever `DDON_CLIENT_DIR` says (`coverage` and `test` take
     the variable out of their run, so the client suite reports `unavailable`). It prints each
     step's time and names the step that fails. `doc` is not part of it: the API documentation
@@ -54,8 +54,19 @@ every agent; `CLAUDE.md` imports this file.
   was added.
 - The generators: `cargo xtask tbl2 --source <data> [--check]` and
   `cargo xtask dti --source <docs> [--check]`.
+- **The workspace-hack** (`crates/workspace-hack`, `.config/hakari.toml`): Cargo unifies a
+  dependency's features only within one invocation, so the steps that build different crates
+  would each build shared dependencies again under new hashes. Every crate but the window and
+  the renderer depends on the workspace-hack, which names those dependencies with the union of their features. A new or
+  changed dependency means `cargo hakari generate`, and a new crate `cargo hakari manage-deps`;
+  `check`'s `hakari` step (`hakari verify`, `manage-deps --dry-run`) fails until they run.
+  The window and the renderer neither depend on it nor are traversed, and no crate of
+  `externals.tsv` enters it.
+- `cargo xtask clean-stale [--days N] [--dry-run]` deletes the build outputs no build has used
+  for N days (default 7): the entries of each profile folder's `.fingerprint`, `build`, `deps`
+  and `incremental`, which Cargo never deletes; nothing else under the target folder.
 - Direct Cargo calls use `--locked`. The tools: `cargo install --locked cargo-deny
-  cargo-llvm-cov ast-grep cargo-public-api`.
+  cargo-llvm-cov ast-grep cargo-public-api cargo-hakari`.
 
 ## Architecture
 

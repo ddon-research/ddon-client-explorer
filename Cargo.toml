@@ -12,6 +12,7 @@ members = [
     "crates/ddon-cli",
     "crates/ddon-render",
     "crates/ddon-gui",
+    "crates/workspace-hack",
     "xtask",
 ]
 resolver = "3"
@@ -29,6 +30,10 @@ keywords = ["dragons-dogma-online", "game-files", "mt-framework", "file-formats"
 rust-version = "1.89"
 
 [workspace.dependencies]
+# The workspace-hack (`crates/workspace-hack`, cargo hakari generate): every crate depends on it,
+# so each build unifies the features of the dependencies it names. A published package depends
+# on crates.io's empty `workspace-hack` 0.1.0 (CC0-1.0) in its place.
+workspace-hack = { version = "0.1.0", path = "crates/workspace-hack" }
 ddon-client = { version = "0.1.0", path = "crates/ddon-client" }
 ddon-deflate = { version = "0.1.0", path = "crates/ddon-deflate" }
 ddon-schema-derive = { version = "0.1.0", path = "crates/ddon-schema-derive" }
@@ -229,6 +234,10 @@ similar_names = "allow"
 # target directory stays small (set `CARGO_PROFILE_DEV_DEBUG=full` for a debugger session).
 [profile.dev]
 debug = "line-tables-only"
+# Third-party crates without debug information: their objects and the linked programs'
+# `.pdb` files shrink, and a panic's backtrace still names the workspace's files and lines.
+[profile.dev.package."*"]
+debug = false
 
 # The PNG codec, its deflate and checksums, and SHA-256 optimised in dev and test builds: a
 # 1024 by 1024 page encodes, decodes and hashes in milliseconds rather than tenths of a second.

@@ -20,6 +20,7 @@ ddon-client.workspace = true
 rayon.workspace = true
 thiserror.workspace = true
 walkdir.workspace = true
+workspace-hack.workspace = true
 
 [dev-dependencies]
 ddon-client-test.workspace = true

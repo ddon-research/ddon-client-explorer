@@ -18,6 +18,7 @@ include = ["src/**", "LICENSE", "README.md"]
 [dependencies]
 ddon-schema-api.workspace = true
 serde.workspace = true
+workspace-hack.workspace = true
 
 [dev-dependencies]
 ddon-client-test.workspace = true

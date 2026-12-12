@@ -23,6 +23,7 @@ ddon-schema-derive.workspace = true
 schemars.workspace = true
 serde.workspace = true
 thiserror.workspace = true
+workspace-hack.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true

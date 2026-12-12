@@ -3,6 +3,7 @@
 
 pub mod architecture;
 pub mod check;
+pub mod clean_stale;
 pub mod compare_png;
 pub mod docs_check;
 pub mod dti;

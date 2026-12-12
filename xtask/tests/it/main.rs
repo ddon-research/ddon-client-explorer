@@ -3,6 +3,7 @@
 
 mod architecture;
 mod check;
+mod clean_stale;
 mod compare_png;
 mod docs_check;
 mod docs_check_read;

@@ -15,6 +15,7 @@ documentation = "https://docs.rs/ddon-deflate"
 include = ["src/**", "LICENSE", "LICENSE-ZLIB", "README.md"]
 
 [dependencies]
+workspace-hack.workspace = true
 
 [dev-dependencies]
 rstest.workspace = true

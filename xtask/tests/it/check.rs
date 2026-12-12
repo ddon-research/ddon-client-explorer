@@ -59,6 +59,7 @@ fn check_plans_no_client_suite(#[case] folder: ClientFolder, #[case] ending: &st
         plan.steps,
         [
             Step::Schemas,
+            Step::Hakari,
             Step::Lint,
             Step::Deny,
             Step::XtaskTests,
@@ -68,7 +69,14 @@ fn check_plans_no_client_suite(#[case] folder: ClientFolder, #[case] ending: &st
     let names: Vec<&str> = plan.steps.iter().map(|step| step.name()).collect();
     assert_eq!(
         names,
-        ["schemas", "lint", "deny", "xtask-tests", "coverage"]
+        [
+            "schemas",
+            "hakari",
+            "lint",
+            "deny",
+            "xtask-tests",
+            "coverage"
+        ]
     );
     assert!(
         plan.closing

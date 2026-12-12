@@ -17,7 +17,7 @@ target\release\ddon-client-explorer-gui.exe
 ```
 
 The checks CI runs are `cargo xtask check`; they need `cargo install --locked cargo-deny
-cargo-llvm-cov ast-grep`. The API documentation and the public API snapshots (`cargo xtask
+cargo-llvm-cov ast-grep cargo-hakari`. The API documentation and the public API snapshots (`cargo xtask
 doc`, which needs `cargo-public-api`) are checked by `cargo xtask release-check` and the
 milestone run. `check` reads no client folder. With `DDON_CLIENT_DIR` naming one,
 `cargo xtask conformance <family>...` runs the conformance rows of the families a change

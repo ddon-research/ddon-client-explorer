@@ -1,0 +1,32 @@
+# A pure crate: bytes in, bytes out. Clippy reads this file in place of the workspace's
+# `clippy.toml`, so the budgets below repeat it; the disallowed lists are what this crate
+# adds: no file system, environment, process or network (`xtask/tests/it/architecture.rs` holds
+# the rule; these lints name the call where it is written).
+cognitive-complexity-threshold = 15
+too-many-lines-threshold = 85
+too-many-arguments-threshold = 7
+type-complexity-threshold = 250
+allow-expect-in-tests = true
+
+disallowed-methods = [
+    { path = "std::fs::read", reason = "a pure crate reads no file: take the bytes" },
+    { path = "std::fs::read_to_string", reason = "a pure crate reads no file: take the text" },
+    { path = "std::fs::write", reason = "a pure crate writes no file: return the bytes" },
+    { path = "std::fs::read_dir", reason = "a pure crate lists no folder" },
+    { path = "std::fs::create_dir_all", reason = "a pure crate writes no folder" },
+    { path = "std::fs::metadata", reason = "a pure crate reads no file system" },
+    { path = "std::env::var", reason = "a pure crate reads no environment: take the value" },
+    { path = "std::env::var_os", reason = "a pure crate reads no environment: take the value" },
+    { path = "std::env::vars", reason = "a pure crate reads no environment" },
+    { path = "std::env::args", reason = "a pure crate reads no arguments" },
+    { path = "std::env::current_dir", reason = "a pure crate reads no working folder" },
+    { path = "std::process::exit", reason = "a pure crate returns its error" },
+]
+disallowed-types = [
+    { path = "std::fs::File", reason = "a pure crate opens no file" },
+    { path = "std::fs::OpenOptions", reason = "a pure crate opens no file" },
+    { path = "std::process::Command", reason = "a pure crate starts no process" },
+    { path = "std::net::TcpStream", reason = "a pure crate opens no connection" },
+    { path = "std::net::TcpListener", reason = "a pure crate opens no connection" },
+    { path = "std::net::UdpSocket", reason = "a pure crate opens no connection" },
+]

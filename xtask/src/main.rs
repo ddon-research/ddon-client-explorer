@@ -93,6 +93,17 @@ enum Task {
         #[arg(long)]
         no_gpu: bool,
     },
+    /// Deletes the build outputs under the target folder that no build has used for `--days`
+    /// days: the entries of each profile folder's `.fingerprint`, `build`, `deps` and
+    /// `incremental` folders, which Cargo keeps for every build it has made and never deletes.
+    CleanStale {
+        /// The age, in days, past which an unused output is deleted.
+        #[arg(long, default_value_t = xtask::clean_stale::DEFAULT_DAYS)]
+        days: u64,
+        /// Lists what it would delete, deleting nothing.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Writes ddon-client's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
     Tbl2 {
@@ -209,6 +220,7 @@ fn run(task: Task) -> Result<()> {
             eprintln!("xtask: {}", plan.closing);
             Ok(())
         }
+        Task::CleanStale { days, dry_run } => clean_stale(&root, days, dry_run),
         Task::Tbl2 { source, check } => tbl2::run(&root, &source, mode(check)),
         Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
@@ -245,6 +257,7 @@ fn run(task: Task) -> Result<()> {
 fn run_step(root: &Path, planned: Step, gpu: Gpu) -> Result<()> {
     timed(planned.name(), || match planned {
         Step::Schemas => run(Task::Schemas { check: true }),
+        Step::Hakari => hakari(&root),
         Step::Lint => run(Task::Lint),
         Step::Doc => run(Task::Doc),
         Step::Deny => run(Task::Deny),
@@ -501,6 +514,44 @@ fn public_api(root: &Path, mode: Mode) -> Result<()> {
             failed.join(", ")
         );
     }
+    Ok(())
+}
+
+/// The workspace-hack checked: `cargo hakari verify` (its features are what the workspace
+/// unifies) and `cargo hakari manage-deps --dry-run` (every crate depends on it). A failure names
+/// the command that fixes it.
+fn hakari(root: &Path) -> Result<()> {
+    cargo(root, &["hakari", "verify"])
+        .context("the workspace-hack is out of date: run `cargo hakari generate`")?;
+    cargo(root, &["hakari", "manage-deps", "--dry-run"])
+        .context("a crate does not depend on the workspace-hack: run `cargo hakari manage-deps`")
+}
+
+/// `clean-stale`: deletes, or with `dry_run` lists, the target folder's build outputs unused
+/// for `days` days, and prints how much they held.
+fn clean_stale(root: &Path, days: u64, dry_run: bool) -> Result<()> {
+    let metadata = listed(
+        root,
+        &["metadata", "--format-version", "1", "--no-deps", "--locked"].map(str::to_owned),
+    )?;
+    let target = serde_json::from_str::<serde_json::Value>(&metadata)?["target_directory"]
+        .as_str()
+        .map(PathBuf::from)
+        .context("cargo metadata without `target_directory`")?;
+    let age = std::time::Duration::from_secs(days.saturating_mul(24 * 60 * 60));
+    let stale = xtask::clean_stale::stale(&target, std::time::SystemTime::now(), age)?;
+    for path in &stale.paths {
+        eprintln!("xtask: clean-stale: {}", path.display());
+    }
+    let verb = if dry_run { "would delete" } else { "deleted" };
+    if !dry_run {
+        xtask::clean_stale::remove(&stale)?;
+    }
+    eprintln!(
+        "xtask: clean-stale: {verb} {} entries unused for {days} days, {:.1} MiB",
+        stale.paths.len(),
+        stale.bytes as f64 / 1_048_576.0
+    );
     Ok(())
 }
 

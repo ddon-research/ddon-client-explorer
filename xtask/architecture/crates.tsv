@@ -2,16 +2,17 @@
 # may depend on, and those it may dev-depend on; tab-separated, a list space-separated, `-`
 # for none. A new crate needs its row; `tests/it/architecture.rs` checks every edge against it.
 # crate	layer	dependencies	dev-dependencies
-ddon-schema-derive	pure	-	ddon-schema-api
-ddon-schema-api	pure	ddon-schema-derive	-
-ddon-schema	pure	ddon-schema-api	ddon-client-fs ddon-client-test
-ddon-client-api	pure	ddon-schema-api	ddon-client-test
-ddon-deflate	pure	-	-
-ddon-client	pure	ddon-schema ddon-client-api ddon-deflate	ddon-client-test
-ddon-client-fs	adapter	ddon-client	ddon-client-test
-ddon-export	pure	ddon-client ddon-client-api	ddon-client-test
-ddon-cli	app	ddon-client ddon-client-fs ddon-export ddon-render	ddon-client-test
-xtask	tool	ddon-client ddon-client-fs ddon-export	-
+ddon-schema-derive	pure	workspace-hack	ddon-schema-api
+ddon-schema-api	pure	ddon-schema-derive workspace-hack	-
+ddon-schema	pure	ddon-schema-api workspace-hack	ddon-client-fs ddon-client-test
+ddon-client-api	pure	ddon-schema-api workspace-hack	ddon-client-test
+ddon-deflate	pure	workspace-hack	-
+ddon-client	pure	ddon-schema ddon-client-api ddon-deflate workspace-hack	ddon-client-test
+ddon-client-fs	adapter	ddon-client workspace-hack	ddon-client-test
+ddon-export	pure	ddon-client ddon-client-api workspace-hack	ddon-client-test
+ddon-cli	app	ddon-client ddon-client-fs ddon-export ddon-render workspace-hack	ddon-client-test
+xtask	tool	ddon-client ddon-client-fs ddon-export workspace-hack	-
 ddon-render	adapter	-	-
 ddon-gui	app	ddon-schema-api ddon-schema ddon-client-api ddon-client ddon-client-fs ddon-export ddon-render	ddon-client-test
-ddon-client-test	test-kit	ddon-client ddon-client-api ddon-client-fs ddon-export	-
+ddon-client-test	test-kit	ddon-client ddon-client-api ddon-client-fs ddon-export workspace-hack	-
+workspace-hack	pure	-	-

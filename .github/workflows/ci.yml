@@ -49,7 +49,7 @@ jobs:
       # fails a tool it has no manifest for instead of building or fetching it unchecked.
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny,cargo-llvm-cov
+          tool: cargo-deny,cargo-llvm-cov,cargo-hakari
           fallback: none
 
       # install-action has no manifest for ast-grep, so it is built from crates.io with its
