@@ -2,8 +2,10 @@
 //! the parameter ids.
 //!
 //! The layout is `rLinkageEnemy::load` and `rLinkageEnemy::save` in the 03.04 PC client's
-//! executable (`load` at 0xAAA0A0, `save` at 0xAAA340): another build than the season 2
-//! client's, whose files carry the version that `load` accepts. `load` reads, as `u32`s, the
+//! executable (`load` at 0xAAA0A0, `save` at 0xAAA340). The season 2 PC client's `load` (at
+//! 0x951260 in its 02.03 executable, with the list readers at 0x950390, 0x950550 and 0x950690)
+//! reads the same sequence; its archives name the class by its DTI id alone, with no
+//! extension. `load` reads, as `u32`s, the
 //! magic `lae\0` and `DATA_VERSION` 1, refusing another of either; then the `cEmInfo` list
 //! (its reader at 0xAA91D0): a `u32` count, and per entry a `u8`, two `s32`s and its
 //! `cEmOperateParam` list (its reader at 0xAA9390): a `u32` count, and per entry a `u8` and an

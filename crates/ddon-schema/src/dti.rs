@@ -70,11 +70,14 @@ pub fn class_id(class: &str) -> u32 {
 }
 
 /// The resource classes this crate reads that the table leaves out, as `TABLE`'s rows sorted
-/// by id: each class whose name the client registers under its own [`class_id`], with the
-/// extension its [`Resource`](crate::core::Resource) gives.
+/// by id: each class the table names under no id, under its own [`class_id`] (the id the
+/// client registers a class under is that of its name), with the extension its
+/// [`Resource`](crate::core::Resource) gives. An id the table holds, or the name list gives to
+/// another class, stays theirs.
 static READ_CLASSES: LazyLock<Vec<(u32, &'static str, &'static str)>> = LazyLock::new(|| {
     let mut rows: Vec<_> = catalog::all()
         .iter()
+        .filter(|info| TABLE.iter().all(|&(_, _, name)| name != info.class))
         .map(|info| (class_id(info.class), info.extension, info.class))
         .filter(|&(id, _, class)| {
             TABLE
@@ -84,7 +87,7 @@ static READ_CLASSES: LazyLock<Vec<(u32, &'static str, &'static str)>> = LazyLock
                     .binary_search_by_key(&id, |&(known, _)| known)
                     .ok()
                     .and_then(|index| NAMES.get(index))
-                    .is_some_and(|&(_, name)| name == class)
+                    .is_none_or(|&(_, name)| name == class)
         })
         .collect();
     rows.sort_unstable();

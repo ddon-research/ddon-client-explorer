@@ -36,6 +36,7 @@ fn an_extension_names_its_class_and_family(
 #[case::its_extension("fsm", Some("rAIFSM"))]
 #[case::a_spelled_id_in_upper_case("66B45610", Some("rAIFSM"))]
 #[case::a_spelled_id_in_lower_case("66b45610", Some("rAIFSM"))]
+#[case::the_id_of_a_read_class_s_name("53dec7d3", Some("rLinkageEnemy"))]
 #[case::a_spelled_id_with_no_reader("785E6622", None)]
 #[case::an_id_no_class_has("00000000", None)]
 #[case::seven_digits("66B4561", None)]
