@@ -63,8 +63,9 @@ every agent; `CLAUDE.md` imports this file.
   The window and the renderer neither depend on it nor are traversed, and no crate of
   `externals.tsv` enters it.
 - `cargo xtask clean-stale [--days N] [--dry-run]` deletes the build outputs no build has used
-  for N days (default 7): the entries of each profile folder's `.fingerprint`, `build`, `deps`
-  and `incremental`, which Cargo never deletes; nothing else under the target folder.
+  for N days (default 7): each profile folder's `build/<crate>/<hash>` folders (and the older
+  layout's `.fingerprint`, `build` and `deps` entries) and `incremental` entries, which Cargo
+  never deletes; nothing else under the target folder.
 - Direct Cargo calls use `--locked`. The tools: `cargo install --locked cargo-deny
   cargo-llvm-cov ast-grep cargo-public-api cargo-hakari`.
 

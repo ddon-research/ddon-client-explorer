@@ -32,8 +32,8 @@ fn plant(root: &Path, path: &str, bytes: usize, days: u32) {
         .expect("its times");
 }
 
-/// A target folder with a debug profile, a profile two levels down and a folder that is not a
-/// profile; each output dated by its name's days.
+/// A target folder with a debug profile in Cargo's older layout, a profile two levels down in its
+/// build-folder layout, and folders that are not profiles; each output dated by its days.
 #[expect(clippy::expect_used, reason = "a test helper: a failure is the test's")]
 fn target() -> tempfile::TempDir {
     let root = tempfile::tempdir().expect("a folder");
@@ -41,12 +41,22 @@ fn target() -> tempfile::TempDir {
     for (path, days) in [
         ("debug/.fingerprint/syn-old/lib-syn", 30),
         ("debug/.fingerprint/syn-new/lib-syn", 1),
-        ("debug/build/syn-old/output", 30),
+        ("debug/build/syn-00000000000000aa/output", 30),
         ("debug/deps/libsyn-old.rlib", 30),
         ("debug/deps/libsyn-new.rlib", 1),
         ("debug/incremental/cli-old/s-1/query", 30),
         ("debug/ddon-cli.exe", 30),
-        ("llvm-cov-target/debug/.fingerprint/quote-old/lib-quote", 30),
+        ("debug/.cargo-lock", 1),
+        ("llvm-cov-target/debug/.cargo-lock", 1),
+        (
+            "llvm-cov-target/debug/build/quote/0123456789abcdef/fingerprint/lib-quote",
+            30,
+        ),
+        (
+            "llvm-cov-target/debug/build/quote/fedcba9876543210/out/lib.rlib",
+            1,
+        ),
+        ("llvm-cov-target/debug/incremental/cli-older/s-1/query", 30),
         ("coverage/summary.json", 30),
         ("doc/index.html", 30),
     ] {
@@ -56,7 +66,7 @@ fn target() -> tempfile::TempDir {
 }
 
 #[test]
-fn a_profile_is_a_folder_with_fingerprints_at_any_depth_up_to_three() {
+fn a_profile_is_a_folder_with_cargos_lock_at_any_depth_up_to_three() {
     let root = target();
     let found: Vec<_> = profiles(root.path())
         .expect("listed")
@@ -78,10 +88,11 @@ fn a_profile_is_a_folder_with_fingerprints_at_any_depth_up_to_three() {
     7,
     &[
         "debug/.fingerprint/syn-old",
-        "debug/build/syn-old",
+        "debug/build/syn-00000000000000aa",
         "debug/deps/libsyn-old.rlib",
         "debug/incremental/cli-old",
-        "llvm-cov-target/debug/.fingerprint/quote-old",
+        "llvm-cov-target/debug/build/quote/0123456789abcdef",
+        "llvm-cov-target/debug/incremental/cli-older",
     ],
 )]
 #[case::every_output_at_age_0(
@@ -89,11 +100,13 @@ fn a_profile_is_a_folder_with_fingerprints_at_any_depth_up_to_three() {
     &[
         "debug/.fingerprint/syn-new",
         "debug/.fingerprint/syn-old",
-        "debug/build/syn-old",
+        "debug/build/syn-00000000000000aa",
         "debug/deps/libsyn-new.rlib",
         "debug/deps/libsyn-old.rlib",
         "debug/incremental/cli-old",
-        "llvm-cov-target/debug/.fingerprint/quote-old",
+        "llvm-cov-target/debug/build/quote/0123456789abcdef",
+        "llvm-cov-target/debug/build/quote/fedcba9876543210",
+        "llvm-cov-target/debug/incremental/cli-older",
     ],
 )]
 fn an_output_unused_past_the_age_is_stale(#[case] days: u32, #[case] expected: &[&str]) {
@@ -129,6 +142,8 @@ fn removing_the_stale_leaves_the_rest() {
         "debug/.fingerprint/syn-new/lib-syn",
         "debug/deps/libsyn-new.rlib",
         "debug/ddon-cli.exe",
+        "debug/.cargo-lock",
+        "llvm-cov-target/debug/build/quote/fedcba9876543210/out/lib.rlib",
         "coverage/summary.json",
         "doc/index.html",
     ] {

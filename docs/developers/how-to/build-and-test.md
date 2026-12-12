@@ -36,7 +36,7 @@ It reads no client folder, whatever `DDON_CLIENT_DIR` says, so it runs the same 
 
 Cargo settles which features of a dependency to build within one command. The gate's steps build different sets of crates (clippy the whole workspace, `xtask`'s tests `xtask` alone, coverage all but `xtask`), so without help a dependency such as `syn` is built once per feature set, and every crate above it again, each under a new hashed folder in `target/`. `crates/workspace-hack` depends on each such dependency with the union of its features, and every crate but the window and the renderer depends on it, so every step builds one variant and a second run builds nothing. After adding or changing a dependency, run `cargo hakari generate` (and `cargo hakari manage-deps` for a new crate); the gate's `hakari` step says so when it is due. A published package depends on crates.io's empty `workspace-hack` instead.
 
-Cargo never deletes the folders of builds it no longer makes. `cargo xtask clean-stale` deletes those no build has used for a week (`--days N` to choose, `--dry-run` to list them first).
+Cargo never deletes the folders of builds it no longer makes (`target/debug/build/<crate>/<hash>`). `cargo xtask clean-stale` deletes those no build has used for a week (`--days N` to choose, `--dry-run` to list them first).
 
 ## Conformance
 

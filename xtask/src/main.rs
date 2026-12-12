@@ -94,8 +94,9 @@ enum Task {
         no_gpu: bool,
     },
     /// Deletes the build outputs under the target folder that no build has used for `--days`
-    /// days: the entries of each profile folder's `.fingerprint`, `build`, `deps` and
-    /// `incremental` folders, which Cargo keeps for every build it has made and never deletes.
+    /// days: each profile folder's `build/<crate>/<hash>` folders and `incremental` entries
+    /// (and the older layout's `.fingerprint`, `build` and `deps` entries), which Cargo keeps for
+    /// every build it has made and never deletes.
     CleanStale {
         /// The age, in days, past which an unused output is deleted.
         #[arg(long, default_value_t = xtask::clean_stale::DEFAULT_DAYS)]

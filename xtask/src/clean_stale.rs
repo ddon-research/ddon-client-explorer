@@ -1,13 +1,17 @@
 //! `cargo xtask clean-stale`: the build outputs Cargo left behind and no build has used since.
 //!
-//! Cargo writes each build of a crate under a new hashed name (`syn-<hash>`) whenever its
-//! features, flags or dependencies differ, and never deletes the old one. A profile folder is
-//! a folder of the target folder, at most three levels down, that holds a `.fingerprint`
-//! folder (`debug`, `release`, `xtask/debug`, `llvm-cov-target/debug`). In each, an entry of
-//! `.fingerprint`, `build`, `deps` or `incremental` is stale when no file at or under it was
-//! written or read within the age given. Nothing else under the target
-//! folder is touched: the executables at a profile folder's top, `coverage`, `doc` and the
-//! package folders stay.
+//! Cargo writes each build of a crate under a new hash whenever its features, flags or
+//! dependencies differ, and never deletes the old one. A profile folder is a folder of the
+//! target folder, at most three levels down, that holds Cargo's `.cargo-lock` (`debug`,
+//! `release`, `xtask/debug`, `llvm-cov-target/debug`). Its entries, one per build of a crate:
+//! - each `build/<crate>/<hash>` folder, Cargo's layout of a build's fingerprint, outputs and
+//!   build script in one folder;
+//! - each entry of `.fingerprint`, `build` and `deps` named `<crate>-<hash>`, its older layout;
+//! - each entry of `incremental`.
+//!
+//! An entry is stale when no file at or under it was written or read within the age given.
+//! Nothing else under the target folder is touched: the executables at a profile folder's top,
+//! `coverage`, `doc` and the package folders stay.
 //!
 //! A file's read time is kept only where the file system records it; where it does not, an
 //! entry built long ago and still used is stale too, and the next build that needs it builds
@@ -18,7 +22,10 @@ use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result};
 
-/// The folders of a profile folder that hold one entry per build of a crate.
+/// The file Cargo keeps at the top of each profile folder.
+const PROFILE_MARK: &str = ".cargo-lock";
+
+/// The folders of a profile folder whose entries are each one build of a crate.
 const OUTPUTS: [&str; 4] = [".fingerprint", "build", "deps", "incremental"];
 
 /// How deep under the target folder a profile folder may be.
@@ -44,10 +51,10 @@ pub fn profiles(target: &Path) -> Result<Vec<PathBuf>> {
         let mut next = Vec::new();
         for folder in &level {
             for entry in read_dir(folder)? {
-                if !entry.is_dir() || entry.file_name().is_some_and(|name| name == ".fingerprint") {
+                if !entry.is_dir() {
                     continue;
                 }
-                if entry.join(".fingerprint").is_dir() {
+                if entry.join(PROFILE_MARK).is_file() {
                     found.push(entry);
                 } else {
                     next.push(entry);
@@ -65,16 +72,10 @@ pub fn stale(target: &Path, now: SystemTime, age: Duration) -> Result<Stale> {
     let cutoff = now.checked_sub(age).unwrap_or(SystemTime::UNIX_EPOCH);
     let mut dated = Vec::new();
     for profile in profiles(target)? {
-        for output in OUTPUTS {
-            let folder = profile.join(output);
-            if !folder.is_dir() {
-                continue;
-            }
-            for entry in read_dir(&folder)? {
-                let used = last_use(&entry)?;
-                if used < cutoff {
-                    dated.push((used, entry));
-                }
+        for entry in builds(&profile)? {
+            let used = last_use(&entry)?;
+            if used < cutoff {
+                dated.push((used, entry));
             }
         }
     }
@@ -87,6 +88,34 @@ pub fn stale(target: &Path, now: SystemTime, age: Duration) -> Result<Stale> {
         paths: dated.into_iter().map(|(_, path)| path).collect(),
         bytes,
     })
+}
+
+/// The entries of `profile`, each one build of a crate, in either of Cargo's layouts.
+fn builds(profile: &Path) -> Result<Vec<PathBuf>> {
+    let mut entries = Vec::new();
+    for output in OUTPUTS {
+        let folder = profile.join(output);
+        if !folder.is_dir() {
+            continue;
+        }
+        for entry in read_dir(&folder)? {
+            let crate_folder = output == "build" && entry.is_dir() && !ends_in_hash(&entry);
+            if crate_folder {
+                entries.extend(read_dir(&entry)?.into_iter().filter(|build| build.is_dir()));
+            } else {
+                entries.push(entry);
+            }
+        }
+    }
+    Ok(entries)
+}
+
+/// Whether `path`'s name ends in `-` and a 16-digit hexadecimal hash, as `syn-0123456789abcdef`.
+fn ends_in_hash(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.rsplit_once('-'))
+        .is_some_and(|(_, hash)| hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
 /// Deletes each of `stale`'s entries.
