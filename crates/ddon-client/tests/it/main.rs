@@ -44,6 +44,7 @@ mod enrich;
 mod enrich_enums;
 mod enrich_messages;
 mod enrich_resources;
+mod enrich_stage;
 mod event_fixture;
 mod event_list;
 mod event_resolve;

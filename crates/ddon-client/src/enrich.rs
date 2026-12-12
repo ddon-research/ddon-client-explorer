@@ -23,6 +23,7 @@ mod inline;
 #[rustfmt::skip]
 mod enums;
 mod rules;
+mod table;
 mod translation;
 mod walk;
 
@@ -33,19 +34,14 @@ use crate::Text;
 use crate::core::Resource;
 use crate::core::model;
 use crate::dti::{ResPathId, class_of};
-use crate::field_area::FieldAreaList;
-use crate::framed::AreaInfoStage;
 use crate::gui_message::GuiMessage;
-use crate::item_list::ItemList;
-use crate::npc_ledger_list::NpcLedgerList;
-use crate::stage_list::StageList;
-use crate::tbl2::EnemyGroup;
 use enum_lookup::{enumerator, flags};
 use rules::{Lookup, MessageFile, rules_for};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use table::Table;
 
 /// What a raw value stands for, and where its name is.
 #[model]
@@ -305,125 +301,6 @@ pub const SPOT_CATEGORY: &str = "ui/uGUIAreaMaster/ui/00_message/master/spot_cat
 /// Quest `id`'s message file, which names the quest in message 0.
 pub fn quest_names(id: u32) -> String {
     format!("quest/q{id:08}/ui/00_message/quest_info/q{id:08}_00.gmd")
-}
-
-/// A table that gives a value of one kind the number its name is found by, read from one file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Table {
-    /// `rStageList`: stage number to `mMessageId`.
-    Stages,
-    /// `rItemList`: item id to `mNameId`.
-    Items,
-    /// `rNpcLedgerList`: NPC id to `mNameId`.
-    Npcs,
-    /// `rEnemyGroup`: each `mEmList` enemy id to its group's `mMsgIndex`.
-    Enemies,
-    /// `rEnemyGroup`: group id to `mMsgIndex`.
-    EnemyGroups,
-    /// `rAreaInfoStage`: stage number to `mAreaId`.
-    AreaStages,
-    /// `rFieldAreaList`: field area id to `mGmdIdx`.
-    FieldAreas,
-}
-
-impl Table {
-    /// The table's file.
-    const fn path(self) -> &'static str {
-        match self {
-            Self::Stages => STAGE_LIST,
-            Self::Items => ITEM_LIST,
-            Self::Npcs => NPC_LEDGER,
-            Self::Enemies | Self::EnemyGroups => ENEMY_GROUPS,
-            Self::AreaStages => AREA_STAGES,
-            Self::FieldAreas => FIELD_AREA_LIST,
-        }
-    }
-
-    /// The table's pairs in the file's order, or none when the file does not read.
-    fn pairs(self, bytes: &[u8]) -> Option<Vec<(u32, u32)>> {
-        Some(match self {
-            Self::Stages => {
-                let StageList::V34(stages) = StageList::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                stages
-                    .stages
-                    .0
-                    .iter()
-                    .map(|info| (info.stage_no, info.message_id))
-                    .collect()
-            }
-            Self::Items => {
-                let ItemList::V58(items) = ItemList::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                items
-                    .items
-                    .iter()
-                    .map(|item| (item.item_id, item.name_id))
-                    .collect()
-            }
-            Self::Npcs => {
-                let NpcLedgerList::V6(ledger) = NpcLedgerList::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                ledger
-                    .items
-                    .0
-                    .iter()
-                    .map(|npc| (npc.npc_id, npc.name_id))
-                    .collect()
-            }
-            Self::Enemies => {
-                let EnemyGroup::V1(groups) = EnemyGroup::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                groups
-                    .records
-                    .iter()
-                    .flat_map(|group| {
-                        group
-                            .em_list
-                            .0
-                            .iter()
-                            .map(|enemy| (enemy.em_id, group.msg_index))
-                    })
-                    .collect()
-            }
-            Self::EnemyGroups => {
-                let EnemyGroup::V1(groups) = EnemyGroup::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                groups
-                    .records
-                    .iter()
-                    .map(|group| (group.enemy_group_id, group.msg_index))
-                    .collect()
-            }
-            Self::AreaStages => {
-                let AreaInfoStage::V2(stages) = AreaInfoStage::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                stages
-                    .area_info_stage
-                    .0
-                    .iter()
-                    .map(|stage| (stage.stage_no, stage.area_id))
-                    .collect()
-            }
-            Self::FieldAreas => {
-                let FieldAreaList::V2(areas) = FieldAreaList::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                areas
-                    .areas
-                    .0
-                    .iter()
-                    .map(|area| (area.field_area_id, area.gmd_idx))
-                    .collect()
-            }
-        })
-    }
 }
 
 impl Lookup {
