@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime};
 use rstest::rstest;
 use xtask::clean_stale::{profiles, remove, stale};
 
-const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+const DAY: Duration = Duration::from_hours(24);
 
 /// A fixed "now", far from the epoch.
 fn now() -> SystemTime {

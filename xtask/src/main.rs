@@ -257,7 +257,7 @@ fn run(task: Task) -> Result<()> {
 fn run_step(root: &Path, planned: Step, gpu: Gpu) -> Result<()> {
     timed(planned.name(), || match planned {
         Step::Schemas => run(Task::Schemas { check: true }),
-        Step::Hakari => hakari(&root),
+        Step::Hakari => hakari(root),
         Step::Lint => run(Task::Lint),
         Step::Doc => run(Task::Doc),
         Step::Deny => run(Task::Deny),
@@ -548,9 +548,9 @@ fn clean_stale(root: &Path, days: u64, dry_run: bool) -> Result<()> {
         xtask::clean_stale::remove(&stale)?;
     }
     eprintln!(
-        "xtask: clean-stale: {verb} {} entries unused for {days} days, {:.1} MiB",
+        "xtask: clean-stale: {verb} {} entries unused for {days} days, {} MiB",
         stale.paths.len(),
-        stale.bytes as f64 / 1_048_576.0
+        stale.bytes / 1_048_576
     );
     Ok(())
 }
