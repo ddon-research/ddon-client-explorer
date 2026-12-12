@@ -12,6 +12,8 @@ The explorer decodes, previews, converts and rebuilds MT Framework textures (`rT
 | GUI mode | **2D** canvas (channel toggles, filtering, mip/layer navigation, `BCX_YCCA` **Coverage**, PNG/DDS export and import into **Changes**) and **Objects** 64×64 icon browsers (**Items**, **Equipment**, **Jobs & Skills**, **Shops & Craft**) ([The window](../reference/window.md#the-panes)) |
 | CLI mode | `texture` (`--to dds\|png`, `--from dds\|png --like`), plus `mod build` and `mod check` ([Commands](../reference/commands.md#2d-gui-and-audio)) |
 
+Sample documents, each written by `export --to json --enrich` from one file of the client's build 02030004 and kept in the client data repository: [`rTexture`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/EM/EM010100/effect/mod/cm/m_cm01_00/m_cm01_00_00_BM.tex.json).
+
 ## Parsing, resolution and round-trip rules
 
 How does a `.tex` file move between stored blocks, DDS containers, and editable PNG layers with byte-identical fallback? Arrows show the conversion paths and hash checks run by `texture`.

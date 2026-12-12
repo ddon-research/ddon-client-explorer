@@ -13,6 +13,8 @@
 | CLI mode | `ddon-client-explorer`: `shader extract`, `shader replace`, `shader pack`, `shader hlsl`, `shader naga`, `shader source`, `shader programs` |
 | Format reference | [Shaders](https://ddon-research.github.io/ddon-data-s2/explanation/architecture/rendering/shaders/), [rMaterial](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/texture-and-material/rMaterial/) |
 
+Sample documents, each written by `export --to json --enrich` from one file of the client's build 02030004 and kept in the client data repository: [`rShaderPackage`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/sa/DX9/launcher/sc/DX9/launcher.spkg.json), [`rMaterial`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/EM/EM010100/effect/mod/cm/m_cm01_00/m_cm01_00_00.mrl.json).
+
 ## Parsing, resolution and round-trip rules
 
 The diagram below answers how `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation and repacking. Arrows show data flow from binary shader resources to source outputs or patched packages; node colours mark shader binaries (amber), CLI extraction and packing steps (blue), and translated source outputs (green).

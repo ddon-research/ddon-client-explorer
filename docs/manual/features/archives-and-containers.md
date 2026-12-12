@@ -13,6 +13,8 @@ Dragon's Dogma Online stores nearly all client assets inside `.arc` [archives](.
 | CLI mode | `ddon-client-explorer`: `index`, `find` (`list`), `extract`, `pack`, `replace`, `verify`, plus `--client` (`-c` on `map` and `navmesh`) and `--archive` / `--arc` for archive-direct reads |
 | Format reference | [Archive (`.arc`)](https://ddon-research.github.io/ddon-data-s2/reference/formats/archive/), [Archives](https://ddon-research.github.io/ddon-data-s2/explanation/resources/archives/), [rArchive](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/archive-and-container/rArchive/) |
 
+Sample documents, each written by `export --to json --enrich` from one file of the client's build 02030004 and kept in the client data repository: [`rArchive`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/base.arc.json).
+
 ## Parsing, resolution and round-trip rules
 
 The diagram below shows how the explorer resolves a client folder into an index, reads entries in place, and rebuilds byte-identical archives through extraction manifests. Arrows represent data flow from client storage through indexing or extraction back to verified `.arc` output; node colours mark client storage and manifests (amber), indexing and verification (purple), in-place readers and output archives (green), extraction and packing commands (blue), and edited files on disk (teal).

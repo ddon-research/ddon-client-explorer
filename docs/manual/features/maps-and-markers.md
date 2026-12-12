@@ -11,6 +11,8 @@
 | Spot & point markers | **Markers** checkbox (**Objects**) & **Show Markers** (**2D**) | `--markers` | Draws centred spot labels, field point dots and `SPOT_NAME_<mMessId>` names |
 | Warp & area focus pins | **Show on 2D Map** in **Areas & Warps** **Details** | — | Projects 3D world coordinates onto the floor image and centres a target reticle |
 
+Sample documents, each written by `export --to json --enrich` from one file of the client's build 02030004 and kept in the client data repository: [`rGUIMapSetting`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/ui/02_map/map/field000/field000_m00/ui/02_map/map/field000/field000_m00.gmp.json), [`rMapSpotData`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/scr/msd/st0200/scr/msd/st0200.msd.json), [`rMapSpotStageList`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/ui/gui_cmn/scr/msd/mapSpotStageList.msl.json), [`rFieldMapData`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/scr/lm/landMarkField01/scr/lm/landMarkField01.fmd.json), [`rStageInfo`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/stage/st0100/st0100/scr/st0100/etc/st0100.sti.json).
+
 ## Parsing, resolution and round-trip rules
 
 The explorer resolves each stage map from its `rStageInfo` (`mAnotherMapName`, or the stem of `mprModel` mapped through canonical field aliases `fd000_m00` -> `field000_m00` and `sfd000_m00..02` -> `sfield000_m00`). Land maps cover `field000_m00`, `field003_m00` and `field004_m00` plus their `sfield*` wide-map counterparts.

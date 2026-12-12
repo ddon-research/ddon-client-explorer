@@ -122,13 +122,13 @@
 
 *[edit buffers]: the in-memory store of staged edits held by the window until exported as a mod or written back with explicit confirmation
 
-*[Enrichment]: optional human-readable metadata (enriched) added beside raw document fields from client tables and translations; import ignores it
+*[Enrichment]: names, texts and enumerators from client tables and translations written as fields beside the raw document fields they explain (--enrich); such a…
 
-*[Enrichments]: optional human-readable metadata (enriched) added beside raw document fields from client tables and translations; import ignores it
+*[Enrichments]: names, texts and enumerators from client tables and translations written as fields beside the raw document fields they explain (--enrich); such a…
 
-*[enrichment]: optional human-readable metadata (enriched) added beside raw document fields from client tables and translations; import ignores it
+*[enrichment]: names, texts and enumerators from client tables and translations written as fields beside the raw document fields they explain (--enrich); such a…
 
-*[enrichments]: optional human-readable metadata (enriched) added beside raw document fields from client tables and translations; import ignores it
+*[enrichments]: names, texts and enumerators from client tables and translations written as fields beside the raw document fields they explain (--enrich); such a…
 
 *[Montage]: a named combination of model parts, colour sets and material presets (rDDOModelMontage) applied when drawing or exporting a character or enemy
 

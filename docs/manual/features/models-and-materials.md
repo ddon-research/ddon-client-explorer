@@ -12,6 +12,8 @@ The explorer reads, inspects, previews and edits the client's 3D meshes (`rModel
 | GUI mode | **3D** viewport (shading, wireframe, skeleton bones, parts, variants, status presets, glTF/GLB export and import into **Changes**), **Inspector** (live `.mrl` editing), and **Objects** (**Items**, **Equipment**, **NPCs**, **Enemies**) ([The window](../reference/window.md#the-panes)) |
 | CLI mode | `model export`, `model import`, `render`, plus `mod build` and `mod check` ([Commands](../reference/commands.md#3d-and-scenes)) |
 
+Sample documents, each written by `export --to json --enrich` from one file of the client's build 02030004 and kept in the client data repository: [`rModel`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/EM/EM010100/effect/mod/cm/m_cm01_00/m_cm01_00_00.mod.json), [`rMaterial`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/EM/EM010100/effect/mod/cm/m_cm01_00/m_cm01_00_00.mrl.json), [`rDDOModelMontage`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/armor/aa200000_00/obj/aa/aa200000/model/aa200000_00.dmt.json).
+
 ## Parsing, resolution and round-trip rules
 
 What assets feed into a glTF model export, and how do edited files return to the game? Solid arrows show inputs read during `model export` and `model import`; the dashed arrow shows the tolerance check run by `mod check`.
