@@ -221,6 +221,11 @@
           "const": "resource",
           "description": "A resource a `cResPath` names (`mrModel`, `mEfcColorZone`, …): its class, by the id's\nhigh word, and its path and document, by the archive entry whose resource key the id is.",
           "type": "string"
+        },
+        {
+          "const": "command",
+          "description": "A skill's command text, beside its name: the same message of the skill's command\nmessage file (`normal_skill_command_<job>.gmd`, `custom_skill_command_<job>.gmd`).",
+          "type": "string"
         }
       ]
     },
