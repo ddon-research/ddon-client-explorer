@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: In Progress (Phase 2 Extension)
+**Status**: Closed 2026-12-12 (the user: "we should close 036 & 037 first and only then start with 040"). Phase 1 finished (297 / 297 schema classes, 356,445 / 356,445 verify, 224 / 224 release conformance); Phase 2's open stories and the five open backlog items (B2161, B22, B2010, B85, B2700) wait for a later explorer spec.
 
 **Input**: User request: "Create an extension of the active 037 spec and plan in enhancements for the gaps" (following CLI plumbing cleanup at `a1199b2`, `297 / 297` schema classes, `356,445 / 356,445` verify, `224 / 224` release conformance).
 

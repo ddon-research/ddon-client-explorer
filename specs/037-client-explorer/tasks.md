@@ -8,6 +8,9 @@ The scope, with the user's answers of 2026-11-28: `../031-hybrid-reconstruction/
 
 **Phase 2 Extension (2026-12-10, `specs/037-client-explorer/{spec.md,plan.md}`):** After finishing Phase 1 (`297 / 297` schema classes, `356,445 / 356,445` verify, `224 / 224` release conformance at `b27b31a` / `a1199b2`), Spec 037 extends into Phase 2 (`B2732`–`B2741`, User Stories `US1`–`US8`, Waves 11–13) following GitHub Spec Kit standards to close GUI-vs-CLI I/O parity bugs, add modder/translator UX improvements and interactive visual editors, complete `ddon-extractor` enrichment parity, and unify CLI modding workflows.
 
+
+**Closed 2026-12-12 (the user: "we should close 036 & 037 first and only then start with 040"). Phase 1 finished (297 / 297 schema classes, 356,445 / 356,445 verify, 224 / 224 release conformance); Phase 2's open stories and the five open backlog items (B2161, B22, B2010, B85, B2700) wait for a later explorer spec.**
+
 ## Packages
 
 ### plan-TEST-BINARIES-1: one integration test binary per explorer crate
@@ -162,7 +165,7 @@ The scope, with the user's answers of 2026-11-28: `../031-hybrid-reconstruction/
 
 ### plan-MOD-BYTES-1: raw-byte data, derived geometry and cross-file references made editable
 
-**Status: paused** (rMotionList, rScheduler, rMaterial, rDDOModelMontage, rDDOModelMontageEm and rCollision schema fields typed; mod check .qtd/.mss/.tdm/.ams -> .gmd reference edges landed in DEPS-COVERAGE-1 B2728; only rCollision BVH/TotalAABB recompute remains in B38) (2026-12-09)
+**Status: ended** (closed with 037, 2026-12-12; was paused) (rMotionList, rScheduler, rMaterial, rDDOModelMontage, rDDOModelMontageEm and rCollision schema fields typed; mod check .qtd/.mss/.tdm/.ams -> .gmd reference edges landed in DEPS-COVERAGE-1 B2728; only rCollision BVH/TotalAABB recompute remains in B38) (2026-12-09)
 
 ### plan-SNGW-1: rSoundSourceOggVorbis byte for byte, its Ogg Vorbis decoded
 
@@ -206,7 +209,7 @@ The scope, with the user's answers of 2026-11-28: `../031-hybrid-reconstruction/
 
 ### plan-COLLISION-GLTF-1: collision to glTF and back
 
-**Status: paused** (collision export done in 9ac99eb; glTF-to-sbc/col import B47 deferred waiting on B38 BVH recompute) (2026-12-08, revalidation 037-1)
+**Status: ended** (closed with 037, 2026-12-12; was paused) (collision export done in 9ac99eb; glTF-to-sbc/col import B47 deferred waiting on B38 BVH recompute) (2026-12-08, revalidation 037-1)
 
 ### plan-SHADER-HLSL-1: the effect file's statement trees regenerated as HLSL
 
@@ -250,7 +253,7 @@ The scope, with the user's answers of 2026-11-28: `../031-hybrid-reconstruction/
 
 ### plan-DOCS-1: the explorer's documentation after the redesign
 
-**Status: paused** (explorer docs site built by DOCS-EXPLORER-1/2 (28 pages, published 696a86f); B85 EXPORT-DOCS-1 remains deferred for export-architecture and client-data docs) (2026-12-08, revalidation 037-1)
+**Status: ended** (closed with 037, 2026-12-12; was paused) (explorer docs site built by DOCS-EXPLORER-1/2 (28 pages, published 696a86f); B85 EXPORT-DOCS-1 remains deferred for export-architecture and client-data docs) (2026-12-08, revalidation 037-1)
 
 ### plan-ARC-MANIFEST-1: archive manifests that pack back byte-identical, the version as data
 
@@ -294,7 +297,7 @@ The scope, with the user's answers of 2026-11-28: `../031-hybrid-reconstruction/
 
 ### plan-HLSL-1: shader hlsl: the compile bound, loop names and the verdict classes
 
-**Status: paused** (B60 HLSL-NAMES-1 only, deferred with the shader line; B57 done and B56 obsolete) (2026-12-08, revalidation 037-1)
+**Status: ended** (closed with 037, 2026-12-12; was paused) (B60 HLSL-NAMES-1 only, deferred with the shader line; B57 done and B56 obsolete) (2026-12-08, revalidation 037-1)
 
 ### plan-NPC-EXPORT-PREP-1: NPC-EXPORT-1 cut into packages, one dependency resolver for every export
 
@@ -527,7 +530,7 @@ The scope, with the user's answers of 2026-11-28: `../031-hybrid-reconstruction/
 
 **Status: ended** (2026-12-06; train 1167, merged as a4614595, cut short and continued in SHADER-SLOTS-5; duplicate second Status: running line in tasks.md:530 should be removed) (2026-12-09, revalidation 037-2)
 
-**Status: running** (2026-12-06; brief `research/briefs/shader-slots-4.md`, B2311; implementer-ida, 2 h 30; the 037 slot the user reserved (2026-12-06); count: requests reached, 10 of 7,860)
+**Status: ended** (closed with 037, 2026-12-12) (2026-12-06; brief `research/briefs/shader-slots-4.md`, B2311; implementer-ida, 2 h 30; the 037 slot the user reserved (2026-12-06); count: requests reached, 10 of 7,860)
 
 ### plan-AUDIT-P7: the audit on explorer main: the lead measured again
 
