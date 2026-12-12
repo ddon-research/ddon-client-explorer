@@ -30,8 +30,8 @@ keywords = ["dragons-dogma-online", "game-files", "mt-framework", "file-formats"
 rust-version = "1.89"
 
 [workspace.dependencies]
-# The workspace-hack (`crates/workspace-hack`, cargo hakari generate): every crate depends on it,
-# so each build unifies the features of the dependencies it names. A published package depends
+# The workspace-hack (`crates/workspace-hack`, cargo hakari generate): every crate but the window
+# and the renderer depends on it, so each build unifies the features of the dependencies it names. A published package depends
 # on crates.io's empty `workspace-hack` 0.1.0 (CC0-1.0) in its place.
 workspace-hack = { version = "0.1.0", path = "crates/workspace-hack" }
 ddon-client = { version = "0.1.0", path = "crates/ddon-client" }

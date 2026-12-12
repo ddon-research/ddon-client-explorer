@@ -518,7 +518,7 @@ fn public_api(root: &Path, mode: Mode) -> Result<()> {
 }
 
 /// The workspace-hack checked: `cargo hakari verify` (its features are what the workspace
-/// unifies) and `cargo hakari manage-deps --dry-run` (every crate depends on it). A failure names
+/// unifies) and `cargo hakari manage-deps --dry-run` (the crates it serves depend on it). A failure names
 /// the command that fixes it.
 fn hakari(root: &Path) -> Result<()> {
     cargo(root, &["hakari", "verify"])
