@@ -12,6 +12,8 @@ The explorer reads, previews, exports and rebuilds both in-game GUI fonts (`rGUI
 | GUI mode | **2D** canvas (page, channel and filter controls, **Glyph boxes**, click-to-inspect **Selected glyph**, live **Sample text** preview, **Export BMFont + PNG Pages…**, and **Import BMFont…** into **Changes**) ([The window](../reference/window.md#the-panes)) |
 | CLI mode | `font export`, `font import`, plus `mod build` and `mod check` ([Commands](../reference/commands.md#2d-gui-and-audio)) |
 
+Sample documents, each written by `export --to json --enrich` from one file of the client's build 02030004 and kept in the client data repository: [`rGUIFont`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/browser_font_win/ui/00_font/ddo_font_jpn_win.gfd.json), [`rBrowserFont`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/launcher/ui/l_uGUITitle/etc/browser/fontjpn00.bft.json).
+
 ## Parsing, resolution and round-trip rules
 
 How are GUI fonts and browser fonts converted to BMFont descriptors and rebuilt with byte-identical page preservation? Arrows show the data flow between font descriptors, texture pages, and the `.ddon.json` sidecar.

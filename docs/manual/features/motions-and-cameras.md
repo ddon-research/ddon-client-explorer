@@ -12,6 +12,8 @@ The explorer decodes, plays back, exports and rebuilds skeletal motion lists (`r
 | GUI mode | **3D** viewport (clip player, **Root Travel** / **In-Place**, **Mirror**, `.mod` skeleton binding, bone overlay, camera cut player with **View from cut** and frustum overlay, glTF/GLB export and import into **Changes**) ([The window](../reference/window.md#the-panes)) |
 | CLI mode | `motion export`, `motion import`, `camera export`, `camera import`, plus `mod build` and `mod check` ([Commands](../reference/commands.md#3d-and-scenes)) |
 
+Sample documents, each written by `export --to json --enrich` from one file of the client's build 02030004 and kept in the client data repository: [`rMotionList`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/EM/EM010100/obj/em/em010100/motion/em010100_at/em010100_at.lmt.json), [`rCameraList`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/event/st0100/st0100ev055/event/st0100/ev055/list/camera/camera.lcm.json), [`rModel`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/EM/EM010100/effect/mod/cm/m_cm01_00/m_cm01_00_00.mod.json).
+
 ## Parsing, resolution and round-trip rules
 
 How do `rMotionList` tracks, skeleton joints and `rCameraList` cuts map between client binaries, glTF animations and rebuilt files? Solid arrows show export and import paths; dashed arrows show tolerance checks in `mod check`.

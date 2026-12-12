@@ -10,6 +10,8 @@
 | `rObjCollision` | `.col` | Empty node per shape record (`node_<N>_geometry_<M>`) with shape kind, radius, offsets, extent and joints in `extras` | Updates shape parameters and node transforms back into `.col` records | **3D** tessellated spheres/capsules/boxes, `rObjCollision` node toggles, **Export glTF + Sidecar…**, **Import glTF / GLB…** | `collision export`, `collision import`, `mod build`, `mod check` |
 | `rNavigationMesh` | `.nav` | Shared-vertex mesh split into walkable (`mConnect == true`) and disconnected primitives, area nodes, plus `.ddon-navmesh.json` [sidecar](../../reference/glossary.md#sidecar) | Byte-identical on fast path; welds edited triangles into polygon nodes and updates AABBs and quad-tree bounds | **3D** polygon preview, **Walkable** / **Disconnected** toggles, **Export Navmesh glTF + Sidecar…**, **Import Navmesh glTF / GLB…** | `navmesh export`, `navmesh import`, `mod build`, `mod check` |
 
+Sample documents, each written by `export --to json --enrich` from one file of the client's build 02030004 and kept in the client data repository: [`rCollision`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/game_common/obj/om/om522540/collision/om522540_h00.sbc.json), [`rObjCollision`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/EM/EM010100/obj/em/em010100/collision/em010100.col.json), [`rNavigationMesh`](https://github.com/ddon-research/ddon-data-s2/blob/main/client/02030004-v2/stage/pd000/pd000_00/scr/pd/pd000/etc/pd000_00_nav.nav.json).
+
 ## Parsing, resolution and round-trip rules
 
 Each reader and writer accepts both `pc` (32-bit) and `ps4` (64-bit) [layouts](../../reference/glossary.md#layout) and checks structural limits before writing binary buffers back.
