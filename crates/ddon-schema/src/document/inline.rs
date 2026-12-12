@@ -132,8 +132,9 @@ impl<'de> Visitor<'de> for NodeVisitor {
 /// name, in the places' order.
 type Anchors<'n, N> = HashMap<String, Vec<&'n N>>;
 
-/// `document`, a document's values, readable: each of `named`, keyed by its place, written beside
-/// the field it explains, the mark after `layout`, and each `null` field left out.
+/// `document`, a document's values, readable: `file`, the fields of the values its file gives,
+/// before `data`, each of `named`, keyed by its place, written beside the field it explains, the
+/// mark just before `data`, and each `null` field left out.
 ///
 /// # Errors
 ///
@@ -141,6 +142,7 @@ type Anchors<'n, N> = HashMap<String, Vec<&'n N>>;
 /// [`DocumentError::Unplaced`] where a name's place is no field of the document.
 pub(super) fn readable<N: Inline>(
     document: Node,
+    file: &[(String, Value)],
     named: &BTreeMap<String, N>,
 ) -> Result<Node, DocumentError> {
     let mut anchors: Anchors<'_, N> = HashMap::new();
@@ -153,9 +155,20 @@ pub(super) fn readable<N: Inline>(
     let Node::Object(fields) = document else {
         return Err(DocumentError::Unplaced(String::new()));
     };
-    let mut root = Vec::with_capacity(fields.len() + 1);
+    let keys: HashSet<String> = fields.iter().map(|(key, _)| key.clone()).collect();
+    if let Some((field, _)) = file.iter().find(|(field, _)| keys.contains(field)) {
+        return Err(DocumentError::Collision {
+            place: String::new(),
+            field: field.clone(),
+        });
+    }
+    let mut root = Vec::with_capacity(fields.len() + file.len() + 1);
     for (key, value) in fields {
         if key == "data" {
+            root.extend(
+                file.iter()
+                    .map(|(field, value)| (field.clone(), Node::from(value.clone()))),
+            );
             root.push((MARK.to_owned(), Node::Scalar(Value::Bool(true))));
         }
         let value = place(value, &key, &mut anchors)?;

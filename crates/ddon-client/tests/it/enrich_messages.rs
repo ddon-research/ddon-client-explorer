@@ -554,3 +554,93 @@ fn each_message_and_enum_value_is_named(
     assert_eq!(enrichment.named.into_iter().collect::<Vec<_>>(), named);
     assert_eq!(enrichment.unnamed, unnamed);
 }
+
+const NORMAL_SKILL_INFO: &str =
+    "skill/normal_skill_data_01/ui/00_message/skill/normal_skill_info_01.gmd";
+const NORMAL_SKILL_COMMAND: &str =
+    "skill/normal_skill_data_01/ui/00_message/skill/normal_skill_command_01.gmd";
+const CUSTOM_SKILL_INFO: &str =
+    "skill/custom_skill_data_04/ui/00_message/skill/custom_skill_info_04.gmd";
+const CUSTOM_SKILL_COMMAND: &str =
+    "skill/custom_skill_data_04/ui/00_message/skill/custom_skill_command_04.gmd";
+
+#[rstest]
+#[case::a_normal_skill(
+    "rAcquirement-rNormalSkillData",
+    "RAcquirementCNormalSkillData",
+    "msg_index",
+    "skill/normal_skill_data_01/ui/00_param/skill_ability/normal_skill_data_01.nsd",
+    1,
+    Some(("Strikes twice.", "Press <KC ATTACK1>"))
+)]
+#[case::a_custom_skill(
+    "rAcquirement-rCustomSkillData",
+    "RAcquirementCCustomSkillData",
+    "msg_name_index",
+    "skill/custom_skill_data_04/ui/00_param/skill_ability/costom_skill_data_04.csd",
+    1,
+    Some(("Strikes twice.", "Press <KC ATTACK1>"))
+)]
+#[case::a_skill_past_the_texts(
+    "rAcquirement-rNormalSkillData",
+    "RAcquirementCNormalSkillData",
+    "msg_index",
+    "skill/normal_skill_data_01/ui/00_param/skill_ability/normal_skill_data_01.nsd",
+    2,
+    None
+)]
+fn a_skill_s_description_and_command_follow_its_name(
+    #[case] class: &str,
+    #[case] shape: &'static str,
+    #[case] field: &'static str,
+    #[case] file: &str,
+    #[case] value: i64,
+    #[case] expected: Option<(&str, &str)>,
+) {
+    let mut files = folder();
+    for (path, text) in [
+        (NORMAL_SKILLS, "Double Strike"),
+        (CUSTOM_SKILLS, "Double Strike"),
+        (NORMAL_SKILL_INFO, "Strikes twice."),
+        (CUSTOM_SKILL_INFO, "Strikes twice."),
+        (NORMAL_SKILL_COMMAND, "Press <KC ATTACK1>"),
+        (CUSTOM_SKILL_COMMAND, "Press <KC ATTACK1>"),
+    ] {
+        // The names reach message 2; the descriptions and commands stop at 1.
+        let mut texts = vec!["", text];
+        if path.contains("_skill_name_") {
+            texts.push("Third");
+        }
+        files.insert(path.to_owned(), messages(&texts, &[]));
+    }
+    let csv = "#Index,Key,MsgJp,MsgEn,GmdPath,ArcPath,ArcName,ReadIndex\n\
+        1,,ボタンを押す,Press the button,ui\\00_message\\skill\\normal_skill_command_01.gmd,\
+        \\skill\\normal_skill_data_01.arc,normal_skill_data_01.arc,1\n\
+        1,,ボタンを押す,Press the button,ui\\00_message\\skill\\custom_skill_command_04.gmd,\
+        \\skill\\custom_skill_data_04.arc,custom_skill_data_04.arc,1\n";
+    let translation = ddon_client::enrich::Translation::read(csv.as_bytes()).expect("reads");
+    let enricher = Enricher::new(|path: &str| files.get(path).cloned(), Some(translation));
+    let records = vec![Record {
+        shape,
+        field,
+        value,
+    }];
+    let enrichment = enricher.enrich_file(class, Some(file), &records, "data");
+    let name = enrichment.named.get(&format!("data[0].{field}"));
+    let command = enrichment.named.get(&format!("data[0].{field}.command"));
+    match expected {
+        Some((description, text)) => {
+            let name = name.expect("the skill's name");
+            assert_eq!(name.description, Some(Text::from(description)));
+            let command = command.expect("the skill's command");
+            assert_eq!(command.kind, NameKind::Command);
+            assert_eq!(command.name, Text::from(text));
+            assert_eq!(command.japanese.as_deref(), Some("ボタンを押す"));
+            assert_eq!(command.english.as_deref(), Some("Press the button"));
+        }
+        None => {
+            assert_eq!(name.map(|name| &name.description), Some(&None));
+            assert_eq!(command, None);
+        }
+    }
+}

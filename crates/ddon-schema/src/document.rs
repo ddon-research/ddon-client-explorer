@@ -137,12 +137,29 @@ pub trait Enrich {
     ) -> Enriched<Self::Named, Self::Unnamed>;
 }
 
-/// What an [`Enrich`] found: each named value by its place, and those it found no name for.
+/// What an [`Enrich`] found: each named value by its place, the values the document's file
+/// gives, and those it found no name for.
 pub struct Enriched<N, U> {
     /// Each named value, by its place in the document.
     pub named: BTreeMap<String, N>,
+    /// The values the file gives beside the document's values (a layout's stage, from its
+    /// path), in the order a readable document writes them.
+    pub file: Vec<FileValue<N>>,
     /// The values it found no name for.
     pub unnamed: Vec<U>,
+}
+
+/// A value a document's file gives that is none of its values, such as the stage number its
+/// path names: a readable document writes it at its top, before `data`, as `<key>: <value>`
+/// and its name's fields of `_<key>` (`stage: 353, _stage_name: "Cell"`). A keyed document,
+/// which imports, holds none.
+pub struct FileValue<N> {
+    /// The field's key.
+    pub key: &'static str,
+    /// The value.
+    pub value: i64,
+    /// Its name, where one is found.
+    pub name: Option<N>,
 }
 
 /// The enrichment a plain document has: none. It names nothing, and has no value.
@@ -161,6 +178,17 @@ impl Enrich for Plain {
         _root: &str,
     ) -> Enriched<Self, Self> {
         match *self {}
+    }
+}
+
+impl<N: Inline> FileValue<N> {
+    /// The fields a readable document writes for the value: its own, then its name's.
+    fn fields(&self) -> Vec<(String, serde_json::Value)> {
+        let mut fields = vec![(self.key.to_owned(), serde_json::Value::from(self.value))];
+        if let Some(name) = &self.name {
+            fields.extend(name.fields(&format!("_{}", self.key)));
+        }
+        fields
     }
 }
 
@@ -493,9 +521,11 @@ pub fn export_viewed<E: Enrich>(
     let enrichment = views.enricher.map(|enricher| {
         let enrichment = enricher.enrich(format.class, views.file, &data, "data");
         unnamed = enrichment.unnamed;
-        (enricher.placement(), enrichment.named)
+        (enricher.placement(), enrichment.named, enrichment.file)
     });
-    let named_count = enrichment.as_ref().map_or(0, |(_, named)| named.len());
+    let named_count = enrichment.as_ref().map_or(0, |(_, named, file)| {
+        named.len() + file.iter().filter(|value| value.name.is_some()).count()
+    });
     let mut document = Document {
         class: format.class.to_owned(),
         layout,
@@ -505,12 +535,15 @@ pub fn export_viewed<E: Enrich>(
         enriched: None,
     };
     let document = match enrichment {
-        Some((Placement::Inline, names)) => {
+        Some((Placement::Inline, names, file)) => {
             let values: inline::Node = serde_json::from_slice(&serde_json::to_vec(&document)?)?;
-            written(&inline::readable(values, &names)?, form)?
+            let file: Vec<(String, serde_json::Value)> =
+                file.iter().flat_map(FileValue::fields).collect();
+            written(&inline::readable(values, &file, &names)?, form)?
         }
-        // A document with no value named holds no section.
-        Some((Placement::Keyed, names)) => {
+        // A document with no value named holds no section; the file's values are not among
+        // the values it imports, and it holds none of them.
+        Some((Placement::Keyed, names, _)) => {
             document.enriched = Some(names).filter(|names| !names.is_empty());
             written(&document, form)?
         }

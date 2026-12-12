@@ -105,6 +105,40 @@ pub(crate) fn custom_skill_gmd(file: &str) -> Option<String> {
     ))
 }
 
+/// The message files of a skill file's descriptions and command texts.
+pub(crate) struct SkillTexts {
+    /// `<…>/ui/00_message/skill/<kind>_skill_info_<job>.gmd`.
+    pub(crate) info: String,
+    /// `<…>/ui/00_message/skill/<kind>_skill_command_<job>.gmd`.
+    pub(crate) command: String,
+}
+
+/// A skill file's texts: `<prefix>/ui/00_param/skill_ability/normal_skill_data_<job>.nsd`'s are
+/// `<prefix>/ui/00_message/skill/normal_skill_info_<job>.gmd` and `…_command_<job>.gmd`, and
+/// `costom_skill_data_<job>.csd`'s `custom_skill_info_<job>` and `custom_skill_command_<job>`.
+pub(crate) fn skill_texts(file: &str) -> Option<SkillTexts> {
+    let slashed = file.replace('\\', "/");
+    let (prefix, tail) = split_segment(&slashed, "ui/00_param/skill_ability/")?;
+    let (kind, job) = match strip_prefix_ascii_ci(tail, "normal_skill_data_") {
+        Some(rest) => ("normal", strip_suffix_ascii_ci(rest, ".nsd")?),
+        None => (
+            "custom",
+            strip_suffix_ascii_ci(strip_prefix_ascii_ci(tail, "costom_skill_data_")?, ".csd")?,
+        ),
+    };
+    if job.is_empty() {
+        return None;
+    }
+    let folder = match prefix {
+        Some(prefix) if !prefix.is_empty() => format!("{prefix}/ui/00_message/skill"),
+        _ => "ui/00_message/skill".to_owned(),
+    };
+    Some(SkillTexts {
+        info: format!("{folder}/{kind}_skill_info_{job}.gmd"),
+        command: format!("{folder}/{kind}_skill_command_{job}.gmd"),
+    })
+}
+
 /// A message set's messages: the `.gmd` beside the `.mss`, of the same name.
 pub(crate) fn msg_set_gmd(file: &str) -> Option<String> {
     let slashed = file.replace('\\', "/");

@@ -11,10 +11,13 @@
 use ddon_client::core::Resource;
 use ddon_client::document::{Enrich, Enriched, Inline, Placement};
 use ddon_client::enrich::{
-    Enricher, ITEM_INFO, ITEM_LIST, ITEM_NAMES, STAGE_LIST, STAGE_NAMES, Translation,
+    AREA_NAMES, AREA_STAGES, Enricher, ITEM_INFO, ITEM_LIST, ITEM_NAMES, STAGE_LIST, STAGE_NAMES,
+    Translation,
 };
-use ddon_client::gui_message::{GuiMessage, Package};
+use ddon_client::framed::{AreaInfoStage, AreaInfoStageV2, RAreaInfoStageCAreaInfoStage};
+use ddon_client::gui_message::{GuiMessage, Index, Package};
 use ddon_client::item_list::{ItemList, ItemParam, Items, Param};
+use ddon_client::layout_group::{GroupList, LayoutGroupParamList};
 use ddon_client::stage_list::{Info, StageList, Stages};
 use ddon_client::tbl2::types::List;
 use ddon_client::{ClientBuild, Layout, Platform, Text, catalog};
@@ -271,6 +274,7 @@ impl Enrich for Fixed {
                 .iter()
                 .map(|&(place, field)| (place.to_owned(), Beside(field.to_owned())))
                 .collect(),
+            file: Vec::new(),
             unnamed: Vec::new(),
         }
     }
@@ -308,4 +312,111 @@ fn a_name_s_field_is_new_and_its_place_a_field(
             assert!(error.contains(named), "{error}");
         }
     }
+}
+
+/// An empty layout group file.
+fn layout_group() -> Vec<u8> {
+    LayoutGroupParamList::V64(GroupList {
+        group_list: List(vec![]),
+        groups: vec![],
+    })
+    .write(Layout::Pc)
+    .expect("writes")
+}
+
+/// The enricher of [`enricher`]'s folder with stage 200's area, area 3, named by its key.
+fn enricher_with_areas(translation: Option<Translation>) -> ClientEnricher {
+    let files = BTreeMap::from([
+        (STAGE_LIST.to_owned(), stage_list()),
+        (STAGE_NAMES.to_owned(), messages(&["", "Lestania"])),
+        (
+            AREA_STAGES.to_owned(),
+            AreaInfoStage::V2(Box::new(AreaInfoStageV2 {
+                area_info_stage: List(vec![RAreaInfoStageCAreaInfoStage {
+                    stage_no: 200,
+                    area_id: 3,
+                }]),
+            }))
+            .write(Layout::Pc)
+            .expect("writes"),
+        ),
+        (
+            AREA_NAMES.to_owned(),
+            GuiMessage::V10302(Package {
+                language_id: 1,
+                update_time: 0,
+                package_name: Text::from("areas"),
+                indices: vec![Index {
+                    index: 0,
+                    same_hash_different_name: None,
+                    hash_a: None,
+                    hash_b: None,
+                    name: Text::from("AREA_NAME_3"),
+                    link: None,
+                }],
+                hash_table: None,
+                messages: vec![Text::from("Mysree Forest")],
+            })
+            .write(Layout::Pc)
+            .expect("writes"),
+        ),
+    ]);
+    let read: ddon_export::document::ClientReader = Box::new(move |path| files.get(path).cloned());
+    Enricher::new(read, translation).with_placement(Placement::Inline)
+}
+
+#[rstest]
+#[case::a_named_stage_and_area(
+    Some("stage/st0200/st0200/scr/st0200/etc/st0200_s.gpl"),
+    json!({"stage": 200, "_stage_name": "Lestania", "_stage_name_japanese": "レスタニア",
+           "_stage_name_english": "Lestania", "area": 3, "_area_name": "Mysree Forest"})
+)]
+#[case::an_unlisted_stage(
+    Some("stage/st0201/st0201/scr/st0201/etc/st0201_s.gpl"),
+    json!({"stage": 201})
+)]
+#[case::no_stage_in_the_path(Some("quest/q00000005/etc/q5.gpl"), json!({}))]
+#[case::no_path(None, json!({}))]
+fn a_layout_group_s_stage_is_written_before_its_values(
+    #[case] file: Option<&str>,
+    #[case] expected: Value,
+) {
+    let csv = "#Index,Key,MsgJp,MsgEn,GmdPath,ArcPath,ArcName,ReadIndex\n\
+        1,STAGE_NAME_1,\"レスタニア\",Lestania,ui\\00_message\\common\\stage_list.gmd,\\ui\\gui_cmn.arc,gui_cmn.arc,1\n";
+    let translation = Translation::read(csv.as_bytes()).expect("reads");
+    let enricher = enricher_with_areas(Some(translation));
+    let views = Views {
+        effect: None,
+        enricher: Some(&enricher),
+        file,
+    };
+    let text = String::from_utf8(
+        exported(
+            "rLayoutGroupParamList",
+            &layout_group(),
+            TextForm::Json,
+            &views,
+        )
+        .expect("exports"),
+    )
+    .expect("UTF-8");
+    let document: Value = serde_json::from_str(&text).expect("JSON");
+    let top: serde_json::Map<String, Value> = document
+        .as_object()
+        .expect("an object")
+        .iter()
+        .filter(|(key, _)| {
+            key.as_str() == "stage" || key.as_str() == "area" || key.starts_with('_')
+        })
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    assert_eq!(Value::Object(top), expected, "{text}");
+    let data = text.find("\"data\"").expect("the values");
+    assert!(
+        ["\"stage\"", "\"_stage_name\"", "\"area\""]
+            .iter()
+            .filter_map(|key| text.find(key))
+            .all(|at| at < data),
+        "{text}"
+    );
 }

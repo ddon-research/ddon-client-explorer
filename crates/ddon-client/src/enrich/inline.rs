@@ -38,6 +38,7 @@ const fn suffix(kind: NameKind) -> (&'static str, Shape) {
         NameKind::Message => ("text", Shape::One),
         NameKind::StageArea => ("area_name", Shape::One),
         NameKind::Resource => ("path", Shape::One),
+        NameKind::Command => ("command", Shape::One),
     }
 }
 
@@ -61,6 +62,7 @@ impl Inline for Named {
     fn anchor<'p>(&self, place: &'p str) -> &'p str {
         match self.kind {
             NameKind::StageArea => place.strip_suffix(".area").unwrap_or(place),
+            NameKind::Command => place.strip_suffix(".command").unwrap_or(place),
             _ => place,
         }
     }

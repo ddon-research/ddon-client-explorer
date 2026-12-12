@@ -96,6 +96,9 @@ pub enum NameKind {
     /// A resource a `cResPath` names (`mrModel`, `mEfcColorZone`, …): its class, by the id's
     /// high word, and its path and document, by the archive entry whose resource key the id is.
     Resource,
+    /// A skill's command text, beside its name: the same message of the skill's command
+    /// message file (`normal_skill_command_<job>.gmd`, `custom_skill_command_<job>.gmd`).
+    Command,
 }
 
 impl NameKind {
@@ -119,6 +122,7 @@ impl NameKind {
             Self::Enum => "enum",
             Self::Flags => "flags",
             Self::Resource => "resource",
+            Self::Command => "command",
         }
     }
 }
@@ -186,11 +190,54 @@ pub struct Unnamed {
     pub value: i128,
 }
 
-/// A document's names: each named value by its place, and the values left unnamed.
+/// A document's names: each named value by its place, the values its file gives, and the
+/// values left unnamed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Enrichment {
     pub named: BTreeMap<String, Named>,
+    pub file: Vec<FileNamed>,
     pub unnamed: Vec<Unnamed>,
+}
+
+/// A value a document's file gives that is none of its values: a layout's stage number, which
+/// its path names (`stage/st0353/…`), and that stage's area.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileNamed {
+    /// The value's key: `stage` or `area`.
+    pub key: &'static str,
+    pub value: i64,
+    /// Its name, where a table has one.
+    pub name: Option<Named>,
+}
+
+/// The skill name fields whose message's index also numbers the skill's description and command
+/// text, in the message files beside the skill file ([`crate::deps::text::skill_texts`]).
+const SKILL_NAMES: [(&str, &str, &str); 2] = [
+    (
+        "rAcquirement-rNormalSkillData",
+        "RAcquirementCNormalSkillData",
+        "msg_index",
+    ),
+    (
+        "rAcquirement-rCustomSkillData",
+        "RAcquirementCCustomSkillData",
+        "msg_name_index",
+    ),
+];
+
+/// The classes whose files are of one stage, the first `st<number>` folder or file of their
+/// path (`stage/st0353/lot/…/st0353_00m00n_p23.lot`).
+const STAGE_FILES: [&str; 2] = ["rLayout", "rLayoutGroupParamList"];
+
+/// The stage number of the first part of `file`'s path that begins `st` and a digit.
+fn stage_of_path(file: &str) -> Option<u32> {
+    file.split(['/', '\\']).find_map(|part| {
+        let digits = part.strip_prefix("st")?;
+        let end = digits
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(digits.len());
+        digits.get(..end)?.parse().ok()
+    })
 }
 
 /// The stage list's file.
@@ -499,6 +546,11 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     ) -> Enrichment {
         let rules = rules_for(class);
         let mut enrichment = Enrichment::default();
+        if STAGE_FILES.contains(&class)
+            && let Some(stage) = file.and_then(stage_of_path)
+        {
+            self.name_stage_file(stage, &mut enrichment);
+        }
         if rules.is_empty() {
             return enrichment;
         }
@@ -511,19 +563,38 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 continue;
             };
             // A `cResPath` of 0 names no resource; 0 in `is_use_job` means any job, and 0 in
-            // `skill_ocd` marks an empty slot.
+            // `skill_ocd` or a warp's destination lists marks an empty slot.
             if leaf.value == 0
                 && (matches!(rule.lookup, Lookup::Resource)
                     || matches!(
                         (rule.class, rule.record, rule.field),
                         ("rItemList", "ItemParam", "is_use_job")
                             | ("rAIPawnSkillParamTbl", "CAIPawnSkillParamNode", "skill_ocd")
+                            | ("rLayout", "OmWarp", "stage_no" | "quest_no" | "spot_id")
                     ))
             {
                 continue;
             }
             match self.name(rule.lookup, file, leaf.value) {
-                Some(named) => {
+                Some(mut named) => {
+                    if SKILL_NAMES.contains(&(rule.class, rule.record, rule.field))
+                        && let Some(texts) = file.and_then(crate::deps::text::skill_texts)
+                        && let Some(index) = named.message
+                    {
+                        named.description = self.gmd(&texts.info).and_then(|info| {
+                            info.messages
+                                .get(usize::try_from(index).ok()?)
+                                .filter(|text| !text.as_bytes().is_empty())
+                                .cloned()
+                        });
+                        if let Some(command) =
+                            self.named_at(NameKind::Command, texts.command, At::Index(index))
+                        {
+                            enrichment
+                                .named
+                                .insert(format!("{}.command", leaf.path), command);
+                        }
+                    }
                     if matches!(rule.lookup, Lookup::Kind(NameKind::Stage))
                         && let Some(area) =
                             self.name(Lookup::Kind(NameKind::StageArea), file, leaf.value)
@@ -540,6 +611,33 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             }
         }
         enrichment
+    }
+
+    /// The file's `stage`, with its name, and the stage's `area` with its name where
+    /// `rAreaInfoStage` gives it one; a stage or area without a name is counted unnamed.
+    fn name_stage_file(&self, stage: u32, enrichment: &mut Enrichment) {
+        let mut value = |key: &'static str, kind: NameKind, number: u32| {
+            let name = self.name(Lookup::Kind(kind), None, i128::from(number));
+            if name.is_none() {
+                enrichment.unnamed.push(Unnamed {
+                    kind,
+                    path: key.to_owned(),
+                    value: i128::from(number),
+                });
+            }
+            enrichment.file.push(FileNamed {
+                key,
+                value: i64::from(number),
+                name,
+            });
+        };
+        value("stage", NameKind::Stage, stage);
+        if let Some(area) = self
+            .table(Table::AreaStages)
+            .and_then(|areas| areas.get(&stage).copied())
+        {
+            value("area", NameKind::Area, area);
+        }
     }
 
     /// What `value` looked up as `lookup` stands for, in the document read from `file`: the
@@ -566,6 +664,12 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             Lookup::Flags(enumeration, bits) => return flags(enumeration, bits, value),
             Lookup::Resource => return self.resource(value),
         };
+        self.named_at(kind, gmd, at)
+    }
+
+    /// The name of `kind` that message `at` of the message file `gmd` gives, with its
+    /// description and translation; none for an absent or empty message.
+    fn named_at(&self, kind: NameKind, gmd: String, at: At) -> Option<Named> {
         let messages = self.gmd(&gmd)?;
         let (message, key) = match at {
             At::Index(message) => (message, None),
@@ -654,7 +758,11 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             NameKind::Land => (LAND_NAMES.to_owned(), At::Index(value.checked_sub(1)?)),
             // A message, an enum value or a resource is looked up by its rule, never by its kind
             // alone.
-            NameKind::Message | NameKind::Enum | NameKind::Flags | NameKind::Resource => {
+            NameKind::Message
+            | NameKind::Command
+            | NameKind::Enum
+            | NameKind::Flags
+            | NameKind::Resource => {
                 return None;
             }
         })
@@ -761,7 +869,23 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> crate::document::Enrich for Enricher
         data: &T,
         root: &str,
     ) -> crate::document::Enriched<Named, Unnamed> {
-        let Enrichment { named, unnamed } = self.enrich_file(class, file, data, root);
-        crate::document::Enriched { named, unnamed }
+        let Enrichment {
+            named,
+            file,
+            unnamed,
+        } = self.enrich_file(class, file, data, root);
+        let file = file
+            .into_iter()
+            .map(|value| crate::document::FileValue {
+                key: value.key,
+                value: value.value,
+                name: value.name,
+            })
+            .collect();
+        crate::document::Enriched {
+            named,
+            file,
+            unnamed,
+        }
     }
 }

@@ -145,9 +145,10 @@ fn spot_infos(file: &str) -> Option<String> {
 /// The fields named, each by its reader's member (`mStageNo`, `mQuestId`, …) under the
 /// field's key.
 ///
+/// A `cSetInfoOmWarp`'s `stage_no`, `quest_no` and `spot_id` are lists of its destinations, a
+/// stage, quest and spot per slot, each slot named beside it; 0 marks an empty slot.
+///
 /// Members whose values are not the key their names suggest are not named:
-/// - a `cSetInfoOmWarp`'s `mStageNo`, `mQuestNo` and `mSpotId` are `cBitSet`s of destinations,
-///   not numbers;
 /// - `rStageMap`'s, `rStageCustomParts`'s and `rStageCustomPartsEx`'s `mAreaNo` count the
 ///   stage's own areas from 0, and `rSoundAreaInfo`'s is 0 or -1;
 /// - `rSoundOptData`'s and `rNpcEditData`'s `mItem` hold small indices (0 to 13), below the
@@ -219,6 +220,18 @@ pub(super) const RULES: &[Rule] = &[
     // `rScenario`'s area jump argument (class `0x40bcb086`): the stage jumped to, beside the
     // position number `mPosNo` in it.
     stage("rScenario", "0x40bcb086", "mStageNo"),
+    // An AI FSM's layout order: the stage whose layout it sets.
+    stage("rAIFSM", "cFSMOrderParamSetLayout", "mStageNo"),
+    // An AI FSM's enemy set: each enemy's id, the `em<id in hex>` its `mFSMName` names.
+    rule(
+        NameKind::Enemy,
+        "rAIFSM",
+        "cFSMOrderParamSetEnemy::cSetEmInfo",
+        "mEnemyId",
+    ),
+    stage("rLayout", "OmWarp", "stage_no"),
+    quest("rLayout", "OmWarp", "quest_no"),
+    rule(NameKind::Spot, "rLayout", "OmWarp", "spot_id"),
     quest("rAIFSM", "cFSMOrderParamIsMyQuestFlag", "mQuestId"),
     quest("rAIFSM", "cFSMOrderParamQuestInfo", "mQuestId"),
     quest("rAIFSM", "cFSMOrderParamFlagQuest", "mQuestNo"),
