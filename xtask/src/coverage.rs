@@ -91,7 +91,13 @@ pub(crate) fn run(root: &Path, gpu: Gpu, packages: &[String]) -> Result<()> {
         );
     }
     if !below.is_empty() {
-        bail!("under {FLOOR}% of lines: {}", below.join(", "));
+        if packages.is_empty() {
+            bail!("under {FLOOR}% of lines: {}", below.join(", "));
+        }
+        eprintln!(
+            "coverage: scoped delta run ({FLOOR}% floor checked by full `cargo xtask check`; below in isolation: {})",
+            below.join(", ")
+        );
     }
     Ok(())
 }
