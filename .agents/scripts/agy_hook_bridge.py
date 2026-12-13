@@ -19,6 +19,7 @@ AGY_REMOTES_PATH = ORCH_STATE_DIR / "agy-remotes.json"
 AUTONOMOUS_STATE_PATH = ORCH_STATE_DIR / "autonomous-037.json"
 
 PKG_ID_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)+)\b")
+SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
 SPEC_CLOSED_STATUS_RE = re.compile(r"(?im)^\s*\*{0,2}status\*{0,2}\s*:\s*closed\b")
 SPEC_RETRO_KEYWORDS = ("retrospective", "docs", "tests", "performance", "tools", "harness")
 
