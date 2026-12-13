@@ -2,10 +2,10 @@
 //! name and the field's key, with what its value is looked up as.
 
 use super::{
-    ABILITY_INFO, ABILITY_NAMES, ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_NAMES, ENEMY_NAMES,
-    FIELD_AREA_NAMES, FURNITURE_GROUP_NAMES, FURNITURE_LAYOUT_NAMES, INSTITUTION_NAMES, ITEM_NAMES,
-    NPC_CLASS_NAMES, NPC_NAMES, NameKind, SPOT_CATEGORY, STAGE_NAMES, TUTORIAL_GUIDE,
-    TUTORIAL_GUIDE_CATEGORY,
+    ABILITY_INFO, ABILITY_NAMES, ACHIEVEMENT_CATEGORIES, ACHIEVEMENT_NAMES,
+    CLAN_FURNITURE_LAYOUT_NAME, ENEMY_NAMES, FIELD_AREA_NAMES, FURNITURE_GROUP_NAMES,
+    FURNITURE_LAYOUT_NAMES, INSTITUTION_NAMES, ITEM_NAMES, NPC_CLASS_NAMES, NPC_NAMES, NameKind,
+    SPOT_CATEGORY, STAGE_NAMES, TUTORIAL_GUIDE, TUTORIAL_GUIDE_CATEGORY,
 };
 
 /// One field whose value is looked up: the document's class, the struct's type name and the
@@ -46,6 +46,8 @@ pub(super) enum Bits {
 pub(super) enum MessageFile {
     /// This file, the value its message's index.
     At(&'static str),
+    /// The first file in the slice whose message at `value` is present and non-empty.
+    First(&'static [&'static str]),
     /// This file, `value - 1` its message's index.
     OneBasedAt(&'static str),
     /// This file, the value naming the message keyed `<prefix><value>`.
@@ -54,6 +56,54 @@ pub(super) enum MessageFile {
     /// document read from no path in the client folder, or from a path not named so.
     Beside(fn(&str) -> Option<String>),
 }
+
+/// A field whose meaning depends on a sibling field of the same enclosing record.
+pub(super) struct CrossRule {
+    pub(super) class: &'static str,
+    pub(super) record: &'static str,
+    pub(super) field: &'static str,
+    pub(super) when: Option<(&'static str, i128)>,
+    pub(super) kind: CrossLookup,
+}
+
+/// How a cross-field rule looks up its value.
+#[derive(Clone, Copy)]
+pub(super) enum CrossLookup {
+    /// A job id (`NameKind::Job`).
+    Job,
+    /// A skill number paired with the sibling `job_field` in the enclosing record.
+    Skill { job_field: &'static str },
+}
+
+/// Every cross-field rule that applies to `class`.
+pub(super) fn cross_rules_for(class: &str) -> Vec<&'static CrossRule> {
+    CROSS_RULES
+        .iter()
+        .filter(|rule| rule.class == class)
+        .collect()
+}
+
+/// Cross-field rules where an enclosing record carries both the condition/job and the target id.
+///
+/// `rItemList::rParam` encodes `SKILL_LEARN` (`kind_type == 130`) as `(param1 = job_id, param2 = skill_no)`.
+pub(super) const CROSS_RULES: &[CrossRule] = &[
+    CrossRule {
+        class: "rItemList",
+        record: "Param",
+        field: "param1",
+        when: Some(("kind_type", 130)),
+        kind: CrossLookup::Job,
+    },
+    CrossRule {
+        class: "rItemList",
+        record: "Param",
+        field: "param2",
+        when: Some(("kind_type", 130)),
+        kind: CrossLookup::Skill {
+            job_field: "param1",
+        },
+    },
+];
 
 const fn rule(
     kind: NameKind,
@@ -551,7 +601,7 @@ pub(super) const RULES: &[Rule] = &[
         "rFurnitureLayout",
         "CFurnitureLayout",
         "gmd_idx",
-        MessageFile::At(FURNITURE_LAYOUT_NAMES),
+        MessageFile::First(&[FURNITURE_LAYOUT_NAMES, CLAN_FURNITURE_LAYOUT_NAME]),
     ),
     message(
         "rTutorialList",

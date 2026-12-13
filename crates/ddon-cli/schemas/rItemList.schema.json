@@ -375,6 +375,11 @@
           "type": "string"
         },
         {
+          "const": "stage_id",
+          "description": "A stage id (`StageId`): the `rStageList` entry whose [`STAGE_NAMES`] key is\n`STAGE_NAME_<id>`, named by its `mMessageId`.",
+          "type": "string"
+        },
+        {
           "const": "quest",
           "description": "A quest id (`mQuestId`): message 0 of the quest's own message file ([`quest_names`]).",
           "type": "string"
@@ -432,6 +437,21 @@
         {
           "const": "land",
           "description": "A land id (`mLandId`): message `<id> - 1` of [`LAND_NAMES`], keyed `LAND_NAME_<id>`.",
+          "type": "string"
+        },
+        {
+          "const": "parameter",
+          "description": "A UI parameter id: an index in [`PARAMETER`] (or [`PARAMETER_GUI_CMN`]).",
+          "type": "string"
+        },
+        {
+          "const": "skill",
+          "description": "A skill number (`mSkillNo`) paired with its enclosing record's job (`mJobId`), named by\n`normal_skill_name_<job>.gmd` or `custom_skill_name_<job>.gmd`.",
+          "type": "string"
+        },
+        {
+          "const": "event",
+          "description": "An event (`EVENT_NAME_<id>` or `EVENT_NAME_ <stem>`): a message of [`EVENT_NAME`].",
           "type": "string"
         },
         {

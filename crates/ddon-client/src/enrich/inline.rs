@@ -26,6 +26,7 @@ const fn suffix(kind: NameKind) -> (&'static str, Shape) {
     match kind {
         NameKind::Enum
         | NameKind::Stage
+        | NameKind::StageId
         | NameKind::Quest
         | NameKind::Item
         | NameKind::Npc
@@ -36,7 +37,10 @@ const fn suffix(kind: NameKind) -> (&'static str, Shape) {
         | NameKind::Area
         | NameKind::FieldArea
         | NameKind::Spot
-        | NameKind::Land => ("name", Shape::One),
+        | NameKind::Land
+        | NameKind::Parameter
+        | NameKind::Skill
+        | NameKind::Event => ("name", Shape::One),
         NameKind::Flags => ("names", Shape::List),
         NameKind::Message => ("text", Shape::One),
         NameKind::StageArea => ("area_name", Shape::One),

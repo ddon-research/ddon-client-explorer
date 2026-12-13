@@ -22,6 +22,7 @@ mod enum_rules;
 mod inline;
 #[rustfmt::skip]
 mod enums;
+mod lookup;
 mod paths;
 mod rules;
 mod table;
@@ -38,7 +39,7 @@ use crate::core::model;
 use crate::dti::{ResPathId, class_of};
 use crate::gui_message::GuiMessage;
 use enum_lookup::{enumerator, flags};
-use rules::{Lookup, MessageFile, rules_for};
+use rules::{Lookup, MessageFile, cross_rules_for, rules_for};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
@@ -53,6 +54,9 @@ pub enum NameKind {
     /// A stage number (`mStageNo`): `rStageList`'s `mMessageId` for it, a message of
     /// [`STAGE_NAMES`].
     Stage,
+    /// A stage id (`StageId`): the `rStageList` entry whose [`STAGE_NAMES`] key is
+    /// `STAGE_NAME_<id>`, named by its `mMessageId`.
+    StageId,
     /// A quest id (`mQuestId`): message 0 of the quest's own message file ([`quest_names`]).
     Quest,
     /// An item id (`mItemId`): `rItemList`'s `mNameId` for it, a message of [`ITEM_NAMES`],
@@ -83,6 +87,13 @@ pub enum NameKind {
     Spot,
     /// A land id (`mLandId`): message `<id> - 1` of [`LAND_NAMES`], keyed `LAND_NAME_<id>`.
     Land,
+    /// A UI parameter id: an index in [`PARAMETER`] (or [`PARAMETER_GUI_CMN`]).
+    Parameter,
+    /// A skill number (`mSkillNo`) paired with its enclosing record's job (`mJobId`), named by
+    /// `normal_skill_name_<job>.gmd` or `custom_skill_name_<job>.gmd`.
+    Skill,
+    /// An event (`EVENT_NAME_<id>` or `EVENT_NAME_ <stem>`): a message of [`EVENT_NAME`].
+    Event,
     /// A message's index or key in a message file of the document's class (`mMsgIndex`,
     /// `mGmdIdx`, …): a fixed file such as [`ABILITY_NAMES`], or the one the document's own path
     /// names (`normal_skill_data_<job>.nsd`'s `normal_skill_name_<job>.gmd`).
@@ -107,6 +118,7 @@ impl NameKind {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Stage => "stage",
+            Self::StageId => "stage_id",
             Self::Quest => "quest",
             Self::Item => "item",
             Self::Npc => "npc",
@@ -119,6 +131,9 @@ impl NameKind {
             Self::FieldArea => "field_area",
             Self::Spot => "spot",
             Self::Land => "land",
+            Self::Parameter => "parameter",
+            Self::Skill => "skill",
+            Self::Event => "event",
             Self::Message => "message",
             Self::Enum => "enum",
             Self::Flags => "flags",
@@ -314,6 +329,7 @@ pub struct Enricher<R> {
     resources: Option<Resources>,
     tables: Mutex<HashMap<Table, Cell<HashMap<u32, u32>>>>,
     gmds: Mutex<HashMap<String, Cell<Gmd>>>,
+    msg_sets: Mutex<HashMap<String, Cell<lookup::MsgSetIndex>>>,
     /// Where a document's names go.
     #[cfg(feature = "document")]
     placement: crate::document::Placement,
@@ -329,6 +345,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             resources: None,
             tables: Mutex::new(HashMap::new()),
             gmds: Mutex::new(HashMap::new()),
+            msg_sets: Mutex::new(HashMap::new()),
             #[cfg(feature = "document")]
             placement: crate::document::Placement::Keyed,
         }
@@ -367,17 +384,18 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         root: &str,
     ) -> Enrichment {
         let rules = rules_for(class);
+        let has_cross = !cross_rules_for(class).is_empty();
         let mut enrichment = Enrichment::default();
         if STAGE_FILES.contains(&class)
             && let Some(stage) = file.and_then(stage_of_path)
         {
             self.name_stage_file(stage, &mut enrichment);
         }
-        if rules.is_empty() {
+        if rules.is_empty() && !has_cross {
             return enrichment;
         }
         let walked = walk::walk(data, root);
-        for leaf in walked.leaves {
+        for leaf in &walked.leaves {
             let Some(holder) = leaf.holder else { continue };
             let Some(rule) = rules
                 .iter()
@@ -425,60 +443,22 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                     {
                         enrichment.named.insert(format!("{}.area", leaf.path), area);
                     }
-                    enrichment.named.insert(leaf.path, named);
+                    enrichment.named.insert(leaf.path.clone(), named);
                 }
                 None => enrichment.unnamed.push(Unnamed {
                     kind: rule.lookup.kind(),
-                    path: leaf.path,
+                    path: leaf.path.clone(),
                     value: leaf.value,
                 }),
             }
+        }
+        if has_cross {
+            self.enrich_cross_fields(class, file, &walked, &mut enrichment);
         }
         if class == "rGUIMessage" {
             self.translate_message_lists(file, &walked.message_lists, &mut enrichment);
         }
         enrichment
-    }
-
-    /// Attaches inline JP/EN translations for each translated index of `rGUIMessage` `messages`.
-    fn translate_message_lists(
-        &self,
-        file: Option<&str>,
-        lists: &[(String, usize)],
-        enrichment: &mut Enrichment,
-    ) {
-        let Some(file) = file else { return };
-        let Some(translation) = &self.translation else {
-            return;
-        };
-        for (messages_path, count) in lists {
-            for idx in 0..*count {
-                let Some(index) = u32::try_from(idx).ok() else {
-                    continue;
-                };
-                let Some(translated) = translation.text(file, index) else {
-                    continue;
-                };
-                enrichment.named.insert(
-                    format!("{messages_path}[{idx}]"),
-                    Named {
-                        kind: NameKind::Translation,
-                        name: Text::default(),
-                        gmd: Some(file.to_owned()),
-                        message: Some(index),
-                        enumeration: None,
-                        class: None,
-                        document: None,
-                        key: None,
-                        description: None,
-                        description_japanese: None,
-                        description_english: None,
-                        japanese: Some(translated.japanese.clone()),
-                        english: Some(translated.english.clone()),
-                    },
-                );
-            }
-        }
     }
 
     /// The file's `stage`, with its name, and the stage's `area` with its name where
@@ -519,6 +499,11 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 let index = u32::try_from(value).ok()?;
                 match messages {
                     MessageFile::At(gmd) => (gmd.to_owned(), At::Index(index)),
+                    MessageFile::First(files) => {
+                        return files.iter().find_map(|&gmd| {
+                            self.named_at(kind, gmd.to_owned(), At::Index(index))
+                        });
+                    }
                     MessageFile::OneBasedAt(gmd) => {
                         (gmd.to_owned(), At::Index(index.checked_sub(1)?))
                     }
@@ -563,7 +548,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     fn named_at(&self, kind: NameKind, gmd: String, at: At) -> Option<Named> {
         let messages = self.gmd(&gmd)?;
         let (message, key) = match at {
-            At::Index(message) => (message, None),
+            At::Index(message) => (message, messages.names.get(&message).cloned()),
             At::Key(key) => (*messages.keys.get(&key)?, Some(key)),
         };
         let name = messages
@@ -631,6 +616,10 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         let area = |area: u32| (AREA_NAMES.to_owned(), key(format!("AREA_NAME_{area}")));
         Some(match kind {
             NameKind::Stage => (STAGE_NAMES.to_owned(), At::Index(by_table(Table::Stages)?)),
+            NameKind::StageId => (
+                STAGE_NAMES.to_owned(),
+                At::Index(by_table(Table::StageIds)?),
+            ),
             NameKind::Quest => (quest_names(value), At::Index(0)),
             NameKind::Item => (ITEM_NAMES.to_owned(), At::Index(by_table(Table::Items)?)),
             NameKind::Npc => (NPC_NAMES.to_owned(), At::Index(by_table(Table::Npcs)?)),
@@ -649,9 +638,12 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             ),
             NameKind::Spot => (SPOT_NAMES.to_owned(), key(format!("SPOT_NAME_{value}"))),
             NameKind::Land => (LAND_NAMES.to_owned(), At::Index(value.checked_sub(1)?)),
-            // A message, an enum value or a resource is looked up by its rule, never by its kind
-            // alone.
-            NameKind::Message
+            NameKind::Parameter => (self.parameter_gmd().to_owned(), At::Index(value)),
+            NameKind::Event => (EVENT_NAME.to_owned(), key(format!("EVENT_NAME_{value}"))),
+            // A skill pair, message, enum value or resource is looked up by its rule, never by
+            // its kind alone.
+            NameKind::Skill
+            | NameKind::Message
             | NameKind::Command
             | NameKind::Translation
             | NameKind::Enum
@@ -711,7 +703,13 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     fn table(&self, table: Table) -> Option<Arc<HashMap<u32, u32>>> {
         cell(&self.tables, table)
             .get_or_init(|| {
-                let pairs = table.pairs(&(self.read)(table.path())?)?;
+                let bytes = (self.read)(table.path())?;
+                let pairs = if table == Table::StageIds {
+                    let names = self.gmd(STAGE_NAMES)?;
+                    table::stage_id_pairs(&bytes, &names.names)?
+                } else {
+                    table.pairs(&bytes)?
+                };
                 let mut by_value = HashMap::new();
                 for (value, number) in pairs {
                     by_value.entry(value).or_insert(number);

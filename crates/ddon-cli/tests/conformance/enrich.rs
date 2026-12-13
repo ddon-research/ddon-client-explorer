@@ -384,6 +384,16 @@ fn import_refuses_an_enriched_document_and_takes_the_plain_one(
     "pl_hair.edt_mod_pal.json",
     &["path_path"]
 )]
+#[case::furniture_layout(
+    "MyRoom/param/furniture_layout.fnl",
+    "furniture_layout.fnl.json",
+    &["gmd_idx_text"]
+)]
+#[case::item_list_skill_learn(
+    "base/etc/itemlist.ipa",
+    "itemlist.ipa.json",
+    &["param1_name", "param2_name"]
+)]
 fn derived_cross_table_joins_enrich_real_files(
     #[case] relative: &str,
     #[case] output_name: &str,
