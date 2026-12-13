@@ -7,13 +7,15 @@ use super::{
 use crate::content::{Records, Selected};
 use crate::edit::key_of_selected;
 use crate::handlers::table::{self, DelimitedFormat, TableData};
+use crate::handlers::table_enrich::client_enricher;
 use crate::sound;
 use crate::state::{LOOSE, State};
 use crate::tree::Entry;
 use ddon_client::core::Resource;
-use ddon_client::enrich::{Enricher, Translation};
+use ddon_client::document::Placement;
+use ddon_client::enrich::Translation;
 use ddon_client::texture::Texture;
-use ddon_export::document::{self, ClientEnricher, ClientReader, TextForm, Views};
+use ddon_export::document::{self, ClientEnricher, TextForm, Views};
 use ddon_export::texture::{self, Coverage, PixelHash};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -63,10 +65,17 @@ pub fn export_batch(
         return Err("no tree entries selected for batch export".to_owned());
     }
     let records = open_records(state)?;
-    let effect = if matches!(kind, BatchExportKind::Json | BatchExportKind::Yaml) {
-        crate::model3d::effect(records).ok()
+    let (effect, enricher) = if matches!(kind, BatchExportKind::Json | BatchExportKind::Yaml) {
+        (
+            crate::model3d::effect(records).ok(),
+            Some(client_enricher(
+                records,
+                state.translating.translation(),
+                Placement::Inline,
+            )),
+        )
     } else {
-        None
+        (None, None)
     };
     let mut files = BTreeMap::new();
     let mut matched = 0usize;
@@ -81,8 +90,15 @@ pub fn export_batch(
         }
         matched += 1;
         let selected = load_selected_for_batch(state, records, entry);
-        let res =
-            export_one_batch_entry(state, records, &selected, effect.as_ref(), kind, &mut files);
+        let res = export_one_batch_entry(
+            state,
+            records,
+            &selected,
+            effect.as_ref(),
+            enricher.as_ref(),
+            kind,
+            &mut files,
+        );
         if let Err(err) = res {
             first_error.get_or_insert_with(|| format!("{}: {err}", entry.slashed()));
         }
@@ -140,6 +156,7 @@ fn export_one_batch_entry(
     records: &Records,
     selected: &Selected,
     effect: Option<&ddon_client::shader::Effect>,
+    enricher: Option<&ClientEnricher>,
     kind: BatchExportKind,
     files: &mut BTreeMap<String, Vec<u8>>,
 ) -> Result<(), String> {
@@ -159,14 +176,10 @@ fn export_one_batch_entry(
             let class = selected
                 .class()
                 .ok_or_else(|| format!("no schema class for {}", selected.entry.class))?;
-            let file_records = records.clone();
-            let reader: ClientReader = Box::new(move |path| file_records.file(path));
-            let enricher: ClientEnricher =
-                Enricher::new(reader, state.translating.translation().cloned());
             let views = Views {
                 effect,
-                enricher: Some(&enricher),
-                file: None,
+                enricher,
+                file: Some(&slashed),
             };
             let entry_name = selected.entry.name();
             let pixels_file = format!("{entry_name}.pixels");

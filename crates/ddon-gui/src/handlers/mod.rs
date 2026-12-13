@@ -20,6 +20,7 @@ pub mod motion3d;
 pub(crate) mod motion3d_ui;
 pub mod shader;
 pub mod table;
+pub(crate) mod table_enrich;
 mod table_extract;
 mod table_ui;
 pub mod timeline;

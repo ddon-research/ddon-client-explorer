@@ -3,59 +3,11 @@
 //! enriched badges and clickable `cResPath` jump targets.
 
 use super::table::{CellKind, TableCell, TableRow};
-use super::{JumpTarget, res_path_key, resource_key_of};
+use super::table_enrich::{EnrichedEntry, inline_sibling_keys, value_as_text};
+use super::{JumpTarget, res_path_key};
 use ddon_client::enrich::Translation;
 use serde_json::Value;
 use std::collections::BTreeMap;
-
-/// Extracted enrichment entry from the exported document's `"enriched"` object.
-#[derive(Debug, Clone)]
-pub(crate) struct EnrichedEntry {
-    pub badge: String,
-    pub jump: Option<JumpTarget>,
-}
-
-/// Extracts all enriched annotations from a document JSON's `"enriched"` map.
-pub(crate) fn parse_enriched(doc: &Value) -> BTreeMap<String, EnrichedEntry> {
-    let mut map = BTreeMap::new();
-    let Some(obj) = doc.get("enriched").and_then(Value::as_object) else {
-        return map;
-    };
-    for (dot_path, val) in obj {
-        let Some(entry) = val.as_object() else {
-            continue;
-        };
-        let kind = entry
-            .get("kind")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned();
-        let name = value_as_text(entry.get("name"));
-        let jp = entry.get("japanese").and_then(Value::as_str);
-        let en = entry.get("english").and_then(Value::as_str);
-        let class = entry.get("class").and_then(Value::as_str);
-        let badge = match (en, jp) {
-            (Some(en), Some(jp)) if !en.is_empty() && en != jp => format!("{kind}: {en} ({jp})"),
-            (Some(en), _) if !en.is_empty() => format!("{kind}: {en}"),
-            (_, Some(jp)) if !jp.is_empty() => format!("{kind}: {jp}"),
-            _ if !name.is_empty() => format!("{kind}: {name}"),
-            _ => kind.clone(),
-        };
-        let jump = if kind == "resource"
-            && let Some(res_class) = class
-            && !name.is_empty()
-        {
-            resource_key_of(res_class, &name).map(|key| JumpTarget {
-                label: format!("{name} ({res_class})"),
-                key,
-            })
-        } else {
-            None
-        };
-        map.insert(dot_path.clone(), EnrichedEntry { badge, jump });
-    }
-    map
-}
 
 pub(crate) fn extract_gmd(
     doc: &Value,
@@ -472,8 +424,9 @@ fn search_arrays<'a>(
             }
         }
         Value::Object(map) => {
+            let skip = inline_sibling_keys(map);
             for (k, v) in map {
-                if k == "database" || k == "types" {
+                if k == "database" || k == "types" || skip.contains(k.as_str()) {
                     continue;
                 }
                 let next_ptr = format!("{ptr}/{}", escape_pointer(k));
@@ -494,8 +447,9 @@ fn build_array_table(
     let mut field_names: Vec<String> = Vec::new();
     for item in array {
         if let Some(obj) = item.as_object() {
+            let skip = inline_sibling_keys(obj);
             for key in obj.keys() {
-                if !field_names.contains(key) {
+                if !skip.contains(key.as_str()) && !field_names.contains(key) {
                     field_names.push(key.clone());
                 }
             }
@@ -560,7 +514,11 @@ fn flatten_object(
     }
     match value {
         Value::Object(map) => {
+            let skip = inline_sibling_keys(map);
             for (k, v) in map {
+                if skip.contains(k.as_str()) {
+                    continue;
+                }
                 let next_ptr = format!("{ptr}/{}", escape_pointer(k));
                 let next_dot = format!("{dot}.{k}");
                 if is_scalar(v) {
@@ -685,18 +643,6 @@ fn scalar_cell(val: Option<&Value>, pointer: Option<String>, badge: Option<Strin
             pointer: None,
             kind: CellKind::ReadOnly,
         },
-    }
-}
-
-fn value_as_text(val: Option<&Value>) -> String {
-    match val {
-        Some(Value::String(s)) => s.clone(),
-        Some(Value::Object(map)) => map
-            .get("text")
-            .and_then(Value::as_str)
-            .map_or_else(|| compact_json(&Value::Object(map.clone())), str::to_owned),
-        Some(other) => compact_json(other),
-        None => String::new(),
     }
 }
 

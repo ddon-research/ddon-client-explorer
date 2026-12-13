@@ -58,10 +58,10 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 
 **Independent Test**: Unit tests in `ddon-schema`, `ddon-client`, `ddon-export`, `ddon-gui`, and `cargo xtask conformance enrich` on `D:\DDON_02030004\nativePC` with `D:\DDON_02030004\gmd.csv`.
 
-- [ ] T011 [US4] Update `crates/ddon-schema/src/document.rs` / `document/inline.rs` so `"enriched": true` is written only when at least one `named` or resolved `file` enrichment is present (`B2919`)
-- [ ] T012 [US4] Update `crates/ddon-export/tests/it/enrich_inline.rs` (and schema/CLI tests) covering zero-name documents omitting `"enriched": true` (`B2919`)
-- [ ] T013 [US4] Update `crates/ddon-gui/src/handlers/table_extract.rs` (and GUI table/inspector callers) to consume inline `<key>_name`/`_names`/`_text`/`_path`/`_description`/`_japanese`/`_english` fields directly without requiring a separate top-level `"enriched"` section (`B2925`)
-- [ ] T014 [US4] Add unit tests in `crates/ddon-gui/tests/window/` proving inline enriched badges, JP/EN text, and `cResPath` jump targets work from `Placement::Inline` JSON (`B2925`)
+- [x] T011 [US4] Update `crates/ddon-schema/src/document.rs` / `document/inline.rs` so `"enriched": true` is written only when at least one `named` or resolved `file` enrichment is present (`B2919`)
+- [x] T012 [US4] Update `crates/ddon-export/tests/it/enrich_inline.rs` (and schema/CLI tests) covering zero-name documents omitting `"enriched": true` (`B2919`)
+- [x] T013 [US4] Update `crates/ddon-gui/src/handlers/table_extract.rs` (and GUI table/inspector callers) to consume inline `<key>_name`/`_names`/`_text`/`_path`/`_description`/`_japanese`/`_english` fields directly without requiring a separate top-level `"enriched"` section (`B2925`)
+- [x] T014 [US4] Add unit tests in `crates/ddon-gui/tests/window/` proving inline enriched badges, JP/EN text, and `cResPath` jump targets work from `Placement::Inline` JSON (`B2925`)
 - [ ] T015 [US4] Audit and expand `ddon-client/src/enrich/{mod,inline,translation}.rs` so `--translation <csv>` consistently attaches `_japanese` / `_english` inline across resolved names and direct text classes (`rGUIMessage`, `rMsgSet`, `rQuestTextData`) (`B2926`)
 - [ ] T016 [US4] Audit and expand `ddon-client/src/enrich/{rules,enum_rules}.rs` for `rLinkageEnemy`, `savedata`, and remaining unenriched high-value client class fields verified against client sources (`B2927`)
 - [ ] T017 [US4] Add unit & conformance tests in `ddon-export/tests/it/` and `ddon-cli/tests/conformance/enrich.rs` covering expanded JP/EN inline fields and new table rules (`B2926`, `B2927`)
@@ -93,8 +93,8 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 
 ### Inline Meta-Information & JP/EN Lookups
 
-- [ ] B2919 [low] ENRICH-MARK-1 (`specs/041-shader-enrichment-docs/{spec.md#us4,tasks.md#phase-5}` Wave 5a, T011–T012; carried from `037`): emit `"enriched": true` only on documents where at least one name or resolved file-level enrichment was written (`crates/ddon-schema/src/document.rs` / `document/inline.rs`).
-- [ ] B2925 [medium] ENRICH-GUI-1 (`specs/041-shader-enrichment-docs/{spec.md#us4,tasks.md#phase-5}` Wave 5a, T013–T014): align `ddon-gui` (`crates/ddon-gui/src/handlers/table_extract.rs` and callers) to consume inline enriched metadata (`<key>_name`, `_text`, `_path`, `_description`, `_japanese`, `_english`) directly in `ddon-extractor` style without expecting a separate top-level `"enriched"` map.
+- [x] B2919 [low] ENRICH-MARK-1 (`specs/041-shader-enrichment-docs/{spec.md#us4,tasks.md#phase-5}` Wave 5a, T011–T012; carried from `037`): emit `"enriched": true` only on documents where at least one name or resolved file-level enrichment was written (`crates/ddon-schema/src/document.rs` / `document/inline.rs`). (done 2026-12-13: `"enriched": true` omitted when `named` and `file` are empty, clean unenriched round-trip preserved)
+- [x] B2925 [medium] ENRICH-GUI-1 (`specs/041-shader-enrichment-docs/{spec.md#us4,tasks.md#phase-5}` Wave 5a, T013–T014): align `ddon-gui` (`crates/ddon-gui/src/handlers/table_extract.rs` and callers) to consume inline enriched metadata (`<key>_name`, `_text`, `_path`, `_description`, `_japanese`, `_english`) directly in `ddon-extractor` style without expecting a separate top-level `"enriched"` map. (done 2026-12-13: `table_enrich.rs` inline extraction + GUI document/batch `Placement::Inline` export + window tests)
 - [ ] B2926 [medium] ENRICH-JPEN-1 (`specs/041-shader-enrichment-docs/{spec.md#us4,tasks.md#phase-5}` Wave 5b, T015, T017): audit and expand consistent inline JP/EN (`_japanese` / `_english`) translation lookups across resolved names and message classes (`rGUIMessage`, `rMsgSet`, `rQuestTextData`, quest/item/stage/enemy/NPC/skill/achievement records).
 - [ ] B2927 [medium] ENRICH-COV-1 (`specs/041-shader-enrichment-docs/{spec.md#us4,tasks.md#phase-5}` Wave 5b, T016–T017): audit `crates/ddon-client/src/enrich/{rules,enum_rules}.rs` for remaining unenriched fields across high-value client classes (`rLinkageEnemy`, `savedata`, quests, enemies, NPCs, items, shops, skills, layouts).
 

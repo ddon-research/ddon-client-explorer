@@ -6,8 +6,10 @@ mod fixtures;
 
 use crate::common::{BUILD, stage_client};
 use ddon_client::core::Resource;
+use ddon_client::gui_message::{GuiMessage, Package};
+use ddon_client::quest_text::{QuestText, TextData, Texts};
 use ddon_client::wave::Wave;
-use ddon_client::{BuildNumber, Layout};
+use ddon_client::{BuildNumber, Layout, Text};
 use ddon_client_test::client::SyntheticClient;
 use ddon_client_test::fixture::archive::ArchiveEntry;
 use ddon_client_test::fixture::gui_screen::{K, P, ScreenBuilder, blend_alpha_effect};
@@ -15,7 +17,7 @@ use ddon_export::document::TextForm;
 use ddon_export::sound::{self as audio, EncodeError, Pcm};
 use ddon_gui::edit::key_of_selected;
 use ddon_gui::export_io::{
-    self, ExportPayload, ImportRequest, ModelContainer, ShaderFormat, SoundFormat,
+    self, BatchExportKind, ExportPayload, ImportRequest, ModelContainer, ShaderFormat, SoundFormat,
 };
 use ddon_gui::model3d::EFFECT_FILE;
 use ddon_gui::objects::Kind;
@@ -673,4 +675,87 @@ fn palette_export_import_refusals(
         text_read: true,
     };
     assert_eq!(action.refusal(&selection).is_some(), refused);
+}
+
+#[test]
+fn export_document_and_batch_emit_inline_enrichment_only_when_resolved() {
+    let texts = QuestText::V2(Texts {
+        texts: vec![TextData {
+            kind: 0,
+            msg_gmd_idx: 1,
+        }],
+    })
+    .write(Layout::Pc)
+    .expect("qtd writes");
+    let messages = GuiMessage::V10302(Package {
+        language_id: 1,
+        update_time: 0,
+        package_name: Text::from("q00000015_00"),
+        indices: vec![],
+        hash_table: None,
+        messages: vec![Text::from("The Arisen"), Text::from("Go to the gate")],
+    })
+    .write(Layout::Pc)
+    .expect("gmd writes");
+
+    let client = SyntheticClient::pc(BuildNumber::new(BUILD))
+        .loose(
+            "quest/q00000015/ui/00_message/quest_info/q00000015_00.gmd",
+            messages,
+        )
+        .archive(
+            "quest/q00000015.arc",
+            &[
+                ArchiveEntry {
+                    path: "quest\\q00000015\\ui\\00_param\\quest_text\\q00000015_00",
+                    class: "rQuestTextData",
+                    bytes: texts,
+                },
+                ArchiveEntry {
+                    path: "param\\adjust",
+                    class: "rAdjustParam",
+                    bytes: adjust_bytes(2.5),
+                },
+            ],
+        );
+    let mut state = open_client_state(&client);
+
+    select_slashed(
+        &mut state,
+        "quest/q00000015/ui/00_param/quest_text/q00000015_00.qtd",
+    );
+    let (_, qtd_bytes, _) =
+        expect_single_file(export_io::export_document(&state, TextForm::Json).expect("qtd json"));
+    let qtd_doc: serde_json::Value = serde_json::from_slice(&qtd_bytes).expect("qtd JSON");
+    assert_eq!(qtd_doc.get("enriched"), Some(&serde_json::json!(true)));
+    assert_eq!(
+        qtd_doc["data"]["class"]["quest_text"]["V2"]["texts"][0]["msg_gmd_idx_text"],
+        serde_json::json!("Go to the gate")
+    );
+
+    select_slashed(&mut state, "param/adjust.ajp");
+    let (_, adj_bytes, _) =
+        expect_single_file(export_io::export_document(&state, TextForm::Json).expect("adj json"));
+    let adj_doc: serde_json::Value = serde_json::from_slice(&adj_bytes).expect("adj JSON");
+    assert!(adj_doc.get("enriched").is_none(), "{adj_doc}");
+
+    let all_entries: Vec<usize> = (0..state.tree.total_entries()).collect();
+    let files = expect_folder(
+        export_io::export_batch(&state, &all_entries, BatchExportKind::Json).expect("batch json"),
+    );
+    let batch_qtd: serde_json::Value = serde_json::from_slice(
+        files
+            .get("quest/q00000015/ui/00_param/quest_text/q00000015_00.qtd.json")
+            .expect("batch qtd"),
+    )
+    .expect("batch qtd JSON");
+    assert_eq!(batch_qtd.get("enriched"), Some(&serde_json::json!(true)));
+    assert_eq!(
+        batch_qtd["data"]["class"]["quest_text"]["V2"]["texts"][0]["msg_gmd_idx_text"],
+        serde_json::json!("Go to the gate")
+    );
+    let batch_adj: serde_json::Value =
+        serde_json::from_slice(files.get("param/adjust.ajp.json").expect("batch adj"))
+            .expect("batch adj JSON");
+    assert!(batch_adj.get("enriched").is_none(), "{batch_adj}");
 }

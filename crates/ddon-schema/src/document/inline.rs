@@ -162,14 +162,17 @@ pub(super) fn readable<N: Inline>(
             field: field.clone(),
         });
     }
-    let mut root = Vec::with_capacity(fields.len() + file.len() + 1);
+    let has_enrichment = !named.is_empty() || !file.is_empty();
+    let mut root = Vec::with_capacity(fields.len() + file.len() + usize::from(has_enrichment));
     for (key, value) in fields {
         if key == "data" {
             root.extend(
                 file.iter()
                     .map(|(field, value)| (field.clone(), Node::from(value.clone()))),
             );
-            root.push((MARK.to_owned(), Node::Scalar(Value::Bool(true))));
+            if has_enrichment {
+                root.push((MARK.to_owned(), Node::Scalar(Value::Bool(true))));
+            }
         }
         let value = place(value, &key, &mut anchors)?;
         if !matches!(value, Node::Scalar(Value::Null)) {

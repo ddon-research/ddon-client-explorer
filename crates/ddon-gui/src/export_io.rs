@@ -48,6 +48,7 @@ pub use stage_import::{
 };
 
 use crate::content::{Records, Selected};
+use crate::handlers::table_enrich::client_enricher;
 use crate::handlers::{SelectionKey, View2dExtra};
 use crate::picture::Picture;
 use crate::sound::{self, Clip};
@@ -55,15 +56,15 @@ use crate::state::{Asked, LOOSE, State};
 use ddon_client::Layout;
 use ddon_client::browser_font::BrowserFont;
 use ddon_client::core::Resource;
+use ddon_client::document::Placement;
 use ddon_client::dti;
-use ddon_client::enrich::Enricher;
 use ddon_client::gui_font::GuiFont;
 use ddon_client::names;
 use ddon_client::shader::{Dialect, Shader};
 use ddon_client::shader_package::program::{self, Stage};
 use ddon_client::shader_package::{ShaderPackage, hlsl};
 use ddon_client::texture::Texture;
-use ddon_export::document::{self, ClientEnricher, ClientReader, TextForm, Views};
+use ddon_export::document::{self, TextForm, Views};
 use ddon_export::font::{self, browser as browser_font};
 use ddon_export::sound::{self as audio, Pcm};
 pub use ddon_export::texture::Coverage;
@@ -210,13 +211,12 @@ pub fn export_document(state: &State, form: TextForm) -> Result<ExportPayload, S
         .class()
         .ok_or_else(|| format!("no schema class for {}", selected.entry.class))?;
     let effect = crate::model3d::effect(records).ok();
-    let file_records = records.clone();
-    let reader: ClientReader = Box::new(move |path| file_records.file(path));
-    let enricher: ClientEnricher = Enricher::new(reader, state.translating.translation().cloned());
+    let enricher = client_enricher(records, state.translating.translation(), Placement::Inline);
+    let slashed = selected.entry.slashed();
     let views = Views {
         effect: effect.as_ref(),
         enricher: Some(&enricher),
-        file: None,
+        file: Some(&slashed),
     };
     let entry_name = selected.entry.name();
     let pixels_file = format!("{entry_name}.pixels");

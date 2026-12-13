@@ -411,6 +411,12 @@ fn a_layout_group_s_stage_is_written_before_its_values(
         .map(|(key, value)| (key.clone(), value.clone()))
         .collect();
     assert_eq!(Value::Object(top), expected, "{text}");
+    let has_file_values = !expected.as_object().expect("an object").is_empty();
+    assert_eq!(
+        document.get("enriched") == Some(&json!(true)),
+        has_file_values,
+        "{text}"
+    );
     let data = text.find("\"data\"").expect("the values");
     assert!(
         ["\"stage\"", "\"_stage_name\"", "\"area\""]
@@ -418,5 +424,45 @@ fn a_layout_group_s_stage_is_written_before_its_values(
             .filter_map(|key| text.find(key))
             .all(|at| at < data),
         "{text}"
+    );
+}
+
+#[rstest]
+#[case::json(TextForm::Json)]
+#[case::yaml(TextForm::Yaml)]
+fn zero_name_inline_export_omits_enriched_and_round_trips(#[case] form: TextForm) {
+    let empty = Fixed(&[]);
+    let views = ddon_client::document::Views {
+        effect: None,
+        enricher: Some(&empty),
+        file: None,
+    };
+    let bytes = item_list();
+    let zero_doc = exported("rItemList", &bytes, form, &views).expect("exports");
+    let text = String::from_utf8(zero_doc.clone()).expect("UTF-8");
+    assert!(!text.contains("enriched"), "{text}");
+
+    let imported = document::import(&zero_doc, form, None, |_| {
+        Err(std::io::Error::other("no pixels"))
+    })
+    .expect("zero-name document round-trips");
+    assert_eq!(imported.bytes, bytes);
+
+    let one_name = Fixed(&[("data.class.item_list.V58.items[0].item_id", "item_id_note")]);
+    let named_views = ddon_client::document::Views {
+        effect: None,
+        enricher: Some(&one_name),
+        file: None,
+    };
+    let named_doc = exported("rItemList", &bytes, form, &named_views).expect("exports");
+    let named_text = String::from_utf8(named_doc.clone()).expect("UTF-8");
+    assert!(named_text.contains("enriched"), "{named_text}");
+    let refused = document::import(&named_doc, form, None, |_| {
+        Err(std::io::Error::other("no pixels"))
+    });
+    assert!(
+        refused
+            .err()
+            .is_some_and(|err| err.to_string().contains("--enrich"))
     );
 }

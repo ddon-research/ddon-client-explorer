@@ -2,15 +2,16 @@
 //! message and parameter table resources (`rGUIMessage`, `rMsgSet`, `rQuestTextData`, `rTbl2`,
 //! `rTable`, and standalone XFS graphs).
 
+use super::table_enrich::{client_enricher, parse_enriched};
 use super::table_extract::{
     extract_generic_table, extract_gmd, extract_msg_set, extract_quest_text, extract_stage_layout,
-    parse_enriched,
 };
 use super::{ClassLedgerSummary, JumpTarget, SelectionKey, ledger_for_class};
 use crate::content::{Records, Selected};
-use ddon_client::enrich::{Enricher, ResourceFile, Translation};
+use ddon_client::document::Placement;
+use ddon_client::enrich::Translation;
 use ddon_client::index::ClientBuild;
-use ddon_export::document::{self, ClientEnricher, ClientReader, TextForm, Views};
+use ddon_export::document::{self, TextForm, Views};
 use serde_json::Value;
 
 /// Sort direction for a table column.
@@ -368,29 +369,12 @@ pub fn build(
     let class = selected
         .class()
         .ok_or_else(|| format!("no class {}", selected.entry.class))?;
-    let file_records = records.clone();
-    let reader: ClientReader = Box::new(move |path| file_records.file(path));
-    let res_records = records.clone();
-    let resources = Box::new(move |id: ddon_client::dti::ResPathId| {
-        let holder = res_records.index.holders_of_key(id).first()?;
-        let archive = res_records.index.archive_of(holder);
-        let stem = archive.strip_suffix(".arc").unwrap_or(archive);
-        let ext = ddon_client::dti::extension_of(holder.info.type_id);
-        let raw = &holder.info.path;
-        let len = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
-        let path = String::from_utf8_lossy(&raw[..len]).into_owned();
-        let slashed = path.replace('\\', "/");
-        Some(ResourceFile {
-            path,
-            document: format!("{stem}/{slashed}.{ext}.json"),
-        })
-    });
-    let enricher: ClientEnricher =
-        Enricher::new(reader, translation.cloned()).with_resources(resources);
+    let enricher = client_enricher(records, translation, Placement::Keyed);
+    let slashed = selected.entry.slashed();
     let views = Views {
         effect: None,
         enricher: Some(&enricher),
-        file: Some(&selected.entry.slashed()),
+        file: Some(&slashed),
     };
     let name = selected.entry.name();
     let exported = document::export_viewed(class, bytes, build, TextForm::Json, &name, &views)
