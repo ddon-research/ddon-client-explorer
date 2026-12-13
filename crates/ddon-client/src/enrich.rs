@@ -15,15 +15,19 @@
 //! The files come through the caller's reader, each read once and shared by every document
 //! the [`Enricher`] names.
 
+mod class_rules;
 mod elf_enums;
 mod enum_lookup;
 mod enum_rules;
+mod fsm_rules;
+mod game_enums;
 #[cfg(feature = "document")]
 mod inline;
 #[rustfmt::skip]
 mod enums;
 mod lookup;
 mod paths;
+mod pawn_enums;
 mod rules;
 mod table;
 mod translation;
@@ -418,7 +422,12 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             {
                 continue;
             }
-            match self.name(rule.lookup, file, leaf.value) {
+            match self.name(
+                rule.lookup,
+                file,
+                leaf.value,
+                leaf.element_index.unwrap_or(0),
+            ) {
                 Some(mut named) => {
                     if SKILL_NAMES.contains(&(rule.class, rule.record, rule.field))
                         && let Some(texts) = file.and_then(crate::deps::text::skill_texts)
@@ -439,7 +448,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                     }
                     if matches!(rule.lookup, Lookup::Kind(NameKind::Stage))
                         && let Some(area) =
-                            self.name(Lookup::Kind(NameKind::StageArea), file, leaf.value)
+                            self.name(Lookup::Kind(NameKind::StageArea), file, leaf.value, 0)
                     {
                         enrichment.named.insert(format!("{}.area", leaf.path), area);
                     }
@@ -465,7 +474,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     /// `rAreaInfoStage` gives it one; a stage or area without a name is counted unnamed.
     fn name_stage_file(&self, stage: u32, enrichment: &mut Enrichment) {
         let mut value = |key: &'static str, kind: NameKind, number: u32| {
-            let name = self.name(Lookup::Kind(kind), None, i128::from(number));
+            let name = self.name(Lookup::Kind(kind), None, i128::from(number), 0);
             if name.is_none() {
                 enrichment.unnamed.push(Unnamed {
                     kind,
@@ -491,7 +500,13 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     /// What `value` looked up as `lookup` stands for, in the document read from `file`: the
     /// enumerator of its value, or its message when a table has it and the message is not empty
     /// (the ledger lists NPC 0, "no NPC", with an empty name).
-    fn name(&self, lookup: Lookup, file: Option<&str>, value: i128) -> Option<Named> {
+    fn name(
+        &self,
+        lookup: Lookup,
+        file: Option<&str>,
+        value: i128,
+        word_index: u32,
+    ) -> Option<Named> {
         let kind = lookup.kind();
         let (gmd, at) = match lookup {
             Lookup::Kind(kind) => self.locate(kind, u32::try_from(value).ok()?)?,
@@ -514,7 +529,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 }
             }
             Lookup::Enum(enumeration) => return enumerator(enumeration, value),
-            Lookup::Flags(enumeration, bits) => return flags(enumeration, bits, value),
+            Lookup::Flags(enumeration, bits) => return flags(enumeration, bits, value, word_index),
             Lookup::Resource => return self.resource(value),
         };
         self.named_at(kind, gmd, at)

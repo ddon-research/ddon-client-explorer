@@ -37,7 +37,7 @@ use tempfile::TempDir;
 #[case::shrink_blow_value(
     "game_common/etc/shrinkBlowValue.sbv",
     "shrinkBlowValue.sbv.json",
-    &["damage_type"]
+    &["damage_type", "lv"]
 )]
 #[case::catch_info_param(
     "Human/obj/catchparam/pl000000.cip",
@@ -57,6 +57,7 @@ use tempfile::TempDir;
         "light_ctrl",
         "flag",
         "ctrl_type",
+        "lot_type",
     ]
 )]
 #[case::pawn_quest_talk(
@@ -65,6 +66,7 @@ use tempfile::TempDir;
     &[
         "msg_type",
         "res_type",
+        "parsonality",
     ]
 )]
 #[case::em_base_info_sv(
@@ -143,7 +145,7 @@ use tempfile::TempDir;
 #[case::ai_pawn_skill_param_tbl(
     "game_common/pw/pw_skl_prm.aps",
     "pw_skl_prm.aps.json",
-    &["skill_ocd"]
+    &["skill_ocd", "input_info", "ai_pawn_skill_param_flag"]
 )]
 #[case::ai_pawn_act_no_switch(
     "pawn/pw/pw_act_sw_00.pas",
@@ -161,7 +163,7 @@ use tempfile::TempDir;
 #[case::stage_info_load_flag(
     "stage/st0100/st0100/scr/st0100/etc/st0100.sti",
     "st0100.sti.json",
-    &["sce_load_flag"]
+    &["sce_load_flag", "flag"]
 )]
 #[case::enemy_status_change(
     "EM/EM100104/obj/em/em020700/params/em020700.est",
@@ -185,6 +187,154 @@ use tempfile::TempDir;
     "character_edit_select/etc/wepCateResTbl.wcrt",
     "wepCateResTbl.wcrt.json",
     &["category"]
+)]
+#[case::ability_list(
+    "base/obj/pl/pl000000/param/etc/abilityinfo.abl",
+    "abilityinfo.abl.json",
+    &["param_type", "correct_type"]
+)]
+#[case::ai_pawn_auto_motion_tbl(
+    "game_common/pw/talk_m.pam",
+    "talk_m.pam.json",
+    &["mot_type", "group_no", "group_select_type", "enable_situation"]
+)]
+#[case::ai_pawn_auto_word_tbl(
+    "game_common/pw/talk_w.paw",
+    "talk_w.paw.json",
+    &["auto_word_situation_id", "link_auto_motion_type"]
+)]
+#[case::ai_pawn_em_param(
+    "game_common/pw/pw_emprm_def.pep",
+    "pw_emprm_def.pep.json",
+    &["em_sp_status"]
+)]
+#[case::ai_pawn_order(
+    "game_common/pw/pw_odr.pao",
+    "pw_odr.pao.json",
+    &[
+        "order_type",
+        "order_group",
+        "order_category",
+        "order_attr_flag",
+        "order_sp_id",
+        "order_attr_act_group",
+        "action_cancel_flag",
+    ]
+)]
+#[case::ai_sensor(
+    "EM/EM100105/obj/em/em022000/params/em022000.sn2",
+    "em022000.sn2.json",
+    &["status_flag"]
+)]
+#[case::area_master_rank_data(
+    "ui/uGUIAreaMaster/ui/00_param/master/am_rank_17.amr",
+    "am_rank_17.amr.json",
+    &["bonus_type"]
+)]
+#[case::magic_chant_param(
+    "job04/obj/pl/pl000000/param/magicchantparam/job04.chant",
+    "job04.chant.json",
+    &["end_type", "shot_option", "chant_command_level"]
+)]
+#[case::navigation_mesh(
+    "stage/st0952/st0952/scr/rm/rm012/etc/rm012_nav.nav",
+    "rm012_nav.nav.json",
+    &["kind"]
+)]
+#[case::partner_pawn_talk(
+    "MyRoom/etc/npc/PartnerPawnTalk.ppt",
+    "PartnerPawnTalk.ppt.json",
+    &["kind"]
+)]
+#[case::weapon_offset(
+    "Human/obj/pl/pl000000/param/weapon_offset/secondary.wpn_ofs",
+    "secondary.wpn_ofs.json",
+    &["const_type"]
+)]
+#[case::npc_ledger_list(
+    "npc/npc_common/etc/npc/npc.nll",
+    "npc.nll.json",
+    &["sex", "voice_type", "unit_type"]
+)]
+#[case::om_param(
+    "base/obj/om/pmparam.omp",
+    "pmparam.omp.json",
+    &["om_set_type", "blink_type"]
+)]
+#[case::location_data(
+    "stage/st0910/st0910/scr/st0910/etc/st0910.lcd",
+    "st0910.lcd.json",
+    &["kind"]
+)]
+#[case::field_map_data(
+    "ui/gui_cmn/scr/st0100/etc/st0100.fmd",
+    "st0100.fmd.json",
+    &["kind"]
+)]
+#[case::stage_map(
+    "ui/gui_cmn/param/stage_map.smp",
+    "stage_map.smp.json",
+    &["stage_flag"]
+)]
+#[case::stage_list(
+    "base/scr/stage_list.slt",
+    "stage_list.slt.json",
+    &["stage_type"]
+)]
+#[case::room_wear_param(
+    "MyRoom/etc/npc/roomwear.rwr",
+    "roomwear.rwr.json",
+    &["type_"]
+)]
+#[case::weapon_res_table(
+    "character_edit_select/etc/wepResTable.wrt",
+    "wepResTable.wrt.json",
+    &["sex"]
+)]
+#[case::quest_list_set(
+    "quest/q90020202/quest/90020202/q90020202_st0203.qst",
+    "q90020202_st0203.qst.json",
+    &["mKind"]
+)]
+#[case::fsm_call_message(
+    "event/st0889/st0889ev000/event/st0889/ev000/fsm/st0889ev000.fsm",
+    "st0889ev000.fsm.json",
+    &["mMsgType"]
+)]
+#[case::fsm_call_announce(
+    "stage/st0100/st0100/scr/st0100/fsm/fix_0002.fsm",
+    "fix_0002.fsm.json",
+    &["mType", "mQuestId"]
+)]
+#[case::fsm_call_event(
+    "stage/st0200/st0200/scr/st0200/fsm/exe_st0200ev005.fsm",
+    "exe_st0200ev005.fsm.json",
+    &["mStageNo"]
+)]
+#[case::fsm_location_name(
+    "stage/st0200/st0200/scr/st0200/fsm/st0200ev090.fsm",
+    "st0200ev090.fsm.json",
+    &["mStageNo"]
+)]
+#[case::fsm_set_action(
+    "event/st0940/st0940ev005/event/st0940/ev005/fsm/n6000.fsm",
+    "n6000.fsm.json",
+    &["mActionType"]
+)]
+#[case::fsm_set_change_think_and_quest_msg(
+    "quest/q90000120/quest/90000120/n0011.fsm",
+    "n0011.fsm.json",
+    &["mThink", "mMsgType", "mQstNo"]
+)]
+#[case::fsm_set_neck(
+    "event/st0940/st0940ev005/event/st0940/ev005/fsm/n6000b.fsm",
+    "n6000b.fsm.json",
+    &["mTargetType"]
+)]
+#[case::fsm_set_waypoint(
+    "quest/q90000120/quest/90000120/n0214.fsm",
+    "n0214.fsm.json",
+    &["mType"]
 )]
 fn enum_and_flag_rules_enrich_real_files(
     #[case] relative: &str,
