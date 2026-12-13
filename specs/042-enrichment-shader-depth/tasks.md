@@ -67,7 +67,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 ## Phase 9 (Wave 9): Documentation & Spec End Verification
 
 - [ ] T017 Update manual docs (`features/documents-tables-and-text.md`, `features/shaders.md`, `features/3d-viewports.md`, `reference/commands.md`), run `ddon-editor`, `cargo xtask site --write`, and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml` (`B2945`)
-- [ ] T018 Run full Spec `042` end verification (`cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance enrich shader model stage`), close Spec `042`, clean temporary target caches, commit signed (`-S`), and push `origin/main`
+- [ ] T018 Run full Spec `042` end verification (`cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance enrich shader model stage`) (`B2945`)
+- [ ] T019 Write `specs/042-enrichment-shader-depth/research/retrospective.md` and run an end-of-spec revalidation, audit, and improvement pass across docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`), then close Spec `042`, clean temporary target caches, commit signed (`-S`), and push `origin/main` (`B2946`)
 
 ---
 
@@ -96,4 +97,5 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 - [ ] B2942 [high] RENDER-SPKG-1 (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 7, T015): execute forward `.spkg` Naga-WGSL VS/PS shaders cached by `(vs, ps, state)` with DX9 constant/sampler packing in `ddon-render`.
 - [ ] B2943 [medium] EXPORT-SPKG-BIND (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 7, T015): resolve `(rMaterial, DDOShaderPackage.mfx, root.spkg)` -> `ShaderProgramBinding` + uniform maps in `ddon-export`/`ddon-gui` with Tier-1 fallback on deferred passes.
 - [ ] B2944 [high] GUI-SHADER-UI (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 8, T016): expose `Standard / Technique-Mapped / Native SPKG` mode switch and **Inspector** technique/program diagnostics in `ddon-gui`.
-- [ ] B2945 [low] DOCS-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T017): synchronize feature/reference docs with Spec `042` changes and pass `ddon-editor` + `xtask site` + `zensical build --strict --clean`.
+- [ ] B2945 [low] DOCS-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T017–T018): synchronize feature/reference docs with Spec `042` changes and pass `ddon-editor` + `xtask site` + `zensical build --strict --clean`.
+- [ ] B2946 [medium] RETRO-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T019): write Spec `042` retrospective and revalidate, check, and improve docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) before closing Spec `042`.

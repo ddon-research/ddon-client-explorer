@@ -27,7 +27,7 @@ AUTONOMOUS_037_PATH = ORCH_STATE_DIR / "autonomous-037.json"
 BACKLOG_ID_RE = re.compile(r"\b(B\d+)\b")
 AGY_USAGE_CACHE_PATH = ORCH_STATE_DIR / "agy-usage-cache.json"
 AGY_REMOTE_USAGE_PATH = ORCH_STATE_DIR / "agy-remote-usage.json"
-CACHE_VERSION = 4
+CACHE_VERSION = 6
 REMOTE_STALE_SECONDS = 600
 SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
 
@@ -47,6 +47,7 @@ DDON_MARKERS = (
     "037-client-explorer",
     "038-docs-overhaul",
     "041-shader-enrichment-docs",
+    "042-enrichment-shader-depth",
     "gui-edit-",
     "shader2-edit-",
     "efl-edit-",
@@ -201,7 +202,13 @@ def compute_turn_usd(
     ) / 1_000_000.0
 
 
-def infer_spec_from_text(text_lower: str) -> str:
+def infer_explicit_spec_from_text(text_lower: str) -> str | None:
+    """Return an explicit local spec code mentioned in `text_lower`, never falling back to 037."""
+    return _strong_spec_from_text(text_lower)
+
+
+def _strong_spec_from_text(text_lower: str) -> str | None:
+    """Return a spec code only on unambiguous path/slug/tagged mentions (safe for active_spec switching)."""
     allowed = local_spec_codes()
     for code, slug, _ in discover_local_specs():
         if slug.lower() in text_lower or f"specs/{code}" in text_lower or f"specs\\{code}" in text_lower:
@@ -209,12 +216,16 @@ def infer_spec_from_text(text_lower: str) -> str:
     m = SPEC_CODE_RE.search(text_lower)
     if m and m.group(1) in allowed:
         return m.group(1)
+    return None
+
+
+def infer_spec_from_text(text_lower: str) -> str:
+    explicit = infer_explicit_spec_from_text(text_lower)
+    if explicit is not None:
+        return explicit
     for spec, needles in local_spec_patterns():
         if any(n in text_lower for n in needles):
             return spec
-    m_bare = BARE_SPEC_RE.search(text_lower)
-    if m_bare and m_bare.group(1) in allowed:
-        return m_bare.group(1)
     if "ddon-client-explorer" in text_lower:
         return "037"
     return "unattributed"
@@ -245,12 +256,14 @@ def _load_037_conv_ids() -> set[str]:
 
 
 def summarize_transcript_file(path: Path) -> dict[str, Any]:
-    """Parse one AGY transcript.jsonl into compact per-model token counts and DDON markers."""
+    """Parse one AGY transcript.jsonl into compact per-model & per-spec token counts and DDON markers."""
     by_model: dict[str, dict[str, int]] = {}
+    by_spec_model: dict[str, dict[str, dict[str, int]]] = {}
     turns = 0
     started_at: str | None = None
     last_at: str | None = None
     last_model: str | None = None
+    active_spec: str | None = None
     marker_hits: list[str] = []
     spec_counts: dict[str, int] = {}
     seen_hits: set[str] = set()
@@ -265,9 +278,12 @@ def summarize_transcript_file(path: Path) -> dict[str, Any]:
                 if marker not in seen_hits and marker in low:
                     seen_hits.add(marker)
                     marker_hits.append(marker)
-            line_spec = infer_spec_from_text(low)
-            if line_spec != "unattributed":
-                spec_counts[line_spec] = spec_counts.get(line_spec, 0) + 1
+            explicit_spec = infer_explicit_spec_from_text(low)
+            if explicit_spec is not None:
+                spec_counts[explicit_spec] = spec_counts.get(explicit_spec, 0) + 1
+            strong_spec = _strong_spec_from_text(low)
+            if strong_spec is not None and (active_spec is None or int(strong_spec) > int(active_spec)):
+                active_spec = strong_spec
 
             try:
                 obj = json.loads(line)
@@ -293,7 +309,7 @@ def summarize_transcript_file(path: Path) -> dict[str, Any]:
             if model_raw:
                 last_model = model_raw
                 model = model_raw
-            elif obj.get("type") == "CHECKPOINT" and last_model:
+            elif last_model:
                 model = last_model
             else:
                 model = "unknown"
@@ -306,21 +322,25 @@ def summarize_transcript_file(path: Path) -> dict[str, Any]:
                 continue
 
             turns += 1
-            bucket = by_model.setdefault(
-                model,
-                {
-                    "turns": 0,
-                    "input_tokens": 0,
-                    "cache_read_tokens": 0,
-                    "output_tokens": 0,
-                    "thinking_tokens": 0,
-                },
-            )
-            bucket["turns"] += 1
-            bucket["input_tokens"] += inp
-            bucket["cache_read_tokens"] += cached
-            bucket["output_tokens"] += out
-            bucket["thinking_tokens"] += thinking
+            for container in (
+                by_model,
+                by_spec_model.setdefault(active_spec or "default", {}),
+            ):
+                bucket = container.setdefault(
+                    model,
+                    {
+                        "turns": 0,
+                        "input_tokens": 0,
+                        "cache_read_tokens": 0,
+                        "output_tokens": 0,
+                        "thinking_tokens": 0,
+                    },
+                )
+                bucket["turns"] += 1
+                bucket["input_tokens"] += inp
+                bucket["cache_read_tokens"] += cached
+                bucket["output_tokens"] += out
+                bucket["thinking_tokens"] += thinking
 
     if spec_counts:
         inferred_spec = max(spec_counts.items(), key=lambda kv: kv[1])[0]
@@ -334,6 +354,7 @@ def summarize_transcript_file(path: Path) -> dict[str, Any]:
         "last_at": last_at,
         "turns": turns,
         "by_model": by_model,
+        "by_spec_model": by_spec_model,
     }
 
 
@@ -387,6 +408,7 @@ def scan_local_transcripts(sessions: dict[str, Any]) -> list[dict[str, Any]]:
                 continue
 
             seen_conv_ids.add(conv_id)
+            by_spec_model = summary.get("by_spec_model") or {}
             spec = (
                 (sess.get("spec") if isinstance(sess, dict) else None)
                 or ("037" if conv_id in known_037 else None)
@@ -404,6 +426,7 @@ def scan_local_transcripts(sessions: dict[str, Any]) -> list[dict[str, Any]]:
                     "last_at": summary.get("last_at"),
                     "turns": summary.get("turns", 0),
                     "by_model": summary.get("by_model") or {},
+                    "by_spec_model": by_spec_model,
                 }
             )
 
@@ -675,24 +698,8 @@ def compute_agy_spend(
     for conv in all_convs:
         cid = str(conv.get("conv_id") or "")
         host = str(conv.get("host") or "local")
-        spec = str(conv.get("spec") or "unattributed")
+        default_spec = str(conv.get("spec") or "unattributed")
         c_usd = 0.0
-
-        sp = by_spec_acc.setdefault(
-            spec,
-            {
-                "spec": spec,
-                "usd": 0.0,
-                "sessions": set(),
-                "turns": 0,
-                "input_tokens": 0,
-                "cache_read_tokens": 0,
-                "output_tokens": 0,
-                "unpriced_tokens": 0,
-                "unpriced_turns": 0,
-            },
-        )
-        sp["sessions"].add(f"{host}:{cid}")
 
         hb = by_host_acc.setdefault(
             host,
@@ -706,71 +713,103 @@ def compute_agy_spend(
         )
         hb["sessions"].add(cid)
 
-        for model_id, stats in (conv.get("by_model") or {}).items():
-            turns = int(stats.get("turns") or 0)
-            inp = int(stats.get("input_tokens") or 0)
-            cached = int(stats.get("cache_read_tokens") or 0)
-            out = int(stats.get("output_tokens") or 0)
-            rate = resolve_model_rate(model_id, prices)
-            cost = compute_turn_usd(rate, inp, cached, out)
+        raw_bsm = conv.get("by_spec_model")
+        explicit_specs_in_conv = (
+            {k for k in raw_bsm.keys() if k in allowed_specs}
+            if isinstance(raw_bsm, dict)
+            else set()
+        )
+        if len(explicit_specs_in_conv) >= 2 and isinstance(raw_bsm, dict):
+            spec_model_pairs = [
+                (default_spec if sp_k == "default" else sp_k, m_map)
+                for sp_k, m_map in raw_bsm.items()
+                if isinstance(m_map, dict) and (sp_k == "default" or sp_k in allowed_specs)
+            ]
+        else:
+            spec_model_pairs = [(default_spec, conv.get("by_model") or {})]
 
-            total_turns += turns
-            total_inp += inp
-            total_cached += cached
-            total_out += out
-
-            sp["turns"] += turns
-            sp["input_tokens"] += inp
-            sp["cache_read_tokens"] += cached
-            sp["output_tokens"] += out
-
-            hb["turns"] += turns
-
-            mk = (model_id, host)
-            mb = by_model_acc.setdefault(
-                mk,
+        for spec, models_map in spec_model_pairs:
+            sp = by_spec_acc.setdefault(
+                spec,
                 {
-                    "model": model_id,
-                    "family": rate["family"] if rate else "unpriced",
-                    "host": host,
-                    "rates": (
-                        {
-                            "input": rate["input"],
-                            "cached_input": rate["cached_input"],
-                            "output": rate["output"],
-                            "priced_from": rate["priced_from"],
-                        }
-                        if rate
-                        else None
-                    ),
+                    "spec": spec,
+                    "usd": 0.0,
+                    "sessions": set(),
                     "turns": 0,
                     "input_tokens": 0,
                     "cache_read_tokens": 0,
                     "output_tokens": 0,
-                    "usd": 0.0 if rate else None,
-                    "unpriced": rate is None,
+                    "unpriced_tokens": 0,
+                    "unpriced_turns": 0,
                 },
             )
-            mb["turns"] += turns
-            mb["input_tokens"] += inp
-            mb["cache_read_tokens"] += cached
-            mb["output_tokens"] += out
+            sp["sessions"].add(f"{host}:{cid}")
 
-            if cost is None:
-                toks = inp + cached + out
-                unpriced_models.add(model_id)
-                total_unpriced_tokens += toks
-                total_unpriced_turns += turns
-                sp["unpriced_tokens"] += toks
-                sp["unpriced_turns"] += turns
-                hb["unpriced_tokens"] += toks
-            else:
-                total_usd += cost
-                c_usd += cost
-                sp["usd"] += cost
-                hb["usd"] += cost
-                if mb["usd"] is not None:
-                    mb["usd"] += cost
+            for model_id, stats in models_map.items():
+                turns = int(stats.get("turns") or 0)
+                inp = int(stats.get("input_tokens") or 0)
+                cached = int(stats.get("cache_read_tokens") or 0)
+                out = int(stats.get("output_tokens") or 0)
+                rate = resolve_model_rate(model_id, prices)
+                cost = compute_turn_usd(rate, inp, cached, out)
+
+                total_turns += turns
+                total_inp += inp
+                total_cached += cached
+                total_out += out
+
+                sp["turns"] += turns
+                sp["input_tokens"] += inp
+                sp["cache_read_tokens"] += cached
+                sp["output_tokens"] += out
+
+                hb["turns"] += turns
+
+                mk = (model_id, host)
+                mb = by_model_acc.setdefault(
+                    mk,
+                    {
+                        "model": model_id,
+                        "family": rate["family"] if rate else "unpriced",
+                        "host": host,
+                        "rates": (
+                            {
+                                "input": rate["input"],
+                                "cached_input": rate["cached_input"],
+                                "output": rate["output"],
+                                "priced_from": rate["priced_from"],
+                            }
+                            if rate
+                            else None
+                        ),
+                        "turns": 0,
+                        "input_tokens": 0,
+                        "cache_read_tokens": 0,
+                        "output_tokens": 0,
+                        "usd": 0.0 if rate else None,
+                        "unpriced": rate is None,
+                    },
+                )
+                mb["turns"] += turns
+                mb["input_tokens"] += inp
+                mb["cache_read_tokens"] += cached
+                mb["output_tokens"] += out
+
+                if cost is None:
+                    toks = inp + cached + out
+                    unpriced_models.add(model_id)
+                    total_unpriced_tokens += toks
+                    total_unpriced_turns += turns
+                    sp["unpriced_tokens"] += toks
+                    sp["unpriced_turns"] += turns
+                    hb["unpriced_tokens"] += toks
+                else:
+                    total_usd += cost
+                    c_usd += cost
+                    sp["usd"] += cost
+                    hb["usd"] += cost
+                    if mb["usd"] is not None:
+                        mb["usd"] += cost
 
         if cid:
             conv_usd[cid] = c_usd
