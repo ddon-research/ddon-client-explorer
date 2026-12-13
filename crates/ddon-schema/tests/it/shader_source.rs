@@ -4,7 +4,7 @@
 use ddon_schema::Text;
 use ddon_schema::shader::{
     Attribute, CBUFFER, ConstantBuffer, Dialect, Effect, Expression, FUNCTION, FunctionBody,
-    FunctionObject, Object, ObjectBody, RESERVED_C0, STRUCT, Sequence, Statement, Structure,
+    FunctionObject, Object, ObjectBody, RESERVED_C0, STRUCT, Sequence, Stage, Statement, Structure,
     Variable,
 };
 use ddon_schema::shader_package::key::States;
@@ -434,5 +434,358 @@ fn nested_structs_emit_in_topological_order_when_object_indices_invert() {
         !program.text.contains("struct Unrelated"),
         "{}",
         program.text
+    );
+}
+
+fn sem_var(name: &str, ctype: u8, type_info: u32, sname: &str, sindex: u8) -> Variable {
+    Variable {
+        name: Some(Text::from(name)),
+        attr: 0,
+        ctype,
+        size: 1,
+        type_info,
+        sname: Some(Text::from(sname)),
+        sindex,
+        offset: 0,
+        svalue: 0,
+        annotations: Vec::new(),
+        initial_values: None,
+    }
+}
+
+fn vec_var(name: &str, cols: u32, sname: &str, sindex: u8) -> Variable {
+    sem_var(
+        name,
+        3,
+        1 | (cols << 4) | (1 << 8) | (1 << 20),
+        sname,
+        sindex,
+    )
+}
+
+fn array_vec_var(name: &str, cols: u32, elements: u32, sname: &str, sindex: u8) -> Variable {
+    sem_var(
+        name,
+        3,
+        1 | (cols << 4) | (1 << 8) | (elements << 20),
+        sname,
+        sindex,
+    )
+}
+
+#[test]
+fn dialect_tree_preserves_mfx_semantics_while_d3d9_lowers_them() {
+    let vs_in = struct_object(
+        "VS_IN",
+        vec![
+            vec_var("pos", 3, "Position", 0),
+            vec_var("uv0", 2, "UV_Primary", 0),
+            vec_var("uv1", 2, "UV_Secondary", 0),
+            vec_var("col", 4, "VertexColor", 0),
+            vec_var("wt", 4, "Weight", 0),
+            vec_var("jt", 4, "Joint", 0),
+        ],
+    );
+    let vs_out = struct_object(
+        "VS_OUT",
+        vec![
+            vec_var("svpos", 4, "SV_Position", 0),
+            vec_var("spos", 2, "ScreenPosition", 0),
+            vec_var("wnorm", 3, "WorldNormal", 0),
+            array_vec_var("taps", 4, 8, "TexCoord", 0),
+            sem_var(
+                "occ",
+                2,
+                1 | (1 << 4) | (1 << 8) | (1 << 20),
+                "OCCLUSION",
+                0,
+            ),
+        ],
+    );
+    let effect = Effect {
+        shader_version: 0,
+        objects: vec![None, Some(vs_in), Some(vs_out)],
+        string_pool: Vec::new(),
+        fill: 0,
+    };
+
+    let tree = effect.struct_sources(Dialect::Tree);
+    assert!(
+        tree[&1].contains("float2 uv0 : UV_Primary;"),
+        "{}",
+        tree[&1]
+    );
+    assert!(tree[&1].contains("float4 wt : Weight;"), "{}", tree[&1]);
+    assert!(
+        tree[&2].contains("float4 svpos : SV_Position;"),
+        "{}",
+        tree[&2]
+    );
+    assert!(
+        tree[&2].contains("float2 spos : ScreenPosition;"),
+        "{}",
+        tree[&2]
+    );
+
+    let d3d9 = effect.struct_sources(Dialect::Direct3D9);
+    assert!(d3d9[&1].contains("float3 pos : POSITION;"), "{}", d3d9[&1]);
+    assert!(d3d9[&1].contains("float2 uv0 : TEXCOORD;"), "{}", d3d9[&1]);
+    assert!(d3d9[&1].contains("float2 uv1 : TEXCOORD1;"), "{}", d3d9[&1]);
+    assert!(d3d9[&1].contains("float4 col : COLOR;"), "{}", d3d9[&1]);
+    assert!(
+        d3d9[&1].contains("float4 wt : BLENDWEIGHT;"),
+        "{}",
+        d3d9[&1]
+    );
+    assert!(
+        d3d9[&1].contains("float4 jt : BLENDINDICES;"),
+        "{}",
+        d3d9[&1]
+    );
+    assert!(
+        d3d9[&2].contains("float4 svpos : POSITION;"),
+        "{}",
+        d3d9[&2]
+    );
+    assert!(d3d9[&2].contains("float2 spos : TEXCOORD;"), "{}", d3d9[&2]);
+    assert!(
+        d3d9[&2].contains("float3 wnorm : TEXCOORD1;"),
+        "{}",
+        d3d9[&2]
+    );
+    assert!(
+        d3d9[&2].contains("float4 taps[8] : TEXCOORD2;"),
+        "{}",
+        d3d9[&2]
+    );
+    assert!(d3d9[&2].contains("float occ : TEXCOORD10;"), "{}", d3d9[&2]);
+}
+
+fn semantic_stage_objects() -> Vec<Option<Object>> {
+    let vs_in_1 = struct_object(
+        "VS_IN_A",
+        vec![
+            vec_var("pos", 3, "Position", 0),
+            vec_var("uv", 2, "UV_Primary", 0),
+        ],
+    );
+    let vs_in_2 = struct_object("VS_IN_B", vec![vec_var("view", 3, "View", 0)]);
+    let shared_io = struct_object(
+        "STAGE_IO",
+        vec![
+            vec_var("svposition", 4, "SV_Position", 0),
+            vec_var("spos", 2, "ScreenPosition", 0),
+            vec_var("nrm", 3, "Normal", 0),
+            vec_var("wnrm", 3, "WorldNormal", 0),
+        ],
+    );
+    let mrt_out = struct_object(
+        "MRT_OUT",
+        vec![
+            vec_var("c0", 4, "SV_Target", 0),
+            vec_var("c1", 4, "SV_Target", 1),
+        ],
+    );
+    let helper = function_object(
+        "FAlbedo",
+        FunctionBody {
+            arguments: 1,
+            ret: vec_var("ret", 3, "Albedo", 0),
+            locals: vec![vec_var("x", 3, "WorldNormal", 0)],
+            immediates: Vec::new(),
+            statement: Some(block(vec![expr_stmt(vec![Sequence::Variable {
+                cbuffer: 0,
+                variable: 0,
+            }])])),
+        },
+    );
+    vec![
+        None,
+        Some(vs_in_1),
+        Some(vs_in_2),
+        Some(shared_io),
+        Some(mrt_out),
+        Some(helper),
+    ]
+}
+
+fn semantic_stage_effect() -> Effect {
+    let mut objects = semantic_stage_objects();
+    objects.push(Some(function_object(
+        "VS_Main",
+        FunctionBody {
+            arguments: 2,
+            ret: struct_var("ret", 3),
+            locals: vec![struct_var("a", 1), struct_var("b", 2)],
+            immediates: Vec::new(),
+            statement: Some(block(vec![expr_stmt(vec![
+                Sequence::Variable {
+                    cbuffer: 0,
+                    variable: 0,
+                },
+                Sequence::StructCast {
+                    class: 5,
+                    hstruct: 3,
+                },
+            ])])),
+        },
+    )));
+    objects.push(Some(function_object(
+        "PS_Main",
+        FunctionBody {
+            arguments: 2,
+            ret: struct_var("ret", 4),
+            locals: vec![
+                struct_var("io", 3),
+                vec_var("pos_arg", 4, "SV_Position", 0),
+                vec_var("helper_in", 3, "WorldNormal", 0),
+            ],
+            immediates: Vec::new(),
+            statement: Some(block(vec![expr_stmt(vec![
+                Sequence::Variable {
+                    cbuffer: 0,
+                    variable: 0,
+                },
+                Sequence::Function {
+                    arguments: 1,
+                    function: 5,
+                },
+                Sequence::StructCast {
+                    class: 5,
+                    hstruct: 4,
+                },
+            ])])),
+        },
+    )));
+    objects.push(Some(function_object(
+        "PS_Bare",
+        FunctionBody {
+            arguments: 2,
+            ret: vec_var("ret", 4, "SV_Target", 0),
+            locals: vec![
+                vec_var("svpos", 4, "SV_Position", 0),
+                vec_var("spos", 4, "ScreenPosition", 0),
+            ],
+            immediates: Vec::new(),
+            statement: Some(block(vec![expr_stmt(vec![Sequence::Variable {
+                cbuffer: 0,
+                variable: 0,
+            }])])),
+        },
+    )));
+    Effect {
+        shader_version: 0,
+        objects,
+        string_pool: Vec::new(),
+        fill: 0,
+    }
+}
+
+#[test]
+fn program_for_stage_lowers_vertex_semantics_without_collisions() {
+    let effect = semantic_stage_effect();
+    let states = States::defaults(&effect);
+    let vs_prog = effect
+        .program_writer()
+        .program_for_stage(6, Stage::Vertex, &states)
+        .expect("VS writes");
+    // Multi-struct entry inputs share the pool: UV_Primary gets TEXCOORD, View gets TEXCOORD1.
+    assert!(
+        vs_prog.text.contains("float2 uv : TEXCOORD;"),
+        "{}",
+        vs_prog.text
+    );
+    assert!(
+        vs_prog.text.contains("float3 view : TEXCOORD1;"),
+        "{}",
+        vs_prog.text
+    );
+    // VS output struct uses POSITION and TEXCOORDn (never NORMAL).
+    assert!(
+        vs_prog.text.contains("float4 svposition : POSITION;"),
+        "{}",
+        vs_prog.text
+    );
+    assert!(
+        vs_prog.text.contains("float2 spos : TEXCOORD;"),
+        "{}",
+        vs_prog.text
+    );
+    assert!(
+        vs_prog.text.contains("float3 nrm : TEXCOORD1;"),
+        "{}",
+        vs_prog.text
+    );
+    assert!(
+        vs_prog.text.contains("float3 wnrm : TEXCOORD2;"),
+        "{}",
+        vs_prog.text
+    );
+}
+
+#[test]
+fn program_for_stage_lowers_pixel_semantics_without_collisions() {
+    let effect = semantic_stage_effect();
+    let states = States::defaults(&effect);
+    let writer = effect.program_writer();
+    let ps_prog = writer
+        .program_for_stage(7, Stage::Pixel, &states)
+        .expect("PS writes");
+    assert!(
+        ps_prog.text.contains("float4 svposition : VPOS;"),
+        "{}",
+        ps_prog.text
+    );
+    assert!(
+        ps_prog.text.contains("float2 spos : TEXCOORD;"),
+        "{}",
+        ps_prog.text
+    );
+    assert!(
+        ps_prog.text.contains("float3 nrm : TEXCOORD1;"),
+        "{}",
+        ps_prog.text
+    );
+    assert!(
+        ps_prog.text.contains("float3 wnrm : TEXCOORD2;"),
+        "{}",
+        ps_prog.text
+    );
+    // Helper function keeps its MFX return semantic.
+    assert!(
+        ps_prog
+            .text
+            .contains("float3 FAlbedo(float3 x : WorldNormal) : Albedo"),
+        "{}",
+        ps_prog.text
+    );
+    // Struct return omits redundant semantic on signature; MRT members hold COLOR/COLOR1.
+    assert!(
+        ps_prog
+            .text
+            .contains("MRT_OUT PS_Main(STAGE_IO io, float4 pos_arg : VPOS)\n"),
+        "{}",
+        ps_prog.text
+    );
+    assert!(
+        ps_prog.text.contains("float4 c0 : COLOR;"),
+        "{}",
+        ps_prog.text
+    );
+    assert!(
+        ps_prog.text.contains("float4 c1 : COLOR1;"),
+        "{}",
+        ps_prog.text
+    );
+
+    let ps_bare_prog = writer
+        .program_for_stage(8, Stage::Pixel, &states)
+        .expect("PS bare writes");
+    assert!(
+        ps_bare_prog
+            .text
+            .contains("float4 PS_Bare(float4 svpos : VPOS, float4 spos : TEXCOORD) : COLOR\n"),
+        "{}",
+        ps_bare_prog.text
     );
 }

@@ -374,6 +374,14 @@ fn every_function_of_the_effect_file_writes_as_hlsl(#[case] dialect: &str, #[cas
         refused.clone().all(|line| line.contains("has no Direct3D 9 form")),
         "{output}"
     );
+    let written = std::fs::read_to_string(&out).expect("functions.hlsl reads");
+    if dialect == "tree" {
+        assert!(written.contains(": ScreenPosition;"), "tree preserves MFX semantics");
+        assert!(written.contains(": UV_Primary;"), "tree preserves MFX semantics");
+    } else {
+        assert!(!written.contains(": ScreenPosition;"), "d3d9 lowers ScreenPosition");
+        assert!(!written.contains(": UV_Primary;"), "d3d9 lowers UV_Primary");
+    }
 }
 
 /// Every pass's vertex and pixel stage of the PC effect file writes as one program through
@@ -404,6 +412,22 @@ fn every_pass_stage_writes_as_a_program() {
     assert_eq!(output.lines().count(), 1, "{output}");
     let listing = std::fs::read_to_string(folder.path().join("programs.tsv")).expect("the list");
     assert_eq!(listing.lines().count(), 496);
+
+    // Custom MFX semantics and pixel SV_Position are lowered to SM3 semantics in pass programs.
+    let ps_stencil =
+        std::fs::read_to_string(folder.path().join("1073_ps.hlsl")).expect("1073_ps.hlsl");
+    assert!(ps_stencil.contains(": VPOS"), "{ps_stencil}");
+    assert!(!ps_stencil.contains(": POSITION"), "{ps_stencil}");
+
+    let vs_filter =
+        std::fs::read_to_string(folder.path().join("1239_vs.hlsl")).expect("1239_vs.hlsl");
+    assert!(!vs_filter.contains("ScreenPosition"), "{vs_filter}");
+    assert!(vs_filter.contains(": POSITION;"), "{vs_filter}");
+
+    let ps_dummy =
+        std::fs::read_to_string(folder.path().join("1578_ps.hlsl")).expect("1578_ps.hlsl");
+    assert!(!ps_dummy.contains("UV_Primary"), "{ps_dummy}");
+    assert!(!ps_dummy.contains("WorldNormal"), "{ps_dummy}");
 }
 
 /// The PC effect file reads and writes back byte for byte, with every object other than a

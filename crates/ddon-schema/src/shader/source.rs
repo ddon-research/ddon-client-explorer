@@ -19,6 +19,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 pub use direct3d9::{Global, Owner};
+use direct3d9::{SemanticPool, SemanticRole, semantic_with_pool, write_struct};
 pub use expression::intrinsic_name;
 pub use program::{CALL_CYCLE, PassStage, ProgramSource, ProgramWriter, RESERVED_C0, Stage};
 use signature::{Role, argument_semantic, default_value};
@@ -305,21 +306,13 @@ impl Effect {
     /// Every structure written as an HLSL declaration in `dialect`, its members with their
     /// semantics, by the structure's index in the object table.
     pub fn struct_sources(&self, dialect: Dialect) -> BTreeMap<usize, String> {
-        self.struct_members()
-            .into_iter()
-            .map(|(slot, members)| {
-                let name = u16::try_from(slot)
-                    .map_or_else(|_| String::new(), |slot| self.object_name(slot));
-                let mut text = format!("struct {name}\n{{\n");
-                for member in &members {
-                    let _ = writeln!(
-                        text,
-                        "    {}{};",
-                        self.declaration(member),
-                        semantic(member, dialect)
-                    );
-                }
-                text.push_str("};\n");
+        let structs = self.struct_members();
+        structs
+            .iter()
+            .map(|(&slot, members)| {
+                let mut pool = (dialect == Dialect::Direct3D9)
+                    .then(|| SemanticPool::new(SemanticRole::General));
+                let text = write_struct(self, slot, members, dialect, pool.as_mut(), &structs);
                 (slot, text)
             })
             .collect()
@@ -370,7 +363,7 @@ impl Effect {
 
 /// A semantic as HLSL writes it: the name, in Direct3D 9 its shader model 3 name, and the
 /// index after it when not 0.
-fn semantic(variable: &Variable, dialect: Dialect) -> String {
+pub(super) fn semantic(variable: &Variable, dialect: Dialect) -> String {
     variable.sname.as_ref().map_or_else(String::new, |sname| {
         let sname = text_of(sname);
         let sname = match dialect {
@@ -436,7 +429,17 @@ impl Effect {
         dialect: Dialect,
     ) -> Result<FunctionSource, Error> {
         let structs = self.structures();
-        self.function_source_with(slot, body, &structs, dialect, None, Role::Function)
+        self.function_source_with(
+            slot,
+            body,
+            &structs,
+            dialect,
+            None,
+            Role::Function,
+            None,
+            None,
+            None,
+        )
     }
 
     /// The whole effect written as HLSL in `dialect`, in one text: each structure after a
@@ -481,13 +484,27 @@ impl Effect {
             .into_iter()
             .map(|(slot, body)| {
                 let source = body.and_then(|body| {
-                    self.function_source_with(slot, &body, &structs, dialect, None, Role::Function)
+                    self.function_source_with(
+                        slot,
+                        &body,
+                        &structs,
+                        dialect,
+                        None,
+                        Role::Function,
+                        None,
+                        None,
+                        None,
+                    )
                 });
                 (slot, source)
             })
             .collect()
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal writer entry sharing stage and entry semantic pools"
+    )]
     fn function_source_with(
         &self,
         slot: usize,
@@ -496,6 +513,9 @@ impl Effect {
         dialect: Dialect,
         slots: Option<&States>,
         role: Role,
+        stage: Option<Stage>,
+        mut in_pool: Option<&mut SemanticPool>,
+        mut out_pool: Option<&mut SemanticPool>,
     ) -> Result<FunctionSource, Error> {
         let object = self.object(slot).ok_or(super::NOT_A_FUNCTION)?;
         let name = object.name.as_ref().map_or_else(String::new, text_of);
@@ -516,19 +536,33 @@ impl Effect {
             .iter()
             .take(usize::from(body.arguments))
             .map(|argument| {
+                let is_out = argument.attr & 0x400 != 0 && argument.attr & 0x800 == 0;
+                let pool = if is_out {
+                    out_pool.as_deref_mut()
+                } else {
+                    in_pool.as_deref_mut()
+                };
                 Ok(format!(
                     "{}{}{}",
                     names.effect.declaration(argument),
-                    argument_semantic(argument, dialect, role),
+                    argument_semantic(argument, dialect, role, stage, pool, structs),
                     default_value(argument, &names)?
                 ))
             })
             .collect::<Result<_, Error>>()?;
         // A function that returns nothing has no value a semantic could name, and fxc refuses
-        // one on it: its return value's semantic is left out.
+        // one on it: its return value's semantic is left out. In a Direct3D 9 entry returning
+        // a struct, semantics live on the struct's members rather than the return signature.
         let returns = names.effect.variable_type(&body.ret);
-        let ret_semantic = if returns == "void" {
+        let ret_semantic = if returns == "void"
+            || (dialect == Dialect::Direct3D9 && role == Role::Entry && body.ret.ctype == 5)
+        {
             String::new()
+        } else if dialect == Dialect::Direct3D9
+            && role == Role::Entry
+            && let Some(pool) = out_pool
+        {
+            semantic_with_pool(&body.ret, pool, structs)
         } else {
             semantic(&body.ret, dialect)
         };

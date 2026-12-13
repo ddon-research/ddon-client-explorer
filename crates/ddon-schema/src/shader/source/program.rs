@@ -9,7 +9,11 @@
 //! reads them, then by offset. With `c0` reserved and that order, the registers fxc gives are
 //! the programs' (SHADER-TREE-2: 60 of 60 compiles whose constants have the programs' names).
 
-use super::{Dialect, FunctionSource, Global, Role, direct3d9, text_of};
+use super::{
+    Dialect, FunctionSource, Global, Role,
+    direct3d9::{self, SemanticPool, SemanticRole, write_struct},
+    text_of,
+};
 use crate::Error;
 use crate::shader::{
     CBUFFER, Effect, Expression, FUNCTION, FunctionBody, NOT_A_FUNCTION, Sequence, Statement,
@@ -87,12 +91,12 @@ pub struct PassStage {
 }
 
 /// What writing programs reads once for all of them: every function's body, every
-/// structure, and each structure's Direct3D 9 declaration.
+/// structure, and each pass entry's stage.
 pub struct ProgramWriter<'e> {
     effect: &'e Effect,
     bodies: BTreeMap<usize, Result<FunctionBody, Error>>,
     structs: BTreeMap<usize, Vec<Variable>>,
-    struct_sources: BTreeMap<usize, String>,
+    entry_stages: BTreeMap<usize, Stage>,
 }
 
 impl Effect {
@@ -145,11 +149,19 @@ impl Effect {
 
     /// A writer of this effect's programs in Direct3D 9 HLSL.
     pub fn program_writer(&self) -> ProgramWriter<'_> {
+        let mut entry_stages = BTreeMap::new();
+        if let Ok(stages) = self.pass_stages() {
+            for pass_stage in stages {
+                entry_stages
+                    .entry(pass_stage.entry)
+                    .or_insert(pass_stage.stage);
+            }
+        }
         ProgramWriter {
             effect: self,
             bodies: self.function_bodies(),
             structs: self.structures(),
-            struct_sources: self.struct_sources(Dialect::Direct3D9),
+            entry_stages,
         }
     }
 }
@@ -158,8 +170,60 @@ impl ProgramWriter<'_> {
     /// The program whose stage function is the object at `entry`, with each function slot
     /// resolved through `states`. Refused where a function it reaches does not write.
     pub fn program(&self, entry: usize, states: &States) -> Result<ProgramSource, Error> {
+        self.program_with_stage(entry, None, states)
+    }
+
+    /// The program whose stage function is the object at `entry` in `stage`, with each
+    /// function slot resolved through `states`. Refused where a function it reaches does not
+    /// write.
+    pub fn program_for_stage(
+        &self,
+        entry: usize,
+        stage: Stage,
+        states: &States,
+    ) -> Result<ProgramSource, Error> {
+        self.program_with_stage(entry, Some(stage), states)
+    }
+
+    fn program_with_stage(
+        &self,
+        entry: usize,
+        explicit_stage: Option<Stage>,
+        states: &States,
+    ) -> Result<ProgramSource, Error> {
+        let stage = explicit_stage.or_else(|| self.entry_stages.get(&entry).copied());
+        let (in_role, out_role, other_role) = match stage {
+            Some(Stage::Vertex) => (
+                SemanticRole::VertexInput,
+                SemanticRole::VertexOutput,
+                SemanticRole::General,
+            ),
+            Some(Stage::Pixel) => (
+                SemanticRole::PixelInput,
+                SemanticRole::PixelOutput,
+                SemanticRole::PixelInput,
+            ),
+            None => (
+                SemanticRole::General,
+                SemanticRole::General,
+                SemanticRole::General,
+            ),
+        };
+        let mut in_pool = SemanticPool::new(in_role);
+        let mut out_pool = SemanticPool::new(out_role);
+        let entry_struct_sources = self.render_entry_structs(entry, &mut in_pool, &mut out_pool);
+
         let mut order = Vec::new();
-        self.visit(entry, states, &mut BTreeSet::new(), &mut order, 0)?;
+        self.visit(
+            entry,
+            states,
+            &mut BTreeSet::new(),
+            &mut order,
+            0,
+            stage,
+            &mut in_pool,
+            &mut out_pool,
+        )?;
         let mut globals = Vec::new();
         let mut bodies = String::new();
         let mut unresolved = Vec::new();
@@ -174,7 +238,7 @@ impl ProgramWriter<'_> {
             unresolved.extend(source.unresolved.iter().cloned());
         }
         let globals = direct3d9::in_declaration_order(globals);
-        let structures = self.reachable_structures(&order);
+        let structures = self.reachable_structures(&order, &entry_struct_sources, other_role);
         let mut text = format!("{RESERVED_C0}\n{structures}");
         for global in &globals {
             let _ = writeln!(text, "{}", global.declaration);
@@ -189,9 +253,81 @@ impl ProgramWriter<'_> {
         })
     }
 
+    /// Pre-renders structures directly used as `entry` input or output parameters so they
+    /// share semantic pools with bare entry parameters without colliding.
+    fn render_entry_structs(
+        &self,
+        entry: usize,
+        in_pool: &mut SemanticPool,
+        out_pool: &mut SemanticPool,
+    ) -> BTreeMap<usize, String> {
+        let mut rendered = BTreeMap::new();
+        let Some(Ok(body)) = self.bodies.get(&entry) else {
+            return rendered;
+        };
+        let mut out_slots = Vec::new();
+        if let Some(slot) = struct_index(&body.ret) {
+            out_slots.push(slot);
+        }
+        let mut in_slots = Vec::new();
+        for argument in body.locals.iter().take(usize::from(body.arguments)) {
+            let Some(slot) = struct_index(argument) else {
+                continue;
+            };
+            let is_out = argument.attr & 0x400 != 0 && argument.attr & 0x800 == 0;
+            if is_out {
+                out_slots.push(slot);
+            } else {
+                in_slots.push(slot);
+            }
+        }
+        for slot in in_slots {
+            if out_slots.contains(&slot) || rendered.contains_key(&slot) {
+                continue;
+            }
+            if let Some(members) = self.structs.get(&slot) {
+                rendered.insert(
+                    slot,
+                    write_struct(
+                        self.effect,
+                        slot,
+                        members,
+                        Dialect::Direct3D9,
+                        Some(in_pool),
+                        &self.structs,
+                    ),
+                );
+            }
+        }
+        for slot in out_slots {
+            if rendered.contains_key(&slot) {
+                continue;
+            }
+            if let Some(members) = self.structs.get(&slot) {
+                rendered.insert(
+                    slot,
+                    write_struct(
+                        self.effect,
+                        slot,
+                        members,
+                        Dialect::Direct3D9,
+                        Some(out_pool),
+                        &self.structs,
+                    ),
+                );
+            }
+        }
+        rendered
+    }
+
     /// Direct3D 9 declarations of every structure reachable from `order`'s functions and
     /// nested member types, each dependency emitted before the structure that embeds it.
-    fn reachable_structures(&self, order: &[(usize, FunctionSource)]) -> String {
+    fn reachable_structures(
+        &self,
+        order: &[(usize, FunctionSource)],
+        entry_struct_sources: &BTreeMap<usize, String>,
+        other_role: SemanticRole,
+    ) -> String {
         let mut roots = BTreeSet::new();
         for (index, _) in order {
             let Some(Ok(body)) = self.bodies.get(index) else {
@@ -212,7 +348,7 @@ impl ProgramWriter<'_> {
         let mut out = String::new();
         let mut state = BTreeMap::new();
         for slot in roots {
-            self.emit_struct_closure(slot, &mut state, &mut out);
+            self.emit_struct_closure(slot, &mut state, &mut out, entry_struct_sources, other_role);
         }
         out
     }
@@ -323,27 +459,43 @@ impl ProgramWriter<'_> {
         slot: usize,
         state: &mut BTreeMap<usize, VisitState>,
         out: &mut String,
+        entry_struct_sources: &BTreeMap<usize, String>,
+        other_role: SemanticRole,
     ) {
         if state.contains_key(&slot) {
             return;
         }
-        let Some(source) = self.struct_sources.get(&slot) else {
+        let Some(members) = self.structs.get(&slot) else {
             return;
         };
         state.insert(slot, VisitState::Visiting);
-        if let Some(members) = self.structs.get(&slot) {
-            for member in members {
-                if let Some(dep) = struct_index(member) {
-                    self.emit_struct_closure(dep, state, out);
-                }
+        for member in members {
+            if let Some(dep) = struct_index(member) {
+                self.emit_struct_closure(dep, state, out, entry_struct_sources, other_role);
             }
         }
         state.insert(slot, VisitState::Emitted);
-        out.push_str(source);
+        if let Some(source) = entry_struct_sources.get(&slot) {
+            out.push_str(source);
+        } else {
+            let mut pool = SemanticPool::new(other_role);
+            out.push_str(&write_struct(
+                self.effect,
+                slot,
+                members,
+                Dialect::Direct3D9,
+                Some(&mut pool),
+                &self.structs,
+            ));
+        }
     }
 
     /// Writes `index` after the functions it calls, each function slot resolved through
     /// `states` ([`FunctionSource::callees`]).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "recursive visit carries stage and entry semantic pools"
+    )]
     fn visit(
         &self,
         index: usize,
@@ -351,6 +503,9 @@ impl ProgramWriter<'_> {
         seen: &mut BTreeSet<usize>,
         order: &mut Vec<(usize, FunctionSource)>,
         depth: usize,
+        stage: Option<Stage>,
+        in_pool: &mut SemanticPool,
+        out_pool: &mut SemanticPool,
     ) -> Result<(), Error> {
         if depth > MAX_DEPTH {
             return Err(CALL_CYCLE);
@@ -363,20 +518,42 @@ impl ProgramWriter<'_> {
             Some(Err(error)) => return Err(error.clone()),
             None => return Err(NOT_A_FUNCTION),
         };
-        let source = self.effect.function_source_with(
-            index,
-            body,
-            &self.structs,
-            Dialect::Direct3D9,
-            Some(states),
-            if depth == 0 {
-                Role::Entry
-            } else {
-                Role::Function
-            },
-        )?;
+        let source = if depth == 0 {
+            self.effect.function_source_with(
+                index,
+                body,
+                &self.structs,
+                Dialect::Direct3D9,
+                Some(states),
+                Role::Entry,
+                stage,
+                Some(in_pool),
+                Some(out_pool),
+            )?
+        } else {
+            self.effect.function_source_with(
+                index,
+                body,
+                &self.structs,
+                Dialect::Direct3D9,
+                Some(states),
+                Role::Function,
+                None,
+                None,
+                None,
+            )?
+        };
         for callee in &source.callees {
-            self.visit(*callee, states, seen, order, depth + 1)?;
+            self.visit(
+                *callee,
+                states,
+                seen,
+                order,
+                depth + 1,
+                stage,
+                in_pool,
+                out_pool,
+            )?;
         }
         order.push((index, source));
         Ok(())

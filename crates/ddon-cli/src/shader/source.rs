@@ -185,7 +185,7 @@ pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<
         if !files.insert(file.clone()) {
             continue;
         }
-        match writer.program(entry, &states) {
+        match writer.program_for_stage(entry, stage, &states) {
             Ok(program) => {
                 inputs::write(&args.out.join(&file), program.text.as_bytes())
                     .map_err(|error| refused(format!("{file}: {error}")))?;

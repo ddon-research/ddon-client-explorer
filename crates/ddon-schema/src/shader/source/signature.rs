@@ -1,9 +1,14 @@
 //! A function's signature in HLSL: each argument's semantic and default, as the function's
 //! role in a program has them.
 
-use super::{Dialect, Names, literal, semantic, text_of, value_type_name};
+use super::{
+    Dialect, Names, Stage,
+    direct3d9::{SemanticPool, semantic_with_pool},
+    literal, semantic, text_of, value_type_name,
+};
 use crate::Error;
 use crate::shader::{ValueType, Variable};
+use std::collections::BTreeMap;
 
 /// Where a function is written: as a program's entry, whose arguments are the stage's
 /// inputs, or as any other function.
@@ -14,8 +19,16 @@ pub(super) enum Role {
 }
 
 /// An argument's semantic: [`semantic`]'s, except that a Direct3D 9 entry's `bool` input
-/// that names none is the face register, `VFACE`.
-pub(super) fn argument_semantic(argument: &Variable, dialect: Dialect, role: Role) -> String {
+/// that names none is the face register, `VFACE`, and entry arguments lower through `pool`
+/// when provided.
+pub(super) fn argument_semantic(
+    argument: &Variable,
+    dialect: Dialect,
+    role: Role,
+    stage: Option<Stage>,
+    pool: Option<&mut SemanticPool>,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+) -> String {
     // `nDraw::CLASS_TYPE` scalar and `nDraw::DATA_TYPE` bool; `VARIABLE_ATTRIBUTE`'s `out`
     // and `inout`.
     let bool_input = argument.ctype == 2
@@ -25,12 +38,18 @@ pub(super) fn argument_semantic(argument: &Variable, dialect: Dialect, role: Rol
     // the only bool input shader model 3 has.
     if role == Role::Entry
         && dialect == Dialect::Direct3D9
+        && stage != Some(Stage::Vertex)
         && argument.sname.is_none()
         && bool_input
     {
         return " : VFACE".to_owned();
     }
-    semantic(argument, dialect)
+    match (dialect, role, pool) {
+        (Dialect::Direct3D9, Role::Entry, Some(pool)) => {
+            semantic_with_pool(argument, pool, structs)
+        }
+        _ => semantic(argument, dialect),
+    }
 }
 
 /// An argument's default as HLSL writes it after its declaration, ` = <value>`, from the
