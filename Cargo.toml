@@ -66,8 +66,10 @@ glam = { version = "0.34.3", default-features = false, features = ["std"] }
 # MIT OR Apache-2.0); its tests' scratch folders (tempfile, MIT OR Apache-2.0).
 globset = "0.4.22"
 # A mod's base files are named by their SHA-256 (sha2, MIT OR Apache-2.0), written in hex
-# (base16ct, Apache-2.0 OR MIT).
+# (base16ct, Apache-2.0 OR MIT). A local save file's data digest is SHA-1 (sha1, MIT OR
+# Apache-2.0).
 sha2 = "0.11.3"
+sha1 = "0.11.0"
 base16ct = { version = "1.0.0", features = ["alloc"] }
 # A relative path between two folders, for a document's URIs (MIT OR Apache-2.0).
 pathdiff = "0.2.3"

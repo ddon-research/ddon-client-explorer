@@ -51,6 +51,7 @@ mod packing;
 mod render;
 mod resolve;
 mod run;
+mod savedata;
 mod shader_programs;
 mod shader_reach;
 mod shader_source;

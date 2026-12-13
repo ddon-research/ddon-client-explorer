@@ -76,6 +76,7 @@ files) or the `rom` folder in it, either works. No game file is part of this rep
 | `navmesh export <nav> [-c|--client [<folder>]] [--glb] [-o <gltf\|glb>]` / `navmesh import <gltf\|glb> [--like <nav>] [--sidecar <ddon-navmesh.json>] -o <nav>` | Converts navigation meshes (`rNavigationMesh`, local or archived) to glTF/GLB and back. |
 | `shader extract <spkg> -o <dir> [--disasm] [--client [<folder>]]` / `shader pack` / `shader replace` / `shader hlsl` / `shader naga` / `shader source` / `shader programs` | Extracts, packs, replaces, decompiles (HLSL), and validates (WGSL) shader package programs and effect files (`.mfx`). |
 | `export <in…> --to json\|yaml -o <dir> [--effect <mfx>] [--enrich <rom> [--translation <csv>]]` / `import <in…> -o <dir>` / `check <in…>` / `fields [<class>…] [--edits]` | Exports schema-readable files as JSON/YAML documents (with `--enrich` naming ids, enum values and `cResPath` targets), imports them back byte for byte, checks documents in memory, and prints field tables or the edit ledger. |
+| `savedata export <file> -o <json>` / `savedata import <json> -o <file>` | Writes the PC client's local save files (`savedata.dat`, `editdata<n>.dat`) as JSON documents decoded field by field, and back byte for byte. |
 | `catalog export <native> -o <dir> [--check]` / `names export <native> -o <dir> [--check]` / `names compare <expected> <found>` | Writes the server's catalogue of static tables (`<table>.json` + `manifest.json`) and `names.tsv`, or compares them. |
 
 `ddon-client-explorer <command> --help` gives each command's options.

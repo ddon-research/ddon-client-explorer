@@ -48,6 +48,7 @@ pub mod names;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod pose;
 pub mod resolve;
+pub mod savedata;
 pub mod server_catalog;
 pub mod shader_enum;
 pub mod shader_reach;

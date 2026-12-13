@@ -16,6 +16,7 @@ mod navmesh;
 mod npc;
 mod pack;
 mod render;
+mod savedata;
 mod shader;
 mod sound;
 mod stage;
@@ -152,6 +153,9 @@ enum Command {
     /// Export a non-player character as the game draws it, from the client's archives alone.
     #[command(subcommand)]
     Npc(npc::NpcCommand),
+    /// Write the PC client's local save files as JSON documents and back.
+    #[command(subcommand)]
+    Savedata(savedata::SavedataCommand),
     /// Export an enemy as the game draws it when it appears, with its motions, from the
     /// client's archives alone.
     #[command(subcommand)]
@@ -345,6 +349,7 @@ where
         Command::Gui(command) => gui::run(&command, context, out)?,
         Command::Map(command) => map::run(&command, context, out)?,
         Command::Npc(command) => npc::run(&command, context, out)?,
+        Command::Savedata(command) => savedata::run(&command, out)?,
         Command::Enemy(command) => enemy::run(&command, context, out)?,
         Command::Fields(args) => fields::run(&args, out)?,
         Command::Find(args) => find::run(&args, context, out)?,
