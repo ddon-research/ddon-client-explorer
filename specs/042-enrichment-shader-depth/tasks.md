@@ -16,8 +16,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ## Phase 2 (Wave 1): Core GMD Tables & Cross-Field Enrichment Engine (`US1`)
 
-- [ ] T002 [US1] Add `CLAN_FURNITURE_LAYOUT_NAME`, `PARAMETER`, and `EVENT_NAME` to `crates/ddon-client/src/enrich/paths.rs` + `Enricher` message key/name lookups (`B2930`)
-- [ ] T003 [US1] Add `StageId` (`stage_list.slt`), `rMsgSet` group/message serials, and cross-field `(job_id, skill_no)` lookups in `crates/ddon-client/src/enrich.rs` and `rules.rs`, plus unit + conformance tests (`B2931`)
+- [x] T002 [US1] Add `CLAN_FURNITURE_LAYOUT_NAME`, `PARAMETER`, and `EVENT_NAME` to `crates/ddon-client/src/enrich/paths.rs` + `Enricher` message key/name lookups (`B2930`)
+- [x] T003 [US1] Add `StageId` (`stage_list.slt`), `rMsgSet` group/message serials, and cross-field `(job_id, skill_no)` lookups in `crates/ddon-client/src/enrich.rs` and `rules.rs`, plus unit + conformance tests (`B2931`)
 
 ---
 
@@ -76,8 +76,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ### Enrichment Parity (`ddon-extractor`)
 
-- [ ] B2930 [high] ENRICH-GMD-1 (`specs/042-enrichment-shader-depth/{spec.md#us1,tasks.md#phase-2}` Wave 1, T002): add `CLAN_FURNITURE_LAYOUT_NAME`, `PARAMETER`, and `EVENT_NAME` GMD lookup tables + message key lookups in `crates/ddon-client/src/enrich/paths.rs`.
-- [ ] B2931 [high] ENRICH-XREF-1 (`specs/042-enrichment-shader-depth/{spec.md#us1,tasks.md#phase-2}` Wave 1, T003): support `StageId` (`stage_list.slt`), `rMsgSet` group/message serials, and cross-field `(job_id, skill_no)` lookups in `crates/ddon-client/src/enrich.rs`.
+- [x] B2930 [high] ENRICH-GMD-1 (`specs/042-enrichment-shader-depth/{spec.md#us1,tasks.md#phase-2}` Wave 1, T002): add `CLAN_FURNITURE_LAYOUT_NAME`, `PARAMETER`, and `EVENT_NAME` GMD lookup tables + message key lookups in `crates/ddon-client/src/enrich/paths.rs`. (done 2026-12-13: `b7c583c` — `CLAN_FURNITURE_LAYOUT_NAME`, `PARAMETER`/`PARAMETER_GUI_CMN`, `EVENT_NAME`, `Enricher::{message_key, message_by_key, parameter_name, event_name}`)
+- [x] B2931 [high] ENRICH-XREF-1 (`specs/042-enrichment-shader-depth/{spec.md#us1,tasks.md#phase-2}` Wave 1, T003): support `StageId` (`stage_list.slt`), `rMsgSet` group/message serials, and cross-field `(job_id, skill_no)` lookups in `crates/ddon-client/src/enrich.rs`. (done 2026-12-13: `b7c583c` — `Table::StageIds`, `NameKind::{StageId, Parameter, Skill, Event}`, `MsgSetIndex`, `CrossRule`/`CROSS_RULES` `SKILL_LEARN`, 45/45 `conformance enrich`)
 - [ ] B2932 [high] ENRICH-CLASSES-1 (`specs/042-enrichment-shader-depth/{spec.md#us1,tasks.md#phase-3}` Wave 2, T004–T005): cover the remaining `16` `rAIFSM` node parameter types, unenriched Season 2 classes (`rAbilityList`, `rAIPawn*`, `rAISensor`, `rAreaMasterRankData`, `rMagic*`, `rNavigationMesh`, `rPartnerPawnTalk`, `rWeaponOffset`, clan furniture), and missing partial class fields.
 - [ ] B2933 [medium] ENRICH-DERIVED-1 (`specs/042-enrichment-shader-depth/{spec.md#us1,tasks.md#phase-3}` Wave 2, T005): emit derived inline index/level/structural annotations (`Level`, `ItemIndex`, `EnemyNo`, `StageId`, `PathCRC`, `ResourceName`, `QualityName`, `PitchOrLinearSize`) under `--enrich`.
 
