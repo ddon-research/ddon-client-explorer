@@ -38,6 +38,7 @@ serde_json.workspace = true
 sha2.workspace = true
 base16ct.workspace = true
 thiserror.workspace = true
+tempfile.workspace = true
 ddon-client-fs.workspace = true
 ddon-client.workspace = true
 ddon-export = { workspace = true, features = ["document", "font", "gui", "model", "shader", "sound", "texture"] }
@@ -53,7 +54,6 @@ crc.workspace = true
 flate2.workspace = true
 jsonschema.workspace = true
 rstest.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

@@ -35,9 +35,9 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 
 **Independent Test**: `crates/ddon-cli/tests/it/` verifying zero `.hlsl.err` files in `-o` with/without `--log <dir>`, and code audit confirming Naga WGSL runs only in GUI viewer and explicit `shader naga`.
 
-- [ ] T006 [US3] Refactor `Disassembler` and `shader hlsl` / `shader source` (`crates/ddon-cli/src/shader/{disasm,hlsl,source}.rs`) to stop writing `.hlsl.err`/`.o` files into `-o <dir>` and add `--log <dir>` (`SH5`, `B2924`)
-- [ ] T007 [US3] Audit shader CLI & GUI export paths (`crates/ddon-cli/src/shader/`, `crates/ddon-gui/src/export_io/shader_io.rs`) to ensure game dumps/exports emit only HLSL, `.asm`, and native streams while `shader naga` WGSL remains GUI/diagnostic-only (`SH4`, `B2923`)
-- [ ] T008 [US3] Add CLI unit tests in `crates/ddon-cli/tests/it/shader.rs` verifying clean `-o` directories and `--log <dir>` error log capture (`SH5`, `B2924`)
+- [x] T006 [US3] Refactor `Disassembler` and `shader hlsl` / `shader source` (`crates/ddon-cli/src/shader/{disasm,hlsl,source}.rs`) to stop writing `.hlsl.err`/`.o` files into `-o <dir>` and add `--log <dir>` (`SH5`, `B2924`)
+- [x] T007 [US3] Audit shader CLI & GUI export paths (`crates/ddon-cli/src/shader/`, `crates/ddon-gui/src/export_io/shader_io.rs`) to ensure game dumps/exports emit only HLSL, `.asm`, and native streams while `shader naga` WGSL remains GUI/diagnostic-only (`SH4`, `B2923`)
+- [x] T008 [US3] Add CLI unit tests in `crates/ddon-cli/tests/it/shader.rs` verifying clean `-o` directories and `--log <dir>` error log capture (`SH5`, `B2924`)
 
 ---
 
@@ -86,8 +86,8 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 ### Shaders (`SH1`–`SH5` carried from `037`)
 
 - [x] B2920 [medium] SH1 (`specs/041-shader-enrichment-docs/{spec.md#us1,tasks.md#phase-2}` Wave 1, T002–T003): MFX pass programs carry only the transitive dependency closure of structs, constants, samplers, and functions reachable from the entry point (`crates/ddon-schema/src/shader/source/program.rs`); `DDOShaderPackage.mfx.d3d9.hlsl` keeps the full package source; `fxc` compiles trimmed programs identically. (done 2026-12-13: `ProgramWriter` emits transitive struct closure only, `1050_ps.hlsl` 2,240 -> 14 lines, 144/300 `fxc` compiles identical)
-- [ ] B2924 [low] SH5 (`specs/041-shader-enrichment-docs/{spec.md#us3,tasks.md#phase-3}` Wave 2, T006, T008): keep `fxc` `.hlsl.err` (and scratch `.o`) diagnostics out of `-o <dir>` output trees in `crates/ddon-cli/src/shader/{disasm,hlsl,source}.rs`; add `--log <dir>` (or in-memory/temp capture when omitted).
-- [ ] B2923 [low] SH4 (`specs/041-shader-enrichment-docs/{spec.md#us3,tasks.md#phase-3}` Wave 2, T007): keep game-native formats (HLSL + `.asm`) only in dump/export paths; keep `shader naga` WGSL strictly as a GUI/diagnostic tool path.
+- [x] B2924 [low] SH5 (`specs/041-shader-enrichment-docs/{spec.md#us3,tasks.md#phase-3}` Wave 2, T006, T008): keep `fxc` `.hlsl.err` (and scratch `.o`) diagnostics out of `-o <dir>` output trees in `crates/ddon-cli/src/shader/{disasm,hlsl,source}.rs`; add `--log <dir>` (or in-memory/temp capture when omitted). (done 2026-12-13: OS tempdir scratch `.o`/stderr + `--log <dir>`, 0 `.err`/`.o` in `-o`)
+- [x] B2923 [low] SH4 (`specs/041-shader-enrichment-docs/{spec.md#us3,tasks.md#phase-3}` Wave 2, T007): keep game-native formats (HLSL + `.asm`) only in dump/export paths; keep `shader naga` WGSL strictly as a GUI/diagnostic tool path. (done 2026-12-13: audited CLI & GUI exports, WGSL isolated to `shader naga` and Inspector/explicit export)
 - [ ] B2922 [medium] SH3 (`specs/041-shader-enrichment-docs/{spec.md#us1,tasks.md#phase-2}` Wave 3, T004–T005; after B2920): map custom MFX effect semantics (`ScreenPosition`, `UV_Primary`, etc.) in `crates/ddon-schema/src/shader/source/direct3d9.rs` to SM3 semantics matching compiled package programs so the `156 / 300` currently refused pass programs compile cleanly with `fxc`.
 - [ ] B2921 [medium] SH2 (`specs/041-shader-enrichment-docs/{spec.md#us2,tasks.md#phase-4}` Wave 4, T009–T010): improve `.spkg` SM3-to-HLSL decompiler (`crates/ddon-schema/src/shader_package/hlsl.rs`, `hlsl/statement.rs`) `def`/`defi`/`defb` literal constant emission and instruction accuracy to raise `instruction_identical` counts across `root.spkg` and `launcher.spkg`.
 

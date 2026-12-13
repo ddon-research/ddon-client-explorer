@@ -5,12 +5,15 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
+use super::shader_programs::{dir_filenames, write_mock_fxc};
 use ddon_cli::{Context, Failure, run};
-use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::shader::{
-    CBUFFER, FUNCTION, HANDLE_ID_SHIFT, Kept, Object, ObjectBody, Shader, TECHNIQUE, object_id,
+    Attribute, CBUFFER, Effect, FUNCTION, FunctionBody, FunctionObject, HANDLE_ID_SHIFT, Kept,
+    Object, ObjectBody, Pass, Shader, Statement, TECHNIQUE, Technique, TechniquePass, Variable,
+    object_id,
 };
+use ddon_client::{Layout, Text};
 use ddon_client_fs::verify::Files;
 use ddon_client_fs::{ClientFolder, Unavailable};
 use ddon_client_test::fixture::colour::{buffer, effect_with, kept, object};
@@ -235,4 +238,142 @@ fn each_pass_stage_is_listed_and_its_program_written_once_or_refused() {
          0004_ps.hlsl\tFPixel\tps_3_0\tTBoth\t0\n\
          0003_vs.hlsl\tFVertex\tvs_3_0\tTVertex\t0\n"
     );
+}
+
+fn compilable_effect_file(folder: &Path) -> std::path::PathBuf {
+    let vs = Object {
+        name: Some(Text::from("VSEntry")),
+        sname: None,
+        kind: FUNCTION,
+        attr: 0,
+        sindex: 0,
+        index: 0,
+        hash: 0,
+        body: ObjectBody::Function(Box::new(FunctionObject {
+            direct_call: false,
+            attribute: Attribute::default(),
+            tessellation: 0,
+            body: FunctionBody {
+                arguments: 0,
+                ret: Variable {
+                    name: None,
+                    attr: 0,
+                    ctype: 0,
+                    size: 0,
+                    type_info: 0,
+                    sname: None,
+                    sindex: 0,
+                    offset: 0,
+                    svalue: 0,
+                    annotations: Vec::new(),
+                    initial_values: None,
+                },
+                locals: Vec::new(),
+                immediates: Vec::new(),
+                statement: Some(Statement::Block {
+                    attribute: Attribute::default(),
+                    statements: Vec::new(),
+                }),
+            },
+            objects: Vec::new(),
+            depends: Vec::new(),
+            annotations: Vec::new(),
+        })),
+    };
+    let tech = Object {
+        name: Some(Text::from("TTest")),
+        sname: None,
+        kind: TECHNIQUE,
+        attr: 0,
+        sindex: 0,
+        index: 0,
+        hash: 0,
+        body: ObjectBody::Technique(Technique {
+            segmentation: false,
+            reserved: 0,
+            passes: vec![TechniquePass {
+                pass: Pass {
+                    vs_handle: (object_id(b"VSEntry") << HANDLE_ID_SHIFT) | 1,
+                    ps_handle: 0,
+                    gs_handle: 0,
+                    hs_handle: 0,
+                    ds_handle: 0,
+                    cs_handle: 0,
+                    states: 0,
+                    technique: 2,
+                },
+                name: Some(Text::from("P0")),
+                annotations: Vec::new(),
+            }],
+            annotations: Vec::new(),
+        }),
+    };
+    let effect = Effect {
+        shader_version: 1,
+        objects: vec![None, Some(vs), Some(tech)],
+        string_pool: vec![Text::from("")],
+        fill: 0,
+    };
+    let path = folder.join("compilable.mfx");
+    let bytes = Shader::V33(effect).write(Layout::Pc).expect("writes");
+    std::fs::write(&path, bytes).expect("effect writes");
+    path
+}
+
+#[rstest]
+#[case::succeeds_with_log(true, true)]
+#[case::fails_without_log(false, false)]
+#[case::fails_with_log(false, true)]
+fn programs_keeps_out_clean_and_writes_errors_only_to_log_dir(
+    #[case] succeeds: bool,
+    #[case] use_log: bool,
+) {
+    let folder = TempDir::new().expect("tempdir");
+    let effect = compilable_effect_file(folder.path());
+    let out = folder.path().join("programs");
+    let log_dir = folder.path().join("logs");
+    let bytes_path = folder.path().join("ok.vso");
+    std::fs::write(&bytes_path, b"compiled").expect("bytes write");
+    let fxc = write_mock_fxc(
+        folder.path(),
+        "fxc_mock",
+        succeeds.then_some(bytes_path.as_path()),
+    );
+    let mut args = vec![
+        "shader",
+        "programs",
+        effect.to_str().expect("UTF-8"),
+        "--out",
+        out.to_str().expect("UTF-8"),
+        "--fxc",
+        fxc.to_str().expect("UTF-8"),
+    ];
+    if use_log {
+        args.extend(["--log", log_dir.to_str().expect("UTF-8")]);
+    }
+    let (result, _) = run_args(&args);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        dir_filenames(&out),
+        vec!["0001_vs.hlsl", "compiled.tsv", "programs.tsv"]
+    );
+    let compiled = std::fs::read_to_string(out.join("compiled.tsv")).expect("compiled.tsv");
+    if succeeds {
+        assert_eq!(compiled, "0001_vs.hlsl\tcompiled\t\n");
+        if use_log {
+            assert_eq!(dir_filenames(&log_dir), Vec::<String>::new());
+        }
+    } else {
+        assert_eq!(
+            compiled,
+            "0001_vs.hlsl\tcompile failed\terror X3000: mock failure\n"
+        );
+        if use_log {
+            assert_eq!(dir_filenames(&log_dir), vec!["0001_vs.hlsl.err"]);
+            let err = std::fs::read_to_string(log_dir.join("0001_vs.hlsl.err")).expect("err log");
+            assert!(err.contains("error X3000: mock failure"), "{err}");
+        } else {
+            assert!(!log_dir.exists());
+        }
+    }
 }

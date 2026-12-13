@@ -104,6 +104,9 @@ pub(super) struct ProgramsArgs {
     /// bytes and on its instructions alone.
     #[arg(long)]
     package: Option<PathBuf>,
+    /// The folder compiler error logs (`.hlsl.err`) go to.
+    #[arg(long)]
+    log: Option<PathBuf>,
 }
 
 /// A program written to its file, to compile.
@@ -141,6 +144,9 @@ impl Outcome {
 }
 
 pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<(), Failure> {
+    if let Some(dir) = &args.log {
+        super::disasm::prepare_log_dir(dir).map_err(Failure::Output)?;
+    }
     let bytes = std::fs::read(&args.effect).map_err(Failure::Input)?;
     let refused = |why: String| Failure::Refused(format!("{}: {why}", args.effect.display()));
     let shader = Shader::read(&bytes, args.layout).map_err(|error| refused(error.to_string()))?;
@@ -233,6 +239,7 @@ fn compile(
                 &args.out.join(&program.file),
                 program.target,
                 &program.entry,
+                args.log.as_deref(),
             ) {
                 Compiled::Bytes(compiled) if programs.is_some() => matched(&listed, &compiled),
                 Compiled::Bytes(_) => Outcome::Compiled,

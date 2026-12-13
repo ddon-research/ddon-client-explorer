@@ -644,3 +644,140 @@ fn programs_compile_and_match_against_the_package(
         );
     }
 }
+
+pub(super) fn write_mock_fxc(folder: &Path, name: &str, bytes_file: Option<&Path>) -> PathBuf {
+    #[cfg(windows)]
+    {
+        let path = folder.join(format!("{name}.cmd"));
+        let body = match bytes_file {
+            Some(src) => format!(
+                "@echo off\r\ncopy /y \"{}\" \"%~8\" >nul\r\n",
+                src.display()
+            ),
+            None => {
+                "@echo off\r\n>&2 echo mock.hlsl(1,1): error X3000: mock failure\r\nexit /b 1\r\n"
+                    .to_owned()
+            }
+        };
+        std::fs::write(&path, body).expect("mock fxc writes");
+        path
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let path = folder.join(format!("{name}.sh"));
+        let body = match bytes_file {
+            Some(src) => format!("#!/bin/sh\ncp \"{}\" \"$8\"\n", src.display()),
+            None => "#!/bin/sh\necho \"mock.hlsl(1,1): error X3000: mock failure\" >&2\nexit 1\n"
+                .to_owned(),
+        };
+        std::fs::write(&path, body).expect("mock fxc writes");
+        let mut perms = std::fs::metadata(&path).expect("meta").permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&path, perms).expect("chmod");
+        path
+    }
+}
+
+pub(super) fn dir_filenames(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .expect("read_dir")
+        .map(|entry| {
+            entry
+                .expect("dir entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[rstest]
+#[case::succeeds_with_log(true, true)]
+#[case::fails_without_log(false, false)]
+#[case::fails_with_log(false, true)]
+fn hlsl_keeps_out_clean_and_writes_errors_only_to_log_dir(
+    #[case] succeeds: bool,
+    #[case] use_log: bool,
+) {
+    let pkg = package(vec![], vec![tokens(&PASS_THROUGH_PIXEL)]);
+    let (folder, input) = written(&pkg, Layout::Pc);
+    let out = folder.path().join("hlsl");
+    let log_dir = folder.path().join("logs");
+    let bytes_path = folder.path().join("ok.pso");
+    std::fs::write(&bytes_path, tokens(&PASS_THROUGH_PIXEL)).expect("bytes write");
+    let fxc = write_mock_fxc(
+        folder.path(),
+        "fxc_mock",
+        succeeds.then_some(bytes_path.as_path()),
+    );
+    let mut args = vec![
+        "shader",
+        "hlsl",
+        text(&input),
+        "--out",
+        text(&out),
+        "--fxc",
+        text(&fxc),
+    ];
+    if use_log {
+        args.extend(["--log", text(&log_dir)]);
+    }
+    let (result, _) = run_args(&args);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(
+        dir_filenames(&out),
+        vec!["0000_ps_00000000.hlsl", "hlsl.json"]
+    );
+    let listing: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("hlsl.json")).expect("hlsl.json"))
+            .expect("JSON");
+    if succeeds {
+        assert_eq!(listing[0]["verdict"], "byte_identical");
+        if use_log {
+            assert_eq!(dir_filenames(&log_dir), Vec::<String>::new());
+        }
+    } else {
+        assert_eq!(
+            listing[0]["verdict"]["compile_failed"],
+            "error X3000: mock failure"
+        );
+        if use_log {
+            assert_eq!(dir_filenames(&log_dir), vec!["0000_ps_00000000.hlsl.err"]);
+            let err = std::fs::read_to_string(log_dir.join("0000_ps_00000000.hlsl.err"))
+                .expect("err log");
+            assert!(err.contains("error X3000: mock failure"), "{err}");
+        } else {
+            assert!(!log_dir.exists());
+        }
+    }
+}
+
+#[rstest]
+#[case::hlsl("hlsl")]
+#[case::programs("programs")]
+fn log_pointing_to_a_regular_file_fails_with_output_error(#[case] subcommand: &str) {
+    let pkg = package(vec![], vec![tokens(&PASS_THROUGH_PIXEL)]);
+    let (folder, pkg_path) = written(&pkg, Layout::Pc);
+    let effect_path = effect_file(folder.path());
+    let input = if subcommand == "hlsl" {
+        &pkg_path
+    } else {
+        &effect_path
+    };
+    let not_a_dir = folder.path().join("regular_file");
+    std::fs::write(&not_a_dir, b"occupied").expect("file writes");
+    let out = folder.path().join("out");
+    let (result, _) = run_args(&[
+        "shader",
+        subcommand,
+        text(input),
+        "--out",
+        text(&out),
+        "--log",
+        text(&not_a_dir),
+    ]);
+    assert!(matches!(result, Err(Failure::Output(_))), "{result:?}");
+}

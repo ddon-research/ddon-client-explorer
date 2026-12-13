@@ -29,6 +29,9 @@ pub(super) struct HlslArgs {
     /// The `fxc` that compiles each program back; without it, the one on PATH.
     #[arg(long)]
     fxc: Option<PathBuf>,
+    /// The folder compiler error logs (`.hlsl.err`) go to.
+    #[arg(long)]
+    log: Option<PathBuf>,
     /// The layout the package is in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
@@ -93,6 +96,9 @@ fn refusal_class(why: &str) -> String {
 }
 
 pub(super) fn run(args: &HlslArgs, out: &mut impl Write) -> Result<(), Failure> {
+    if let Some(dir) = &args.log {
+        super::disasm::prepare_log_dir(dir).map_err(Failure::Output)?;
+    }
     let package = read_package(&args.package, args.layout)?;
     let listed: Vec<Listed<'_>> = programs_of(&package)?
         .listed()
@@ -109,7 +115,7 @@ pub(super) fn run(args: &HlslArgs, out: &mut impl Write) -> Result<(), Failure> 
     let fxc = Disassembler::find(args.fxc.as_deref());
     let entries: Vec<HlslEntry> = listed
         .par_iter()
-        .map(|listed| program_entry(listed, &args.out, &fxc))
+        .map(|listed| program_entry(listed, &args.out, &fxc, args.log.as_deref()))
         .collect::<Result<_, _>>()?;
     let json =
         serde_json::to_vec_pretty(&entries).map_err(|error| Failure::Output(error.into()))?;
@@ -145,6 +151,7 @@ fn program_entry(
     listed: &Listed<'_>,
     out: &Path,
     fxc: &Disassembler,
+    log_dir: Option<&Path>,
 ) -> Result<HlslEntry, Failure> {
     let code = &listed.program.code;
     let refused = |why: String| HlslEntry {
@@ -168,7 +175,7 @@ fn program_entry(
     );
     let path = out.join(&file);
     inputs::write(&path, text.as_bytes()).map_err(Failure::Output)?;
-    let verdict = match fxc.compile(&path, &target) {
+    let verdict = match fxc.compile(&path, &target, log_dir) {
         Compiled::Unavailable(why) => Verdict::Unavailable(why),
         Compiled::Failed(error) => Verdict::CompileFailed(error),
         Compiled::Bytes(compiled) => match hlsl::compare(code, &compiled) {

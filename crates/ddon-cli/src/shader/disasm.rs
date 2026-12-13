@@ -85,31 +85,44 @@ impl Disassembler {
     }
 
     /// Compiles the HLSL at `source` for `target` (`vs_3_0`, `ps_3_0`) with its entry point
-    /// `main` and row-major packing, into `<source>.o`.
-    pub(super) fn compile(&self, source: &Path, target: &str) -> Compiled {
-        self.compile_entry(source, target, "main")
+    /// `main` and row-major packing, writing any failure log under `log_dir` when given.
+    pub(super) fn compile(&self, source: &Path, target: &str, log_dir: Option<&Path>) -> Compiled {
+        self.compile_entry(source, target, "main", log_dir)
     }
 
     /// Compiles the HLSL at `source` for `target` with its entry point `entry` and row-major
-    /// packing, into `<source>.o`.
-    pub(super) fn compile_entry(&self, source: &Path, target: &str, entry: &str) -> Compiled {
+    /// packing, writing any failure log under `log_dir` when given.
+    pub(super) fn compile_entry(
+        &self,
+        source: &Path,
+        target: &str,
+        entry: &str,
+        log_dir: Option<&Path>,
+    ) -> Compiled {
         let fxc = match self {
             Self::NotAsked => return Compiled::Unavailable("not asked for".into()),
             Self::Unavailable(why) => return Compiled::Unavailable(why.clone()),
             Self::Fxc(fxc) => fxc,
         };
-        let object = source.with_extension("hlsl.o");
-        let (Some(folder), Some(object_name), Some(name)) =
-            (source.parent(), object.file_name(), source.file_name())
-        else {
+        let (Some(folder), Some(name)) = (source.parent(), source.file_name()) else {
             return Compiled::Failed(format!("{} names no file", source.display()));
         };
-        let errors = source.with_extension("hlsl.err");
+        let folder = if folder.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            folder
+        };
+        let scratch = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(error) => return Compiled::Failed(format!("scratch directory: {error}")),
+        };
+        let object = scratch.path().join("out.o");
+        let errors = scratch.path().join("stderr.err");
         let ran = std::fs::File::create(&errors).and_then(|log| {
             Command::new(fxc)
                 .current_dir(folder)
                 .args(["/nologo", "/T", target, "/E", entry, "/Zpr", "/Fo"])
-                .arg(object_name)
+                .arg(&object)
                 .arg(name)
                 .stdout(Stdio::null())
                 .stderr(log)
@@ -130,13 +143,30 @@ impl Disassembler {
             }
         });
         match status {
-            Ok(None) => Compiled::Failed(format!("fxc ran past {} s", COMPILE_LIMIT.as_secs())),
+            Ok(None) => {
+                let printed = std::fs::read(&errors).unwrap_or_default();
+                if let Some(dir) = log_dir
+                    && !printed.is_empty()
+                {
+                    let log_path = dir.join(format!("{}.err", name.to_string_lossy()));
+                    if let Err(error) = std::fs::write(&log_path, &printed) {
+                        return Compiled::Failed(format!("{}: {error}", log_path.display()));
+                    }
+                }
+                Compiled::Failed(format!("fxc ran past {} s", COMPILE_LIMIT.as_secs()))
+            }
             Ok(Some(status)) if status.success() => match std::fs::read(&object) {
                 Ok(bytes) => Compiled::Bytes(bytes),
                 Err(error) => Compiled::Failed(format!("{}: {error}", object.display())),
             },
             Ok(Some(_)) => {
                 let printed = std::fs::read(&errors).unwrap_or_default();
+                if let Some(dir) = log_dir {
+                    let log_path = dir.join(format!("{}.err", name.to_string_lossy()));
+                    if let Err(error) = std::fs::write(&log_path, &printed) {
+                        return Compiled::Failed(format!("{}: {error}", log_path.display()));
+                    }
+                }
                 let printed = String::from_utf8_lossy(&printed);
                 let first = printed
                     .lines()
@@ -147,6 +177,17 @@ impl Disassembler {
             Err(error) => Compiled::Failed(format!("{} did not run: {error}", fxc.display())),
         }
     }
+}
+
+/// Validates and creates the compiler error-log folder before compilation starts.
+pub(super) fn prepare_log_dir(dir: &Path) -> std::io::Result<()> {
+    if dir.exists() && !dir.is_dir() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("{} is not a directory", dir.display()),
+        ));
+    }
+    std::fs::create_dir_all(dir)
 }
 
 /// What compiling a program's HLSL gave.
