@@ -5,6 +5,7 @@
 use anyhow::{Result, bail};
 use ddon_client_fs::{CLIENT_DIR_VAR, ClientFolder};
 use std::collections::BTreeSet;
+use std::path::Path;
 
 /// The test target, in each crate that has one, that reads the client folder.
 pub const CONFORMANCE_TARGET: &str = "conformance";
@@ -13,7 +14,7 @@ pub const CONFORMANCE_TARGET: &str = "conformance";
 /// (`tests/conformance/main.rs`), by name: `exists` says whether a file is there.
 pub fn conformance_packages(
     packages: &[(String, std::path::PathBuf)],
-    exists: impl Fn(&std::path::Path) -> bool,
+    exists: impl Fn(&Path) -> bool,
 ) -> Vec<String> {
     let mut found: Vec<String> = packages
         .iter()
@@ -22,6 +23,100 @@ pub fn conformance_packages(
         .collect();
     found.sort();
     found
+}
+
+/// Restricts conformance packages to those owning at least one exact family in `filters` when
+/// every filter names a discovered family module across the workspace; otherwise falls back to
+/// all conformance packages so substring filters and error listings keep full coverage.
+pub fn conformance_packages_for(
+    packages: &[(String, std::path::PathBuf)],
+    filters: &[String],
+    read: impl Fn(&Path) -> Option<String>,
+    exists: impl Fn(&Path) -> bool,
+) -> Vec<String> {
+    let all = conformance_packages(packages, &exists);
+    if filters.is_empty() {
+        return all;
+    }
+    let mut by_pkg: Vec<(String, BTreeSet<String>)> = Vec::new();
+    let mut known_families = BTreeSet::new();
+    for (name, dir) in packages {
+        if !all.contains(name) {
+            continue;
+        }
+        let main = dir.join("tests").join(CONFORMANCE_TARGET).join("main.rs");
+        let mut fams = read(&main).map_or_default(|src| families_in_source(&src));
+        for filter in filters {
+            let file = dir
+                .join("tests")
+                .join(CONFORMANCE_TARGET)
+                .join(format!("{filter}.rs"));
+            let nested = dir
+                .join("tests")
+                .join(CONFORMANCE_TARGET)
+                .join(filter)
+                .join("mod.rs");
+            if exists(&file) || exists(&nested) {
+                fams.insert(filter.clone());
+            }
+        }
+        known_families.extend(fams.iter().cloned());
+        by_pkg.push((name.clone(), fams));
+    }
+    if !filters.iter().all(|filter| known_families.contains(filter)) {
+        return all;
+    }
+    let matched: Vec<String> = by_pkg
+        .into_iter()
+        .filter(|(_, fams)| filters.iter().any(|filter| fams.contains(filter)))
+        .map(|(name, _)| name)
+        .collect();
+    if matched.is_empty() { all } else { matched }
+}
+
+/// Extracts declared family module names from a `tests/conformance/main.rs` source string.
+fn families_in_source(source: &str) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut in_macro = false;
+    for raw_line in source.lines() {
+        let line = raw_line.split("//").next().unwrap_or("").trim();
+        if let Some(rest) = line.strip_prefix("mod ")
+            && let Some(ident) = rest.strip_suffix(';')
+        {
+            let ident = ident.trim();
+            if is_ident(ident) && ident != "support" {
+                out.insert(ident.to_owned());
+            }
+        }
+        let mut slice = line;
+        if !in_macro {
+            let Some(pos) = slice.find("families!(") else {
+                continue;
+            };
+            slice = &slice[pos + "families!(".len()..];
+            in_macro = true;
+        }
+        if let Some(end) = slice.find(')') {
+            collect_idents(&slice[..end], &mut out);
+            in_macro = false;
+        } else {
+            collect_idents(slice, &mut out);
+        }
+    }
+    out
+}
+
+fn collect_idents(text: &str, out: &mut BTreeSet<String>) {
+    for token in text.split([',', ' ', '\t']) {
+        let ident = token.trim();
+        if is_ident(ident) {
+            out.insert(ident.to_owned());
+        }
+    }
+}
+
+fn is_ident(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
 /// `-p <crate>` for each of `packages`, then the conformance target.

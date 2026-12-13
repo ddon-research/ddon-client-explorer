@@ -16,18 +16,43 @@ mod sizes;
 mod tbl2;
 
 use anyhow::{Context as _, Result, bail};
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::Instant;
 use xtask::check::{
-    ConformanceStep, Gpu, Selection, Step, Suite, check_plan, conformance_packages,
+    ConformanceStep, Gpu, Selection, Step, Suite, check_plan, conformance_packages_for,
     conformance_step, conformance_steps, release_plan,
 };
 use xtask::docs_check::DocsCheckArgs;
 use xtask::generated::Mode;
 use xtask::guards;
+use xtask::scope::{ScopedPlan, changed_paths};
+
+/// Optional crate or git-diff delta scope for `lint`, `coverage`, and `check`.
+#[derive(Args, Clone, Default)]
+struct ScopeArgs {
+    /// Check only these workspace crates (`-p ddon-schema`).
+    #[arg(short = 'p', long = "package")]
+    packages: Vec<String>,
+    /// Derive changed crates and steps from `git diff --name-only <REF>` plus untracked files.
+    #[arg(long, value_name = "REF", num_args = 0..=1, default_missing_value = "HEAD")]
+    changed: Option<String>,
+}
+
+impl ScopeArgs {
+    fn resolve(&self, root: &Path) -> Result<Option<ScopedPlan>> {
+        if self.packages.is_empty() && self.changed.is_none() {
+            return Ok(None);
+        }
+        let changed = match &self.changed {
+            Some(base) => changed_paths(root, base)?,
+            None => Vec::new(),
+        };
+        Ok(Some(ScopedPlan::from_inputs(&self.packages, &changed)))
+    }
+}
 
 #[derive(Parser)]
 #[command(name = "xtask", about = "ddon-client-explorer's checks")]
@@ -41,7 +66,10 @@ enum Task {
     /// Format every crate.
     Fmt,
     /// The format check, clippy at `-D warnings`, ast-grep's rules and the file-size pin.
-    Lint,
+    Lint {
+        #[command(flatten)]
+        scope: ScopeArgs,
+    },
     /// Every crate's tests, without the client folder: `DDON_CLIENT_DIR` is removed from the
     /// run's environment, so the client suites report `unavailable`.
     Test,
@@ -71,6 +99,8 @@ enum Task {
         /// they are `unavailable`.
         #[arg(long)]
         no_gpu: bool,
+        #[command(flatten)]
+        scope: ScopeArgs,
     },
     /// The client conformance tests the filters name, but for the milestone rows (the tests
     /// that walk the client folder), in a debug build, when `DDON_CLIENT_DIR` names the
@@ -92,6 +122,8 @@ enum Task {
         /// they are `unavailable`.
         #[arg(long)]
         no_gpu: bool,
+        #[command(flatten)]
+        scope: ScopeArgs,
     },
     /// Deletes the build outputs under the target folder that no build has used for `--days`
     /// days: each profile folder's `build/<crate>/<hash>` folders and `incremental` entries
@@ -194,7 +226,10 @@ fn run(task: Task) -> Result<()> {
     let root = workspace_root()?;
     match task {
         Task::Fmt => cargo(&root, &["fmt", "--all"]),
-        Task::Lint => lint(&root),
+        Task::Lint { scope } => {
+            let scoped = scope.resolve(&root)?;
+            lint(&root, scoped.as_ref())
+        }
         Task::Test => tool(
             &root,
             "cargo",
@@ -206,17 +241,30 @@ fn run(task: Task) -> Result<()> {
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),
         Task::ReleaseCheck => {
             for planned in release_plan() {
-                run_step(&root, planned, Gpu::Present)?;
+                run_step(&root, planned, Gpu::Present, None)?;
             }
             Ok(())
         }
-        Task::Coverage { no_gpu } => coverage::run(&root, Gpu::of(no_gpu)),
+        Task::Coverage { no_gpu, scope } => {
+            let scoped = scope.resolve(&root)?;
+            run_coverage(&root, Gpu::of(no_gpu), scoped.as_ref())
+        }
         Task::Conformance { filters } => conformance(&root, &filters),
-        Task::Check { no_gpu } => {
+        Task::Check { no_gpu, scope } => {
             let gpu = Gpu::of(no_gpu);
+            let scoped = scope.resolve(&root)?;
             let plan = check_plan(&ddon_client_fs::ClientFolder::from_env());
             for planned in plan.steps {
-                run_step(&root, planned, gpu)?;
+                if let Some(delta) = &scoped
+                    && !should_run(planned, delta)
+                {
+                    eprintln!(
+                        "xtask: step {} skipped (unchanged in delta)",
+                        planned.name()
+                    );
+                    continue;
+                }
+                run_step(&root, planned, gpu, scoped.as_ref())?;
             }
             eprintln!("xtask: {}", plan.closing);
             Ok(())
@@ -255,11 +303,32 @@ fn run(task: Task) -> Result<()> {
 
 /// Runs one step of `check`, `release-check` or the milestone run, then prints its time; a
 /// failure names the step.
-fn run_step(root: &Path, planned: Step, gpu: Gpu) -> Result<()> {
+fn should_run(planned: Step, delta: &ScopedPlan) -> bool {
+    match planned {
+        Step::Schemas => delta.schemas,
+        Step::Hakari | Step::Deny => delta.manifests,
+        Step::Lint | Step::Doc | Step::Publish => true,
+        Step::XtaskTests => delta.xtask_tests,
+        Step::Coverage => delta.coverage(),
+    }
+}
+
+fn run_coverage(root: &Path, gpu: Gpu, scoped: Option<&ScopedPlan>) -> Result<()> {
+    match scoped {
+        None => coverage::run(root, gpu, &[]),
+        Some(delta) if delta.crates.is_empty() => {
+            eprintln!("coverage: skipped (no crates under crates/ in scope)");
+            Ok(())
+        }
+        Some(delta) => coverage::run(root, gpu, &delta.crates),
+    }
+}
+
+fn run_step(root: &Path, planned: Step, gpu: Gpu, scoped: Option<&ScopedPlan>) -> Result<()> {
     timed(planned.name(), || match planned {
         Step::Schemas => run(Task::Schemas { check: true }),
         Step::Hakari => hakari(root),
-        Step::Lint => run(Task::Lint),
+        Step::Lint => lint(root, scoped),
         Step::Doc => run(Task::Doc),
         Step::Deny => run(Task::Deny),
         Step::XtaskTests => tool(
@@ -268,7 +337,7 @@ fn run_step(root: &Path, planned: Step, gpu: Gpu) -> Result<()> {
             &["test", "--locked", "-p", "xtask"],
             ClientEnv::Remove,
         ),
-        Step::Coverage => coverage::run(root, gpu),
+        Step::Coverage => run_coverage(root, gpu, scoped),
         Step::Publish => release_check(root),
     })
 }
@@ -292,7 +361,7 @@ fn timed(name: &str, work: impl FnOnce() -> Result<()>) -> Result<()> {
 /// the client folder, the line that says they are unavailable.
 fn conformance(root: &Path, filters: &[String]) -> Result<()> {
     for planned in conformance_steps(filters) {
-        run_step(root, planned, Gpu::Present)?;
+        run_step(root, planned, Gpu::Present, None)?;
     }
     let metadata = listed(
         root,
@@ -302,7 +371,12 @@ fn conformance(root: &Path, filters: &[String]) -> Result<()> {
         .into_iter()
         .map(|package| (package.name, package.dir))
         .collect();
-    let packages = conformance_packages(&packages, Path::is_file);
+    let packages = conformance_packages_for(
+        &packages,
+        filters,
+        |path| std::fs::read_to_string(path).ok(),
+        Path::is_file,
+    );
     let listing = match conformance_step(
         &ddon_client_fs::ClientFolder::from_env(),
         filters,
@@ -558,20 +632,43 @@ fn clean_stale(root: &Path, days: u64, dry_run: bool) -> Result<()> {
     Ok(())
 }
 
-fn lint(root: &Path) -> Result<()> {
+fn lint(root: &Path, scoped: Option<&ScopedPlan>) -> Result<()> {
     cargo(root, &["fmt", "--all", "--", "--check"])?;
-    cargo(
-        root,
-        &[
-            "clippy",
-            "--workspace",
-            "--all-targets",
-            "--locked",
-            "--",
-            "-D",
-            "warnings",
-        ],
-    )?;
+    match scoped {
+        None => cargo(
+            root,
+            &[
+                "clippy",
+                "--workspace",
+                "--all-targets",
+                "--locked",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        )?,
+        Some(delta) if delta.clippy() => {
+            let mut args = vec!["clippy".to_owned()];
+            for krate in &delta.crates {
+                args.push("-p".to_owned());
+                args.push(krate.clone());
+            }
+            if delta.xtask_tests {
+                args.push("-p".to_owned());
+                args.push("xtask".to_owned());
+            }
+            args.extend([
+                "--all-targets".to_owned(),
+                "--locked".to_owned(),
+                "--".to_owned(),
+                "-D".to_owned(),
+                "warnings".to_owned(),
+            ]);
+            let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+            cargo(root, &refs)?;
+        }
+        Some(_) => eprintln!("xtask: clippy skipped (no workspace crates in delta)"),
+    }
     tool(
         root,
         "ast-grep",

@@ -41,32 +41,46 @@ impl Lines {
     }
 }
 
-pub(crate) fn run(root: &Path, gpu: Gpu) -> Result<()> {
+pub(crate) fn run(root: &Path, gpu: Gpu, packages: &[String]) -> Result<()> {
     std::fs::create_dir_all(root.join("target/coverage")).context("creating target/coverage")?;
     let run = test_run(gpu);
     if let Some(line) = &run.line {
         eprintln!("xtask: {line}");
     }
-    let mut args = vec![
-        "llvm-cov",
-        "--workspace",
-        "--exclude",
-        "xtask",
-        "--doctests",
-        "--locked",
-        "--json",
-        "--summary-only",
-        "--output-path",
-        SUMMARY,
-    ];
-    args.extend(["--", "--quiet"]);
-    if !run.args.is_empty() {
-        args.extend(run.args.iter().map(String::as_str));
+    let mut args: Vec<String> = vec!["llvm-cov".to_owned()];
+    if packages.is_empty() {
+        args.extend([
+            "--workspace".to_owned(),
+            "--exclude".to_owned(),
+            "xtask".to_owned(),
+            "--doctests".to_owned(),
+        ]);
+    } else {
+        for pkg in packages {
+            args.push("-p".to_owned());
+            args.push(pkg.clone());
+        }
     }
-    crate::tool(root, "cargo", &args, crate::ClientEnv::Remove)?;
+    args.extend([
+        "--locked".to_owned(),
+        "--json".to_owned(),
+        "--summary-only".to_owned(),
+        "--output-path".to_owned(),
+        SUMMARY.to_owned(),
+        "--".to_owned(),
+        "--quiet".to_owned(),
+    ]);
+    if !run.args.is_empty() {
+        args.extend(run.args);
+    }
+    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    crate::tool(root, "cargo", &arg_refs, crate::ClientEnv::Remove)?;
     let text = std::fs::read_to_string(root.join(SUMMARY)).context("reading the summary")?;
     let summary: Value = serde_json::from_str(&text).context("parsing the summary")?;
-    let crates = per_crate(&summary)?;
+    let mut crates = per_crate(&summary)?;
+    if !packages.is_empty() {
+        crates.retain(|name, _| name == "workspace" || packages.iter().any(|p| p == name));
+    }
     let below = below_floor(&crates);
     for (name, lines) in &crates {
         eprintln!(

@@ -9,8 +9,10 @@ use rstest::rstest;
 use std::path::{Path, PathBuf};
 use xtask::check::{
     ConformanceStep, DRAWING_TESTS, Gpu, Selection, Step, Suite, TestRun, check_plan,
-    conformance_packages, conformance_step, conformance_steps, release_plan, test_run,
+    conformance_packages, conformance_packages_for, conformance_step, conformance_steps,
+    release_plan, test_run,
 };
+use xtask::scope::ScopedPlan;
 
 #[rstest]
 #[case::present(false, Gpu::Present)]
@@ -264,4 +266,84 @@ fn release_check_checks_the_documentation_before_it_judges_the_packages() {
     assert_eq!(release_plan(), [Step::Doc, Step::Publish]);
     let names: Vec<&str> = release_plan().iter().map(|step| step.name()).collect();
     assert_eq!(names, ["doc", "publish"]);
+}
+
+#[rstest]
+#[case::family_selects_owning_crates_only(&["shader"], &["ddon-cli", "ddon-schema"])]
+#[case::macro_family_selects_cli_only(&["enrich"], &["ddon-cli"])]
+#[case::substring_falls_back_to_all(&["no_reader"], &["ddon-cli", "ddon-gui", "ddon-schema"])]
+#[case::empty_keeps_all(&[], &["ddon-cli", "ddon-gui", "ddon-schema"])]
+fn conformance_filters_compile_only_crates_that_own_named_families(
+    #[case] filters: &[&str],
+    #[case] expected: &[&str],
+) {
+    let packages = [
+        ("ddon-cli".to_owned(), PathBuf::from("crates/ddon-cli")),
+        ("ddon-gui".to_owned(), PathBuf::from("crates/ddon-gui")),
+        (
+            "ddon-schema".to_owned(),
+            PathBuf::from("crates/ddon-schema"),
+        ),
+    ];
+    let mains = [
+        (
+            PathBuf::from("crates/ddon-cli/tests/conformance/main.rs"),
+            "mod support;\nfamilies!(enrich, shader);\n",
+        ),
+        (
+            PathBuf::from("crates/ddon-gui/tests/conformance/main.rs"),
+            "mod window;\n",
+        ),
+        (
+            PathBuf::from("crates/ddon-schema/tests/conformance/main.rs"),
+            "families!(shader, tbl2);\n",
+        ),
+    ];
+    let filters: Vec<String> = filters.iter().map(|&f| f.to_owned()).collect();
+    let found = conformance_packages_for(
+        &packages,
+        &filters,
+        |path| {
+            mains
+                .iter()
+                .find(|(candidate, _)| path.components().eq(candidate.components()))
+                .map(|(_, text)| (*text).to_owned())
+        },
+        |path| {
+            mains
+                .iter()
+                .any(|(candidate, _)| path.components().eq(candidate.components()))
+        },
+    );
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn scoped_plan_maps_changed_files_and_explicit_crates() {
+    let docs_only = ScopedPlan::from_inputs(&[], &["docs/manual/features/savedata.md".into()]);
+    assert_eq!(
+        docs_only,
+        ScopedPlan {
+            crates: vec![],
+            schemas: false,
+            manifests: false,
+            xtask_tests: false,
+        }
+    );
+    assert!(!docs_only.clippy() && !docs_only.coverage());
+    let shader = ScopedPlan::from_inputs(
+        &[],
+        &[
+            "crates/ddon-schema/src/lib.rs".into(),
+            "crates/ddon-cli/src/main.rs".into(),
+        ],
+    );
+    assert!(shader.schemas && shader.clippy() && shader.coverage());
+    assert!(!shader.manifests && !shader.xtask_tests);
+    assert_eq!(shader.crates, vec!["ddon-cli", "ddon-schema"]);
+
+    let manifest = ScopedPlan::from_inputs(&["xtask".into()], &["Cargo.toml".into()]);
+    assert!(
+        manifest.manifests && manifest.xtask_tests && manifest.clippy() && !manifest.coverage()
+    );
 }

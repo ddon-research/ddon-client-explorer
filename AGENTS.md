@@ -14,7 +14,10 @@ every agent; `CLAUDE.md` imports this file.
   that does not publish, or a dev-dependency back on a crate that depends on this one, is a
   path alone with no `version`, so the package leaves it out.
 - **A change's gate** is `cargo xtask check` and `cargo xtask conformance <the families it
-  touched>`; a change is done when both pass.
+  touched>`; a change is done when both pass. During inner-loop iteration, `cargo xtask check
+  --changed [<ref>]` (or `-p <crate>`) scopes clippy, coverage, and optional schema/manifest
+  checks to the crates and manifests touched before running the full unfiltered `cargo xtask
+  check` at spec end.
   - `check` is what CI runs: `schemas --check`, `hakari`, `lint`, `deny` and `coverage`. It runs no test
     that reads the client folder, whatever `DDON_CLIENT_DIR` says (`coverage` and `test` take
     the variable out of their run, so the client suite reports `unavailable`). It prints each

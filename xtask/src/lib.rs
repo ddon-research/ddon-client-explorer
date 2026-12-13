@@ -14,4 +14,5 @@ pub mod guards;
 pub mod public_api;
 pub mod release;
 pub mod schemas;
+pub mod scope;
 pub mod site;
