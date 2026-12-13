@@ -1,7 +1,6 @@
 //! The tables that give a value of a kind the number its name is found by.
 
 use super::{AREA_STAGES, ENEMY_GROUPS, FIELD_AREA_LIST, ITEM_LIST, NPC_LEDGER, STAGE_LIST};
-use crate::Layout;
 use crate::core::Resource;
 use crate::field_area::FieldAreaList;
 use crate::framed::AreaInfoStage;
@@ -9,11 +8,16 @@ use crate::item_list::ItemList;
 use crate::npc_ledger_list::NpcLedgerList;
 use crate::stage_list::StageList;
 use crate::tbl2::EnemyGroup;
+use crate::{Layout, Text};
+use std::collections::HashMap;
+
 /// A table that gives a value of one kind the number its name is found by, read from one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Table {
     /// `rStageList`: stage number to `mMessageId`.
     Stages,
+    /// `rStageList`: stage id (from `STAGE_NAMES` key `STAGE_NAME_<id>`) to `mMessageId`.
+    StageIds,
     /// `rItemList`: item id to `mNameId`.
     Items,
     /// `rNpcLedgerList`: NPC id to `mNameId`.
@@ -32,7 +36,7 @@ impl Table {
     /// The table's file.
     pub(super) const fn path(self) -> &'static str {
         match self {
-            Self::Stages => STAGE_LIST,
+            Self::Stages | Self::StageIds => STAGE_LIST,
             Self::Items => ITEM_LIST,
             Self::Npcs => NPC_LEDGER,
             Self::Enemies | Self::EnemyGroups => ENEMY_GROUPS,
@@ -55,6 +59,7 @@ impl Table {
                     .map(|info| (info.stage_no, info.message_id))
                     .collect()
             }
+            Self::StageIds => return None,
             Self::Items => {
                 let ItemList::V58(items) = ItemList::read(bytes, Layout::Pc).ok()? else {
                     return None;
@@ -126,4 +131,25 @@ impl Table {
             }
         })
     }
+}
+
+/// `rStageList` pairs mapping `stage_id` (parsed from `STAGE_NAME_<id>` keys in `STAGE_NAMES`)
+/// to `mMessageId`.
+pub(super) fn stage_id_pairs(bytes: &[u8], names: &HashMap<u32, Text>) -> Option<Vec<(u32, u32)>> {
+    let StageList::V34(stages) = StageList::read(bytes, Layout::Pc).ok()? else {
+        return None;
+    };
+    Some(
+        stages
+            .stages
+            .0
+            .iter()
+            .filter_map(|info| {
+                let key = names.get(&info.message_id)?;
+                let key_str = std::str::from_utf8(key.as_bytes()).ok()?;
+                let stage_id = key_str.strip_prefix("STAGE_NAME_")?.parse::<u32>().ok()?;
+                Some((stage_id, info.message_id))
+            })
+            .collect(),
+    )
 }

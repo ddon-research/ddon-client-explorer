@@ -49,6 +49,15 @@ pub const ABILITY_INFO: &str = "ui/uGUIJobMaster/ui/00_message/skill/ability_inf
 pub const FURNITURE_GROUP_NAMES: &str = "MyRoom/ui/00_message/common/furniture_group_name.gmd";
 /// The furniture layouts' names' message file.
 pub const FURNITURE_LAYOUT_NAMES: &str = "MyRoom/ui/00_message/common/furniture_layout_name.gmd";
+/// The clan base furniture layouts' names' message file.
+pub const CLAN_FURNITURE_LAYOUT_NAME: &str =
+    "clankyoten/ui/00_message/common/clan_furniture_layout_name.gmd";
+/// The UI parameter names' message file.
+pub const PARAMETER: &str = "ui/menu_cmn/ui/00_message/ui/parameter.gmd";
+/// The UI parameter names' message file in earlier builds (`ui/gui_cmn`).
+pub const PARAMETER_GUI_CMN: &str = "ui/gui_cmn/ui/00_message/ui/parameter.gmd";
+/// The event names' message file.
+pub const EVENT_NAME: &str = "EventViewRoom/ui/00_message/event/event_name.gmd";
 /// The tutorials' titles' message file, each keyed `TUTORIAL_<number>`.
 pub const TUTORIAL_GUIDE: &str = "tutorial_guide/ui/00_message/tutorial_guide/tutorial_guide.gmd";
 /// The tutorials' categories' message file.
@@ -65,4 +74,14 @@ pub const SPOT_CATEGORY: &str = "ui/uGUIAreaMaster/ui/00_message/master/spot_cat
 /// Quest `id`'s message file, which names the quest in message 0.
 pub fn quest_names(id: u32) -> String {
     format!("quest/q{id:08}/ui/00_message/quest_info/q{id:08}_00.gmd")
+}
+
+/// Job `job_id`'s normal skill names' message file.
+pub fn normal_skill_names_for_job(job_id: u32) -> String {
+    format!("ui/gui_cmn/ui/00_message/skill/normal_skill_name_{job_id:02}.gmd")
+}
+
+/// Job `job_id`'s custom skill names' message file.
+pub fn custom_skill_names_for_job(job_id: u32) -> String {
+    format!("ui/gui_cmn/ui/00_message/skill/custom_skill_name_{job_id:02}.gmd")
 }
