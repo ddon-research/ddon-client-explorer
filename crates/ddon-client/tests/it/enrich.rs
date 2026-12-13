@@ -104,6 +104,8 @@ pub(crate) fn named(kind: NameKind, name: &str, gmd: String, message: u32) -> Na
         document: None,
         key: None,
         description: None,
+        description_japanese: None,
+        description_english: None,
         japanese: None,
         english: None,
     }

@@ -77,6 +77,10 @@ const fn quest(class: &'static str, record: &'static str, field: &'static str) -
     rule(NameKind::Quest, class, record, field)
 }
 
+const fn item(class: &'static str, record: &'static str, field: &'static str) -> Rule {
+    rule(NameKind::Item, class, record, field)
+}
+
 const fn message(
     class: &'static str,
     record: &'static str,
@@ -314,6 +318,17 @@ pub(super) const RULES: &[Rule] = &[
     rule(NameKind::Item, "rItemList", "ItemParam", "item_id"),
     rule(NameKind::Item, "rLayout", "OmCtrl", "key_item_no"),
     rule(NameKind::Item, "rRoomWearParam", "CRoomWearParam", "item"),
+    // `cEquipData::setHumanEnemyEquip` passes each slot of `cHumanEnemyEquip` to `setEquipNoItemParam`.
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "main_weapon_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "sub_weapon_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "wear_top_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "wear_bottom_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "head_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "armor_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "hand_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "leg_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "accessory_id"),
+    item("rHumanEnemyEquip", "CHumanEnemyEquip", "jewelry"),
     rule(
         NameKind::Npc,
         "rCycleQuestInfo",
@@ -641,4 +656,55 @@ pub(super) const RULES: &[Rule] = &[
     resource("rStageJoint", "JointInfo", "light_and_fog_zone"),
     resource("rStageJoint", "JointInfo", "zone_unit_ctrl"),
     resource("rStageJoint", "JointInfo", "zone_status"),
+    resource("rLayout", "LinkParam", "fsm_cam"),
+    resource("rLayout", "OmLever", "fsm_cam_ev"),
+    resource("rIKCtrl", "IKCtrlHead", "cns_ik_res_path_r_arm"),
+    resource("rIKCtrl", "IKCtrlHead", "cns_ik_res_path_l_arm"),
+    resource("rIKCtrl", "IKCtrlHead", "cns_ik_res_path_r_leg"),
+    resource("rIKCtrl", "IKCtrlHead", "cns_ik_res_path_l_leg"),
+    resource("rIKCtrl", "IKCtrlHead", "fullbody_ik_res_path"),
+    resource("rReplaceWardGmdList", "CReplaceWardGmdList", "gmd_res_path"),
+    resource("rWeaponResTable", "CWeaponResTable", "mp_model_res"),
+    resource("rWeaponResTable", "CWeaponResTable", "mp_model_res2"),
+    resource(
+        "rWeaponResTable",
+        "CWeaponResTable",
+        "mp_deform_weight_map_res",
+    ),
+    resource("rWeaponResTable", "CWeaponResTable", "mp_eff_res"),
+    resource("rWeaponResTable", "CWeaponResTable", "mp_snd_res"),
+    resource("rWeaponResTable", "CWeaponResTable", "mp_montage_res"),
+    resource("rWeaponResTable", "CWeaponResTable", "mp_montage_res2"),
+    resource("rWepCateResTbl", "CWepCateResTbl", "mp_eff_res"),
+    resource("rWepCateResTbl", "CWepCateResTbl", "mp_snd_res"),
+    resource("rWeatherInfoTbl", "CWSCEpv", "resource"),
+    resource("rWeatherInfoTbl", "CWSCSound", "resource"),
+    resource("rWeatherInfoTbl", "CWSCSoundRnd", "resource_id"),
+    resource(
+        "rCharacterEditModelPalette",
+        "CCharacterEditModelPalette",
+        "path",
+    ),
+    resource(
+        "rCharacterEditPresetPalette",
+        "CCharacterEditPresetPalette",
+        "path",
+    ),
+    resource(
+        "rCharacterEditTexturePalette",
+        "CCharacterEditTexturePalette",
+        "path",
+    ),
+    stage("rWeatherInfoTbl", "CWSCEpv", "enable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCEpv", "disable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCSound", "enable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCSound", "disable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCSoundRnd", "enable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCSoundRnd", "disable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCSoundVolume", "enable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCSoundVolume", "disable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCTimer", "enable_stage_no"),
+    stage("rWeatherInfoTbl", "CWSCTimer", "disable_stage_no"),
+    stage("rWeatherInfoTbl", "CWeatherScriptCmd", "enable_stage_no"),
+    stage("rWeatherInfoTbl", "CWeatherScriptCmd", "disable_stage_no"),
 ];

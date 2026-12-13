@@ -26,6 +26,8 @@ fn enum_named(kind: NameKind, enumeration: &str, names: &[&str]) -> Option<Named
         document: None,
         key: None,
         description: None,
+        description_japanese: None,
+        description_english: None,
         japanese: None,
         english: None,
     })

@@ -11,15 +11,20 @@
 use ddon_client::core::Resource;
 use ddon_client::document::{Enrich, Enriched, Inline, Placement};
 use ddon_client::enrich::{
-    AREA_NAMES, AREA_STAGES, Enricher, ITEM_INFO, ITEM_LIST, ITEM_NAMES, STAGE_LIST, STAGE_NAMES,
-    Translation,
+    ACHIEVEMENT_INFO, ACHIEVEMENT_NAMES, AREA_NAMES, AREA_STAGES, Enricher, ITEM_INFO, ITEM_LIST,
+    ITEM_NAMES, STAGE_LIST, STAGE_NAMES, Translation,
 };
 use ddon_client::framed::{AreaInfoStage, AreaInfoStageV2, RAreaInfoStageCAreaInfoStage};
 use ddon_client::gui_message::{GuiMessage, Index, Package};
 use ddon_client::item_list::{ItemList, ItemParam, Items, Param};
 use ddon_client::layout_group::{GroupList, LayoutGroupParamList};
+use ddon_client::msg_set::{Groups, MsgData, MsgGroup, MsgSet, Slot};
+use ddon_client::quest_text::{QuestText, TextData, Texts};
 use ddon_client::stage_list::{Info, StageList, Stages};
-use ddon_client::tbl2::types::List;
+use ddon_client::tbl2::types::{List, Tbl2Body};
+use ddon_client::tbl2::{
+    Achievement, AcquirementNormalSkillData, CAchievementData, RAcquirementCNormalSkillData,
+};
 use ddon_client::{ClientBuild, Layout, Platform, Text, catalog};
 use ddon_export::document::{self, ClientEnricher, DocumentError, TextForm, Views};
 use rstest::rstest;
@@ -465,4 +470,286 @@ fn zero_name_inline_export_omits_enriched_and_round_trips(#[case] form: TextForm
             .err()
             .is_some_and(|err| err.to_string().contains("--enrich"))
     );
+}
+
+#[test]
+fn item_description_carries_japanese_and_english_after_description() {
+    let csv = "#Index,Key,MsgJp,MsgEn,GmdPath,ArcPath,ArcName,ReadIndex\n\
+        0,ITEM_NAME_0,回復薬,Healing Potion,ui\\00_message\\common\\item_name.gmd,\\ui\\gui_cmn.arc,gui_cmn.arc,0\n\
+        0,ITEM_INFO_0,体力を回復する。,Recovers health.,ui\\00_message\\common\\item_info.gmd,\\ui\\item_info.arc,item_info.arc,0\n";
+    let translation = Translation::read(csv.as_bytes()).expect("reads");
+    let enricher = enricher(Some(translation));
+    let (item, text) = first_item(&named(&enricher));
+    assert_eq!(item["item_id_name"], json!("Healing Potion"));
+    assert_eq!(item["item_id_name_japanese"], json!("回復薬"));
+    assert_eq!(item["item_id_name_english"], json!("Healing Potion"));
+    assert_eq!(item["item_id_description"], json!("Recovers health."));
+    assert_eq!(
+        item["item_id_description_japanese"],
+        json!("体力を回復する。")
+    );
+    assert_eq!(
+        item["item_id_description_english"],
+        json!("Recovers health.")
+    );
+    let order = [
+        "\"item_id\"",
+        "\"item_id_name\"",
+        "\"item_id_name_japanese\"",
+        "\"item_id_name_english\"",
+        "\"item_id_description\"",
+        "\"item_id_description_japanese\"",
+        "\"item_id_description_english\"",
+    ];
+    let places: Vec<Option<usize>> = order.iter().map(|key| text.find(key)).collect();
+    assert!(places.iter().all(Option::is_some), "{places:?}");
+    assert!(places.is_sorted(), "{places:?}");
+}
+
+fn translation_fixture_enricher() -> ClientEnricher {
+    let normal_skill_name = "ui/gui_cmn/ui/00_message/skill/normal_skill_name_01.gmd";
+    let normal_skill_info =
+        "skill/normal_skill_data_01/ui/00_message/skill/normal_skill_info_01.gmd";
+    let normal_skill_cmd =
+        "skill/normal_skill_data_01/ui/00_message/skill/normal_skill_command_01.gmd";
+    let mss_gmd = "npc/n0001/ui/00_message/talk.gmd";
+    let qtd_gmd = "quest/q00000001/ui/00_message/quest_info/q00000001_00.gmd";
+    let files = BTreeMap::from([
+        (ACHIEVEMENT_NAMES.to_owned(), messages(&["First Step"])),
+        (ACHIEVEMENT_INFO.to_owned(), messages(&["Clear quest 1."])),
+        (normal_skill_name.to_owned(), messages(&["Slash"])),
+        (
+            normal_skill_info.to_owned(),
+            messages(&["Swift sword slash."]),
+        ),
+        (normal_skill_cmd.to_owned(), messages(&["Press attack."])),
+        (mss_gmd.to_owned(), messages(&["Hello!"])),
+        (qtd_gmd.to_owned(), messages(&["Defeat the dragon."])),
+    ]);
+    let csv = "#Index,Key,MsgJp,MsgEn,GmdPath,ArcPath,ArcName,ReadIndex\n\
+        0,ACH_0,最初の一歩,First Step,ui\\00_message\\achievement\\achievement_name.gmd,\\ui\\gui_cmn.arc,gui_cmn.arc,0\n\
+        0,ACHI_0,クエスト1をクリア,Clear quest 1.,ui\\00_message\\achievement\\achievement_info.gmd,\\ui\\uGUIAchievement.arc,uGUIAchievement.arc,0\n\
+        0,SKN_0,斬撃,Slash,ui\\00_message\\skill\\normal_skill_name_01.gmd,\\ui\\gui_cmn.arc,gui_cmn.arc,0\n\
+        0,SKI_0,素早い剣撃。,Swift sword slash.,ui\\00_message\\skill\\normal_skill_info_01.gmd,\\skill\\normal_skill_data_01.arc,normal_skill_data_01.arc,0\n\
+        0,SKC_0,攻撃ボタン,Press attack.,ui\\00_message\\skill\\normal_skill_command_01.gmd,\\skill\\normal_skill_data_01.arc,normal_skill_data_01.arc,0\n\
+        0,K0,一つ目,First,ui\\00_message\\common\\sample.gmd,\\ui\\gui_cmn.arc,gui_cmn.arc,0\n\
+        2,K2,三つ目,Third,ui\\00_message\\common\\sample.gmd,\\ui\\gui_cmn.arc,gui_cmn.arc,2\n\
+        0,T0,こんにちは！,Hello!,ui\\00_message\\talk.gmd,\\npc\\n0001.arc,n0001.arc,0\n\
+        0,Q0,竜を倒せ。,Defeat the dragon.,ui\\00_message\\quest_info\\q00000001_00.gmd,\\quest\\q00000001.arc,q00000001.arc,0\n";
+    let translation = Translation::read(csv.as_bytes()).expect("reads");
+    let read: ddon_export::document::ClientReader = Box::new(move |path| files.get(path).cloned());
+    Enricher::new(read, Some(translation)).with_placement(Placement::Inline)
+}
+
+#[test]
+fn achievement_and_skill_descriptions_carry_translations() {
+    let enricher = translation_fixture_enricher();
+    let ach_bytes = Achievement::V2(Tbl2Body {
+        head: (),
+        records: vec![CAchievementData {
+            id: 1,
+            target_num: 1,
+            message_index: 0,
+            category: 0,
+            trophy: 0,
+        }],
+    })
+    .write(Layout::Pc)
+    .expect("writes");
+    let ach_doc: Value = serde_json::from_slice(
+        &exported(
+            "rAchievement",
+            &ach_bytes,
+            TextForm::Json,
+            &named(&enricher),
+        )
+        .expect("exports"),
+    )
+    .expect("JSON");
+    let ach = &ach_doc["data"]["tbl2"]["achievement"]["V2"]["records"][0];
+    assert_eq!(
+        ach["message_index_description_japanese"],
+        json!("クエスト1をクリア")
+    );
+    assert_eq!(
+        ach["message_index_description_english"],
+        json!("Clear quest 1.")
+    );
+
+    let nsd_bytes = AcquirementNormalSkillData::V5(Tbl2Body {
+        head: (),
+        records: vec![RAcquirementCNormalSkillData {
+            need_jp: 100,
+            need_lv: 1,
+            skill_no: 0,
+            icon_id: 0,
+            index: 0,
+            msg_index: 0,
+            category: 0,
+            pre_skill_index: 0,
+            slot_no: 0,
+        }],
+    })
+    .write(Layout::Pc)
+    .expect("writes");
+    let nsd_views = Views {
+        effect: None,
+        enricher: Some(&enricher),
+        file: Some("skill/normal_skill_data_01/ui/00_param/skill_ability/normal_skill_data_01.nsd"),
+    };
+    let nsd_doc: Value = serde_json::from_slice(
+        &exported(
+            "rAcquirement-rNormalSkillData",
+            &nsd_bytes,
+            TextForm::Json,
+            &nsd_views,
+        )
+        .expect("exports"),
+    )
+    .expect("JSON");
+    let skill = &nsd_doc["data"]["tbl2"]["acquirement_normal_skill_data"]["V5"]["records"][0];
+    assert_eq!(skill["msg_index_text_japanese"], json!("斬撃"));
+    assert_eq!(
+        skill["msg_index_description_japanese"],
+        json!("素早い剣撃。")
+    );
+    assert_eq!(
+        skill["msg_index_description_english"],
+        json!("Swift sword slash.")
+    );
+    assert_eq!(skill["msg_index_command_japanese"], json!("攻撃ボタン"));
+}
+
+#[test]
+fn msg_set_and_quest_text_carry_japanese_and_english_inline() {
+    let enricher = translation_fixture_enricher();
+    let mss_bytes = MsgSet::V3(Groups {
+        groups: vec![Slot(Some(MsgGroup {
+            group_serial: 1,
+            npc_id: 99,
+            group_name_serial: 0,
+            group_type: 99,
+            name_disp_off: ddon_client::tbl2::types::Bool(false),
+            messages: vec![Slot(Some(MsgData {
+                msg_serial: 1,
+                gmd_index: 0,
+                msg_type: 0,
+                jump_group_serial: 0,
+                disp_type: 0,
+                disp_time: 0,
+                set_motion: 0,
+                voice_req_no: -1,
+                talk_face_type: 0,
+            }))],
+        }))],
+    })
+    .write(Layout::Pc)
+    .expect("writes");
+    let mss_doc: Value = serde_json::from_slice(
+        &exported(
+            "rMsgSet",
+            &mss_bytes,
+            TextForm::Json,
+            &Views {
+                effect: None,
+                enricher: Some(&enricher),
+                file: Some("npc/n0001/ui/00_message/talk.mss"),
+            },
+        )
+        .expect("exports"),
+    )
+    .expect("JSON");
+    let msg_data = &mss_doc["data"]["class"]["msg_set"]["V3"]["groups"][0]["messages"][0];
+    assert_eq!(msg_data["gmd_index_text"], json!("Hello!"));
+    assert_eq!(msg_data["gmd_index_text_japanese"], json!("こんにちは！"));
+    assert_eq!(msg_data["gmd_index_text_english"], json!("Hello!"));
+
+    let qtd_bytes = QuestText::V2(Texts {
+        texts: vec![TextData {
+            kind: 99,
+            msg_gmd_idx: 0,
+        }],
+    })
+    .write(Layout::Pc)
+    .expect("writes");
+    let qtd_doc: Value = serde_json::from_slice(
+        &exported(
+            "rQuestTextData",
+            &qtd_bytes,
+            TextForm::Json,
+            &Views {
+                effect: None,
+                enricher: Some(&enricher),
+                file: Some("quest/q00000001/ui/00_param/quest_text/q00000001_00.qtd"),
+            },
+        )
+        .expect("exports"),
+    )
+    .expect("JSON");
+    let text_data = &qtd_doc["data"]["class"]["quest_text"]["V2"]["texts"][0];
+    assert_eq!(text_data["msg_gmd_idx_text"], json!("Defeat the dragon."));
+    assert_eq!(text_data["msg_gmd_idx_text_japanese"], json!("竜を倒せ。"));
+    assert_eq!(
+        text_data["msg_gmd_idx_text_english"],
+        json!("Defeat the dragon.")
+    );
+}
+
+#[test]
+fn gui_message_attaches_parallel_translation_lists_only_when_matched() {
+    let enricher = translation_fixture_enricher();
+    let gmd_bytes = GuiMessage::V10302(Package {
+        language_id: 99,
+        update_time: 0,
+        package_name: Text::from("sample"),
+        indices: vec![],
+        hash_table: None,
+        messages: vec![
+            Text::from("First"),
+            Text::from("Second"),
+            Text::from("Third"),
+        ],
+    })
+    .write(Layout::Pc)
+    .expect("writes");
+    let gmd_doc: Value = serde_json::from_slice(
+        &exported(
+            "rGUIMessage",
+            &gmd_bytes,
+            TextForm::Json,
+            &Views {
+                effect: None,
+                enricher: Some(&enricher),
+                file: Some("ui/gui_cmn/ui/00_message/common/sample.gmd"),
+            },
+        )
+        .expect("exports"),
+    )
+    .expect("JSON");
+    let pkg = &gmd_doc["data"]["class"]["gui_message"]["V10302"];
+    assert_eq!(gmd_doc.get("enriched"), Some(&json!(true)));
+    assert_eq!(pkg["messages_japanese"], json!(["一つ目", null, "三つ目"]));
+    assert_eq!(pkg["messages_english"], json!(["First", null, "Third"]));
+
+    let no_match_bytes = exported(
+        "rGUIMessage",
+        &gmd_bytes,
+        TextForm::Json,
+        &Views {
+            effect: None,
+            enricher: Some(&enricher),
+            file: Some("ui/gui_cmn/ui/00_message/common/missing.gmd"),
+        },
+    )
+    .expect("exports");
+    let no_match_doc: Value = serde_json::from_slice(&no_match_bytes).expect("JSON");
+    assert!(no_match_doc.get("enriched").is_none());
+    let no_match_pkg = &no_match_doc["data"]["class"]["gui_message"]["V10302"];
+    assert!(no_match_pkg.get("messages_japanese").is_none());
+    assert!(no_match_pkg.get("messages_english").is_none());
+    let imported = document::import(&no_match_bytes, TextForm::Json, None, |_| {
+        Err(std::io::Error::other("no pixels"))
+    })
+    .expect("clean round-trip");
+    assert_eq!(imported.bytes, gmd_bytes);
 }

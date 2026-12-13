@@ -30,23 +30,35 @@ pub(crate) struct Leaf {
     pub(crate) value: i128,
 }
 
-/// Every integer `value` holds, in the order it writes them, under the place `root`.
-pub(crate) fn leaves<T: Serialize + ?Sized>(value: &T, root: &str) -> Vec<Leaf> {
+/// A walk's collected leaves and `rGUIMessage` message-list bounds.
+pub(crate) struct Walked {
+    pub(crate) leaves: Vec<Leaf>,
+    pub(crate) message_lists: Vec<(String, usize)>,
+}
+
+/// Every integer `value` holds, in the order it writes them, under the place `root`, plus any
+/// `rGUIMessage` `Package::messages` list bounds.
+pub(crate) fn walk<T: Serialize + ?Sized>(value: &T, root: &str) -> Walked {
     let mut out = Out::default();
     let walk = Walk {
         out: &mut out,
         path: root.to_owned(),
         holder: None,
+        direct_field: None,
     };
     // The walk itself never fails; a model's own `Serialize` refusing ends it where it stops.
     let _ = value.serialize(walk);
-    out.leaves
+    Walked {
+        leaves: out.leaves,
+        message_lists: out.message_lists,
+    }
 }
 
 #[derive(Default)]
 struct Out {
     leaves: Vec<Leaf>,
     claimed: Vec<bool>,
+    message_lists: Vec<(String, usize)>,
 }
 
 impl Out {
@@ -79,6 +91,7 @@ struct Walk<'a> {
     out: &'a mut Out,
     path: String,
     holder: Option<Holder>,
+    direct_field: Option<Holder>,
 }
 
 impl<'a> Walk<'a> {
@@ -103,7 +116,7 @@ impl<'a> Walk<'a> {
         }
     }
 
-    fn compound(self, path: String, record: &'static str) -> Compound<'a> {
+    fn compound(self, path: String, record: &'static str, track_len: bool) -> Compound<'a> {
         Compound {
             out: self.out,
             path,
@@ -113,6 +126,7 @@ impl<'a> Walk<'a> {
             key: None,
             map_class: None,
             unresolved: Vec::new(),
+            track_len,
         }
     }
 }
@@ -131,14 +145,22 @@ struct Compound<'a> {
     map_class: Option<String>,
     /// Map entries walked before `$class` was seen: `(leaf range, key)`.
     unresolved: Vec<(Range<usize>, String)>,
+    /// Whether this sequence is `Package::messages` whose length is recorded at `end`.
+    track_len: bool,
 }
 
 impl Compound<'_> {
-    fn at(&mut self, path: String, holder: Option<Holder>) -> Walk<'_> {
+    fn at(
+        &mut self,
+        path: String,
+        holder: Option<Holder>,
+        direct_field: Option<Holder>,
+    ) -> Walk<'_> {
         Walk {
             out: self.out,
             path,
             holder,
+            direct_field,
         }
     }
 
@@ -146,7 +168,7 @@ impl Compound<'_> {
         let path = format!("{}[{}]", self.path, self.index);
         self.index += 1;
         let holder = self.holder;
-        value.serialize(self.at(path, holder))
+        value.serialize(self.at(path, holder, None))
     }
 
     fn field<T: Serialize + ?Sized>(
@@ -160,7 +182,8 @@ impl Compound<'_> {
         } else {
             format!("{}.{key}", self.path)
         };
-        value.serialize(self.at(path, Some(Holder { record, field: key })))
+        let holder = Some(Holder { record, field: key });
+        value.serialize(self.at(path, holder, holder))
     }
 }
 
@@ -250,22 +273,28 @@ impl<'a> ser::Serializer for Walk<'a> {
             out: self.out,
             path,
             holder: self.holder,
+            direct_field: None,
         })
     }
 
     fn serialize_seq(self, _: Option<usize>) -> Result<Compound<'a>, Refused> {
         let path = self.path.clone();
-        Ok(self.compound(path, ""))
+        let track_len = self.direct_field
+            == Some(Holder {
+                record: "Package",
+                field: "messages",
+            });
+        Ok(self.compound(path, "", track_len))
     }
 
     fn serialize_tuple(self, _: usize) -> Result<Compound<'a>, Refused> {
         let path = self.path.clone();
-        Ok(self.compound(path, ""))
+        Ok(self.compound(path, "", false))
     }
 
     fn serialize_tuple_struct(self, _: &'static str, _: usize) -> Result<Compound<'a>, Refused> {
         let path = self.path.clone();
-        Ok(self.compound(path, ""))
+        Ok(self.compound(path, "", false))
     }
 
     fn serialize_tuple_variant(
@@ -276,17 +305,17 @@ impl<'a> ser::Serializer for Walk<'a> {
         _: usize,
     ) -> Result<Compound<'a>, Refused> {
         let path = self.key(variant);
-        Ok(self.compound(path, ""))
+        Ok(self.compound(path, "", false))
     }
 
     fn serialize_map(self, _: Option<usize>) -> Result<Compound<'a>, Refused> {
         let path = self.path.clone();
-        Ok(self.compound(path, ""))
+        Ok(self.compound(path, "", false))
     }
 
     fn serialize_struct(self, name: &'static str, _: usize) -> Result<Compound<'a>, Refused> {
         let path = self.path.clone();
-        Ok(self.compound(path, name))
+        Ok(self.compound(path, name, false))
     }
 
     fn serialize_struct_variant(
@@ -297,7 +326,7 @@ impl<'a> ser::Serializer for Walk<'a> {
         _: usize,
     ) -> Result<Compound<'a>, Refused> {
         let path = self.key(variant);
-        Ok(self.compound(path, variant))
+        Ok(self.compound(path, variant, false))
     }
 }
 
@@ -310,6 +339,9 @@ impl SerializeSeq for Compound<'_> {
     }
 
     fn end(self) -> Result<(), Refused> {
+        if self.track_len {
+            self.out.message_lists.push((self.path, self.index));
+        }
         Ok(())
     }
 }
@@ -381,7 +413,7 @@ impl SerializeMap for Compound<'_> {
         if let Some(class) = &self.map_class {
             let holder = xfs_holder(class, &key);
             let start = self.out.leaves.len();
-            value.serialize(self.at(path, holder))?;
+            value.serialize(self.at(path, holder, holder))?;
             let end = self.out.leaves.len();
             for claimed in &mut self.out.claimed[start..end] {
                 *claimed = true;
@@ -389,7 +421,7 @@ impl SerializeMap for Compound<'_> {
             return Ok(());
         }
         let start = self.out.leaves.len();
-        value.serialize(self.at(path, None))?;
+        value.serialize(self.at(path, None, None))?;
         let end = self.out.leaves.len();
         if start < end {
             self.unresolved.push((start..end, key));

@@ -22,11 +22,13 @@ mod enum_rules;
 mod inline;
 #[rustfmt::skip]
 mod enums;
+mod paths;
 mod rules;
 mod table;
 mod translation;
 mod walk;
 
+pub use paths::*;
 pub use translation::{Translated, Translation, TranslationError};
 
 use crate::Layout;
@@ -95,6 +97,9 @@ pub enum NameKind {
     /// A skill's command text, beside its name: the same message of the skill's command
     /// message file (`normal_skill_command_<job>.gmd`, `custom_skill_command_<job>.gmd`).
     Command,
+    /// A translation of a message list's entries (`rGUIMessage`), carrying Japanese and English
+    /// text beside the messages.
+    Translation,
 }
 
 impl NameKind {
@@ -119,6 +124,7 @@ impl NameKind {
             Self::Flags => "flags",
             Self::Resource => "resource",
             Self::Command => "command",
+            Self::Translation => "translation",
         }
     }
 }
@@ -154,6 +160,12 @@ pub struct Named {
     /// The description beside the name: an item's message of [`ITEM_INFO`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<Text>,
+    /// The translation's Japanese text of the description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_japanese: Option<String>,
+    /// The translation's English text of the description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_english: Option<String>,
     /// The translation's Japanese text of the message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub japanese: Option<String>,
@@ -234,73 +246,6 @@ fn stage_of_path(file: &str) -> Option<u32> {
             .unwrap_or(digits.len());
         digits.get(..end)?.parse().ok()
     })
-}
-
-/// The stage list's file.
-pub const STAGE_LIST: &str = "base/scr/stage_list.slt";
-/// The stage names' message file.
-pub const STAGE_NAMES: &str = "ui/gui_cmn/ui/00_message/common/stage_list.gmd";
-/// The item list's file.
-pub const ITEM_LIST: &str = "base/etc/itemlist.ipa";
-/// The item names' message file.
-pub const ITEM_NAMES: &str = "ui/gui_cmn/ui/00_message/common/item_name.gmd";
-/// The item descriptions' message file, a message per item name.
-pub const ITEM_INFO: &str = "ui/item_info/ui/00_message/common/item_info.gmd";
-/// The NPC ledger's file.
-pub const NPC_LEDGER: &str = "npc/npc_common/etc/npc/npc.nll";
-/// The NPC names' message file.
-pub const NPC_NAMES: &str = "npc/npc_common/ui/00_message/npc/npc_name.gmd";
-/// The enemy groups' file.
-pub const ENEMY_GROUPS: &str = "game_common/param/enemy_group.emg";
-/// The enemy names' message file.
-pub const ENEMY_NAMES: &str = "ui/gui_cmn/ui/00_message/enemy/enemy_name.gmd";
-/// The named enemies' message file.
-pub const NAMED_PARAMS: &str = "ui/gui_cmn/ui/00_message/named/named_param.gmd";
-/// The job names' message file.
-pub const JOB_NAMES: &str = "ui/gui_cmn/ui/00_message/common/job_name.gmd";
-/// The area names' message file.
-pub const AREA_NAMES: &str = "ui/gui_cmn/ui/00_message/common/area_list.gmd";
-/// The stages' areas' file.
-pub const AREA_STAGES: &str = "game_common/scr/area_stage_list.ars";
-/// The field area list's file.
-pub const FIELD_AREA_LIST: &str = "game_common/etc/FieldArea/field_area_list.fal";
-/// The field area names' message file.
-pub const FIELD_AREA_NAMES: &str = "game_common/ui/00_message/common/field_area_name.gmd";
-/// The spot names' message file.
-pub const SPOT_NAMES: &str = "ui/gui_cmn/ui/00_message/common/spot_name.gmd";
-/// The land names' message file.
-pub const LAND_NAMES: &str = "ui/gui_cmn/ui/00_message/common/land_name.gmd";
-/// The NPC classes' names' message file.
-pub const NPC_CLASS_NAMES: &str = "npc/npc_common/ui/00_message/npc/npc_class_name.gmd";
-/// The achievements' names' message file.
-pub const ACHIEVEMENT_NAMES: &str = "ui/gui_cmn/ui/00_message/achievement/achievement_name.gmd";
-/// The achievements' descriptions' message file, a message per achievement name.
-pub const ACHIEVEMENT_INFO: &str =
-    "ui/uGUIAchievement/ui/00_message/achievement/achievement_info.gmd";
-/// The abilities' names' message file.
-pub const ABILITY_NAMES: &str = "ui/gui_cmn/ui/00_message/skill/ability_name.gmd";
-/// The abilities' descriptions' message file.
-pub const ABILITY_INFO: &str = "ui/uGUIJobMaster/ui/00_message/skill/ability_info.gmd";
-/// The furniture groups' names' message file.
-pub const FURNITURE_GROUP_NAMES: &str = "MyRoom/ui/00_message/common/furniture_group_name.gmd";
-/// The furniture layouts' names' message file.
-pub const FURNITURE_LAYOUT_NAMES: &str = "MyRoom/ui/00_message/common/furniture_layout_name.gmd";
-/// The tutorials' titles' message file, each keyed `TUTORIAL_<number>`.
-pub const TUTORIAL_GUIDE: &str = "tutorial_guide/ui/00_message/tutorial_guide/tutorial_guide.gmd";
-/// The tutorials' categories' message file.
-pub const TUTORIAL_GUIDE_CATEGORY: &str =
-    "ui/uGUIMenuTutorial/ui/00_message/tutorial_guide/tutorial_guide_category.gmd";
-/// The achievements' categories' message file, each keyed `ACHIEVEMENT_CATEGORY_<category>`.
-pub const ACHIEVEMENT_CATEGORIES: &str =
-    "ui/uGUIAchievement/ui/00_message/achievement/achievement_category.gmd";
-/// The NPC institutions' names' message file, each keyed `FUNC_SELECT_NAME_<institution>`.
-pub const INSTITUTION_NAMES: &str = "game_common/ui/00_message/npc/func_select_name.gmd";
-/// The area master spot categories' message file, indexed one-based (`category_no - 1`).
-pub const SPOT_CATEGORY: &str = "ui/uGUIAreaMaster/ui/00_message/master/spot_category.gmd";
-
-/// Quest `id`'s message file, which names the quest in message 0.
-pub fn quest_names(id: u32) -> String {
-    format!("quest/q{id:08}/ui/00_message/quest_info/q{id:08}_00.gmd")
 }
 
 impl Lookup {
@@ -431,7 +376,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         if rules.is_empty() {
             return enrichment;
         }
-        for leaf in walk::leaves(data, root) {
+        let walked = walk::walk(data, root);
+        for leaf in walked.leaves {
             let Some(holder) = leaf.holder else { continue };
             let Some(rule) = rules
                 .iter()
@@ -440,7 +386,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 continue;
             };
             // A `cResPath` of 0 names no resource; 0 in `is_use_job` means any job, and 0 in
-            // `skill_ocd` or a warp's destination lists marks an empty slot.
+            // `skill_ocd`, a warp's destination lists, or a weather script's stage arrays marks
+            // an empty slot.
             if leaf.value == 0
                 && (matches!(rule.lookup, Lookup::Resource)
                     || matches!(
@@ -448,6 +395,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                         ("rItemList", "ItemParam", "is_use_job")
                             | ("rAIPawnSkillParamTbl", "CAIPawnSkillParamNode", "skill_ocd")
                             | ("rLayout", "OmWarp", "stage_no" | "quest_no" | "spot_id")
+                            | ("rWeatherInfoTbl", _, "enable_stage_no" | "disable_stage_no")
                     ))
             {
                 continue;
@@ -458,12 +406,11 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                         && let Some(texts) = file.and_then(crate::deps::text::skill_texts)
                         && let Some(index) = named.message
                     {
-                        named.description = self.gmd(&texts.info).and_then(|info| {
-                            info.messages
-                                .get(usize::try_from(index).ok()?)
-                                .filter(|text| !text.as_bytes().is_empty())
-                                .cloned()
-                        });
+                        let (description, description_japanese, description_english) =
+                            self.description_at(&texts.info, index, false);
+                        named.description = description;
+                        named.description_japanese = description_japanese;
+                        named.description_english = description_english;
                         if let Some(command) =
                             self.named_at(NameKind::Command, texts.command, At::Index(index))
                         {
@@ -487,7 +434,51 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 }),
             }
         }
+        if class == "rGUIMessage" {
+            self.translate_message_lists(file, &walked.message_lists, &mut enrichment);
+        }
         enrichment
+    }
+
+    /// Attaches inline JP/EN translations for each translated index of `rGUIMessage` `messages`.
+    fn translate_message_lists(
+        &self,
+        file: Option<&str>,
+        lists: &[(String, usize)],
+        enrichment: &mut Enrichment,
+    ) {
+        let Some(file) = file else { return };
+        let Some(translation) = &self.translation else {
+            return;
+        };
+        for (messages_path, count) in lists {
+            for idx in 0..*count {
+                let Some(index) = u32::try_from(idx).ok() else {
+                    continue;
+                };
+                let Some(translated) = translation.text(file, index) else {
+                    continue;
+                };
+                enrichment.named.insert(
+                    format!("{messages_path}[{idx}]"),
+                    Named {
+                        kind: NameKind::Translation,
+                        name: Text::default(),
+                        gmd: Some(file.to_owned()),
+                        message: Some(index),
+                        enumeration: None,
+                        class: None,
+                        document: None,
+                        key: None,
+                        description: None,
+                        description_japanese: None,
+                        description_english: None,
+                        japanese: Some(translated.japanese.clone()),
+                        english: Some(translated.english.clone()),
+                    },
+                );
+            }
+        }
     }
 
     /// The file's `stage`, with its name, and the stage's `area` with its name where
@@ -544,6 +535,29 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         self.named_at(kind, gmd, at)
     }
 
+    /// A description message at `index` of `gmd` with its translation when present.
+    fn description_at(
+        &self,
+        gmd: &str,
+        index: u32,
+        allow_empty: bool,
+    ) -> (Option<Text>, Option<String>, Option<String>) {
+        let Some(description) = self.gmd(gmd).and_then(|info| {
+            let text = info.messages.get(usize::try_from(index).ok()?)?;
+            (allow_empty || !text.as_bytes().is_empty()).then(|| text.clone())
+        }) else {
+            return (None, None, None);
+        };
+        let (japanese, english) = self
+            .translation
+            .as_ref()
+            .and_then(|translation| translation.text(gmd, index))
+            .map_or((None, None), |text| {
+                (Some(text.japanese.clone()), Some(text.english.clone()))
+            });
+        (Some(description), japanese, english)
+    }
+
     /// The name of `kind` that message `at` of the message file `gmd` gives, with its
     /// description and translation; none for an absent or empty message.
     fn named_at(&self, kind: NameKind, gmd: String, at: At) -> Option<Named> {
@@ -557,14 +571,12 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             .get(usize::try_from(message).ok()?)
             .filter(|name| !name.as_bytes().is_empty())?
             .clone();
-        let description = if kind == NameKind::Item {
-            self.gmd(ITEM_INFO)
-                .and_then(|info| info.messages.get(usize::try_from(message).ok()?).cloned())
+        let (description, description_japanese, description_english) = if kind == NameKind::Item {
+            self.description_at(ITEM_INFO, message, true)
         } else if gmd == ACHIEVEMENT_NAMES {
-            self.gmd(ACHIEVEMENT_INFO)
-                .and_then(|info| info.messages.get(usize::try_from(message).ok()?).cloned())
+            self.description_at(ACHIEVEMENT_INFO, message, true)
         } else {
-            None
+            (None, None, None)
         };
         let (japanese, english) = self
             .translation
@@ -583,6 +595,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             document: None,
             key,
             description,
+            description_japanese,
+            description_english,
             japanese,
             english,
         })
@@ -604,6 +618,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             document: Some(file.document),
             key: None,
             description: None,
+            description_japanese: None,
+            description_english: None,
             japanese: None,
             english: None,
         })
@@ -637,6 +653,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             // alone.
             NameKind::Message
             | NameKind::Command
+            | NameKind::Translation
             | NameKind::Enum
             | NameKind::Flags
             | NameKind::Resource => {

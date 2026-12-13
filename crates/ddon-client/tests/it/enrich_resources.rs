@@ -75,6 +75,8 @@ fn resource(class: &str, path: &str, document: &str) -> Named {
         document: Some(document.to_owned()),
         key: None,
         description: None,
+        description_japanese: None,
+        description_english: None,
         japanese: None,
         english: None,
     }

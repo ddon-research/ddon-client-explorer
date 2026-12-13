@@ -153,6 +153,11 @@
           "const": "command",
           "description": "A skill's command text, beside its name: the same message of the skill's command\nmessage file (`normal_skill_command_<job>.gmd`, `custom_skill_command_<job>.gmd`).",
           "type": "string"
+        },
+        {
+          "const": "translation",
+          "description": "A translation of a message list's entries (`rGUIMessage`), carrying Japanese and English\ntext beside the messages.",
+          "type": "string"
         }
       ]
     },
@@ -177,6 +182,20 @@
             }
           ],
           "description": "The description beside the name: an item's message of [`ITEM_INFO`]."
+        },
+        "description_english": {
+          "description": "The translation's English text of the description.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description_japanese": {
+          "description": "The translation's Japanese text of the description.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "document": {
           "description": "The resource's document ([`ResourceFile::document`]).",

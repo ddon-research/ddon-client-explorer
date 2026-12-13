@@ -10,8 +10,11 @@
 //! | a stage number's area | `<key>_area_name` | the area's name, beside the stage number |
 //! | a `cResPath` | `<key>_path` | the resource's path |
 //!
-//! A name with a description (an item's, an achievement's) also writes `<key>_description`, and
-//! one with a translation writes `<field>_japanese` and `<field>_english` after its own field.
+//! A name with a description (an item's, an achievement's, a skill's) also writes
+//! `<key>_description`, and one with a translation writes `<field>_japanese` and
+//! `<field>_english` after its own field (`<key>_description_japanese` and
+//! `<key>_description_english` after `<key>_description`, and `<key>_japanese` / `<key>_english`
+//! beside a direct message list).
 
 use super::{NameKind, Named};
 use crate::Text;
@@ -39,6 +42,7 @@ const fn suffix(kind: NameKind) -> (&'static str, Shape) {
         NameKind::StageArea => ("area_name", Shape::One),
         NameKind::Resource => ("path", Shape::One),
         NameKind::Command => ("command", Shape::One),
+        NameKind::Translation => ("", Shape::One),
     }
 }
 
@@ -68,6 +72,16 @@ impl Inline for Named {
     }
 
     fn fields(&self, key: &str) -> Vec<(String, Value)> {
+        if self.kind == NameKind::Translation {
+            let mut fields = Vec::new();
+            if let Some(japanese) = &self.japanese {
+                fields.push((format!("{key}_japanese"), Value::from(japanese.as_str())));
+            }
+            if let Some(english) = &self.english {
+                fields.push((format!("{key}_english"), Value::from(english.as_str())));
+            }
+            return fields;
+        }
         let (suffix, shape) = suffix(self.kind);
         let field = format!("{key}_{suffix}");
         let name = match (shape, &self.name) {
@@ -77,14 +91,27 @@ impl Inline for Named {
             (_, name) => value(name),
         };
         let mut fields = vec![(field.clone(), name)];
-        if let Some(description) = &self.description {
-            fields.push((format!("{key}_description"), value(description)));
-        }
         if let Some(japanese) = &self.japanese {
             fields.push((format!("{field}_japanese"), Value::from(japanese.as_str())));
         }
         if let Some(english) = &self.english {
             fields.push((format!("{field}_english"), Value::from(english.as_str())));
+        }
+        if let Some(description) = &self.description {
+            let desc_field = format!("{key}_description");
+            fields.push((desc_field.clone(), value(description)));
+            if let Some(japanese) = &self.description_japanese {
+                fields.push((
+                    format!("{desc_field}_japanese"),
+                    Value::from(japanese.as_str()),
+                ));
+            }
+            if let Some(english) = &self.description_english {
+                fields.push((
+                    format!("{desc_field}_english"),
+                    Value::from(english.as_str()),
+                ));
+            }
         }
         fields
     }

@@ -181,6 +181,11 @@ use tempfile::TempDir;
         "data_elems_0_enchant_element_type",
     ]
 )]
+#[case::wep_cate_res_tbl(
+    "character_edit_select/etc/wepCateResTbl.wcrt",
+    "wepCateResTbl.wcrt.json",
+    &["category"]
+)]
 fn enum_and_flag_rules_enrich_real_files(
     #[case] relative: &str,
     #[case] output_name: &str,
@@ -356,6 +361,29 @@ fn import_refuses_an_enriched_document_and_takes_the_plain_one(
         "stage_no_area_name",
     ]
 )]
+#[case::human_enemy_equip(
+    "game_common/param/hmem/equiplist.hmeq",
+    "equiplist.hmeq.json",
+    &[
+        "main_weapon_id_name",
+        "wear_top_id_name",
+    ]
+)]
+#[case::weapon_res_table(
+    "wep_res_table/etc/wepResTable.wrt",
+    "wepResTable.wrt.json",
+    &["mp_model_res_path"]
+)]
+#[case::wep_cate_res_table_paths(
+    "character_edit_select/etc/wepCateResTbl.wcrt",
+    "wepCateResTbl.wcrt.json",
+    &["category_name", "mp_eff_res_path"]
+)]
+#[case::character_edit_model_palette(
+    "character_edit_common/obj/pl/pl000000/edit/palette/pl/pl_hair.edt_mod_pal",
+    "pl_hair.edt_mod_pal.json",
+    &["path_path"]
+)]
 fn derived_cross_table_joins_enrich_real_files(
     #[case] relative: &str,
     #[case] output_name: &str,
@@ -377,6 +405,79 @@ fn derived_cross_table_joins_enrich_real_files(
         out.to_str().expect("UTF-8 out path"),
         "--enrich",
         rom.to_str().expect("UTF-8 rom path"),
+    ]);
+    assert!(result.is_ok(), "{result:?}\n{printed}");
+
+    let bytes = std::fs::read(out.join(output_name)).expect("exported JSON");
+    let document: Value = serde_json::from_slice(&bytes).expect("valid JSON");
+    let keys = keys(&document);
+    for field in fields {
+        assert!(keys.contains(*field), "expected `{field}` in {output_name}");
+    }
+}
+
+#[rstest]
+#[case::gui_message(
+    "ui/gui_cmn/ui/00_message/common/stage_list.gmd",
+    "stage_list.gmd.json",
+    &["messages_japanese", "messages_english"]
+)]
+#[case::msg_set(
+    "clankyoten/ui/00_message/pawn/clan/ppo005.mss",
+    "ppo005.mss.json",
+    &["gmd_index_text", "gmd_index_text_japanese", "gmd_index_text_english"]
+)]
+#[case::quest_text_data(
+    "quest/q00000001/ui/00_param/quest_text/q00000001_00.qtd",
+    "q00000001_00.qtd.json",
+    &["msg_gmd_idx_text", "msg_gmd_idx_text_japanese", "msg_gmd_idx_text_english"]
+)]
+#[case::item_list_descriptions(
+    "base/etc/itemlist.ipa",
+    "itemlist.ipa.json",
+    &[
+        "item_id_name_japanese",
+        "item_id_name_english",
+        "item_id_description_japanese",
+        "item_id_description_english",
+    ]
+)]
+fn translation_csv_enriches_real_files_inline(
+    #[case] relative: &str,
+    #[case] output_name: &str,
+    #[case] fields: &[&str],
+) {
+    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
+        eprintln!("conformance: enrich: unavailable (DDON_CLIENT_DIR names no folder)");
+        return;
+    };
+    let csv = [
+        rom.parent().map(|parent| parent.join("gmd.csv")),
+        rom.parent()
+            .and_then(|parent| parent.parent())
+            .map(|parent| parent.join("gmd.csv")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|path| path.is_file());
+    let Some(csv) = csv else {
+        eprintln!("conformance: enrich: unavailable (gmd.csv not beside DDON_CLIENT_DIR)");
+        return;
+    };
+    let input = rom.join(relative);
+    let root = TempDir::new().expect("temporary folder");
+    let out = root.path().join("out");
+    let (result, printed) = run_cli(&[
+        "export",
+        input.to_str().expect("UTF-8 input path"),
+        "--to",
+        "json",
+        "--out",
+        out.to_str().expect("UTF-8 out path"),
+        "--enrich",
+        rom.to_str().expect("UTF-8 rom path"),
+        "--translation",
+        csv.to_str().expect("UTF-8 csv path"),
     ]);
     assert!(result.is_ok(), "{result:?}\n{printed}");
 

@@ -513,4 +513,11 @@ pub(super) const ENUM_RULES: &[Rule] = &[
         "SCENARIO_STATUS_FLAG",
         Bits::Mask,
     ),
+    // `sEffectExt::getEpvResourceFromWeaponCategory` and `sSoundExt` look up `rWepCateResTbl` by `nWeapon::WEAPON_CATEGORY`.
+    enumerated(
+        "rWepCateResTbl",
+        "CWepCateResTbl",
+        "category",
+        "nWeapon::WEAPON_CATEGORY",
+    ),
 ];
