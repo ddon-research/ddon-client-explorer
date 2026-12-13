@@ -10,6 +10,9 @@ mod direct3d9;
 mod expression;
 mod program;
 mod signature;
+mod switch;
+mod vertex_wrap;
+mod wrapper;
 
 use super::{CBUFFER, Effect, Expression, FUNCTION, FunctionBody, Statement, ValueType, Variable};
 use crate::shader_package::key::States;
@@ -555,6 +558,7 @@ impl Effect {
         // a struct, semantics live on the struct's members rather than the return signature.
         let returns = names.effect.variable_type(&body.ret);
         let ret_semantic = if returns == "void"
+            || role == Role::Impl
             || (dialect == Dialect::Direct3D9 && role == Role::Entry && body.ret.ctype == 5)
         {
             String::new()
@@ -649,6 +653,12 @@ fn write_statement(
                     " = {}",
                     expression::write_initializer(initializer, names)?
                 );
+            } else if names.dialect == Dialect::Direct3D9
+                && local.ctype == 5
+                && (local.type_info >> 20) <= 1
+                && local.attr & (0x400 | 0x800 | 0x2) == 0
+            {
+                let _ = write!(text, " = ({})0", names.effect.variable_type(local));
             }
             text.push_str(";\n");
         }
@@ -664,11 +674,7 @@ fn write_statement(
         Statement::Discard => text.push_str("discard;\n"),
         Statement::Return(None) => text.push_str("return;\n"),
         Statement::Return(Some(value)) => {
-            let _ = writeln!(
-                text,
-                "return {};",
-                expression::write_initializer(value, names)?
-            );
+            let _ = writeln!(text, "return {};", expression::write_return(value, names)?);
         }
         Statement::Empty => text.push_str(";\n"),
         control => write_control(text, control, names, depth)?,
@@ -752,18 +758,32 @@ fn write_control(
             attribute: attr,
             selector,
             body,
-        } => {
-            let _ = writeln!(
-                text,
-                "{}switch ({})",
-                attribute(attr.kind, attr.count),
-                expression_text(selector, names)?
-            );
-            write_body(text, body, names, depth)?;
-        }
+        } => write_switch(text, *attr, selector, body, names, depth)?,
         _ => {}
     }
     Ok(())
+}
+
+fn write_switch(
+    text: &mut String,
+    attr: super::Attribute,
+    selector: &Expression,
+    body: &Statement,
+    names: &Names<'_>,
+    depth: usize,
+) -> Result<(), Error> {
+    if names.dialect == Dialect::Direct3D9
+        && let Some(branches) = switch::lower_switch(body)
+    {
+        return switch::write_lowered_switch(text, selector, &branches, names, depth);
+    }
+    let _ = writeln!(
+        text,
+        "{}switch ({})",
+        attribute(attr.kind, attr.count),
+        expression_text(selector, names)?
+    );
+    write_body(text, body, names, depth)
 }
 
 /// A `for`'s initializers or iterators, joined by commas, each without its `;`.

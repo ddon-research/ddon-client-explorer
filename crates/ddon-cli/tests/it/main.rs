@@ -55,6 +55,7 @@ mod savedata;
 mod shader_programs;
 mod shader_reach;
 mod shader_source;
+mod shader_specialize;
 mod sounds;
 mod stage_deps;
 mod stage_events;

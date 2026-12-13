@@ -13,6 +13,7 @@ use super::{
     Dialect, FunctionSource, Global, Role,
     direct3d9::{self, SemanticPool, SemanticRole, write_struct},
     text_of,
+    wrapper::{self, EntryWrap},
 };
 use crate::Error;
 use crate::shader::{
@@ -209,9 +210,14 @@ impl ProgramWriter<'_> {
                 SemanticRole::General,
             ),
         };
+        let wrap = match self.bodies.get(&entry) {
+            Some(Ok(body)) => EntryWrap::detect(stage, body, &self.structs),
+            _ => EntryWrap::None,
+        };
         let mut in_pool = SemanticPool::new(in_role);
         let mut out_pool = SemanticPool::new(out_role);
-        let entry_struct_sources = self.render_entry_structs(entry, &mut in_pool, &mut out_pool);
+        let entry_struct_sources =
+            self.render_entry_structs(entry, &mut in_pool, &mut out_pool, wrap);
 
         let mut order = Vec::new();
         self.visit(
@@ -223,6 +229,7 @@ impl ProgramWriter<'_> {
             stage,
             &mut in_pool,
             &mut out_pool,
+            wrap,
         )?;
         let mut globals = Vec::new();
         let mut bodies = String::new();
@@ -236,6 +243,21 @@ impl ProgramWriter<'_> {
             bodies.push_str(&source.text);
             bodies.push('\n');
             unresolved.extend(source.unresolved.iter().cloned());
+        }
+        if wrap.is_wrapped()
+            && let Some(Ok(body)) = self.bodies.get(&entry)
+        {
+            wrapper::emit_entry_wrapper(
+                &mut bodies,
+                self.effect,
+                entry,
+                body,
+                &self.bodies,
+                &self.structs,
+                &order,
+                &mut in_pool,
+                wrap,
+            )?;
         }
         let globals = direct3d9::in_declaration_order(globals);
         let structures = self.reachable_structures(&order, &entry_struct_sources, other_role);
@@ -260,6 +282,7 @@ impl ProgramWriter<'_> {
         entry: usize,
         in_pool: &mut SemanticPool,
         out_pool: &mut SemanticPool,
+        wrap: EntryWrap,
     ) -> BTreeMap<usize, String> {
         let mut rendered = BTreeMap::new();
         let Some(Ok(body)) = self.bodies.get(&entry) else {
@@ -282,21 +305,14 @@ impl ProgramWriter<'_> {
             }
         }
         for slot in in_slots {
-            if out_slots.contains(&slot) || rendered.contains_key(&slot) {
+            if (out_slots.contains(&slot) && !wrap.wraps_vertex_output())
+                || rendered.contains_key(&slot)
+            {
                 continue;
             }
             if let Some(members) = self.structs.get(&slot) {
-                rendered.insert(
-                    slot,
-                    write_struct(
-                        self.effect,
-                        slot,
-                        members,
-                        Dialect::Direct3D9,
-                        Some(in_pool),
-                        &self.structs,
-                    ),
-                );
+                let text = self.render_entry_in_struct(slot, members, in_pool, wrap);
+                rendered.insert(slot, text);
             }
         }
         for slot in out_slots {
@@ -304,20 +320,76 @@ impl ProgramWriter<'_> {
                 continue;
             }
             if let Some(members) = self.structs.get(&slot) {
-                rendered.insert(
-                    slot,
-                    write_struct(
-                        self.effect,
-                        slot,
-                        members,
-                        Dialect::Direct3D9,
-                        Some(out_pool),
-                        &self.structs,
-                    ),
-                );
+                let text = self.render_entry_out_struct(slot, members, out_pool, wrap);
+                rendered.insert(slot, text);
             }
         }
         rendered
+    }
+
+    fn render_entry_in_struct(
+        &self,
+        slot: usize,
+        members: &[Variable],
+        in_pool: &mut SemanticPool,
+        wrap: EntryWrap,
+    ) -> String {
+        match wrap {
+            EntryWrap::PixelVpos => wrapper::write_inner_pixel_struct(
+                self.effect,
+                slot,
+                members,
+                in_pool,
+                &self.structs,
+            ),
+            EntryWrap::Vertex {
+                pack_inputs: true, ..
+            } if wrapper::has_wide_scalar_array(members) => {
+                wrapper::write_packed_vertex_input_struct(
+                    self.effect,
+                    slot,
+                    members,
+                    in_pool,
+                    &self.structs,
+                )
+            }
+            _ => write_struct(
+                self.effect,
+                slot,
+                members,
+                Dialect::Direct3D9,
+                Some(in_pool),
+                &self.structs,
+            ),
+        }
+    }
+
+    fn render_entry_out_struct(
+        &self,
+        slot: usize,
+        members: &[Variable],
+        out_pool: &mut SemanticPool,
+        wrap: EntryWrap,
+    ) -> String {
+        if wrap.wraps_vertex_output() {
+            write_struct(
+                self.effect,
+                slot,
+                members,
+                Dialect::Tree,
+                None,
+                &self.structs,
+            )
+        } else {
+            write_struct(
+                self.effect,
+                slot,
+                members,
+                Dialect::Direct3D9,
+                Some(out_pool),
+                &self.structs,
+            )
+        }
     }
 
     /// Direct3D 9 declarations of every structure reachable from `order`'s functions and
@@ -506,6 +578,7 @@ impl ProgramWriter<'_> {
         stage: Option<Stage>,
         in_pool: &mut SemanticPool,
         out_pool: &mut SemanticPool,
+        wrap: EntryWrap,
     ) -> Result<(), Error> {
         if depth > MAX_DEPTH {
             return Err(CALL_CYCLE);
@@ -518,7 +591,7 @@ impl ProgramWriter<'_> {
             Some(Err(error)) => return Err(error.clone()),
             None => return Err(NOT_A_FUNCTION),
         };
-        let source = if depth == 0 {
+        let source = if depth == 0 && !wrap.is_wrapped() {
             self.effect.function_source_with(
                 index,
                 body,
@@ -530,6 +603,19 @@ impl ProgramWriter<'_> {
                 Some(in_pool),
                 Some(out_pool),
             )?
+        } else if depth == 0 {
+            let inner = self.effect.function_source_with(
+                index,
+                body,
+                &self.structs,
+                Dialect::Direct3D9,
+                Some(states),
+                Role::Impl,
+                stage,
+                None,
+                None,
+            )?;
+            wrapper::into_impl(inner, &self.effect.name_of(index))
         } else {
             self.effect.function_source_with(
                 index,
@@ -553,6 +639,7 @@ impl ProgramWriter<'_> {
                 stage,
                 in_pool,
                 out_pool,
+                wrap,
             )?;
         }
         order.push((index, source));

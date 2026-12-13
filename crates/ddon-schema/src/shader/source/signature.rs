@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Role {
     Entry,
+    Impl,
     Function,
 }
 
@@ -48,6 +49,7 @@ pub(super) fn argument_semantic(
         (Dialect::Direct3D9, Role::Entry, Some(pool)) => {
             semantic_with_pool(argument, pool, structs)
         }
+        (_, Role::Impl, _) => String::new(),
         _ => semantic(argument, dialect),
     }
 }

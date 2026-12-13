@@ -270,6 +270,34 @@ pub(super) fn write_initializer(
     }
 }
 
+/// A `return` expression: in Direct3D 9, a brace-list literal for a scalar, vector or matrix
+/// return type is written as a type constructor (`float4(...)`) rather than `{...}`.
+pub(super) fn write_return(expression: &Expression, names: &Names<'_>) -> Result<String, Error> {
+    if names.dialect == Dialect::Tree {
+        return write_initializer(expression, names);
+    }
+    let values = evaluate(expression, names)?;
+    let ret = &names.body.ret;
+    let numeric_ret = matches!(ret.ctype, 2..=4) && (ret.type_info >> 20) <= 1;
+    match values.as_slice() {
+        [] => Err(names.refused("an initializer leaves no value".to_owned())),
+        [value] => {
+            if numeric_ret && value.text.starts_with('{') && value.text.ends_with('}') {
+                let inner = &value.text[1..value.text.len() - 1];
+                Ok(format!("{}({inner})", names.effect.variable_type(ret)))
+            } else {
+                Ok(value.text.clone())
+            }
+        }
+        values if numeric_ret => Ok(format!(
+            "{}({})",
+            names.effect.variable_type(ret),
+            joined(values)
+        )),
+        values => Ok(format!("{{{}}}", joined(values))),
+    }
+}
+
 /// The `count` operands on top of the stack, in order.
 fn pop(stack: &mut Vec<Operand>, count: u16, names: &Names<'_>) -> Result<Vec<Operand>, Error> {
     let count = usize::from(count);
@@ -330,7 +358,14 @@ fn step(sequence: Sequence, stack: &mut Vec<Operand>, names: &Names<'_>) -> Resu
         }
         Sequence::Construct { arguments, value } => {
             let operands = pop(stack, arguments, names)?;
-            Operand::atom(format!("{}({})", value_type_name(value), joined(&operands)))
+            if names.dialect == Dialect::Direct3D9
+                && operands.len() == 1
+                && matches!(value.class, 3 | 4)
+            {
+                cast(&value_type_name(value), &operands[0])
+            } else {
+                Operand::atom(format!("{}({})", value_type_name(value), joined(&operands)))
+            }
         }
         Sequence::Member { member, hstruct } => {
             let [object] = single(pop(stack, 1, names)?, names)?;
@@ -460,9 +495,14 @@ fn texture_call(
     let suffix = texture.dimension.suffix();
     let sampler = names.combined_sampler(&sampler.text, texture);
     let uv = coordinates.at(3, false);
+    let offset_mask = match texture.dimension {
+        Dimension::One => ".x",
+        Dimension::Two => ".xy",
+        Dimension::Three | Dimension::Cube => ".xyz",
+    };
     let offset = |offset: &Operand| {
         format!(
-            "{} + {} * {}.xy",
+            "{} + {} * {}{offset_mask}",
             coordinates.at(13, false),
             offset.at(14, false),
             names.inverse_size(texture)

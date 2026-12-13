@@ -6,6 +6,8 @@
 //! entry and row-major packing, and with a package matches each against the package's
 //! programs, on whole bytes and on instructions alone.
 
+mod specialize;
+
 use super::disasm::{Compiled, Disassembler};
 use super::{programs_of, read_package};
 use crate::Failure;
@@ -13,12 +15,11 @@ use crate::inputs;
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::shader::{Dialect, PassStage, Shader};
-use ddon_client::shader_package::hlsl::{self, Comparison};
+use ddon_client::shader::{Dialect, Effect, PassStage, ProgramWriter, Shader, Stage};
 use ddon_client::shader_package::key::States;
-use ddon_client::shader_package::program::Listed;
 use ddon_client::shader_package::{Package, ShaderPackage};
 use rayon::prelude::*;
+use specialize::{EffectSpecializer, PackageIndex, specialize_program};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::io::Write;
@@ -113,7 +114,11 @@ pub(super) struct ProgramsArgs {
 struct Written {
     file: String,
     entry: String,
+    entry_index: usize,
+    stage: Stage,
     target: &'static str,
+    functions: Vec<usize>,
+    text: String,
 }
 
 /// What compiling a written program and matching it against the package gave.
@@ -192,7 +197,11 @@ pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<
                 written.push(Written {
                     file,
                     entry: name,
+                    entry_index: entry,
+                    stage,
                     target: stage.target(),
+                    functions: program.functions,
+                    text: program.text,
                 });
             }
             Err(error) => refusals.push(format!("{file} ({name}): {error}")),
@@ -214,13 +223,16 @@ pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<
     if args.fxc.is_none() && package.is_none() {
         return Ok(());
     }
-    compile(args, &written, package.as_ref(), out)
+    compile(args, effect, &writer, &written, package.as_ref(), out)
 }
 
 /// Compiles each written program with the `fxc` `--fxc` names or the one on PATH, matches
-/// it against `package`'s programs when there is one, and reports.
+/// it against `package`'s programs when there is one (trying draw-state and slot
+/// specializations for unmatched or `X4579` programs), and reports.
 fn compile(
     args: &ProgramsArgs,
+    effect: &Effect,
+    writer: &ProgramWriter<'_>,
     written: &[Written],
     package: Option<&ShaderPackage>,
     out: &mut impl Write,
@@ -232,7 +244,8 @@ fn compile(
     }
     let programs = package.map(programs_of).transpose()?;
     let listed = programs.map_or_default(Package::listed);
-    let outcomes: Vec<Outcome> = written
+    let pkg_index = programs.map(|_| PackageIndex::build(&listed));
+    let initial: Vec<Outcome> = written
         .par_iter()
         .map(|program| {
             match fxc.compile_entry(
@@ -241,33 +254,67 @@ fn compile(
                 &program.entry,
                 args.log.as_deref(),
             ) {
-                Compiled::Bytes(compiled) if programs.is_some() => matched(&listed, &compiled),
-                Compiled::Bytes(_) => Outcome::Compiled,
+                Compiled::Bytes(compiled) => match &pkg_index {
+                    Some(index) => index.match_compiled(&compiled),
+                    None => Outcome::Compiled,
+                },
                 Compiled::Failed(error) | Compiled::Unavailable(error) => Outcome::Failed(error),
             }
         })
         .collect();
-    report(args, written, &outcomes, listed.len(), out)
-}
 
-/// The package's program `compiled` is: the first whose bytes it is, else the first whose
-/// instructions it has.
-fn matched(listed: &[Listed<'_>], compiled: &[u8]) -> Outcome {
-    if let Some(same) = listed.iter().find(|listed| listed.program.code == compiled) {
-        return Outcome::ByteIdentical(same.index);
-    }
-    listed
-        .iter()
-        .filter(|listed| listed.program.code.first_chunk::<4>() == compiled.first_chunk::<4>())
-        .find(|listed| {
-            matches!(
-                hlsl::compare(&listed.program.code, compiled),
-                Ok(Comparison::InstructionIdentical | Comparison::ByteIdentical)
-            )
-        })
-        .map_or(Outcome::Unmatched, |same| {
-            Outcome::InstructionIdentical(same.index)
-        })
+    let needs_specialize = initial.iter().any(|o| {
+        matches!(o, Outcome::Unmatched)
+            || matches!(o, Outcome::Failed(err) if err.contains("X4579"))
+    });
+    let outcomes: Vec<Outcome> = if needs_specialize {
+        let specializer = EffectSpecializer::new(effect);
+        let results: Vec<(Outcome, Option<String>)> = written
+            .par_iter()
+            .zip(initial)
+            .map(|(program, outcome)| {
+                let try_spec = matches!(outcome, Outcome::Unmatched)
+                    || matches!(&outcome, Outcome::Failed(err) if err.contains("X4579"));
+                if !try_spec {
+                    return (outcome, None);
+                }
+                let variants = specializer.variants(
+                    writer,
+                    program.entry_index,
+                    program.stage,
+                    &program.functions,
+                    &program.text,
+                );
+                specialize_program(
+                    &fxc,
+                    pkg_index.as_ref(),
+                    program.target,
+                    &program.entry,
+                    outcome,
+                    &variants,
+                )
+            })
+            .collect();
+        let mut final_outcomes = Vec::with_capacity(results.len());
+        for (program, (outcome, text)) in written.iter().zip(results) {
+            if let Some(specialized) = text {
+                let path = args.out.join(&program.file);
+                inputs::write(&path, specialized.as_bytes())
+                    .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))?;
+                if let Some(dir) = &args.log {
+                    let err_log = dir.join(format!("{}.err", program.file));
+                    if err_log.exists() {
+                        let _ = std::fs::remove_file(err_log);
+                    }
+                }
+            }
+            final_outcomes.push(outcome);
+        }
+        final_outcomes
+    } else {
+        initial
+    };
+    report(args, written, &outcomes, listed.len(), out)
 }
 
 /// Writes `compiled.tsv` and prints the counts and the first errors grouped by cause.

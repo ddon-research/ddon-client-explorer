@@ -90,6 +90,19 @@ impl Disassembler {
         self.compile_entry(source, target, "main", log_dir)
     }
 
+    /// Compiles HLSL `text` in memory (via a scratch directory) for `target` with `entry`.
+    pub(super) fn compile_text(&self, text: &str, target: &str, entry: &str) -> Compiled {
+        let scratch = match tempfile::tempdir() {
+            Ok(dir) => dir,
+            Err(error) => return Compiled::Failed(format!("scratch directory: {error}")),
+        };
+        let source = scratch.path().join("shader.hlsl");
+        if let Err(error) = std::fs::write(&source, text.as_bytes()) {
+            return Compiled::Failed(format!("{}: {error}", source.display()));
+        }
+        self.compile_entry(&source, target, entry, None)
+    }
+
     /// Compiles the HLSL at `source` for `target` with its entry point `entry` and row-major
     /// packing, writing any failure log under `log_dir` when given.
     pub(super) fn compile_entry(

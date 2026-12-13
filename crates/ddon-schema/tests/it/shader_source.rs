@@ -732,7 +732,7 @@ fn program_for_stage_lowers_pixel_semantics_without_collisions() {
         .program_for_stage(7, Stage::Pixel, &states)
         .expect("PS writes");
     assert!(
-        ps_prog.text.contains("float4 svposition : VPOS;"),
+        ps_prog.text.contains("float2 svposition : VPOS;"),
         "{}",
         ps_prog.text
     );
@@ -759,11 +759,11 @@ fn program_for_stage_lowers_pixel_semantics_without_collisions() {
         "{}",
         ps_prog.text
     );
-    // Struct return omits redundant semantic on signature; MRT members hold COLOR/COLOR1.
+    // Pixel VPOS entry wraps float4 VPOS inputs into float2 : VPOS and keeps MRT semantics.
     assert!(
         ps_prog
             .text
-            .contains("MRT_OUT PS_Main(STAGE_IO io, float4 pos_arg : VPOS)\n"),
+            .contains("MRT_OUT PS_Main(__VPOS_STAGE_IO __in_io, float2 __vpos_pos_arg : VPOS)\n"),
         "{}",
         ps_prog.text
     );
@@ -782,9 +782,9 @@ fn program_for_stage_lowers_pixel_semantics_without_collisions() {
         .program_for_stage(8, Stage::Pixel, &states)
         .expect("PS bare writes");
     assert!(
-        ps_bare_prog
-            .text
-            .contains("float4 PS_Bare(float4 svpos : VPOS, float4 spos : TEXCOORD) : COLOR\n"),
+        ps_bare_prog.text.contains(
+            "float4 PS_Bare(float2 __vpos_svpos : VPOS, float4 spos : TEXCOORD) : COLOR\n"
+        ),
         "{}",
         ps_bare_prog.text
     );
