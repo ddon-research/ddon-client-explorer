@@ -209,6 +209,17 @@ A restart of Antigravity kills every subagent and every background command this 
 
 ## A spec's end (C1)
 
+**Mandatory default end-of-spec gate for every spec (enforced by `.agents/scripts/agy_hook_bridge.py`):**
+
+Before closing `spec.md` (`Status: Closed`) or clearing `.specify/active-specs.json`, execute and record:
+1. Write `specs/NNN-*/research/retrospective.md` covering completed scope, spend/efficiency metrics, bottlenecks, and concrete follow-ups.
+2. Revalidate, check, and improve all five engineering pillars at spec end at the latest:
+   - **Docs:** audit feature/how-to/reference pages against code, run `cargo xtask site --write --data-docs D:\ddon-data-s2\docs` + `zensical build --strict --clean`, and polish with `ddon-editor`.
+   - **Tests:** close black-box unit (`crates/*/tests/it/`) and conformance (`tests/conformance/`) gaps, check delta/full `cargo xtask check` + `cargo xtask doc` + `cargo xtask conformance`.
+   - **Performance:** profile hot paths touched by the spec, remove accidental O(N²) or redundant I/O, and clean stale target/worktree artifacts.
+   - **Tools (`xtask`):** verify and improve workspace automation, delta checks, schemas, and `cargo xtask` developer workflows.
+   - **Harness & Hooks (`.agents/`):** audit `agy_hook_bridge.py`, `agy_telemetry.py`, skills, rules, and templates; apply improvements before closing `spec.md`.
+
 Run `cargo xtask ci --docs` on integration, and fix what the documentation steps find before the spec's review (029 D11). Run `cargo xtask / agy_telemetry.py flakes` there too: each test it names failed and then passed on the same tree or train commit, and becomes a backlog item or a `research/test-flake-*.md` row (035 CLOSE-REST-3, N4).
 
 **The export at a spec's end, and after major progress** (the user, 2026-10-30): export the spec's last golden with `cargo xtask export --golden golden/<spec>-tNNN --publish D:/ddon-data-s2` (031 plan-EXPORT-PUBLISH-1, `docs/how-to/export-the-recompilation-project.md`): it builds the CLI from the tag, checks the ELF's hash, exports into a staging tree, verifies the five routes with the canary load, prints the published diff and commits in the data repository. Then push it there yourself (`git -C D:/ddon-data-s2 push -q origin main`, after `%G?` reads `G`). That folder is a git repository, so its history keeps the earlier exports: keep no copies beside it. Between spec ends, do the same at a landing whenever the progress block's rendered methods have grown by 1,000 or more since the last export: the golden named in the folder's `export.json`.

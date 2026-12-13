@@ -193,7 +193,7 @@ every agent; `CLAUDE.md` imports this file.
 
 ## Agent workflow & Spec Kit
 
-- **Spec Kit:** multi-session features and extensions use GitHub Spec Kit under `specs/NNN-*/` (`spec.md`, `plan.md`, `tasks.md` using `.specify/templates/`, governed by `.agents/rules/speckit.md`). Never commit game files, extracted dumps, binaries, or scratch `.rs` files under `specs/`.
+- **Spec Kit:** multi-session features and extensions use GitHub Spec Kit under `specs/NNN-*/` (`spec.md`, `plan.md`, `tasks.md` using `.specify/templates/`, governed by `.agents/rules/speckit.md`). Never commit game files, extracted dumps, binaries, or scratch `.rs` files under `specs/`. Every spec defaults to ending with `specs/NNN-*/research/retrospective.md` plus a full revalidation and improvement pass across docs, tests, performance, `xtask` tools, and `.agents/` harness/hooks (enforced by `.agents/scripts/agy_hook_bridge.py`).
 - **Standalone tooling:** `.agents/hooks.json`, `.agents/scripts/agy_hook_bridge.py`, `.agents/scripts/agy_telemetry.py` (scoped dynamically to local `specs/NNN-*/`), roles (`.agents/agents/`), scoped rules (`.agents/rules/`), and skills (`.agents/skills/`) run fully self-contained in this repository. Never read from or write to `C:/ddon-dwarf-reconstructor-rust` (`agy_hook_bridge.py` refuses it).
 - **Read-only IDA lookups:** only `*-ida` role variants use IDA's MCP server; before calling `open_database`, create a private copy via `bash .agents/tools/ida/private_copy.sh <name>` and open only `target/ida/<name>/DDOORBIS.elf.i64`, never the user's GUI database.
 

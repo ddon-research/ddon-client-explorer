@@ -19,7 +19,8 @@ AGY_REMOTES_PATH = ORCH_STATE_DIR / "agy-remotes.json"
 AUTONOMOUS_STATE_PATH = ORCH_STATE_DIR / "autonomous-037.json"
 
 PKG_ID_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)+)\b")
-SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
+SPEC_CLOSED_STATUS_RE = re.compile(r"(?im)^\s*\*{0,2}status\*{0,2}\s*:\s*closed\b")
+SPEC_RETRO_KEYWORDS = ("retrospective", "docs", "tests", "performance", "tools", "harness")
 
 PROTECTED_COORDINATOR_FILES = (
     "/agents.md",
@@ -535,6 +536,71 @@ def handle_pre_run_command(data: dict) -> None:
     record_session_event("heartbeat", data)
 
 
+def _incoming_text(tool_name: str, args: dict) -> str:
+    if tool_name == "write_file":
+        return str(args.get("Content") or "")
+    parts = [str(args.get("Replacement") or "")]
+    for item in args.get("Edits") or []:
+        if isinstance(item, dict):
+            parts.append(str(item.get("Replacement") or ""))
+    return "\n".join(parts)
+
+
+def _check_spec_root_md(path: str, cwd: str, filename: str, tool_name: str, args: dict) -> str | None:
+    if filename not in SPEC_KIT_ALLOWED_ROOT_FILES:
+        return (
+            f"Spec Kit standard: '{filename}' is not a valid spec root file under specs/NNN-*/. "
+            "Use standard Spec Kit root files (spec.md, plan.md, tasks.md, research.md, data-model.md, quickstart.md, roadmap.md) "
+            "or place notes under research/, contracts/, or checklists/."
+        )
+    incoming = _incoming_text(tool_name, args)
+    if tool_name == "write_file":
+        if filename == "spec.md":
+            required = ("## User Scenarios & Testing", "## Requirements", "## Success Criteria")
+            missing = [h for h in required if h not in incoming]
+            if missing:
+                return (
+                    "Spec Kit standard: spec.md is missing mandatory section(s): "
+                    + ", ".join(missing)
+                    + ". Follow .specify/templates/spec-template.md."
+                )
+        elif filename == "plan.md":
+            required = (
+                "## Summary",
+                "## Technical Context",
+                "## Constitution Check",
+                "## Project Structure",
+            )
+            missing = [h for h in required if h not in incoming]
+            if missing:
+                return (
+                    "Spec Kit standard: plan.md is missing mandatory section(s): "
+                    + ", ".join(missing)
+                    + ". Follow .specify/templates/plan-template.md."
+                )
+        elif filename == "tasks.md":
+            low = incoming.lower()
+            missing_kw = [kw for kw in SPEC_RETRO_KEYWORDS if kw not in low]
+            if "## Backlog" not in incoming or missing_kw:
+                missing_parts = (["## Backlog"] if "## Backlog" not in incoming else []) + missing_kw
+                return (
+                    "Spec Kit standard: tasks.md is missing mandatory backlog/end-of-spec revalidation item(s): "
+                    + ", ".join(missing_parts)
+                    + ". Every spec must include a final retrospective and docs/tests/performance/tools/harness revalidation task."
+                )
+    if filename == "spec.md" and SPEC_CLOSED_STATUS_RE.search(incoming):
+        spec_path = Path(path)
+        if not spec_path.is_absolute() and cwd:
+            spec_path = Path(cwd) / spec_path
+        retro_path = spec_path.parent / "research" / "retrospective.md"
+        if not retro_path.is_file():
+            return (
+                f"Spec close blocked: write {retro_path.as_posix()} and complete the end-of-spec "
+                "docs/tests/performance/tools/harness revalidation & improvement pass before closing spec.md."
+            )
+    return None
+
+
 def handle_pre_edit_write(data: dict) -> None:
     tool_call = data.get("toolCall") or {}
     tool_name = str(tool_call.get("name") or "")
@@ -563,41 +629,10 @@ def handle_pre_edit_write(data: dict) -> None:
 
     spec_match = SPEC_ROOT_MD_RE.search(norm)
     if spec_match:
-        filename = spec_match.group(1)
-        if filename not in SPEC_KIT_ALLOWED_ROOT_FILES:
-            deny(
-                f"Spec Kit standard: '{filename}' is not a valid spec root file under specs/NNN-*/. "
-                "Use standard Spec Kit root files (spec.md, plan.md, tasks.md, research.md, data-model.md, quickstart.md, roadmap.md) "
-                "or place notes under research/, contracts/, or checklists/."
-            )
+        err = _check_spec_root_md(path, cwd, spec_match.group(1), tool_name, args)
+        if err:
+            deny(err)
             return
-        if tool_name == "write_file":
-            content = str(args.get("Content") or "")
-            if filename == "spec.md":
-                required = ("## User Scenarios & Testing", "## Requirements", "## Success Criteria")
-                missing = [h for h in required if h not in content]
-                if missing:
-                    deny(
-                        "Spec Kit standard: spec.md is missing mandatory section(s): "
-                        + ", ".join(missing)
-                        + ". Follow .specify/templates/spec-template.md."
-                    )
-                    return
-            elif filename == "plan.md":
-                required = (
-                    "## Summary",
-                    "## Technical Context",
-                    "## Constitution Check",
-                    "## Project Structure",
-                )
-                missing = [h for h in required if h not in content]
-                if missing:
-                    deny(
-                        "Spec Kit standard: plan.md is missing mandatory section(s): "
-                        + ", ".join(missing)
-                        + ". Follow .specify/templates/plan-template.md."
-                    )
-                    return
 
     allow()
     record_session_event("heartbeat", data)

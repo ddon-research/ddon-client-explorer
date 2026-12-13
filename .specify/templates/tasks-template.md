@@ -147,16 +147,21 @@ Examples of foundational tasks (adjust based on your project):
 
 ---
 
-## Phase N: Polish & Cross-Cutting Concerns
+## Phase N: Polish, Retrospective & End-of-Spec Revalidation
 
-**Purpose**: Improvements that affect multiple user stories
+**Purpose**: Cross-cutting polish and mandatory end-of-spec retrospective & revalidation gate before closing `spec.md`
 
-- [ ] TXXX [P] Documentation updates in docs/
+- [ ] TXXX [P] Documentation updates in `docs/` (`xtask site` + `zensical build --strict --clean`)
 - [ ] TXXX Code cleanup and refactoring
-- [ ] TXXX Performance optimization across all stories
-- [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/
-- [ ] TXXX Security hardening
-- [ ] TXXX Run quickstart.md validation
+- [ ] TXXX Performance optimization and validation across all stories
+- [ ] TXXX [P] Additional unit and conformance tests in `tests/it/` and `tests/conformance/`
+- [ ] TXXX Write `specs/[###-feature-name]/research/retrospective.md` and run the mandatory end-of-spec revalidation, check, and improvement pass across **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)** before closing the spec (`RETRO-NNN`)
+
+---
+
+## Backlog
+
+- [ ] BNNNN [medium] RETRO-NNN (`specs/[###-feature-name]/tasks.md#phase-n`): write `research/retrospective.md` and revalidate, check, and improve docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.
 
 ---
 

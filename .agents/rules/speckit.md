@@ -7,4 +7,7 @@ Every feature specification or spec extension under `specs/NNN-*/` MUST follow G
    - `spec.md` (`.specify/templates/spec-template.md`): prioritized `## User Scenarios & Testing` (`US1`..`USn` with `P1`/`P2`/`P3`, independent tests, Given/When/Then scenarios), `### Edge Cases`, `## Requirements` (`FR-*`, `Key Entities`), and `## Success Criteria` (`SC-*`).
    - `plan.md` (`.specify/templates/plan-template.md`): `## Summary`, `## Technical Context`, `## Constitution Check`, `## Project Structure`, and wave dependencies.
    - `tasks.md` (`.specify/templates/tasks-template.md`): strict `- [ ] Tnnn [P?] [USn] ...` checklist items with exact file paths grouped by User Story, plus numbered `Bxxxx` backlog items under `## Backlog` before invoking workers.
-3. Read `.agents/skills/speckit-{specify,plan,tasks}/SKILL.md` before drafting or extending any spec, regardless of which workspace (`ddon-client-explorer` or `ddon-client-explorer`) is open.
+3. Read `.agents/skills/speckit-{specify,plan,tasks}/SKILL.md` before drafting or extending any spec in `ddon-client-explorer`.
+4. **Default End-of-Spec Retrospective & Revalidation Gate (mandatory on every spec):**
+   - Every spec's final phase in `plan.md` and `tasks.md` MUST include writing `specs/NNN-*/research/retrospective.md` and running a comprehensive revalidation, check, and improvement pass across **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)** at the end of the spec at the latest.
+   - `agy_hook_bridge.py` enforces this default automatically: creating `tasks.md` without the retrospective + 5-pillar revalidation gate, or closing `spec.md` (`Status: Closed`) without `specs/NNN-*/research/retrospective.md` on disk, is blocked.
