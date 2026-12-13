@@ -207,6 +207,12 @@ pub(super) const CLASS_RULES: &[Rule] = &[
     enumerated("rNpcLedgerList", "Item", "sex", "NpcSexType"),
     enumerated("rNpcLedgerList", "Item", "voice_type", "NpcVoiceType"),
     enumerated("rNpcLedgerList", "Item", "unit_type", "NpcUnitType"),
+    enumerated(
+        "rNpcLedgerList",
+        "InstitutionOpenData",
+        "kind",
+        "NpcFunctionType",
+    ),
     enumerated("rOmParam", "OmParam", "om_set_type", "OmLotSetType"),
     enumerated("rOmParam", "OmParam", "blink_type", "OmBlinkType"),
     enumerated(

@@ -30,26 +30,15 @@ Measured on 2026-12-13 comparing `D:\ddon-extractor` (`lib-api`, `lib-common`, `
 
 ## Missing Season 2 Classes (Zero Enrich Rules Today)
 
-- **Game/AI/Combat/Items:** `rAbilityList`, `rAIPawnAutoMotionTbl`, `rAIPawnAutoWordTbl`, `rAIPawnEmParam`, `rAIPawnOrderParam` / `rAIPawnOrderTbl`, `rAISensor`, `rAreaMasterRankData`, `rMagicChantParam`, `rMagicCommandWord`, `rWeaponOffset`, clan furniture layouts (`clankyoten` furniture tables).
-- **Navigation / Companion:** `rNavigationMesh` (`NavigationMeshType` on header), `rPartnerPawnTalk` (`PartnerPawnTalkType`).
-- **Derived Index / Level / Structural Metadata:** `rPlayerExpTable` (`Level`), `rCraftElementExp` (`Level`), `rCraftUpGradeExp` (`Level`), `rItemList` (`ItemIndex`), `rEmBaseInfoSv` (`EnemyNo`), `rStageList` (`StageId`), `rGUI` / `rTexture` (`PitchOrLinearSize`), `rArchive` (`PathCRC`, `TypeName`, `QualityName`).
+- **Game/AI/Combat/Items:** clan furniture layouts (`clankyoten` furniture tables; `CFurnitureLayout` already falls back to `CLAN_FURNITURE_LAYOUT_NAME`).
+- **Implemented in Wave 2a (`B2932`):** `rAbilityList`, `rAIPawnAutoMotionTbl`, `rAIPawnAutoWordTbl`, `rAIPawnEmParam`, `rAIPawnOrder`, `rAISensor`, `rAreaMasterRankData`, `rMagicChantParam`, `rWeaponOffset`, `rNavigationMesh` (`NavigationMeshType`), `rPartnerPawnTalk` (`PartnerPawnTalkType`).
+- **Implemented in Wave 2b (`B2933`):** `rPlayerExpTable` (`level`), `rCraftElementExp` (`level`), `rCraftUpGradeExp` (`level`), `rItemList` (`item_index`, `category2_name`, `sub_category_name`), `rEmBaseInfoSv` (`enemy_no`), `rStageList` (`stage_id`), `rOmParam` (`unit_type_name`), `rScheduler` (`resource_name`), `rNpcLedgerList` (`function_id_type`, `InstitutionOpenData.kind_name`), `rLayout` / `rQuestList` (`controls_key_door_mechanism`), `rTexture` (`pitch_or_linear_size`), `rReplaceWardGmdList` (`path_crc`, `type_`, `type_name`), `rArchiveListArray` (`path_crc`, `type_name`), `rMagicCommandWord` (`word_name` decoded from `[i32; 32]`).
+- **Verified Inapplicable / Excluded:**
+  - `rArchive` (`ResourceInfo.QualityName`): `.arc`/`.arcc`/`.arcs` are archive containers handled by `ddon-client::container`, not document resource classes exported by `export --enrich` (`rArchiveListArray` `.ala` has `ArchiveListNode` without a `quality` field, so only `path_crc` and `type_name` apply there).
+  - `rItemList` `EquipParam.FormType`: `EquipParamS8::value` already serializes as `FormValue::{S8, U8, S16, U16}` variant keys in the document schema.
 
 ## Partially Covered Classes (Missing Specific Fields)
 
-- **`rAIFSM` (only 5 of 21 `FSM*` node parameter types covered):** missing 16 node parameter classes from `ddon-extractor`:
-  - `FSMBaseParamCallMessage` (`MsgTypeName`, `QuestName`), `FSMBaseParamCallNpcMessage` (`QuestName`; absent from `02030004` `.fsm` files), `FSMOrderParamCallAnnounce` (`TypeName`, `QuestName`), `FSMOrderParamCallEvent` (`StageName`), `FSMOrderParamCallEventNpcId` (`NpcName`), `FSMOrderParamCheckLayoutFlag` (`QuestName`; Season 3-only, absent from `02030004`), `FSMOrderParamSetDispUnit` (`0x44cb6e91`, `QuestName`), `FSMOrderParamSetEnemySetEmInfo` (`EnemyName`), `FSMOrderParamSetLocationName` (`0x52393dfc`, `StageName`), `FSMOrderParamSetOpenDoor` (`QuestName`), `FSMUnitParamSetAction` (`ActionTypeName`), `FSMUnitParamSetChangeThink` (`ThinkType`), `FSMUnitParamSetEffect` (`ActType`), `FSMUnitParamSetNeck` (`TargetTypeName`), `FSMUnitParamSetWaypoint` (`TypeName`), and `FSMOrderParamSetLayout` remaining enum/flag fields.
-- **`rAIPawnSkillParamTbl`:** `InputInfoType`, `aiPawnSkillParamFlagType` (currently only `skill_ocd`).
-- **`rNpcLedgerList`:** `SexType`, `VoiceTypeName`, `UnitTypeName`, `FunctionIdType`, `NpcFunctionType`.
-- **`rItemList`:** `SubCategoryName`, `ItemCategoryName`, `EquipParam.FormType`.
-- **`rOmParam`:** `UnitTypeName`, `OmSetTypeName`, `BlinkTypeName`.
-- **`rEventParam`:** `OmList.LotTypeName`.
-- **`rLayout` / `rQuestList`:** `LayoutSetInfo.TypeName`, `LocationData.LocationType`, `SetInfoCoord` / `QuestSetInfoCoord` / `QuestSet` (`UnitIDType`, `OmIDType`), `SetInfoOmCtrl.ControlsKeyDoorMechanism`.
-- **`rFieldMapData`:** `FieldMapDataType`.
-- **`rStageMap` / `rStageInfo`:** `StageFlagType`.
-- **`rStageList`:** `StageInfoType` (`TypeName`), `StageId`.
-- **`rRoomWearParam`:** `RoomWearType`.
-- **`rPawnQuestTalk`:** `AIPawnPersonalityType`.
-- **`rShrinkBlowValue`:** `ObjCollisionBlowShrinkLevel`.
-- **`rWeaponResTable`:** `WeaponSexType`.
-- **`rScheduler`:** `SchedulerTrack.ResourceName`.
-- **`rReplaceWardGmdList`:** `PathCRC`, `Type`, `TypeName`.
+- **`rAIFSM`:** Wave 2a covered the 16 Season 2 `FSM*` node parameter classes (`FSMBaseParamCallMessage`, `FSMOrderParamCallAnnounce`, `FSMOrderParamCallEvent`, `FSMOrderParamCallEventNpcId`, `FSMOrderParamSetDispUnit`, `FSMOrderParamSetEnemySetEmInfo`, `FSMOrderParamSetLocationName`, `FSMOrderParamSetOpenDoor`, `FSMUnitParamSetAction`, `FSMUnitParamSetChangeThink`, `FSMUnitParamSetEffect`, `FSMUnitParamSetNeck`, `FSMUnitParamSetWaypoint`, `FSMOrderParamSetLayout`). `FSMBaseParamCallNpcMessage` and `FSMOrderParamCheckLayoutFlag` are absent from Season 2 `02030004` `.fsm` files.
+- **Wave 2a/2b covered fields:** `rAIPawnSkillParamTbl` (`InputInfoType`, `AIPawnSkillParamFlagType`), `rNpcLedgerList` (`SexType`, `VoiceTypeName`, `UnitTypeName`, `FunctionIdType`, `NpcFunctionType`), `rItemList` (`ItemIndex`, `Category2Name`, `SubCategoryName`), `rOmParam` (`UnitTypeName`, `OmSetTypeName`, `BlinkTypeName`), `rEventParam` (`OmList.LotTypeName`), `rLayout` / `rQuestList` (`LocationData.LocationType`, `SetInfoCoord` / `QuestSet`, `SetInfoOmCtrl.ControlsKeyDoorMechanism`), `rFieldMapData` (`FieldMapDataType`), `rStageMap` / `rStageInfo` (`StageFlagType`), `rStageList` (`StageInfoType`, `StageId`), `rRoomWearParam` (`RoomWearType`), `rPawnQuestTalk` (`AIPawnPersonalityType`), `rShrinkBlowValue` (`ObjCollisionBlowShrinkLevel`), `rWeaponResTable` (`WeaponSexType`), `rScheduler` (`Track.resource_name`), `rReplaceWardGmdList` (`path_crc`, `type_`, `type_name`).
+- **Remaining:** `rLayout` `LayoutSetInfo.TypeName`.

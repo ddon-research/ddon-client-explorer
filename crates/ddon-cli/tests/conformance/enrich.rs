@@ -542,7 +542,67 @@ fn import_refuses_an_enriched_document_and_takes_the_plain_one(
 #[case::item_list_skill_learn(
     "base/etc/itemlist.ipa",
     "itemlist.ipa.json",
-    &["param1_name", "param2_name"]
+    &["param1_name", "param2_name", "item_index", "category2_name", "sub_category_name"]
+)]
+#[case::player_exp_table(
+    "game_common/param/PlayerExpTable.exp",
+    "PlayerExpTable.exp.json",
+    &["level"]
+)]
+#[case::craft_element_exp(
+    "craft_common/craft/craft_element_exp.cee",
+    "craft_element_exp.cee.json",
+    &["level"]
+)]
+#[case::craft_upgrade_exp(
+    "craft_common/craft/craft_upgrade_exp.cuex",
+    "craft_upgrade_exp.cuex.json",
+    &["level"]
+)]
+#[case::em_base_info_sv_enemy_no(
+    "em_common/obj/em/emParams/emBaseInfo.ebi_sv",
+    "emBaseInfo.ebi_sv.json",
+    &["enemy_no"]
+)]
+#[case::stage_list_stage_id(
+    "base/scr/stage_list.slt",
+    "stage_list.slt.json",
+    &["stage_id"]
+)]
+#[case::om_param_unit_type(
+    "base/obj/om/pmparam.omp",
+    "pmparam.omp.json",
+    &["unit_type_name"]
+)]
+#[case::scheduler_resource_name(
+    "base/fade/white_in.sdl",
+    "white_in.sdl.json",
+    &["resource_name"]
+)]
+#[case::npc_ledger_institution(
+    "npc/npc_common/etc/npc/npc.nll",
+    "npc.nll.json",
+    &["function_id_type", "kind_name"]
+)]
+#[case::texture_pitch_or_linear_size(
+    "base/fade/NullWhite.tex",
+    "NullWhite.tex.json",
+    &["pitch_or_linear_size"]
+)]
+#[case::replace_ward_gmd_list(
+    "ui/gui_cmn/ui/00_param/same_letter_list.repgmdlist",
+    "same_letter_list.repgmdlist.json",
+    &["path_crc", "type_", "type_name"]
+)]
+#[case::archive_list_array(
+    "launcher/ala/ala_launcher/16.ala",
+    "16.ala.json",
+    &["path_crc", "type_name"]
+)]
+#[case::magic_command_word(
+    "job06/obj/pl/pl000000/param/chantcommand/magicword.mcw",
+    "magicword.mcw.json",
+    &["word_name"]
 )]
 fn derived_cross_table_joins_enrich_real_files(
     #[case] relative: &str,

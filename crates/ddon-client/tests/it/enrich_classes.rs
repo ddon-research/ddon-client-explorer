@@ -75,6 +75,7 @@ fn named_enum(kind: NameKind, enumeration: &str, name: &str) -> Named {
         description_english: None,
         japanese: None,
         english: None,
+        derived: None,
     }
 }
 
@@ -93,6 +94,7 @@ fn named_lookup(kind: NameKind, name: &str, gmd: String, message: u32) -> Named 
         description_english: None,
         japanese: None,
         english: None,
+        derived: None,
     }
 }
 

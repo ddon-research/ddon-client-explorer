@@ -299,6 +299,12 @@ pub(super) const ENUM_RULES: &[Rule] = &[
     ),
     // `cSetInfoOmCtrl::applyParam` converts `cLinkParam::mKind` to `nLayout::U_KIND` for `nLayout::createUniqueID`.
     enumerated("rLayout", "LinkParam", "kind", "nLayout::U_KIND"),
+    enumerated(
+        "rQuestList",
+        "cSetInfoOmCtrl::cLinkParam",
+        "mKind",
+        "nLayout::U_KIND",
+    ),
     // `cSetInfoOmBowlOfLife::applyParam` converts `mKind` to `nLayout::U_KIND` for `nLayout::createUniqueID`.
     enumerated("rLayout", "OmBowlOfLife", "kind", "nLayout::U_KIND"),
     // `cSetInfoOmOldDoor::applyParam` converts `mKind[0..3]` to `nLayout::U_KIND` for `nLayout::createUniqueID`.

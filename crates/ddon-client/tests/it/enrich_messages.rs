@@ -99,6 +99,7 @@ fn message(gmd: &str, index: u32, key: Option<&str>, name: &str) -> Named {
         description_english: None,
         japanese: None,
         english: None,
+        derived: None,
     }
 }
 
@@ -130,6 +131,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
         description_english: None,
         japanese: None,
         english: None,
+        derived: None,
     }
 }
 

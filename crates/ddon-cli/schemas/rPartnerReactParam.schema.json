@@ -56,6 +56,25 @@
       ],
       "type": "object"
     },
+    "DerivedValue": {
+      "anyOf": [
+        {
+          "description": "An integer value (1-based level, 0-based index, CRC, size, type id).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "A boolean flag derived from sibling fields.",
+          "type": "boolean"
+        },
+        {
+          "description": "A decoded string or DTI/enum name.",
+          "type": "string"
+        }
+      ],
+      "description": "A derived inline value attached to a record field."
+    },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -189,6 +208,11 @@
           "const": "translation",
           "description": "A translation of a message list's entries (`rGUIMessage`), carrying Japanese and English\ntext beside the messages.",
           "type": "string"
+        },
+        {
+          "const": "derived",
+          "description": "A value derived from record indices, sibling fields, DTI ids, or packed bitfields.",
+          "type": "string"
         }
       ]
     },
@@ -202,6 +226,17 @@
             "string",
             "null"
           ]
+        },
+        "derived": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DerivedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A derived inline value (index, level, DTI name, CRC, flag, size, or decoded word)."
         },
         "description": {
           "anyOf": [

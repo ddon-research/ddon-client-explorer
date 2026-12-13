@@ -79,6 +79,7 @@ fn resource(class: &str, path: &str, document: &str) -> Named {
         description_english: None,
         japanese: None,
         english: None,
+        derived: None,
     }
 }
 

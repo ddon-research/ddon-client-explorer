@@ -2,9 +2,11 @@
 //! parameters, and events) plus cross-field enrichment rules.
 
 use super::rules::{CrossLookup, cross_rules_for};
+use super::table::Table;
 use super::{
-    At, EVENT_NAME, Enricher, Enrichment, Message, NameKind, Named, PARAMETER, PARAMETER_GUI_CMN,
-    Unnamed, cell, custom_skill_names_for_job, key, normal_skill_names_for_job, walk,
+    At, EVENT_NAME, Enricher, Enrichment, FileNamed, Lookup, Message, NameKind, Named, PARAMETER,
+    PARAMETER_GUI_CMN, Unnamed, cell, custom_skill_names_for_job, key, normal_skill_names_for_job,
+    walk,
 };
 use crate::core::Resource;
 use crate::msg_set::{MsgSet, Slot};
@@ -218,9 +220,37 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                         description_english: None,
                         japanese: Some(translated.japanese.clone()),
                         english: Some(translated.english.clone()),
+                        derived: None,
                     },
                 );
             }
+        }
+    }
+
+    /// The file's `stage`, with its name, and the stage's `area` with its name where
+    /// `rAreaInfoStage` gives it one; a stage or area without a name is counted unnamed.
+    pub(super) fn name_stage_file(&self, stage: u32, enrichment: &mut Enrichment) {
+        let mut value = |key: &'static str, kind: NameKind, number: u32| {
+            let name = self.name(Lookup::Kind(kind), None, i128::from(number), 0);
+            if name.is_none() {
+                enrichment.unnamed.push(Unnamed {
+                    kind,
+                    path: key.to_owned(),
+                    value: i128::from(number),
+                });
+            }
+            enrichment.file.push(FileNamed {
+                key,
+                value: i64::from(number),
+                name,
+            });
+        };
+        value("stage", NameKind::Stage, stage);
+        if let Some(area) = self
+            .table(Table::AreaStages)
+            .and_then(|areas| areas.get(&stage).copied())
+        {
+            value("area", NameKind::Area, area);
         }
     }
 

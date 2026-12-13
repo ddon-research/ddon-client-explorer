@@ -16,6 +16,7 @@
 //! the [`Enricher`] names.
 
 mod class_rules;
+mod derived;
 mod elf_enums;
 mod enum_lookup;
 mod enum_rules;
@@ -33,6 +34,7 @@ mod table;
 mod translation;
 mod walk;
 
+pub use derived::DerivedValue;
 pub use paths::*;
 pub use translation::{Translated, Translation, TranslationError};
 
@@ -115,6 +117,8 @@ pub enum NameKind {
     /// A translation of a message list's entries (`rGUIMessage`), carrying Japanese and English
     /// text beside the messages.
     Translation,
+    /// A value derived from record indices, sibling fields, DTI ids, or packed bitfields.
+    Derived,
 }
 
 impl NameKind {
@@ -144,6 +148,7 @@ impl NameKind {
             Self::Resource => "resource",
             Self::Command => "command",
             Self::Translation => "translation",
+            Self::Derived => "derived",
         }
     }
 }
@@ -191,6 +196,9 @@ pub struct Named {
     /// The translation's English text of the message.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub english: Option<String>,
+    /// A derived inline value (index, level, DTI name, CRC, flag, size, or decoded word).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub derived: Option<DerivedValue>,
 }
 
 /// Where the resource a `cResPath` id names is.
@@ -389,13 +397,14 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     ) -> Enrichment {
         let rules = rules_for(class);
         let has_cross = !cross_rules_for(class).is_empty();
+        let has_derived = derived::has_rules(class);
         let mut enrichment = Enrichment::default();
         if STAGE_FILES.contains(&class)
             && let Some(stage) = file.and_then(stage_of_path)
         {
             self.name_stage_file(stage, &mut enrichment);
         }
-        if rules.is_empty() && !has_cross {
+        if rules.is_empty() && !has_cross && !has_derived {
             return enrichment;
         }
         let walked = walk::walk(data, root);
@@ -464,37 +473,13 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         if has_cross {
             self.enrich_cross_fields(class, file, &walked, &mut enrichment);
         }
+        if has_derived {
+            self.enrich_derived(class, &walked, &mut enrichment);
+        }
         if class == "rGUIMessage" {
             self.translate_message_lists(file, &walked.message_lists, &mut enrichment);
         }
         enrichment
-    }
-
-    /// The file's `stage`, with its name, and the stage's `area` with its name where
-    /// `rAreaInfoStage` gives it one; a stage or area without a name is counted unnamed.
-    fn name_stage_file(&self, stage: u32, enrichment: &mut Enrichment) {
-        let mut value = |key: &'static str, kind: NameKind, number: u32| {
-            let name = self.name(Lookup::Kind(kind), None, i128::from(number), 0);
-            if name.is_none() {
-                enrichment.unnamed.push(Unnamed {
-                    kind,
-                    path: key.to_owned(),
-                    value: i128::from(number),
-                });
-            }
-            enrichment.file.push(FileNamed {
-                key,
-                value: i64::from(number),
-                name,
-            });
-        };
-        value("stage", NameKind::Stage, stage);
-        if let Some(area) = self
-            .table(Table::AreaStages)
-            .and_then(|areas| areas.get(&stage).copied())
-        {
-            value("area", NameKind::Area, area);
-        }
     }
 
     /// What `value` looked up as `lookup` stands for, in the document read from `file`: the
@@ -599,6 +584,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             description_english,
             japanese,
             english,
+            derived: None,
         })
     }
 
@@ -622,6 +608,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             description_english: None,
             japanese: None,
             english: None,
+            derived: None,
         })
     }
 
@@ -661,6 +648,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             | NameKind::Message
             | NameKind::Command
             | NameKind::Translation
+            | NameKind::Derived
             | NameKind::Enum
             | NameKind::Flags
             | NameKind::Resource => {

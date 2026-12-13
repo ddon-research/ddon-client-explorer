@@ -108,6 +108,7 @@ pub(crate) fn named(kind: NameKind, name: &str, gmd: String, message: u32) -> Na
         description_english: None,
         japanese: None,
         english: None,
+        derived: None,
     }
 }
 
@@ -663,7 +664,12 @@ fn each_kind_is_named_by_its_table(
             }],
         ),
     };
-    assert_eq!(enrichment.named.into_iter().collect::<Vec<_>>(), named);
+    let found: Vec<_> = enrichment
+        .named
+        .into_iter()
+        .filter(|(_, value)| value.kind != NameKind::Derived)
+        .collect();
+    assert_eq!(found, named);
     assert_eq!(enrichment.unnamed, unnamed);
 }
 

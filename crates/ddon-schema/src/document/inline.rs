@@ -209,7 +209,13 @@ fn place<N: Inline>(
                 let at = format!("{path}.{key}");
                 let value = place(value, &at, anchors)?;
                 let beside = match &value {
-                    Node::Array(items) => listed(&key, &at, items.len(), anchors),
+                    Node::Array(items) => {
+                        let mut beside = listed(&key, &at, items.len(), anchors);
+                        if let Some(names) = anchors.remove(&at) {
+                            beside.extend(fields_of(&key, &names));
+                        }
+                        beside
+                    }
                     _ => anchors
                         .remove(&at)
                         .map_or_else(Vec::new, |names| fields_of(&key, &names)),

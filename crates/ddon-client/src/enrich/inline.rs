@@ -16,7 +16,7 @@
 //! `<key>_description_english` after `<key>_description`, and `<key>_japanese` / `<key>_english`
 //! beside a direct message list).
 
-use super::{NameKind, Named};
+use super::{DerivedValue, NameKind, Named};
 use crate::Text;
 use crate::document::Inline;
 use serde_json::Value;
@@ -46,7 +46,7 @@ const fn suffix(kind: NameKind) -> (&'static str, Shape) {
         NameKind::StageArea => ("area_name", Shape::One),
         NameKind::Resource => ("path", Shape::One),
         NameKind::Command => ("command", Shape::One),
-        NameKind::Translation => ("", Shape::One),
+        NameKind::Translation | NameKind::Derived => ("", Shape::One),
     }
 }
 
@@ -71,11 +71,25 @@ impl Inline for Named {
         match self.kind {
             NameKind::StageArea => place.strip_suffix(".area").unwrap_or(place),
             NameKind::Command => place.strip_suffix(".command").unwrap_or(place),
+            NameKind::Derived => place.rsplit_once('#').map_or(place, |(base, _)| base),
             _ => place,
         }
     }
 
     fn fields(&self, key: &str) -> Vec<(String, Value)> {
+        if self.kind == NameKind::Derived {
+            let field = match &self.name {
+                Text::Utf8(name) => name.clone(),
+                Text::Bytes(_) => return Vec::new(),
+            };
+            let value = match &self.derived {
+                Some(DerivedValue::Int(n)) => Value::from(*n),
+                Some(DerivedValue::Bool(b)) => Value::from(*b),
+                Some(DerivedValue::Text(s)) => Value::from(s.as_str()),
+                None => return Vec::new(),
+            };
+            return vec![(field, value)];
+        }
         if self.kind == NameKind::Translation {
             let mut fields = Vec::new();
             if let Some(japanese) = &self.japanese {

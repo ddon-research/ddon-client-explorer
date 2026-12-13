@@ -5,6 +5,25 @@
       "pattern": "^[0-9]{8}$",
       "type": "string"
     },
+    "DerivedValue": {
+      "anyOf": [
+        {
+          "description": "An integer value (1-based level, 0-based index, CRC, size, type id).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "A boolean flag derived from sibling fields.",
+          "type": "boolean"
+        },
+        {
+          "description": "A decoded string or DTI/enum name.",
+          "type": "string"
+        }
+      ],
+      "description": "A derived inline value attached to a record field."
+    },
     "KeyInfo": {
       "additionalProperties": false,
       "description": "`nMotion::KEYINFO_U32` (16 bytes): `rMotionList::load` rebases `key` and reads no record, so\nits words are kept as read. The first word's top 8 bits are the fill 0xCD in all 41,936\nrecords of the client's 3,636 motion lists (1,818 loose, 1,818 archive entries), written as\n0xCD; a record with another byte is refused.",
@@ -618,6 +637,11 @@
           "const": "translation",
           "description": "A translation of a message list's entries (`rGUIMessage`), carrying Japanese and English\ntext beside the messages.",
           "type": "string"
+        },
+        {
+          "const": "derived",
+          "description": "A value derived from record indices, sibling fields, DTI ids, or packed bitfields.",
+          "type": "string"
         }
       ]
     },
@@ -631,6 +655,17 @@
             "string",
             "null"
           ]
+        },
+        "derived": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DerivedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A derived inline value (index, level, DTI name, CRC, flag, size, or decoded word)."
         },
         "description": {
           "anyOf": [

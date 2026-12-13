@@ -32,7 +32,16 @@ fn enum_named(kind: NameKind, enumeration: &str, names: &[&str]) -> Option<Named
         description_english: None,
         japanese: None,
         english: None,
+        derived: None,
     })
+}
+
+/// The first enumerator name matching `value` in `enumeration`.
+pub(super) fn enumerator_name(enumeration: &str, value: i128) -> Option<&'static str> {
+    find_enum(enumeration)?
+        .iter()
+        .find(|(number, _)| i128::from(*number) == value)
+        .map(|&(_, name)| name)
 }
 
 /// The enumerator of `value` in the enum named `enumeration`; where several enumerators have

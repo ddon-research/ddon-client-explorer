@@ -46,6 +46,7 @@ fn enumerator(enumeration: &str, name: &str) -> Named {
         description_english: None,
         japanese: None,
         english: None,
+        derived: None,
     }
 }
 

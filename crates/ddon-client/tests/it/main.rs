@@ -42,6 +42,7 @@ mod effect_strip;
 mod enemy;
 mod enrich;
 mod enrich_classes;
+mod enrich_derived;
 mod enrich_enums;
 mod enrich_lookups;
 mod enrich_messages;
