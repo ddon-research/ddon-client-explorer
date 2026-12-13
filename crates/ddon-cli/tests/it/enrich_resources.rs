@@ -64,8 +64,8 @@ fn om_params(models: &[ResPathId]) -> Vec<u8> {
 }
 
 #[rstest]
-#[case::a_model_the_archives_hold(HELD, Some(HELD), "enriched\t1\n")]
-#[case::a_model_no_archive_holds(NOT_HELD, None, "enriched\t0\nunnamed\tresource\t")]
+#[case::a_model_the_archives_hold(HELD, Some(HELD), "enriched\t3\n")]
+#[case::a_model_no_archive_holds(NOT_HELD, None, "enriched\t2\nunnamed\tresource\t")]
 fn an_object_s_resources_are_named_by_the_archives(
     #[case] model: &str,
     #[case] path: Option<&str>,

@@ -154,13 +154,18 @@ const fn resource(class: &'static str, record: &'static str, field: &'static str
     }
 }
 
-/// Every rule that applies to `class`.
-pub(super) fn rules_for(class: &str) -> Vec<&'static Rule> {
+/// Every enrichment rule across all rule tables.
+pub(super) fn all_rules() -> impl Iterator<Item = &'static Rule> {
     RULES
         .iter()
         .chain(super::enum_rules::ENUM_RULES.iter())
-        .filter(|rule| rule.class == class)
-        .collect()
+        .chain(super::fsm_rules::FSM_RULES.iter())
+        .chain(super::class_rules::CLASS_RULES.iter())
+}
+
+/// Every rule that applies to `class`.
+pub(super) fn rules_for(class: &str) -> Vec<&'static Rule> {
+    all_rules().filter(|rule| rule.class == class).collect()
 }
 
 /// `normal_skill_data_<job>.nsd`'s skill names: `normal_skill_name_<job>.gmd`.

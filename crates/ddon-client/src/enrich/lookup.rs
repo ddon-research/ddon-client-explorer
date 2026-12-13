@@ -156,7 +156,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             let (kind, named) = match rule.kind {
                 CrossLookup::Job => (
                     NameKind::Job,
-                    self.name(super::Lookup::Kind(NameKind::Job), file, leaf.value),
+                    self.name(super::Lookup::Kind(NameKind::Job), file, leaf.value, 0),
                 ),
                 CrossLookup::Skill { job_field } => {
                     let named = siblings

@@ -1,13 +1,15 @@
 //! Enum and flag lookups against [`super::enums::ENUMS`] and [`super::elf_enums::ENUMS`].
 
 use super::rules::Bits;
-use super::{NameKind, Named, elf_enums, enums};
+use super::{NameKind, Named, elf_enums, enums, game_enums, pawn_enums};
 use crate::Text;
 
 fn find_enum(enumeration: &str) -> Option<&'static [(i64, &'static str)]> {
     enums::ENUMS
         .iter()
         .chain(elf_enums::ENUMS.iter())
+        .chain(pawn_enums::ENUMS.iter())
+        .chain(game_enums::ENUMS.iter())
         .find(|(name, _)| *name == enumeration)
         .map(|&(_, enumerators)| enumerators)
 }
@@ -46,15 +48,15 @@ pub(super) fn enumerator(enumeration: &str, value: i128) -> Option<Named> {
 }
 
 /// Each set bit of `value` named by `enumeration` (`Bits::Mask` tests the enumerator's value
-/// as a bitmask; `Bits::Position` tests bit `number`), joined by ` / `; `None` when any set bit
-/// has no enumerator or no bit matches.
-pub(super) fn flags(enumeration: &str, bits: Bits, value: i128) -> Option<Named> {
+/// as a bitmask; `Bits::Position` tests bit `number`, offset by `word_index * 32` for multi-word
+/// bitsets), joined by ` / `; `None` when any set bit has no enumerator or no bit matches.
+pub(super) fn flags(enumeration: &str, bits: Bits, value: i128, word_index: u32) -> Option<Named> {
     let raw = u64::try_from(value).ok()?;
     let enumerators = find_enum(enumeration)?;
     let mut names = Vec::new();
     let mut covered = 0u64;
     if raw == 0 {
-        if matches!(bits, Bits::Mask) {
+        if word_index == 0 && matches!(bits, Bits::Mask) {
             for &(number, name) in enumerators {
                 if number == 0 {
                     names.push(name);
@@ -62,12 +64,17 @@ pub(super) fn flags(enumeration: &str, bits: Bits, value: i128) -> Option<Named>
             }
         }
     } else {
+        let word_offset = word_index.checked_mul(32)?;
         for &(number, name) in enumerators {
             let mask = match bits {
                 Bits::Mask => u64::try_from(number).ok().filter(|&mask| mask != 0),
                 Bits::Position => u32::try_from(number)
                     .ok()
-                    .filter(|&bit| bit < u64::BITS)
+                    .and_then(|bit| bit.checked_sub(word_offset))
+                    .filter(|&bit| {
+                        let width = if word_index == 0 { u64::BITS } else { 32 };
+                        bit < width
+                    })
                     .map(|bit| 1u64 << bit),
             };
             let Some(mask) = mask else { continue };
