@@ -2,16 +2,19 @@
 //! it calls, each function slot resolved through a request's states as `sShader2::addShaderCRC`
 //! follows it (the slot's state `crc`, its index bits naming the function the slot is set to).
 //!
-//! The file is `c0`'s reserve, every structure, the globals of all the functions merged, then
-//! the functions with each callee before its caller and the entry last. The globals are
-//! declared as one function's are ([`Global`]): the constant buffers' before the textures',
-//! object by object in the order the program first reads them, then by offset. With `c0`
-//! reserved and that order, the registers fxc gives are the programs' (SHADER-TREE-2: 60 of
-//! 60 compiles whose constants have the programs' names).
+//! The file is `c0`'s reserve, every structure reachable from the program's functions, the
+//! globals of all the functions merged, then the functions with each callee before its caller
+//! and the entry last. The globals are declared as one function's are ([`Global`]): the
+//! constant buffers' before the textures', object by object in the order the program first
+//! reads them, then by offset. With `c0` reserved and that order, the registers fxc gives are
+//! the programs' (SHADER-TREE-2: 60 of 60 compiles whose constants have the programs' names).
 
 use super::{Dialect, FunctionSource, Global, Role, direct3d9, text_of};
 use crate::Error;
-use crate::shader::{Effect, FUNCTION, FunctionBody, NOT_A_FUNCTION, TECHNIQUE, Variable};
+use crate::shader::{
+    CBUFFER, Effect, Expression, FUNCTION, FunctionBody, NOT_A_FUNCTION, Sequence, Statement,
+    TECHNIQUE, Variable,
+};
 use crate::shader_package::key::States;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -83,13 +86,13 @@ pub struct PassStage {
     pub entry: usize,
 }
 
-/// What writing programs reads once for all of them: every function's body and every
-/// structure.
+/// What writing programs reads once for all of them: every function's body, every
+/// structure, and each structure's Direct3D 9 declaration.
 pub struct ProgramWriter<'e> {
     effect: &'e Effect,
     bodies: BTreeMap<usize, Result<FunctionBody, Error>>,
     structs: BTreeMap<usize, Vec<Variable>>,
-    structures: String,
+    struct_sources: BTreeMap<usize, String>,
 }
 
 impl Effect {
@@ -142,15 +145,11 @@ impl Effect {
 
     /// A writer of this effect's programs in Direct3D 9 HLSL.
     pub fn program_writer(&self) -> ProgramWriter<'_> {
-        let mut structures = String::new();
-        for structure in self.struct_sources(Dialect::Direct3D9).values() {
-            structures.push_str(structure);
-        }
         ProgramWriter {
             effect: self,
             bodies: self.function_bodies(),
             structs: self.structures(),
-            structures,
+            struct_sources: self.struct_sources(Dialect::Direct3D9),
         }
     }
 }
@@ -175,7 +174,8 @@ impl ProgramWriter<'_> {
             unresolved.extend(source.unresolved.iter().cloned());
         }
         let globals = direct3d9::in_declaration_order(globals);
-        let mut text = format!("{RESERVED_C0}\n{}", self.structures);
+        let structures = self.reachable_structures(&order);
+        let mut text = format!("{RESERVED_C0}\n{structures}");
         for global in &globals {
             let _ = writeln!(text, "{}", global.declaration);
         }
@@ -187,6 +187,159 @@ impl ProgramWriter<'_> {
             globals,
             unresolved,
         })
+    }
+
+    /// Direct3D 9 declarations of every structure reachable from `order`'s functions and
+    /// nested member types, each dependency emitted before the structure that embeds it.
+    fn reachable_structures(&self, order: &[(usize, FunctionSource)]) -> String {
+        let mut roots = BTreeSet::new();
+        for (index, _) in order {
+            let Some(Ok(body)) = self.bodies.get(index) else {
+                continue;
+            };
+            if let Some(slot) = struct_index(&body.ret) {
+                roots.insert(slot);
+            }
+            for local in &body.locals {
+                if let Some(slot) = struct_index(local) {
+                    roots.insert(slot);
+                }
+            }
+            if let Some(statement) = &body.statement {
+                self.collect_statement_structs(statement, &mut roots);
+            }
+        }
+        let mut out = String::new();
+        let mut state = BTreeMap::new();
+        for slot in roots {
+            self.emit_struct_closure(slot, &mut state, &mut out);
+        }
+        out
+    }
+
+    fn collect_statement_structs(&self, statement: &Statement, roots: &mut BTreeSet<usize>) {
+        let mut stack = vec![statement];
+        while let Some(stmt) = stack.pop() {
+            match stmt {
+                Statement::Block { statements, .. } => {
+                    stack.extend(statements.iter());
+                }
+                Statement::Declaration {
+                    initializer: Some(expr),
+                    ..
+                }
+                | Statement::Expression(expr)
+                | Statement::Return(Some(expr)) => {
+                    self.collect_expression_structs(expr, roots);
+                }
+                Statement::If {
+                    condition,
+                    then,
+                    otherwise,
+                    ..
+                } => {
+                    self.collect_expression_structs(condition, roots);
+                    stack.push(then);
+                    if let Some(other) = otherwise {
+                        stack.push(other);
+                    }
+                }
+                Statement::While {
+                    condition, body, ..
+                }
+                | Statement::Do {
+                    condition, body, ..
+                }
+                | Statement::Switch {
+                    selector: condition,
+                    body,
+                    ..
+                } => {
+                    self.collect_expression_structs(condition, roots);
+                    stack.push(body);
+                }
+                Statement::For {
+                    initializers,
+                    condition,
+                    iterators,
+                    body,
+                    ..
+                } => {
+                    if let Some(expr) = condition {
+                        self.collect_expression_structs(expr, roots);
+                    }
+                    stack.extend(initializers.iter());
+                    stack.extend(iterators.iter());
+                    stack.push(body);
+                }
+                Statement::Declaration {
+                    initializer: None, ..
+                }
+                | Statement::Case(_)
+                | Statement::Break
+                | Statement::Continue
+                | Statement::Discard
+                | Statement::Return(None)
+                | Statement::Empty => {}
+            }
+        }
+    }
+
+    fn collect_expression_structs(&self, expression: &Expression, roots: &mut BTreeSet<usize>) {
+        for sequence in &expression.sequences {
+            match *sequence {
+                Sequence::Variable { cbuffer, variable } if cbuffer != 0 => {
+                    let Some(object) = self.effect.object(usize::from(cbuffer)) else {
+                        continue;
+                    };
+                    if object.kind != CBUFFER {
+                        continue;
+                    }
+                    let Some(buffer) = object.constant_buffer() else {
+                        continue;
+                    };
+                    if let Some(member) = buffer.variables.get(usize::from(variable))
+                        && let Some(slot) = struct_index(member)
+                    {
+                        roots.insert(slot);
+                    }
+                }
+                Sequence::StructCast { hstruct, .. } | Sequence::Member { hstruct, .. } => {
+                    roots.insert(usize::from(hstruct));
+                }
+                Sequence::ImmediateConstruct { value, .. } if value.class == 5 => {
+                    let slot = usize::from(value.data)
+                        | (usize::from(value.cols) << 4)
+                        | (usize::from(value.rows) << 8);
+                    roots.insert(slot);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn emit_struct_closure(
+        &self,
+        slot: usize,
+        state: &mut BTreeMap<usize, VisitState>,
+        out: &mut String,
+    ) {
+        if state.contains_key(&slot) {
+            return;
+        }
+        let Some(source) = self.struct_sources.get(&slot) else {
+            return;
+        };
+        state.insert(slot, VisitState::Visiting);
+        if let Some(members) = self.structs.get(&slot) {
+            for member in members {
+                if let Some(dep) = struct_index(member) {
+                    self.emit_struct_closure(dep, state, out);
+                }
+            }
+        }
+        state.insert(slot, VisitState::Emitted);
+        out.push_str(source);
     }
 
     /// Writes `index` after the functions it calls, each function slot resolved through
@@ -227,5 +380,20 @@ impl ProgramWriter<'_> {
         }
         order.push((index, source));
         Ok(())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VisitState {
+    Visiting,
+    Emitted,
+}
+
+/// The structure object index of `variable` when `variable` holds a structure (`ctype == 5`).
+fn struct_index(variable: &Variable) -> Option<usize> {
+    if variable.ctype == 5 {
+        usize::try_from(variable.type_info & INDEX_BITS).ok()
+    } else {
+        None
     }
 }

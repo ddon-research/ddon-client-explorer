@@ -587,7 +587,7 @@ fn a_program_writes_each_callee_first_through_its_slot(
         .expect("the program writes");
     assert_eq!(program.functions, functions);
     assert!(program.text.starts_with(RESERVED_C0), "{}", program.text);
-    assert!(program.text.contains("struct s\n"), "{}", program.text);
+    assert!(!program.text.contains("struct s\n"), "{}", program.text);
     let entry = program
         .text
         .rfind("float f(")

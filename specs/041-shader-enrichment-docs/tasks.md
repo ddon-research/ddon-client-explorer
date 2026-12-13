@@ -22,8 +22,8 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 
 **Independent Test**: Unit tests in `crates/ddon-schema/tests/it/` + `shader programs` with `fxc.exe` on `D:\DDON_02030004\nativePC\usershader\DDOShaderPackage.mfx`.
 
-- [ ] T002 [US1] Implement transitive struct, constant buffer/global, sampler, and helper function dependency closure in `crates/ddon-schema/src/shader/source/program.rs` (`SH1`) while keeping `Effect::effect_source` full-package (`B2920`)
-- [ ] T003 [US1] Add unit tests in `crates/ddon-schema/tests/it/shader_source.rs` (or module under `crates/ddon-schema/tests/it/`) verifying trimmed pass program closure, absence of unrelated structs, and preserved `effect_source` full output (`SH1`, `B2920`)
+- [x] T002 [US1] Implement transitive struct, constant buffer/global, sampler, and helper function dependency closure in `crates/ddon-schema/src/shader/source/program.rs` (`SH1`) while keeping `Effect::effect_source` full-package (`B2920`)
+- [x] T003 [US1] Add unit tests in `crates/ddon-schema/tests/it/shader_source.rs` (or module under `crates/ddon-schema/tests/it/`) verifying trimmed pass program closure, absence of unrelated structs, and preserved `effect_source` full output (`SH1`, `B2920`)
 - [ ] T004 [US1] Map MFX custom effect semantics (`ScreenPosition`, `UV_Primary`, etc.) to SM3 semantics verified against `root.spkg` in `crates/ddon-schema/src/shader/source/direct3d9.rs` (`SH3`, `B2922`)
 - [ ] T005 [US1] Add unit/conformance coverage verifying semantic rewriting compiles previously refused pass programs in `crates/ddon-schema/tests/it/` and `crates/ddon-cli/tests/conformance/shader.rs` (`SH3`, `B2922`)
 
@@ -85,7 +85,7 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 
 ### Shaders (`SH1`–`SH5` carried from `037`)
 
-- [ ] B2920 [medium] SH1 (`specs/041-shader-enrichment-docs/{spec.md#us1,tasks.md#phase-2}` Wave 1, T002–T003): MFX pass programs carry only the transitive dependency closure of structs, constants, samplers, and functions reachable from the entry point (`crates/ddon-schema/src/shader/source/program.rs`); `DDOShaderPackage.mfx.d3d9.hlsl` keeps the full package source; `fxc` compiles trimmed programs identically.
+- [x] B2920 [medium] SH1 (`specs/041-shader-enrichment-docs/{spec.md#us1,tasks.md#phase-2}` Wave 1, T002–T003): MFX pass programs carry only the transitive dependency closure of structs, constants, samplers, and functions reachable from the entry point (`crates/ddon-schema/src/shader/source/program.rs`); `DDOShaderPackage.mfx.d3d9.hlsl` keeps the full package source; `fxc` compiles trimmed programs identically. (done 2026-12-13: `ProgramWriter` emits transitive struct closure only, `1050_ps.hlsl` 2,240 -> 14 lines, 144/300 `fxc` compiles identical)
 - [ ] B2924 [low] SH5 (`specs/041-shader-enrichment-docs/{spec.md#us3,tasks.md#phase-3}` Wave 2, T006, T008): keep `fxc` `.hlsl.err` (and scratch `.o`) diagnostics out of `-o <dir>` output trees in `crates/ddon-cli/src/shader/{disasm,hlsl,source}.rs`; add `--log <dir>` (or in-memory/temp capture when omitted).
 - [ ] B2923 [low] SH4 (`specs/041-shader-enrichment-docs/{spec.md#us3,tasks.md#phase-3}` Wave 2, T007): keep game-native formats (HLSL + `.asm`) only in dump/export paths; keep `shader naga` WGSL strictly as a GUI/diagnostic tool path.
 - [ ] B2922 [medium] SH3 (`specs/041-shader-enrichment-docs/{spec.md#us1,tasks.md#phase-2}` Wave 3, T004–T005; after B2920): map custom MFX effect semantics (`ScreenPosition`, `UV_Primary`, etc.) in `crates/ddon-schema/src/shader/source/direct3d9.rs` to SM3 semantics matching compiled package programs so the `156 / 300` currently refused pass programs compile cleanly with `fxc`.
