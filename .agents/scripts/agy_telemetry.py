@@ -901,8 +901,20 @@ def compute_agy_spend(
     return agy, conv_usd
 
 
+def _is_spec_closed(spec_dir: Path) -> bool:
+    spec_md = spec_dir / "spec.md"
+    if not spec_md.exists():
+        return False
+    try:
+        txt = spec_md.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return bool(re.search(r"(?im)^\s*\*{0,2}status\*{0,2}\s*:\s*closed\b", txt))
+
+
 def _parse_local_spec_tasks(spec_code: str, spec_name: str, tasks_path: Path) -> dict[str, Any]:
     """Parse one spec's tasks.md directly with zero external harness binary."""
+    closed = _is_spec_closed(tasks_path.parent)
     open_items: list[dict[str, str]] = []
     done_cards: list[dict[str, Any]] = []
     task_total = 0
@@ -949,6 +961,7 @@ def _parse_local_spec_tasks(spec_code: str, spec_name: str, tasks_path: Path) ->
     return {
         "spec_code": spec_code,
         "spec_name": spec_name,
+        "closed": closed,
         "open_items": open_items,
         "done_cards": list(reversed(done_cards)),
         "backlog_done": backlog_done,
@@ -968,14 +981,14 @@ def build_local_board() -> dict[str, Any]:
     backlog_groups = [
         {
             "spec": p["spec_code"],
-            "category": f"{p['spec_name']} · Open / Deferred",
+            "category": f"{p['spec_name']} · Open",
             "count": len(p["open_items"]),
             "items": p["open_items"],
         }
         for p in parsed_list
-        if p["open_items"]
+        if p["open_items"] and not p["closed"]
     ]
-    total_open = sum(len(p["open_items"]) for p in parsed_list)
+    total_open = sum(len(p["open_items"]) for p in parsed_list if not p["closed"])
     all_done = [c for p in parsed_list for c in p["done_cards"]]
     return {
         "spec": " + ".join(spec_names),
