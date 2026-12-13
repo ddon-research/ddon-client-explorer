@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Active
+**Status**: Closed 2026-12-13 (completed at `13f0a1f`, all `T001`–`T033` `[x]`, `cargo xtask site` + `zensical build --strict --clean` + `cargo xtask check` + GitHub Pages deploy green)
 
 **Input**: Enhance `ddon-client-explorer` documentation with dedicated feature-by-feature pages covering parsing, reading, writing, exporting, importing, visualising, playback, and editing, alongside `ddon-data-s2` Zensical wide layout, zoom/lightbox, sortable tables, and Mermaid theming enhancements.
 

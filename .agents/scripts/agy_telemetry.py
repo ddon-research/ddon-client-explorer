@@ -27,7 +27,7 @@ AUTONOMOUS_037_PATH = ORCH_STATE_DIR / "autonomous-037.json"
 BACKLOG_ID_RE = re.compile(r"\b(B\d+)\b")
 AGY_USAGE_CACHE_PATH = ORCH_STATE_DIR / "agy-usage-cache.json"
 AGY_REMOTE_USAGE_PATH = ORCH_STATE_DIR / "agy-remote-usage.json"
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 REMOTE_STALE_SECONDS = 600
 SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
 
@@ -45,17 +45,13 @@ DDON_MARKERS = (
     "ddon-client-explorer",
     "ddon_02030004",
     "037-client-explorer",
+    "038-docs-overhaul",
+    "041-shader-enrichment-docs",
     "gui-edit-",
     "shader2-edit-",
     "efl-edit-",
 )
 
-SPEC_PATTERNS = (
-    ("037", ("037-client-explorer", "ddon-client-explorer", "ddon_02030004", "gui-edit-", "shader2-edit-", "efl-edit-", "specs/037", "specs\\037")),
-    ("036", ("036-packet-io", "ddon-packet", "specs/036", "specs\\036")),
-    ("039", ("039-season2-server", "ddon-season2-server", "specs/039", "specs\\039")),
-    ("035", ("specs/035", "specs\\035", "035-")),
-)
 SPEC_CODE_RE = re.compile(
     r"(?:specs[/\\]|plan-|worktrees[/\\]|\bspec\s+)(\d{3})(?:[-_/\s\"'.,;:)\]]|$)"
 )
@@ -87,6 +83,16 @@ def discover_local_specs() -> list[tuple[str, str, Path]]:
 
 def local_spec_codes() -> set[str]:
     return {code for code, _, _ in discover_local_specs()}
+
+
+def local_spec_patterns() -> tuple[tuple[str, tuple[str, ...]], ...]:
+    patterns: list[tuple[str, tuple[str, ...]]] = []
+    for code, slug, _ in discover_local_specs():
+        needles: list[str] = [slug.lower(), f"specs/{code}", f"specs\\{code}"]
+        if code == "037":
+            needles.extend(["ddon-client-explorer", "ddon_02030004", "gui-edit-", "shader2-edit-", "efl-edit-"])
+        patterns.append((code, tuple(needles)))
+    return tuple(patterns)
 
 
 def atomic_write_json(path: Path, data: Any) -> None:
@@ -196,17 +202,18 @@ def compute_turn_usd(
 
 
 def infer_spec_from_text(text_lower: str) -> str:
+    allowed = local_spec_codes()
     for code, slug, _ in discover_local_specs():
         if slug.lower() in text_lower or f"specs/{code}" in text_lower or f"specs\\{code}" in text_lower:
             return code
     m = SPEC_CODE_RE.search(text_lower)
-    if m:
+    if m and m.group(1) in allowed:
         return m.group(1)
-    for spec, needles in SPEC_PATTERNS:
+    for spec, needles in local_spec_patterns():
         if any(n in text_lower for n in needles):
             return spec
     m_bare = BARE_SPEC_RE.search(text_lower)
-    if m_bare:
+    if m_bare and m_bare.group(1) in allowed:
         return m_bare.group(1)
     if "ddon-client-explorer" in text_lower:
         return "037"
@@ -413,17 +420,16 @@ REMOTE_SCAN_SCRIPT = r"""
 import json, pathlib, re
 MARKERS = (
     "ddon-client-explorer", "ddon_02030004",
-    "037-client-explorer",
+    "037-client-explorer", "038-docs-overhaul", "041-shader-enrichment-docs",
     "gui-edit-", "shader2-edit-", "efl-edit-"
 )
 SPEC_PATTERNS = (
+    ("041", ("041-shader-enrichment-docs", "specs/041", "specs\\041")),
+    ("038", ("038-docs-overhaul", "specs/038", "specs\\038")),
     ("037", ("037-client-explorer", "ddon-client-explorer", "ddon_02030004", "gui-edit-", "shader2-edit-", "efl-edit-", "specs/037", "specs\\037")),
-    ("036", ("036-packet-io", "ddon-packet", "specs/036", "specs\\036")),
-    ("039", ("039-season2-server", "ddon-season2-server", "specs/039", "specs\\039")),
-    ("035", ("specs/035", "specs\\035", "035-")),
 )
 SPEC_CODE_RE = re.compile(
-    r"(?:specs[/\\]|plan-|worktrees[/\\]|\bspec\s+)(\d{3})(?:[-_/\s\"'.,;:)\]]|$)"
+    r"(?:specs[/\\]|plan-|worktrees[/\\]|\bspec\s+)(037|038|041)(?:[-_/\s\"'.,;:)\]]|$)"
 )
 out = []
 seen = set()
@@ -856,8 +862,6 @@ def compute_agy_spend(
     return agy, conv_usd
 
 
-def _parse_local_spec_tasks() -> dict[str, Any]:
-    """Parse specs/037-client-explorer/tasks.md directly with zero external harness binary."""
 def _parse_local_spec_tasks(spec_code: str, spec_name: str, tasks_path: Path) -> dict[str, Any]:
     """Parse one spec's tasks.md directly with zero external harness binary."""
     open_items: list[dict[str, str]] = []
@@ -1337,7 +1341,7 @@ def build_board_merge() -> dict[str, Any]:
 def build_progress_merge(sync_remotes: bool = False) -> dict[str, Any]:
     harness = build_local_progress()
     err = None
-    agy, _ = compute_agy_spend(sync_remotes=sync_remotes, auto_sync_if_stale=True)
+    agy, _ = compute_agy_spend(sync_remotes=sync_remotes, auto_sync_if_stale=False)
     now_iso = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
     return {
         "harness": harness,
@@ -1358,7 +1362,7 @@ def _fmt_usd(val: float | None) -> str:
 
 
 def render_markdown(sync_remotes: bool = False) -> str:
-    agy, _ = compute_agy_spend(sync_remotes=sync_remotes, auto_sync_if_stale=True)
+    agy, _ = compute_agy_spend(sync_remotes=sync_remotes, auto_sync_if_stale=False)
     lines: list[str] = []
     lines.append("### Antigravity Theoretical Spend")
     lines.append("")

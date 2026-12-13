@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Closed 2026-12-12 (the user: "we should close 036 & 037 first and only then start with 040"). Phase 1 finished (297 / 297 schema classes, 356,445 / 356,445 verify, 224 / 224 release conformance); Phase 2's open stories and the five open backlog items (B2161, B22, B2010, B85, B2700) wait for a later explorer spec.
+**Status**: Closed 2026-12-12 (`037` close ceremony & retrospective recorded in [research/retrospective.md](research/retrospective.md) on 2026-12-13). Phase 1 finished (297 / 297 schema classes, 356,445 / 356,445 verify, 224 / 224 release conformance); Phases 2–4 delivered GUI/CLI parity and QA fixes; `SH1`–`SH5` and `B2919` moved to `041-shader-enrichment-docs`; the five external/sample-gated items (`B2161`, `B22`, `B2010`, `B85`, `B2700`) remain deferred outside this spec.
 
 **Input**: User request: "Create an extension of the active 037 spec and plan in enhancements for the gaps" (following CLI plumbing cleanup at `a1199b2`, `297 / 297` schema classes, `356,445 / 356,445` verify, `224 / 224` release conformance).
 
