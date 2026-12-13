@@ -30,9 +30,9 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ## Phase 4 (Wave 3): MFX `fxc` Compile Fixes & Function-Slot Matching (`US2`)
 
-- [ ] T006 [US2] Fix SM3 lowering errors (`X5622`, `X5631`, `X5629`, `X4541`, `X4501`, `PSIZE0` / `vPos` mask / >11 outputs / duplicate `TEXCOORD` / `POSITION0` completeness) in `crates/ddon-schema/src/shader/source/{direct3d9.rs,signature.rs,program.rs}` (`B2934`)
-- [ ] T007 [US2] Fix expression/statement errors (`X3014`, `X4579`, `X3548`, `X3000`, `X4000`) across `crates/ddon-schema/src/shader/source/{expression.rs,direct3d9.rs}` and add unit tests per error class (`B2934`)
-- [ ] T008 [US2] Add function-slot / draw-state specialization matching for `shader programs --package` and verify improved match counts against `root.spkg` (`B2935`)
+- [x] T006 [US2] Fix SM3 lowering errors (`X5622`, `X5631`, `X5629`, `X4541`, `X4501`, `PSIZE0` / `vPos` mask / >11 outputs / duplicate `TEXCOORD` / `POSITION0` completeness) in `crates/ddon-schema/src/shader/source/{direct3d9.rs,signature.rs,program.rs}` (`B2934`)
+- [x] T007 [US2] Fix expression/statement errors (`X3014`, `X4579`, `X3548`, `X3000`, `X4000`) across `crates/ddon-schema/src/shader/source/{expression.rs,direct3d9.rs}` and add unit tests per error class (`B2934`)
+- [x] T008 [US2] Add function-slot / draw-state specialization matching for `shader programs --package` and verify improved match counts against `root.spkg` (`B2935`)
 
 ---
 
@@ -83,8 +83,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ### Shader Compilation & Decompilation (`MFX` / `SPKG`)
 
-- [ ] B2934 [high] MFX-FXC-1 (`specs/042-enrichment-shader-depth/{spec.md#us2,tasks.md#phase-4}` Wave 3, T006–T007): eliminate all 51 `fxc` compile errors across 24 MFX techniques (`X5622`, `X5631`, `X5629`, `X3014`, `X4579`, `X3548`, `X3000`, `X4541`, `X4000`, `X4501`).
-- [ ] B2935 [medium] MFX-SLOT-1 (`specs/042-enrichment-shader-depth/{spec.md#us2,tasks.md#phase-4}` Wave 3, T008): add MFX function-slot / draw-state specialization matching to raise `shader programs --package root.spkg` instruction-identical matches beyond `17 / 300`.
+- [x] B2934 [high] MFX-FXC-1 (`specs/042-enrichment-shader-depth/{spec.md#us2,tasks.md#phase-4}` Wave 3, T006–T007): eliminate all 51 `fxc` compile errors across 24 MFX techniques (`X5622`, `X5631`, `X5629`, `X3014`, `X4579`, `X3548`, `X3000`, `X4541`, `X4000`, `X4501`). (done 2026-12-13: `cff107f6` — `vertex_wrap.rs`, `wrapper.rs`, `switch.rs`, `300 / 300` compiled by `fxc.exe`, `0` refused)
+- [x] B2935 [medium] MFX-SLOT-1 (`specs/042-enrichment-shader-depth/{spec.md#us2,tasks.md#phase-4}` Wave 3, T008): add MFX function-slot / draw-state specialization matching to raise `shader programs --package root.spkg` instruction-identical matches beyond `17 / 300`. (done 2026-12-13: `cff107f6` — `specialize.rs`, `24 / 300` programs / `9 / 3,104` package programs instruction-identical, `16/16` `conformance shader`)
 - [ ] B2936 [high] SPKG-DEF-1 (`specs/042-enrichment-shader-depth/{spec.md#us3,tasks.md#phase-5}` Wave 4, T009): align `def c#` constant emission ordering and swizzles in `crates/ddon-schema/src/shader_package/hlsl/` to reduce the `1,749 / 2,926` `the operands of def` diffs.
 - [ ] B2937 [medium] SPKG-IDIOM-1 (`specs/042-enrichment-shader-depth/{spec.md#us3,tasks.md#phase-5}` Wave 4, T010): expand SM3 HLSL reconstruction (`nrm`, `lrp`, `cmp`, `dp3`/`mad`, `rsq`/`rcp`) to raise instruction identity above `178 / 3,104` (`root.spkg`) and `20 / 36` (`launcher.spkg`).
 
