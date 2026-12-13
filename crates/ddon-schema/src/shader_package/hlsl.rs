@@ -4,6 +4,7 @@
 //! statement on the registers it reads and writes. An instruction, register or modifier the
 //! decompiler does not write is refused by name, never guessed.
 
+mod idiom;
 mod statement;
 
 use super::program::{
@@ -62,6 +63,7 @@ enum Value {
 struct Program<'a> {
     constants: &'a [Constant],
     literals: BTreeMap<Register, Vec<String>>,
+    literal_bits: BTreeMap<Register, Vec<u32>>,
     inputs: BTreeMap<Register, Signature>,
     outputs: BTreeMap<Register, Signature>,
     /// Each sampler's texture type from its `dcl`: 1 1D, 2 2D, 3 cube, 4 volume.
@@ -88,6 +90,7 @@ pub fn decompile(code: &[u8]) -> Result<String, HlslError> {
     let mut program = Program {
         constants,
         literals: BTreeMap::new(),
+        literal_bits: BTreeMap::new(),
         inputs: BTreeMap::new(),
         outputs: BTreeMap::new(),
         samplers: BTreeMap::new(),
@@ -97,13 +100,7 @@ pub fn decompile(code: &[u8]) -> Result<String, HlslError> {
     for instruction in &instructions {
         program.declare(instruction)?;
     }
-    let mut body = Vec::new();
-    let mut state = statement::BlockState::new();
-    for instruction in &instructions {
-        for line in program.statement(instruction, &mut state)? {
-            body.push(line);
-        }
-    }
+    let body = program.statements(&instructions)?;
     program.render(&body)
 }
 
@@ -142,6 +139,7 @@ impl Program<'_> {
                     _ => words.iter().map(|word| (*word != 0).to_string()).collect(),
                 };
                 self.literals.insert(register, literal);
+                self.literal_bits.insert(register, words.to_vec());
             }
             _ => {
                 if let Some(token) = instruction.tokens.first()

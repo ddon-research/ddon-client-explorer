@@ -47,8 +47,8 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 
 **Independent Test**: `crates/ddon-schema/tests/it/` SM3 decompiler unit tests + `shader hlsl --fxc` measurement on `launcher.spkg` and `root.spkg`.
 
-- [ ] T009 [US2] Inspect dominant `differs` classes on `launcher.spkg` and `root.spkg`, and improve literal constant (`def`/`defi`/`defb`) emission and swizzle/modifier translation in `crates/ddon-schema/src/shader_package/hlsl.rs` and `hlsl/statement.rs` (`SH2`, `B2921`)
-- [ ] T010 [US2] Add unit tests for literal `def` reconstruction in `crates/ddon-schema/tests/it/` and verify improved `instruction_identical` counts via `fxc.exe` with zero regressions (`SH2`, `B2921`)
+- [x] T009 [US2] Inspect dominant `differs` classes on `launcher.spkg` and `root.spkg`, and improve literal constant (`def`/`defi`/`defb`) emission and swizzle/modifier translation in `crates/ddon-schema/src/shader_package/hlsl.rs` and `hlsl/statement.rs` (`SH2`, `B2921`)
+- [x] T010 [US2] Add unit tests for literal `def` reconstruction in `crates/ddon-schema/tests/it/` and verify improved `instruction_identical` counts via `fxc.exe` with zero regressions (`SH2`, `B2921`)
 
 ---
 
@@ -89,7 +89,7 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 - [x] B2924 [low] SH5 (`specs/041-shader-enrichment-docs/{spec.md#us3,tasks.md#phase-3}` Wave 2, T006, T008): keep `fxc` `.hlsl.err` (and scratch `.o`) diagnostics out of `-o <dir>` output trees in `crates/ddon-cli/src/shader/{disasm,hlsl,source}.rs`; add `--log <dir>` (or in-memory/temp capture when omitted). (done 2026-12-13: OS tempdir scratch `.o`/stderr + `--log <dir>`, 0 `.err`/`.o` in `-o`)
 - [x] B2923 [low] SH4 (`specs/041-shader-enrichment-docs/{spec.md#us3,tasks.md#phase-3}` Wave 2, T007): keep game-native formats (HLSL + `.asm`) only in dump/export paths; keep `shader naga` WGSL strictly as a GUI/diagnostic tool path. (done 2026-12-13: audited CLI & GUI exports, WGSL isolated to `shader naga` and Inspector/explicit export)
 - [x] B2922 [medium] SH3 (`specs/041-shader-enrichment-docs/{spec.md#us1,tasks.md#phase-2}` Wave 3, T004–T005; after B2920): map custom MFX effect semantics (`ScreenPosition`, `UV_Primary`, etc.) in `crates/ddon-schema/src/shader/source/direct3d9.rs` to SM3 semantics matching compiled package programs so the `156 / 300` currently refused pass programs compile cleanly with `fxc`. (done 2026-12-13: `SemanticPool` + stage-aware lowering; `fxc` compiles 144 -> 249 of 300, 0 `X4502` semantic errors, 17 instruction-identical matches)
-- [ ] B2921 [medium] SH2 (`specs/041-shader-enrichment-docs/{spec.md#us2,tasks.md#phase-4}` Wave 4, T009–T010): improve `.spkg` SM3-to-HLSL decompiler (`crates/ddon-schema/src/shader_package/hlsl.rs`, `hlsl/statement.rs`) `def`/`defi`/`defb` literal constant emission and instruction accuracy to raise `instruction_identical` counts across `root.spkg` and `launcher.spkg`.
+- [x] B2921 [medium] SH2 (`specs/041-shader-enrichment-docs/{spec.md#us2,tasks.md#phase-4}` Wave 4, T009–T010): improve `.spkg` SM3-to-HLSL decompiler (`crates/ddon-schema/src/shader_package/hlsl.rs`, `hlsl/statement.rs`) `def`/`defi`/`defb` literal constant emission and instruction accuracy to raise `instruction_identical` counts across `root.spkg` and `launcher.spkg`. (done 2026-12-13: `mad` literal negation, `rsq+rcp`->`sqrt`, `sincos` range-reduction idioms; `launcher` 13->20/36, `root` 140->178/3,104, 0 regressions)
 
 ### Inline Meta-Information & JP/EN Lookups
 

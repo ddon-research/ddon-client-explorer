@@ -5,7 +5,7 @@ use super::super::sm3::{Instruction, Param, name};
 use super::{HlslError, Program, Value, kind};
 
 /// The component letters.
-const LETTERS: [char; 4] = ['x', 'y', 'z', 'w'];
+pub(super) const LETTERS: [char; 4] = ['x', 'y', 'z', 'w'];
 
 /// `ifc` and `breakc`'s comparisons, by control value.
 const COMPARISONS: [&str; 7] = ["", ">", "==", ">=", "<", "!=", "<="];
@@ -20,7 +20,7 @@ pub(super) const fn coordinates(texture: u32) -> (&'static str, usize) {
     }
 }
 
-fn letters(components: &[usize]) -> String {
+pub(super) fn letters(components: &[usize]) -> String {
     components
         .iter()
         .map(|component| LETTERS.get(*component).copied().unwrap_or('x'))
@@ -28,10 +28,10 @@ fn letters(components: &[usize]) -> String {
 }
 
 /// A destination: its name, the components it writes and its width.
-struct Target {
-    name: String,
-    mask: Vec<usize>,
-    width: usize,
+pub(super) struct Target {
+    pub(super) name: String,
+    pub(super) mask: Vec<usize>,
+    pub(super) width: usize,
 }
 
 /// An instruction's parameters, read as HLSL through the program's registers.
@@ -76,12 +76,12 @@ fn comparison(instruction: &Instruction) -> Result<&'static str, HlslError> {
         })
 }
 
-fn indent(depth: usize) -> String {
+pub(super) fn indent(depth: usize) -> String {
     "    ".repeat(depth)
 }
 
 /// `expression` under the destination's saturate.
-fn saturated(target: Param, expression: String, at: usize) -> Result<String, HlslError> {
+pub(super) fn saturated(target: Param, expression: String, at: usize) -> Result<String, HlslError> {
     match target.result_modifier() & 1 {
         0 => Ok(expression),
         _ if target.result_modifier() & !7 != 0 => Err(HlslError::Unsupported {
@@ -251,7 +251,7 @@ impl Program<'_> {
             1 | 46 => source(1, k)?,
             2 => format!("{} + {}", source(1, k)?, source(2, k)?),
             3 => format!("{} - {}", source(1, k)?, source(2, k)?),
-            4 => format!("{} * {} + {}", source(1, k)?, source(2, k)?, source(3, k)?),
+            4 => self.mad_expression(operands, k)?,
             5 => format!("{} * {}", source(1, k)?, source(2, k)?),
             6 => format!("1.0 / {}", scalar(1)?),
             7 => format!("rsqrt({})", scalar(1)?),
@@ -316,8 +316,43 @@ impl Program<'_> {
         })
     }
 
+    /// Formats `mad dst, s1, s2, s3`; when one factor is a negated `def` literal, emits
+    /// `s3 - factor * positive_literal` so the compiler keeps the positive literal in `def`.
+    fn mad_expression(
+        &self,
+        operands: &Operands<'_, '_>,
+        k: &[usize],
+    ) -> Result<String, HlslError> {
+        let p1 = operands.param(1)?;
+        let p2 = operands.param(2)?;
+        let p3 = operands.param(3)?;
+        let clear_mod = |param: Param| Param::read(param.token & !(0xf << 24), param.relative);
+        if self.is_negated_positive_literal(p2, k) {
+            return Ok(format!(
+                "{} - {} * {}",
+                self.source(p3, k, operands.at)?,
+                self.source(p1, k, operands.at)?,
+                self.source(clear_mod(p2), k, operands.at)?
+            ));
+        }
+        if self.is_negated_positive_literal(p1, k) {
+            return Ok(format!(
+                "{} - {} * {}",
+                self.source(p3, k, operands.at)?,
+                self.source(clear_mod(p1), k, operands.at)?,
+                self.source(p2, k, operands.at)?
+            ));
+        }
+        Ok(format!(
+            "{} * {} + {}",
+            self.source(p1, k, operands.at)?,
+            self.source(p2, k, operands.at)?,
+            self.source(p3, k, operands.at)?
+        ))
+    }
+
     /// A destination: its name, the components it writes and its width.
-    fn target(&self, param: Param, at: usize) -> Result<Target, HlslError> {
+    pub(super) fn target(&self, param: Param, at: usize) -> Result<Target, HlslError> {
         if param.shift() != 0 || param.relative.is_some() {
             return Err(HlslError::Unsupported {
                 at,
