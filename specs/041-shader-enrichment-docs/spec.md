@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Active
+**Status**: Closed 2026-12-13
 
 **Input**: User request to open Spec `041` targeting shader improvements (`SH1`–`SH5`: trimmed MFX program dependency closures, SM3 semantics compilation, `.spkg` HLSL decompiler round-trip instruction identity, clean game-native shader exports without `.err`/Naga clutter), `ddon-extractor`-style inline meta-information enrichment & JP/EN lookups (`B2919`, inline GUI parity, direct text/table/class JP/EN lookups), and documentation updates (`savedata` feature page, updated shader & enrichment guides).
 

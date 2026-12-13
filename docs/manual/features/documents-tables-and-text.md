@@ -33,7 +33,7 @@ flowchart LR
 Every document exported by `export` follows a uniform envelope: the resource [class](../../reference/glossary.md#class) name, the binary [layout](../../reference/glossary.md#layout) (`pc` or `ps4`, printed by `layouts`), and a `data` tree containing every field under its schema name. When importing back with `import` or validating with `check`:
 
 - **Layout preservation:** `import` and `check` use the layout named in the document unless overridden with `--layout pc|ps4`.
-- **Exact round trip:** Exporting and re-importing a document without changes reproduces the original binary bytes identically, including `rTbl2` headers and rows, self-describing `XFS` object graphs, and message tables (`.gmd`, `.mss`, `.qtd`).
+- **Exact round trip:** Exporting and re-importing a document without changes reproduces the original binary bytes identically, including [`rTbl2`](../../reference/glossary.md#rtbl2) headers and rows, self-describing [`XFS`](../../reference/glossary.md#xfs) object graphs, and message tables (`.gmd`, `.mss`, `.qtd`).
 - **Load findings:** `check` (and GUI validation) writes the file in memory and runs class-level load checks, rejecting values that the client's loader would not accept even when they fit the JSON schema.
 
 Not every binary region of a class has named scalar fields. `fields --edits` prints the [edit ledger](../../reference/glossary.md#edit-ledger), classifying every [byte field](../../reference/glossary.md#byte-field) across all schema-readable classes into four kinds:
@@ -72,9 +72,9 @@ Each raw value stays; the field beside it is named after it:
 | a stage number | `<field>_area_name` | its area's name |
 | a `cResPath` | `<field>_path` | the resource's path in the archives |
 
-An item's and an achievement's name also write `<field>_description`. With `--translation <csv>`, a name's Japanese and English text follow it as `<name field>_japanese` and `<name field>_english`. A number in a list is named by a list beside the list, one entry per element and `null` for an element without a name. `--no-cache` and `--rescan` control the shared archive index cache used to find `cResPath` targets.
+An item's and an achievement's name also write `<field>_description`. With `--translation <csv>`, a name's Japanese and English text follow it as `<name field>_japanese` and `<name field>_english`, a description field's translations follow as `<field>_description_japanese` and `<field>_description_english`, and `rGUIMessage` documents write parallel `messages_japanese` and `messages_english` arrays beside `messages`. `--place <path>` selects where inline metadata appears, defaulting to inline next to the annotated fields. A number in a list is named by a list beside the list, one entry per element and `null` for an element without a name. `--no-cache` and `--rescan` control the shared archive index cache used to find `cResPath` targets.
 
-The document is marked `"enriched": true` and is for reading only: `import` and `check` refuse it, naming `--enrich`. To edit a file, export it without `--enrich`; that document imports back byte for byte.
+The document writes `"enriched": true` only when at least one name or file-level annotation resolved, and is for reading only: `import` and `check` refuse it, naming `--enrich`. To edit a file, export it without `--enrich`; that document imports back byte for byte.
 
 ## GUI mode
 
@@ -91,7 +91,7 @@ In `ddon-client-explorer-gui`, global string search and two specialised panes wo
 - **Inline editing:**
   - In **Text**, click **Edit JSON** to edit in a line-numbered buffer with **Validate**, **Apply** (`Ctrl+S`), **Cancel**, **Undo** (`Ctrl+Z`), **Redo** (`Ctrl+Y` / `Ctrl+Shift+Z`), and **Revert Entry**; clicking any validation error jumps the cursor directly to the offending line or JSON pointer.
   - In **Table**, edit scalar cells inline with `Enter` or multiline message text with `Ctrl+Enter`; edits apply immediately to the in-memory edit buffer.
-- **Interactive export, import and staging:** Use **Import file…** in **Text** (or **Export JSON…** / **Export YAML…** from **Tree** or **Export**), or use **Copy CSV**, **Copy TSV**, **Export CSV…**, **Export TSV…**, and **Import CSV / TSV…** directly in **Table**. Staged changes appear in **Changes** (`Alt+C`), where **Save Mod…**, **Build Modded Archives…**, or **Replace in Archive…** write your edits out.
+- **Interactive export, import and staging:** Use **Import file…** in **Text** (or **Export JSON…** / **Export YAML…** from **Tree**, **Export**, or batch document exports, which write inline metadata directly), or use **Copy CSV**, **Copy TSV**, **Export CSV…**, **Export TSV…**, and **Import CSV / TSV…** directly in **Table** (which reads inline annotations without altering editable cells). Staged changes appear in **Changes** (`Alt+C`), where **Save Mod…**, **Build Modded Archives…**, or **Replace in Archive…** write your edits out.
 
 ## CLI mode
 
@@ -119,7 +119,7 @@ Unlike asset-specific exporters such as `texture` or `model export`, `export`, `
 
 | Command | Key flags and options | Purpose |
 | --- | --- | --- |
-| `export` | `<in…>`, `--to json\|yaml`, `-o <dir>`, `--layout pc\|ps4`, `--effect <mfx>`, `--enrich <rom>` (`--client`), `--translation <csv>`, `--no-cache`, `--rescan` | Convert binary client resources into JSON/YAML documents |
+| `export` | `<in…>`, `--to json\|yaml`, `-o <dir>`, `--layout pc\|ps4`, `--effect <mfx>`, `--enrich <rom>` (`--client`), `--translation <csv>`, `--place <path>`, `--no-cache`, `--rescan` | Convert binary client resources into JSON/YAML documents |
 | `import` | `<in…>`, `-o <dir>`, `--layout pc\|ps4` | Write JSON/YAML documents back to binary files |
 | `check` | `<in…>`, `--layout pc\|ps4` | Validate documents in memory against schema and load checks |
 | `fields` | `[<class>…]`, `--format json\|md`, `--edits` | Print per-layout field tables or the class edit ledger |

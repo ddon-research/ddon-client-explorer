@@ -1,6 +1,6 @@
 # Features
 
-This section covers one capability of `ddon-client-explorer` per page: reading and writing client files, resolving dependencies, exporting and importing editable formats, visualising 2D, 3D and node-graph assets, playing back audio, effects and cutscenes, and checking mods before they reach the client's [archives](../../reference/glossary.md#archive). Every page outlines both **GUI mode** (with a clickable pan-and-zoom window screenshot) and **CLI mode** workflows.
+This section covers one capability of `ddon-client-explorer` per page: reading and writing client files, resolving dependencies, exporting and importing editable formats, visualising 2D, 3D and node-graph assets, playing back audio, effects and cutscenes, and checking mods before they reach the client's [archives](../../reference/glossary.md#archive). Most pages outline both **GUI mode** (with a clickable pan-and-zoom window screenshot) and **CLI mode** workflows.
 
 | Feature | Client formats and classes | What the page covers | Related guides |
 | --- | --- | --- | --- |
@@ -20,5 +20,6 @@ This section covers one capability of `ddon-client-explorer` per page: reading a
 | [Events, cutscenes and dialogue graphs](events-cutscenes-and-dialogue.md) | `rScheduler` (`.sdl`), `rAIFSM` (`.fsm`), `rScenario` (`.sce`), `rPawnQuestTalk` (`.pqt`), `rGUIMessage` (`.gmd`) | `event list`/`resolve`/`export` (glTF/GLB, `.vtt` subtitles, WAV audio), synced cutscene timeline + 3D preview in **Inspector**, pan/zoom node graphs, and **Details** dialogue search | [Commands](../reference/commands.md#3d-and-scenes) |
 | [Shaders](shaders.md) | `rShaderPackage` (`.spkg`), `rShader2` (`.mfx`) | Shader Model 3 disassembly, material-request matching, single-program replace and pack, HLSL and Naga WGSL translation, and **Inspector** constant and render-state views | [Inspect and translate shaders](../how-to/inspect-and-translate-shaders.md) |
 | [Modding and edit safety](modding-and-editing.md) | `mod.json`, staged archive entries | out-of-place `mod init`/`add`/`build`/`check`/`diff`, GUI **Changes** edit buffer with Undo/Redo and live validation, `Save Mod…`, `Build Modded Archives…`, guarded `Replace in Archive…`, **Command Palette**, and **Activity log** | [Your first edit](../tutorials/first-edit.md) |
+| [Save data and character edit presets](savedata.md) | `savedata.dat`, `edit\editdata<n>.dat` | PC save-file and character-edit preset inspection with SHA-1 checks, decoded settings and edit presets, and byte-exact `savedata export`/`import` JSON round-trip | [Commands](../reference/commands.md#inspection-and-server) |
 
 The [client data site](https://ddon-research.github.io/ddon-data-s2/) explains what each client format stores internally; every page here links the matching class and format references.

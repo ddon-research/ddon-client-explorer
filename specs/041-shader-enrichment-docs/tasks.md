@@ -74,10 +74,10 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 
 **Independent Test**: `cargo xtask site --data-docs D:\ddon-data-s2\docs` (0 findings), `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml`, `ddon-editor` pass, and `cargo xtask check`.
 
-- [ ] T018 [US5] Author `docs/manual/features/savedata.md` (`## At a glance`, Mermaid pipeline, `## GUI mode`, `## CLI mode`, `## Limits`), add its row to `docs/manual/features/index.md`, and add its nav entry to `zensical.toml` (`B2928`)
-- [ ] T019 [US5] Update `docs/manual/features/shaders.md`, `docs/manual/how-to/inspect-and-translate-shaders.md`, `docs/manual/features/documents-tables-and-text.md`, and `docs/manual/reference/commands.md` for `SH1`–`SH5` (`--log`), `B2919`, and inline JP/EN lookups (`B2929`)
-- [ ] T020 [US5] Run `cargo xtask site --write --data-docs D:\ddon-data-s2\docs` and technical editorial review via `ddon-editor`, then rebuild cleanly with `zensical build --strict --clean` (`B2928`, `B2929`)
-- [ ] T021 Run full workspace validation (`cargo xtask check`, targeted `cargo xtask conformance`, `cargo xtask doc`) and confirm clean `git status` on signed `main`
+- [x] T018 [US5] Author `docs/manual/features/savedata.md` (`## At a glance`, Mermaid pipeline, `## GUI mode`, `## CLI mode`, `## Limits`), add its row to `docs/manual/features/index.md`, and add its nav entry to `zensical.toml` (`B2928`)
+- [x] T019 [US5] Update `docs/manual/features/shaders.md`, `docs/manual/how-to/inspect-and-translate-shaders.md`, `docs/manual/features/documents-tables-and-text.md`, and `docs/manual/reference/commands.md` for `SH1`–`SH5` (`--log`), `B2919`, and inline JP/EN lookups (`B2929`)
+- [x] T020 [US5] Run `cargo xtask site --write --data-docs D:\ddon-data-s2\docs` and technical editorial review via `ddon-editor`, then rebuild cleanly with `zensical build --strict --clean` (`B2928`, `B2929`)
+- [x] T021 Run full workspace validation (`cargo xtask check`, targeted `cargo xtask conformance`, `cargo xtask doc`) and confirm clean `git status` on signed `main`
 
 ---
 
@@ -100,5 +100,5 @@ description: "Task list for Spec 041: Shader Compilation Fidelity, Inline Enrich
 
 ### Documentation
 
-- [ ] B2928 [medium] DOCS-041-1 (`specs/041-shader-enrichment-docs/{spec.md#us5,tasks.md#phase-6}` Wave 6, T018, T020): add `docs/manual/features/savedata.md` (`GUI mode` / `CLI mode` structure), wire into `docs/manual/features/index.md` and `zensical.toml`, and pass `xtask site` + `zensical build --strict --clean`.
-- [ ] B2929 [low] DOCS-041-2 (`specs/041-shader-enrichment-docs/{spec.md#us5,tasks.md#phase-6}` Wave 6, T019–T020): update `docs/manual/features/shaders.md`, `docs/manual/how-to/inspect-and-translate-shaders.md`, `docs/manual/features/documents-tables-and-text.md`, and `docs/manual/reference/commands.md` for `041` shader and inline enrichment changes; review via `ddon-editor`.
+- [x] B2928 [medium] DOCS-041-1 (`specs/041-shader-enrichment-docs/{spec.md#us5,tasks.md#phase-6}` Wave 6, T018, T020): add `docs/manual/features/savedata.md` (`GUI mode` / `CLI mode` structure), wire into `docs/manual/features/index.md` and `zensical.toml`, and pass `xtask site` + `zensical build --strict --clean`. (done 2026-12-13: `savedata.md` wired into `index.md` and `zensical.toml`, `xtask site` clean, `zensical build --strict --clean` 54/54 pages in 1.83 s)
+- [x] B2929 [low] DOCS-041-2 (`specs/041-shader-enrichment-docs/{spec.md#us5,tasks.md#phase-6}` Wave 6, T019–T020): update `docs/manual/features/shaders.md`, `docs/manual/how-to/inspect-and-translate-shaders.md`, `docs/manual/features/documents-tables-and-text.md`, and `docs/manual/reference/commands.md` for `041` shader and inline enrichment changes; review via `ddon-editor`. (done 2026-12-13: updated shader, enrichment, and command reference docs + `ddon-editor` review + `xtask site` clean)

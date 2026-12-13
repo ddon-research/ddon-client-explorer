@@ -17,7 +17,7 @@ Sample documents, each written by `export --to json --enrich` from one file of t
 
 ## Parsing, resolution and round-trip rules
 
-The diagram below answers how `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation and repacking. Arrows show data flow from binary shader resources to source outputs or patched packages; node colours mark shader binaries (amber), CLI extraction and packing steps (blue), and translated source outputs (green).
+The diagram below shows how `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation and repacking. Arrows show data flow from binary shader resources to source outputs or patched packages; node colours mark shader binaries (amber), CLI extraction and packing steps (blue), and translated source outputs (green).
 
 ```mermaid
 flowchart LR
@@ -40,8 +40,8 @@ When extracting or replacing programs:
 - `shader extract --client [<dir>]` (or `DDON_CLIENT_DIR`) resolves the [client folder's](../../reference/glossary.md#client-folder) `rMaterial` requests against the `.spkg` request table and records matching hits (technique, pass, draw-state switches, and function slots) inside `programs.json`.
 - `shader replace` checks that the replacement file is a valid Direct3D 9 token stream matching the target program's shader stage before updating offsets and sizes.
 - `shader pack` rebuilds a `.spkg` by reading every program file named in `programs.json` and recomputing package offsets and sizes. You can also pass an extracted folder containing `programs.json` to `mod add --file` so `mod build` packs it directly into a [mod](../../reference/glossary.md#mod) archive.
-- `shader hlsl` decompiles programs to HLSL; when `fxc.exe` is present, it compiles each generated HLSL file back with row-major packing and records in `hlsl.json` whether the result is `byte_identical`, `instruction_identical`, `differs`, `compile_failed`, or `refused`.
-- `shader naga` translates vertex and pixel programs into naga modules, validates them with naga's validator, and optionally writes validated `.wgsl` files.
+- `shader hlsl` decompiles programs to HLSL while keeping the `-o` directory clean of temporary `.o` or `.err` scratch files; pass `--log <dir>` to retain per-program `fxc.exe` diagnostics. When `fxc.exe` is present, it compiles each generated HLSL file back with row-major packing and records in `hlsl.json` whether the result is `byte_identical`, `instruction_identical`, `differs`, `compile_failed`, or `refused`.
+- `shader naga` translates vertex and pixel programs into naga modules, validates them with naga's validator, and writes WGSL strictly as a diagnostic or GUI preview path rather than a native `.spkg`/HLSL export format.
 
 ## GUI mode
 
@@ -66,10 +66,10 @@ Extract every program and `programs.json` from a shader package, with optional `
 ddon-client-explorer shader extract work\files\pkg.spkg --disasm --client -o work\spkg
 ```
 
-Decompile to HLSL or translate and validate as WGSL:
+Decompile to HLSL (optionally saving `fxc.exe` diagnostics under `--log`), or translate and validate as WGSL:
 
 ```powershell
-ddon-client-explorer shader hlsl work\files\pkg.spkg --fxc C:\path\to\fxc.exe -o work\hlsl
+ddon-client-explorer shader hlsl work\files\pkg.spkg --fxc C:\path\to\fxc.exe --log work\hlsl-logs -o work\hlsl
 ddon-client-explorer shader naga work\files\pkg.spkg -o work\wgsl
 ```
 
@@ -80,7 +80,7 @@ ddon-client-explorer shader replace work\files\pkg.spkg 42 work\edited.pso -o wo
 ddon-client-explorer shader pack work\files\pkg.spkg work\spkg -o work\out\pkg.spkg
 ```
 
-Inspect `.mfx` effect source (`--dialect tree` for the stored statement tree or `--dialect d3d9` for Shader Model 3 output with packed constants and `// global` annotations) or emit pass stage HLSL programs (`programs.tsv`, plus `compiled.tsv` when `--fxc` and optional `--package <spkg>` are supplied):
+Inspect `.mfx` effect source (`--dialect tree` for the full stored statement tree, or `--dialect d3d9` for Shader Model 3 output with packed constants, stage semantics, and `// global` annotations) or emit per-pass HLSL programs (`shader programs`, which trims each pass file to its reachable structs and constants and writes `programs.tsv`, plus `compiled.tsv` when `--fxc` or `--package <spkg>` is supplied; pass `--log <dir>` to save compiler logs):
 
 ```powershell
 ddon-client-explorer shader source "$env:DDON_CLIENT_DIR\usershader\DDOShaderPackage.mfx" --dialect d3d9 -o work\effect.hlsl
@@ -94,10 +94,10 @@ ddon-client-explorer shader programs "$env:DDON_CLIENT_DIR\usershader\DDOShaderP
 | `shader extract` | `<spkg> -o <dir>`, `--disasm`, `--fxc <path>`, `--layout pc\|ps4`, `--client [<dir>]` | Write per-stage program files and `programs.json` |
 | `shader replace` | `<spkg> <index> <file> -o <spkg>`, `--layout pc\|ps4` | Replace one program stream and update package offsets |
 | `shader pack` | `<spkg> <dir> -o <spkg>`, `--layout pc\|ps4` | Rebuild a `.spkg` from an extracted folder and `programs.json` |
-| `shader hlsl` | `<spkg> -o <dir>`, `--program <n>`, `--fxc <path>`, `--layout pc\|ps4` | Decompile programs to HLSL and optionally verify with `fxc` |
-| `shader naga` | `<spkg>`, `-o <dir>`, `--layout pc\|ps4` | Translate and validate vertex/pixel programs as WGSL |
+| `shader hlsl` | `<spkg> -o <dir>`, `--program <n>`, `--fxc <path>`, `--log <dir>`, `--layout pc\|ps4` | Decompile programs to HLSL and optionally verify with `fxc` |
+| `shader naga` | `<spkg>`, `[-o <dir>]`, `--layout pc\|ps4` | Translate and validate vertex/pixel programs as diagnostic/preview WGSL |
 | `shader source` | `<effect> -o <hlsl>`, `--dialect tree\|d3d9`, `--layout pc\|ps4` | Write `.mfx` effect structs and functions as HLSL |
-| `shader programs` | `<effect> -o <dir>`, `--fxc <path>`, `--package <spkg>`, `--layout pc\|ps4` | Emit `.mfx` pass stage HLSL and match against a `.spkg` |
+| `shader programs` | `<effect> -o <dir>`, `--fxc <path>`, `--log <dir>`, `--package <spkg>`, `--layout pc\|ps4` | Emit trimmed `.mfx` pass stage HLSL and match against a `.spkg` |
 
 ## Limits and further reading
 
