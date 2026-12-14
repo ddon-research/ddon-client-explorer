@@ -13,6 +13,7 @@ const XYZW: u32 = 0xe4;
 const TEMP: u32 = 0;
 const INPUT: u32 = 1;
 const CONST: u32 = 2;
+const OUTPUT: u32 = 6;
 const CONSTINT: u32 = 7;
 const COLOROUT: u32 = 8;
 const CONSTBOOL: u32 = 14;
@@ -223,4 +224,250 @@ fn defi_and_defb_literals_render_cleanly() {
         ),
         "{text}"
     );
+}
+
+#[test]
+fn add_with_negated_positive_def_literal_emits_subtraction() {
+    let code = pixel(&[
+        op(81, &[dst(CONST, 0, 0xf), 0x3f80_0000, 0xbf80_0000, 0, 0]),
+        op(
+            2,
+            &[
+                dst(COLOROUT, 0, 0x1),
+                scalar_src(INPUT, 0, 0, 0),
+                scalar_src(CONST, 0, 0, 1),
+            ],
+        ),
+        op(
+            2,
+            &[
+                dst(COLOROUT, 0, 0x2),
+                scalar_src(INPUT, 0, 1, 0),
+                scalar_src(CONST, 0, 1, 1),
+            ],
+        ),
+    ]);
+    assert_eq!(
+        statements(&code),
+        vec!["oC0.x = v0.x - 1.0;", "oC0.y = v0.y + 1.0;"]
+    );
+}
+
+#[test]
+fn independent_statements_reorder_by_def_register_and_lane() {
+    let code = pixel(&[
+        op(
+            81,
+            &[
+                dst(CONST, 0, 0xf),
+                0x4000_0000, // 2.0
+                0xbf80_0000, // -1.0
+                0x0000_0000, // 0.0
+                0x3f80_0000, // 1.0
+            ],
+        ),
+        // Reads c0.zw first, followed by an independent write reading c0.xy.
+        op(1, &[dst(TEMP, 0, 0x3), src(CONST, 0, swz(2, 3, 2, 3), 0)]),
+        op(
+            4,
+            &[
+                dst(TEMP, 1, 0x7),
+                src(INPUT, 0, XYZW, 0),
+                scalar_src(CONST, 0, 0, 0),
+                scalar_src(CONST, 0, 1, 0),
+            ],
+        ),
+        op(
+            2,
+            &[
+                dst(COLOROUT, 0, 0x7),
+                src(TEMP, 1, XYZW, 0),
+                src(TEMP, 0, swz(0, 1, 0, 1), 0),
+            ],
+        ),
+    ]);
+    assert_eq!(
+        statements(&code),
+        vec![
+            "r1.xyz = v0.xyz * float3(2.0, 2.0, 2.0) + float3(-1.0, -1.0, -1.0);",
+            "r0.xy = float2(0.0, 1.0);",
+            "oC0.xyz = r1.xyz + r0.xyx;",
+        ]
+    );
+}
+
+#[test]
+fn sincos_range_reduction_collapses_inside_rep_loop() {
+    let code = pixel(&[
+        op(
+            81,
+            &[
+                dst(CONST, 0, 0xf),
+                0x3e22_f983, // 1 / (2 * pi)
+                0x3f00_0000, // 0.5
+                0x40c9_0fdb, // 2 * pi
+                0xc049_0fdb, // -pi
+            ],
+        ),
+        op(48, &[dst(CONSTINT, 0, 0xf), 4, 0, 0, 0]),
+        op(1, &[dst(TEMP, 2, 0x1), scalar_src(CONST, 0, 1, 0)]),
+        op(38, &[scalar_src(CONSTINT, 0, 0, 0)]),
+        op(1, &[dst(TEMP, 0, 0x8), scalar_src(INPUT, 0, 0, 0)]),
+        op(
+            4,
+            &[
+                dst(TEMP, 0, 0x8),
+                scalar_src(TEMP, 0, 3, 0),
+                scalar_src(CONST, 0, 0, 0),
+                scalar_src(CONST, 0, 1, 0),
+            ],
+        ),
+        op(19, &[dst(TEMP, 0, 0x8), scalar_src(TEMP, 0, 3, 0)]),
+        op(
+            4,
+            &[
+                dst(TEMP, 0, 0x8),
+                scalar_src(TEMP, 0, 3, 0),
+                scalar_src(CONST, 0, 2, 0),
+                scalar_src(CONST, 0, 3, 0),
+            ],
+        ),
+        op(37, &[dst(TEMP, 1, 0x2), scalar_src(TEMP, 0, 3, 0)]),
+        op(
+            2,
+            &[
+                dst(TEMP, 2, 0x1),
+                scalar_src(TEMP, 2, 0, 0),
+                scalar_src(TEMP, 1, 1, 0),
+            ],
+        ),
+        op(39, &[]),
+        op(1, &[dst(COLOROUT, 0, 0xf), scalar_src(TEMP, 2, 0, 0)]),
+    ]);
+    assert_eq!(
+        statements(&code),
+        vec![
+            "r2.x = 0.5;",
+            "[loop] for (int i0 = 0; i0 < 4; i0++) {",
+            "r0.w = v0.x;",
+            "r1.y = sin(r0.w);",
+            "r2.x = r2.x + r1.y;",
+            "oC0 = r2.xxxx;",
+        ]
+    );
+}
+
+#[test]
+fn dp3_rsq_mul_output_folds_into_normalize() {
+    let code = pixel(&[
+        op(
+            8,
+            &[
+                dst(TEMP, 0, 0x1),
+                src(INPUT, 0, XYZW, 0),
+                src(INPUT, 0, XYZW, 0),
+            ],
+        ),
+        op(7, &[dst(TEMP, 0, 0x1), scalar_src(TEMP, 0, 0, 0)]),
+        op(
+            5,
+            &[
+                dst(OUTPUT, 1, 0x7),
+                scalar_src(TEMP, 0, 0, 0),
+                src(INPUT, 0, XYZW, 0),
+            ],
+        ),
+    ]);
+    assert_eq!(statements(&code), vec!["o1.xyz = normalize(v0.xyz);"]);
+}
+
+#[test]
+fn trunc_sequence_with_preceding_mul_folds_into_trunc() {
+    let code = pixel(&[
+        op(81, &[dst(CONST, 0, 0xf), 0x3dcccccd, 0, 0, 0]),
+        op(
+            5,
+            &[
+                dst(TEMP, 0, 0x8),
+                scalar_src(INPUT, 0, 0, 0),
+                scalar_src(CONST, 0, 0, 0),
+            ],
+        ),
+        op(19, &[dst(TEMP, 1, 0x8), scalar_src(TEMP, 0, 3, 0)]),
+        op(
+            2,
+            &[
+                dst(TEMP, 2, 0x1),
+                scalar_src(TEMP, 0, 3, 0),
+                scalar_src(TEMP, 1, 3, 1),
+            ],
+        ),
+        op(
+            12,
+            &[
+                dst(TEMP, 0, 0x8),
+                scalar_src(TEMP, 0, 3, 0),
+                scalar_src(TEMP, 0, 3, 1),
+            ],
+        ),
+        op(
+            12,
+            &[
+                dst(TEMP, 1, 0x8),
+                scalar_src(TEMP, 1, 3, 1),
+                scalar_src(TEMP, 1, 3, 0),
+            ],
+        ),
+        op(
+            4,
+            &[
+                dst(COLOROUT, 0, 0x1),
+                scalar_src(TEMP, 0, 3, 0),
+                scalar_src(TEMP, 1, 3, 0),
+                scalar_src(TEMP, 2, 0, 0),
+            ],
+        ),
+    ]);
+    assert_eq!(statements(&code), vec!["oC0.x = trunc(v0.x * 0.1);"]);
+}
+
+#[test]
+fn floor_sequence_with_preceding_mul_folds_into_floor() {
+    let code = pixel(&[
+        op(81, &[dst(CONST, 0, 0xf), 0x4700_0000, 0, 0, 0]),
+        op(
+            5,
+            &[
+                dst(TEMP, 0, 0x1),
+                scalar_src(CONST, 0, 0, 0),
+                scalar_src(INPUT, 0, 3, 0),
+            ],
+        ),
+        op(19, &[dst(TEMP, 0, 0x2), scalar_src(TEMP, 0, 0, 0)]),
+        op(
+            2,
+            &[
+                dst(COLOROUT, 0, 0x1),
+                scalar_src(TEMP, 0, 1, 1),
+                scalar_src(TEMP, 0, 0, 0),
+            ],
+        ),
+    ]);
+    assert_eq!(statements(&code), vec!["oC0.x = floor(32768.0 * v0.w);"]);
+}
+
+#[test]
+fn rcp_then_mul_folds_into_division() {
+    let code = pixel(&[
+        op(6, &[dst(TEMP, 0, 0x8), scalar_src(INPUT, 0, 3, 0)]),
+        op(
+            5,
+            &[
+                dst(COLOROUT, 0, 0x7),
+                scalar_src(TEMP, 0, 3, 0),
+                src(INPUT, 0, XYZW, 0),
+            ],
+        ),
+    ]);
+    assert_eq!(statements(&code), vec!["oC0.xyz = v0.xyz / v0.w;"]);
 }

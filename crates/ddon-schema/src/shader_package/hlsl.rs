@@ -5,6 +5,8 @@
 //! decompiler does not write is refused by name, never guessed.
 
 mod idiom;
+mod rounding;
+mod schedule;
 mod statement;
 
 use super::program::{

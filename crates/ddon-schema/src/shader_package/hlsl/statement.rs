@@ -116,6 +116,24 @@ impl BlockState {
 }
 
 impl Program<'_> {
+    pub(super) fn assign(
+        &self,
+        destination: Param,
+        expression: String,
+        depth: usize,
+        at: usize,
+    ) -> Result<String, HlslError> {
+        let target = self.target(destination, at)?;
+        let k = target.mask.as_slice();
+        let expression = saturated(destination, expression, at)?;
+        let mut text = target.name;
+        if !(k.len() == target.width && k.iter().copied().eq(0..k.len())) {
+            text.push('.');
+            text.push_str(&letters(k));
+        }
+        Ok(format!("{}{text} = {expression};", indent(depth)))
+    }
+
     /// The statements of one instruction, at the nesting `state.depth`, which `if`, `else`,
     /// `rep` and their ends change, with a unique loop variable per function.
     pub(super) fn statement(
@@ -159,16 +177,12 @@ impl Program<'_> {
             return Ok(lines);
         }
         let expression = self.expression(instruction, &operands, k)?;
-        let expression = saturated(destination, expression, at)?;
-        let mut text = target.name.clone();
-        if !(k.len() == target.width && k.iter().copied().eq(0..k.len())) {
-            text.push('.');
-            text.push_str(&letters(k));
-        }
-        Ok(vec![format!(
-            "{}{text} = {expression};",
-            indent(state.depth)
-        )])
+        Ok(vec![self.assign(
+            destination,
+            expression,
+            state.depth,
+            at,
+        )?])
     }
 
     /// The statement of a declaration or a flow instruction (`texkill`, `if`, `ifc`, `else`,
@@ -249,7 +263,7 @@ impl Program<'_> {
         let n = super::vector(k.len());
         Ok(match instruction.opcode {
             1 | 46 => source(1, k)?,
-            2 => format!("{} + {}", source(1, k)?, source(2, k)?),
+            2 => self.add_expression(operands, k)?,
             3 => format!("{} - {}", source(1, k)?, source(2, k)?),
             4 => self.mad_expression(operands, k)?,
             5 => format!("{} * {}", source(1, k)?, source(2, k)?),
@@ -314,6 +328,37 @@ impl Program<'_> {
                 });
             }
         })
+    }
+
+    /// Formats `add dst, s1, s2`; when one term is a negated positive `def` literal, emits
+    /// `other - positive_literal` so the compiler keeps the positive literal in `def`.
+    fn add_expression(
+        &self,
+        operands: &Operands<'_, '_>,
+        k: &[usize],
+    ) -> Result<String, HlslError> {
+        let p1 = operands.param(1)?;
+        let p2 = operands.param(2)?;
+        let clear_mod = |param: Param| Param::read(param.token & !(0xf << 24), param.relative);
+        if self.is_negated_positive_literal(p2, k) {
+            return Ok(format!(
+                "{} - {}",
+                self.source(p1, k, operands.at)?,
+                self.source(clear_mod(p2), k, operands.at)?
+            ));
+        }
+        if self.is_negated_positive_literal(p1, k) {
+            return Ok(format!(
+                "{} - {}",
+                self.source(p2, k, operands.at)?,
+                self.source(clear_mod(p1), k, operands.at)?
+            ));
+        }
+        Ok(format!(
+            "{} + {}",
+            self.source(p1, k, operands.at)?,
+            self.source(p2, k, operands.at)?
+        ))
     }
 
     /// Formats `mad dst, s1, s2, s3`; when one factor is a negated `def` literal, emits
