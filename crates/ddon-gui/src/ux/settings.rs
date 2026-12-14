@@ -5,7 +5,7 @@
 use crate::picture::{Channels, Filtering, View};
 use crate::tabs;
 use crate::ui::Pane;
-use ddon_render::{Fill, Look, Shading, ShadowProxies};
+use ddon_render::{Fill, Look, Shading, ShadingTier, ShadowProxies};
 use eframe::egui::ThemePreference;
 use egui_dock::{DockState, Node, NodeIndex, TabIndex};
 use serde::{Deserialize, Serialize};
@@ -258,6 +258,39 @@ impl From<ShadingMode> for Shading {
     }
 }
 
+/// Persisted 3D shading tier preference when [`ShadingMode::Shaded`] is active.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShadingTierMode {
+    /// Baseline Blinn-Phong shader.
+    Standard,
+    /// MFX technique-mapped forward shaders (default).
+    #[default]
+    TechniqueMapped,
+    /// Native translated `.spkg` shaders with Tier-1 fallback.
+    NativeSpkg,
+}
+
+impl From<ShadingTier> for ShadingTierMode {
+    fn from(tier: ShadingTier) -> Self {
+        match tier {
+            ShadingTier::Standard => Self::Standard,
+            ShadingTier::TechniqueMapped => Self::TechniqueMapped,
+            ShadingTier::NativeSpkg => Self::NativeSpkg,
+        }
+    }
+}
+
+impl From<ShadingTierMode> for ShadingTier {
+    fn from(mode: ShadingTierMode) -> Self {
+        match mode {
+            ShadingTierMode::Standard => Self::Standard,
+            ShadingTierMode::TechniqueMapped => Self::TechniqueMapped,
+            ShadingTierMode::NativeSpkg => Self::NativeSpkg,
+        }
+    }
+}
+
 /// Persisted 3D look preferences.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -272,6 +305,9 @@ pub struct Look3dSettings {
     /// Show helper and shadow-proxy primitives.
     #[serde(default)]
     pub show_helpers: bool,
+    /// Active shading tier when `Shaded` is selected.
+    #[serde(default)]
+    pub shading_tier: ShadingTierMode,
 }
 
 impl Default for Look3dSettings {
@@ -281,6 +317,7 @@ impl Default for Look3dSettings {
             normal_shading: false,
             shading: Some(ShadingMode::Shaded),
             show_helpers: false,
+            shading_tier: ShadingTierMode::TechniqueMapped,
         }
     }
 }
@@ -294,11 +331,17 @@ impl Look3dSettings {
             Shading::Shaded => ShadingMode::Shaded,
             Shading::Normals => ShadingMode::Normals,
         };
+        let shading_tier = match look.shading_tier {
+            ShadingTier::Standard => ShadingTierMode::Standard,
+            ShadingTier::TechniqueMapped => ShadingTierMode::TechniqueMapped,
+            ShadingTier::NativeSpkg => ShadingTierMode::NativeSpkg,
+        };
         Self {
             wireframe: matches!(look.fill, Fill::Edges),
             normal_shading: matches!(look.shading, Shading::Normals),
             shading: Some(shading),
             show_helpers: matches!(look.proxies, ShadowProxies::Show),
+            shading_tier,
         }
     }
 
@@ -317,6 +360,11 @@ impl Look3dSettings {
                 }
             }
         };
+        let shading_tier = match self.shading_tier {
+            ShadingTierMode::Standard => ShadingTier::Standard,
+            ShadingTierMode::TechniqueMapped => ShadingTier::TechniqueMapped,
+            ShadingTierMode::NativeSpkg => ShadingTier::NativeSpkg,
+        };
         Look {
             fill: if self.wireframe {
                 Fill::Edges
@@ -329,6 +377,7 @@ impl Look3dSettings {
             } else {
                 ShadowProxies::Hide
             },
+            shading_tier,
             ..Look::DEFAULT
         }
     }

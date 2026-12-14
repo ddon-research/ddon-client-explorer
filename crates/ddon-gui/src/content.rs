@@ -27,6 +27,7 @@ pub const PAGE: usize = 4096;
 struct ReadingCache {
     effect: OnceLock<Option<ddon_client::shader::Effect>>,
     objects: OnceLock<Option<ddon_client::om_param::Table>>,
+    shader_package: OnceLock<Result<ShaderPackage, String>>,
 }
 
 /// What a reader of the client's records needs: its index, its files and the cipher.
@@ -145,6 +146,19 @@ impl Records {
             .objects
             .get_or_init(|| ddon_client::index::object_table(&self.resolver()).ok())
             .as_ref()
+    }
+
+    /// The client's cached PC root shader package (`sc/dx9/root.spkg`), read once on demand.
+    ///
+    /// # Errors
+    ///
+    /// Returns an explanation when no root shader package is present or fails to parse.
+    pub fn shader_package(&self) -> Result<&ShaderPackage, &str> {
+        self.cache
+            .shader_package
+            .get_or_init(|| crate::model3d::root_shader_package(self))
+            .as_ref()
+            .map_err(String::as_str)
     }
 
     /// The reading context for `key` in `layout`, loading only the tables its class uses.

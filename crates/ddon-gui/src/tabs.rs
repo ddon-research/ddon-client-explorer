@@ -112,7 +112,7 @@ pub fn applies_class(class: Option<&str>, pane: Pane) -> bool {
         Pane::Model => model3d::shows(class),
         Pane::Sound => sound::plays(class),
         Pane::Table => handlers::shows_table(class),
-        Pane::Inspector => handlers::shows_inspector(class),
+        Pane::Inspector => handlers::shows_inspector(class) || class == "rModel",
         _ => true,
     }
 }
@@ -150,7 +150,7 @@ pub enum ContentMode<'a> {
 pub fn applies_mode(mode: ContentMode<'_>, pane: Pane) -> bool {
     match mode {
         ContentMode::Empty => matches!(pane, Pane::Changes),
-        ContentMode::StagePreview => matches!(pane, Pane::Model | Pane::Changes),
+        ContentMode::StagePreview => matches!(pane, Pane::Model | Pane::Inspector | Pane::Changes),
         ContentMode::MapPreview => applies_class(Some("rTexture"), pane),
         ContentMode::Record(class) => applies_class(Some(class), pane),
         ContentMode::ObjectDetails => matches!(pane, Pane::ObjectDetails | Pane::Changes),

@@ -123,7 +123,8 @@ pub fn build_equip_mesh(
     let stem = entry.path.rsplit('\\').next().unwrap_or(&entry.path);
     let exported = resolved::export_viewer(&lookups, &model, &applied, Container::Glb, stem, None)
         .map_err(|error| error.0)?;
-    let scene = read_viewer_scene(&exported)?;
+    let mut scene = read_viewer_scene(&exported)?;
+    crate::handlers::shader_diag::attach_native_shaders(&mut scene, &exported.document, records);
     let triangles: usize = scene.draws.iter().map(|draw| draw.indices.len() / 3).sum();
     let suffix = equip.map_or_else(String::new, |eq| {
         format!(" (parts {}, color {})", eq.model_parts, eq.color_no)
@@ -278,7 +279,8 @@ pub fn build_npc_mesh(records: &Records, id: u32, look: u32) -> Result<Mesh, Str
             .map(|(_, bytes)| bytes.clone())
             .ok_or_else(|| format!("{uri}: part wrote no such image"))
     };
-    let scene = read_scene(&exported.scene, &file)?;
+    let mut scene = read_scene(&exported.scene, &file)?;
+    crate::handlers::shader_diag::attach_native_shaders(&mut scene, &exported.scene, records);
     let summary = format!(
         "NPC n{id:04}_{look:02}: {} parts, {} draws, {} images",
         exported.parts.len(),
@@ -334,7 +336,8 @@ pub(crate) fn build_enemy_mesh_with_erosion(
             .map(|(_, bytes)| bytes.clone())
             .ok_or_else(|| format!("{uri}: model wrote no such image"))
     };
-    let scene = read_scene(&exported.scene, &file)?;
+    let mut scene = read_scene(&exported.scene, &file)?;
+    crate::handlers::shader_diag::attach_native_shaders(&mut scene, &exported.scene, records);
     let summary = format!(
         "{} (montage {montage}): {} draws, {} images",
         exported.name,

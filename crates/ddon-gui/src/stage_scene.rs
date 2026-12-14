@@ -280,7 +280,7 @@ pub(crate) fn build_with_loaded(
             collision::Kind::Mesh
         };
         let name = path.rsplit('\\').next().unwrap_or(&path);
-        model3d::collision_scene(&bytes, name, kind).map(|(scene, _)| scene)
+        model3d::stage_collision_scene(&bytes, name, kind).map(|(scene, _)| scene)
     }
 }
 

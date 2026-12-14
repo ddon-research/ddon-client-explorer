@@ -18,8 +18,8 @@ use ddon_export::shader::{ResolvedSpkgBinding, SpkgVertexAttrKind};
 use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8};
 use ddon_render::{
     Alpha, Bounds, CompressedFormat, CompressedImage, DecodedImage, Image, Input, Material,
-    MatrixRegisterSlots, NativeShaderBinding, NativeVertexAttr, NativeVertexAttrKind, Scene,
-    TechniqueFamily, TechniqueKind,
+    MaterialRole, MatrixRegisterSlots, NativeShaderBinding, NativeVertexAttr, NativeVertexAttrKind,
+    Scene, TechniqueFamily, TechniqueKind,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -255,12 +255,22 @@ pub fn effect(records: &Records) -> Result<Effect, String> {
 pub fn root_shader_package(records: &Records) -> Result<ShaderPackage, String> {
     let Some(bytes) = records
         .file("sc/dx9/root.spkg")
+        .or_else(|| records.file("sc/DX9/root.spkg"))
         .or_else(|| records.file("sa/dx9/root/sc/dx9/root.spkg"))
+        .or_else(|| records.file("sa/DX9/root/sc/DX9/root.spkg"))
         .or_else(|| {
             records
                 .source
                 .read(&SourceName::Loose(
                     "sa/dx9/root/sc/dx9/root.spkg".to_owned(),
+                ))
+                .ok()
+        })
+        .or_else(|| {
+            records
+                .source
+                .read(&SourceName::Loose(
+                    "sa/DX9/root/sc/DX9/root.spkg".to_owned(),
                 ))
                 .ok()
         })
@@ -406,8 +416,10 @@ pub fn model_scene_with(
             }
             Err("image has neither URI nor buffer view".to_owned())
         };
-    Scene::read_decoded(&exported.document, &no_external, &decode_image)
-        .map_err(|error| error.to_string())
+    let mut scene = Scene::read_decoded(&exported.document, &no_external, &decode_image)
+        .map_err(|error| error.to_string())?;
+    crate::handlers::shader_diag::attach_native_shaders(&mut scene, &exported.document, records);
+    Ok(scene)
 }
 
 fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
@@ -463,6 +475,13 @@ fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
     }
 }
 
+/// Whether a collision mesh is opened standalone by the user or embedded as a stage proxy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CollisionVisibility {
+    Primary,
+    StageProxy,
+}
+
 /// The collision file `bytes`, of `kind`, exported to glTF in memory as the layer `name` and
 /// read as a scene, each part given a colour of its own; and its parts.
 ///
@@ -473,6 +492,24 @@ pub fn collision_scene(
     bytes: &[u8],
     name: &str,
     kind: collision::Kind,
+) -> Result<(Scene, usize), String> {
+    collision_scene_with(bytes, name, kind, CollisionVisibility::Primary)
+}
+
+/// Collision scene built for a stage layer, keeping [`MaterialRole::Collision`] suppression.
+pub(crate) fn stage_collision_scene(
+    bytes: &[u8],
+    name: &str,
+    kind: collision::Kind,
+) -> Result<(Scene, usize), String> {
+    collision_scene_with(bytes, name, kind, CollisionVisibility::StageProxy)
+}
+
+fn collision_scene_with(
+    bytes: &[u8],
+    name: &str,
+    kind: collision::Kind,
+    visibility: CollisionVisibility,
 ) -> Result<(Scene, usize), String> {
     let exported = collision::export(&collision::ExportSource {
         bytes,
@@ -485,7 +522,7 @@ pub fn collision_scene(
     .map_err(|error| error.0)?;
     let none = |uri: &str| Err(format!("{uri}: a collision names no file"));
     let mut scene = read(&exported.document, &none)?;
-    colour_parts(&mut scene);
+    colour_parts(&mut scene, visibility);
     Ok((scene, exported.summary.parts))
 }
 
@@ -509,7 +546,11 @@ fn decode(bytes: &[u8]) -> Result<Image, String> {
 }
 
 /// Each part (a mesh of the document) drawn in a flat colour of its own, both faces.
-fn colour_parts(scene: &mut Scene) {
+fn colour_parts(scene: &mut Scene, visibility: CollisionVisibility) {
+    let (technique_kind, role) = match visibility {
+        CollisionVisibility::Primary => (TechniqueKind::Constant, MaterialRole::Standard),
+        CollisionVisibility::StageProxy => (TechniqueKind::Collision, MaterialRole::Collision),
+    };
     let mut parts: Vec<usize> = scene.draws.iter().map(|draw| draw.mesh).collect();
     parts.sort_unstable();
     parts.dedup();
@@ -521,8 +562,9 @@ fn colour_parts(scene: &mut Scene) {
             texture: None,
             alpha: Alpha::Opaque,
             double_sided: true,
-            technique_kind: TechniqueKind::Collision,
+            technique_kind,
             technique_family: TechniqueFamily::Debug,
+            role,
             ..Material::default()
         })
         .collect();

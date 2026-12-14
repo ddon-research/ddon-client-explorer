@@ -19,6 +19,7 @@ mod material_states;
 pub mod motion3d;
 pub(crate) mod motion3d_ui;
 pub mod shader;
+pub mod shader_diag;
 pub mod table;
 pub(crate) mod table_enrich;
 mod table_extract;
@@ -436,13 +437,17 @@ pub fn table_tab(
     table_ui::tab(state, &mut handlers.table, request, ui);
 }
 
-/// Renders the Inspector pane for the currently selected record.
+/// Renders the Inspector pane for the currently selected record or active 3D preview.
 pub fn inspector_tab(
     state: &mut State,
     handlers: &mut HandlerState,
     request: &mut Option<crate::ui::Request>,
     ui: &mut Ui,
 ) {
+    if state.game.stage_shown().is_some() {
+        shader_diag::draw_scene_inspector(state, ui);
+        return;
+    }
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;
@@ -460,6 +465,7 @@ pub fn inspector_tab(
         "rAIFSM" | "rScenario" | "rPawnQuestTalk" => {
             convo_graph_ui::tab(state, &mut handlers.convo_graph, ui);
         }
+        "rModel" => shader_diag::draw_scene_inspector(state, ui),
         _ => {
             ui.label(format!(
                 "No specialized inspector for {class}: it inspects {}",

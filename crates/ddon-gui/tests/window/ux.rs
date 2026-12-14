@@ -206,6 +206,7 @@ fn explorer_with_settings_injects_and_snapshots_session_state() {
             normal_shading: false,
             shading: None,
             show_helpers: false,
+            ..Look3dSettings::default()
         },
         theme: ThemeMode::Light,
         ui_scale: 1.25,

@@ -43,6 +43,7 @@ mod palette;
 mod pick;
 mod picture;
 mod reads;
+mod shader_tiers;
 mod sound;
 mod sound_multichannel;
 mod stage_drawn;

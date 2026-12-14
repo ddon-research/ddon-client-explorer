@@ -6,7 +6,7 @@ use crate::stage_scene::InstancedStage;
 use crate::state::PreviewKind;
 use crate::view3d::{FrameAction, pick_flag};
 use ddon_render::plan::LightingTime;
-use ddon_render::{Bounds, Fill, Look, Projection, Shading, ShadowProxies};
+use ddon_render::{Bounds, Fill, Look, Projection, Shading, ShadingTier, ShadowProxies};
 use eframe::egui::Ui;
 
 /// Situational visibility flags for controls in the 3D viewport toolbar.
@@ -22,6 +22,8 @@ pub struct View3dCaps {
     pub zone_bounds: bool,
     /// Whether `Wireframe` and the `Unlit`/`Lit`/`Shaded`/`Normals` selector are shown.
     pub wireframe_and_shading: bool,
+    /// Whether the `ShadingTier` (`Standard` / `Technique-Mapped` / `Native SPKG`) selector is shown.
+    pub shading_tier: bool,
     /// Whether `Day` / `Night` lighting toggles are shown.
     pub lighting_time: bool,
     /// Whether `Interior 2-sided` is shown.
@@ -69,6 +71,7 @@ impl View3dCaps {
             MeshKind::Motion => input.has_bound_motion_mesh,
             _ => true,
         };
+        let shading_tier = wireframe_and_shading && matches!(input.look.shading, Shading::Shaded);
         let lighting_time = wireframe_and_shading
             && input.has_lights
             && matches!(input.look.shading, Shading::Lit | Shading::Shaded);
@@ -81,6 +84,7 @@ impl View3dCaps {
             frame_selection: is_stage_preview && input.has_selection,
             zone_bounds: is_stage_preview,
             wireframe_and_shading,
+            shading_tier,
             lighting_time,
             interior_two_sided,
             helper_proxies,
@@ -215,19 +219,10 @@ pub(super) fn controls(
             frame = Some(FrameAction::Selection);
         }
         if caps.wireframe_and_shading {
-            let mut wireframe = look.fill == Fill::Edges;
-            if ui.checkbox(&mut wireframe, "Wireframe").changed() {
-                look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
-            }
-            ui.separator();
-            for (mode, label) in [
-                (Shading::Unlit, "Unlit"),
-                (Shading::Lit, "Lit"),
-                (Shading::Shaded, "Shaded"),
-                (Shading::Normals, "Normals"),
-            ] {
-                ui.selectable_value(&mut look.shading, mode, label);
-            }
+            shading_controls(look, ui);
+        }
+        if caps.shading_tier {
+            shading_tier_controls(look, ui);
         }
         if caps.lighting_time {
             ui.separator();
@@ -255,21 +250,63 @@ pub(super) fn controls(
         if let Some(orbit) = orbit {
             camera_moved = camera_controls(orbit, ui);
         }
-        if let Some(hint) = match mesh.kind {
-            MeshKind::Collision => {
-                Some("Each part in a colour of its own; click to pick a triangle")
-            }
-            MeshKind::ObjCollision => Some("Capsules, spheres, and boxes by node"),
-            MeshKind::Navigation => Some("Navigation polygons (walkable / disconnected)"),
-            MeshKind::Motion => Some("Motion clip player and skeleton overlay"),
-            MeshKind::Camera => Some("Camera cuts, eye/target/up gizmo, and frustum"),
-            MeshKind::Effect => Some("Effect emitter billboards and play/scrub timeline"),
-            MeshKind::Stage => Some("Click a place to pick it"),
-            MeshKind::Model => None,
-        } {
+        if let Some(hint) = mesh_hint(mesh.kind) {
             ui.separator();
             ui.label(hint);
         }
     });
     (frame, camera_moved)
+}
+
+fn shading_controls(look: &mut Look, ui: &mut Ui) {
+    let mut wireframe = look.fill == Fill::Edges;
+    if ui.checkbox(&mut wireframe, "Wireframe").changed() {
+        look.fill = if wireframe { Fill::Edges } else { Fill::Faces };
+    }
+    ui.separator();
+    for (mode, label) in [
+        (Shading::Unlit, "Unlit"),
+        (Shading::Lit, "Lit"),
+        (Shading::Shaded, "Shaded"),
+        (Shading::Normals, "Normals"),
+    ] {
+        ui.selectable_value(&mut look.shading, mode, label);
+    }
+}
+
+fn shading_tier_controls(look: &mut Look, ui: &mut Ui) {
+    ui.separator();
+    for (tier, label, tip) in [
+        (
+            ShadingTier::Standard,
+            "Standard",
+            "Baseline Blinn-Phong shader while honoring blend, depth, and cull states",
+        ),
+        (
+            ShadingTier::TechniqueMapped,
+            "Technique-Mapped",
+            "MFX technique-family forward shaders (default)",
+        ),
+        (
+            ShadingTier::NativeSpkg,
+            "Native SPKG",
+            "Native translated .spkg shaders with clean fallback to Technique-Mapped",
+        ),
+    ] {
+        ui.selectable_value(&mut look.shading_tier, tier, label)
+            .on_hover_text(tip);
+    }
+}
+
+const fn mesh_hint(kind: MeshKind) -> Option<&'static str> {
+    match kind {
+        MeshKind::Collision => Some("Each part in a colour of its own; click to pick a triangle"),
+        MeshKind::ObjCollision => Some("Capsules, spheres, and boxes by node"),
+        MeshKind::Navigation => Some("Navigation polygons (walkable / disconnected)"),
+        MeshKind::Motion => Some("Motion clip player and skeleton overlay"),
+        MeshKind::Camera => Some("Camera cuts, eye/target/up gizmo, and frustum"),
+        MeshKind::Effect => Some("Effect emitter billboards and play/scrub timeline"),
+        MeshKind::Stage => Some("Click a place to pick it"),
+        MeshKind::Model => None,
+    }
 }

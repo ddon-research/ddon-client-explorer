@@ -417,10 +417,15 @@ pub fn tab(state: &mut State, mat_state: &mut MaterialState, ui: &mut Ui) {
         0
     };
     if let Some(mat) = parsed.materials.get_mut(target) {
+        let diag_idx = mat.index;
         ScrollArea::vertical()
             .id_salt("material_detail")
             .show(ui, |ui| {
                 draw_material_entry(ui, mat, &choices, &mut jump, &mut edit_action);
+                ui.separator();
+                super::shader_diag::draw_mrl_material_diag(
+                    state, &selected, &records, diag_idx, ui,
+                );
             });
     }
     mat_state.parsed = Some(Ok(parsed));
