@@ -10,14 +10,18 @@ use ddon_client::core::Resource;
 use ddon_client::index::SourceName;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::{Effect, Shader};
+use ddon_client::shader_package::ShaderPackage;
 use ddon_export::collision;
 use ddon_export::model::resolved::{self, Lookups};
 use ddon_export::model::{Applied, Container};
+use ddon_export::shader::{ResolvedSpkgBinding, SpkgVertexAttrKind};
 use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8};
 use ddon_render::{
-    Alpha, Bounds, CompressedFormat, CompressedImage, DecodedImage, Image, Input, Material, Scene,
+    Alpha, Bounds, CompressedFormat, CompressedImage, DecodedImage, Image, Input, Material,
+    MatrixRegisterSlots, NativeShaderBinding, NativeVertexAttr, NativeVertexAttrKind, Scene,
     TechniqueFamily, TechniqueKind,
 };
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -241,6 +245,87 @@ pub fn effect(records: &Records) -> Result<Effect, String> {
         .effect()
         .cloned()
         .ok_or_else(|| format!("{EFFECT_FILE}: an effect file version with no layout here"))
+}
+
+/// The client's PC root shader package (`sa/dx9/root.spkg`), when present in `records`.
+///
+/// # Errors
+///
+/// The root shader package is missing or fails to read.
+pub fn root_shader_package(records: &Records) -> Result<ShaderPackage, String> {
+    let Some(bytes) = records
+        .file("sc/dx9/root.spkg")
+        .or_else(|| records.file("sa/dx9/root/sc/dx9/root.spkg"))
+        .or_else(|| {
+            records
+                .source
+                .read(&SourceName::Loose(
+                    "sa/dx9/root/sc/dx9/root.spkg".to_owned(),
+                ))
+                .ok()
+        })
+    else {
+        return Err("no root shader package (sc/dx9/root.spkg) in client".to_owned());
+    };
+    ShaderPackage::read(&bytes, Layout::Pc).map_err(|error| error.to_string())
+}
+
+/// Converts a resolved [`ResolvedSpkgBinding`] into a pure [`NativeShaderBinding`] using
+/// `slot_images` (`MFX texture slot -> Scene::images` index).
+#[must_use]
+pub fn to_native_shader_binding(
+    resolved: &ResolvedSpkgBinding,
+    slot_images: &BTreeMap<String, usize>,
+) -> NativeShaderBinding {
+    let sampler_slots = resolved
+        .samplers
+        .iter()
+        .filter_map(|s| {
+            let slot = s.texture_slot.as_ref()?;
+            let &img = slot_images.get(slot)?;
+            Some((s.sampler_index, img))
+        })
+        .collect();
+    let vertex_streams = resolved
+        .vertex_streams
+        .iter()
+        .map(|attr| NativeVertexAttr {
+            location: attr.location,
+            kind: match attr.kind {
+                SpkgVertexAttrKind::Position => NativeVertexAttrKind::Position,
+                SpkgVertexAttrKind::Normal => NativeVertexAttrKind::Normal,
+                SpkgVertexAttrKind::Tangent => NativeVertexAttrKind::Tangent,
+                SpkgVertexAttrKind::Uv0 => NativeVertexAttrKind::Uv0,
+                SpkgVertexAttrKind::Uv1 => NativeVertexAttrKind::Uv1,
+                SpkgVertexAttrKind::Color => NativeVertexAttrKind::Color,
+            },
+        })
+        .collect();
+    NativeShaderBinding {
+        shader_id: resolved.shader_id,
+        vs_index: resolved.vs_index,
+        ps_index: resolved.ps_index,
+        technique_name: Some(resolved.technique_name.clone()),
+        draw_pass: Some(resolved.draw_pass),
+        vs_wgsl: Arc::clone(&resolved.vs_wgsl),
+        ps_wgsl: Arc::clone(&resolved.ps_wgsl),
+        float_constants: resolved.float_constants.clone(),
+        int_constants: resolved.int_constants.clone(),
+        bool_constants: resolved.bool_constants.clone(),
+        matrix_slots: MatrixRegisterSlots {
+            world_view_proj: resolved.matrix_slots.world_view_proj,
+            view_proj: resolved.matrix_slots.view_proj,
+            world: resolved.matrix_slots.world,
+            view: resolved.matrix_slots.view,
+            proj: resolved.matrix_slots.proj,
+            world_inverse_transpose: resolved.matrix_slots.world_inverse_transpose,
+            world_rows: resolved.matrix_slots.world_rows,
+        },
+        sampler_slots,
+        vertex_streams,
+        forward_compatible: resolved.forward_compatible,
+        fallback_reason: resolved.fallback_reason.clone(),
+    }
 }
 
 /// The model (rModel) `bytes` at `file` exported to glTF in memory and read as a scene: its

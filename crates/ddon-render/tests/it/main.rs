@@ -11,3 +11,4 @@ mod npc_pose;
 mod pipeline;
 mod plan;
 mod scene;
+mod spkg_binding;

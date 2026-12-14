@@ -5,7 +5,7 @@ use super::{
 };
 use crate::camera::{Bounds, Frustum};
 use crate::plan::{Fill, Shading, Shot};
-use crate::scene::SceneLight;
+use crate::scene::{SceneLight, ShadingTier};
 use glam::Mat4;
 
 /// Size in bytes of one packed instance transform (`4 * vec4<f32>`).
@@ -168,6 +168,8 @@ pub struct InstancedDrawList {
     pub background: [f64; 4],
     /// Surface shading mode.
     pub shading: Shading,
+    /// Active shading tier.
+    pub shading_tier: ShadingTier,
     /// Primitive fill mode.
     pub fill: Fill,
     /// Ordered instanced draw steps, all `Opaque` before all `Blend`.
@@ -242,7 +244,10 @@ impl InstancedDrawList {
                         DrawPass::Opaque if mesh.blend => continue,
                         DrawPass::Blend if !mesh.blend => continue,
                         DrawPass::Opaque | DrawPass::Blend => (
-                            mesh.pipeline_key(shot.look.double_sided_override),
+                            mesh.pipeline_key_for_tier(
+                                shot.look.double_sided_override,
+                                shot.look.shading_tier,
+                            ),
                             mesh.first_index,
                             mesh.triangle_indices,
                         ),
@@ -286,6 +291,7 @@ impl InstancedDrawList {
             frame_uniform: frame_uniform_bytes_with_lights(shot, lights),
             background: shot.background,
             shading: shot.look.shading,
+            shading_tier: shot.look.shading_tier,
             fill: shot.look.fill,
             steps,
         }

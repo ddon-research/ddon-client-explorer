@@ -4,12 +4,18 @@
 mod build;
 mod material_state;
 mod pose;
+mod spkg_binding;
 
 pub use material_state::{
     BlendEquation, BlendFactor, BlendMode, BlendOp, ExtendedMaterialParams, MaterialRole,
     TechniqueFamily, TechniqueKind, WaterParams,
 };
 pub use pose::{EvaluatedPose, SceneNode};
+pub use spkg_binding::{
+    MatrixRegisterSlots, NativeFrameMatrices, NativeShaderBinding, NativeShaderStatus,
+    NativeVertexAttr, NativeVertexAttrKind, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
+    SPKG_INT_UNIFORM_BYTES, ShadingTier,
+};
 
 use crate::camera::Bounds;
 use crate::skinning::{DrawSkin, Skin};
@@ -412,6 +418,19 @@ pub struct Material {
     pub role: MaterialRole,
     /// Extended shader parameters and secondary texture slots.
     pub extended: ExtendedMaterialParams,
+    /// Optional native `.spkg` shader program and uniform/sampler binding for [`ShadingTier::NativeSpkg`].
+    pub native_shader: Option<NativeShaderBinding>,
+}
+
+impl Material {
+    /// Returns the diagnostic execution status of [`Self::native_shader`].
+    #[must_use]
+    pub fn native_shader_status(&self) -> NativeShaderStatus {
+        match &self.native_shader {
+            Some(binding) => binding.status(),
+            None => NativeShaderStatus::Unbound,
+        }
+    }
 }
 
 /// Partial in-place material update applied to an [`Uploaded`](crate::Uploaded) scene without
@@ -518,6 +537,7 @@ impl Default for Material {
             draw_pass: None,
             role: MaterialRole::Standard,
             extended: ExtendedMaterialParams::default(),
+            native_shader: None,
         }
     }
 }

@@ -34,6 +34,13 @@ mod scan;
 mod texture;
 mod translator;
 
+pub use crate::shader_bind::{
+    ResolveSpkgError, ResolvedSpkgBinding, SpkgMatrixSlots, SpkgSamplerBinding,
+    SpkgTextureDimension, SpkgTextureFormat, SpkgVertexAttr, SpkgVertexAttrKind, TechniqueSelector,
+    draw_state_for_material_info, resolve_program_pair, resolve_spkg_binding,
+    resolve_spkg_binding_with_textures,
+};
+
 use ddon_client::shader_package::program::{self, ProgramError, Stage};
 use ddon_client::shader_package::sm3;
 pub use naga;

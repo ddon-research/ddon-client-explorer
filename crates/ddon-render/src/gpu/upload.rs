@@ -3,15 +3,15 @@
 use super::Renderer;
 use crate::RenderError;
 use crate::plan::{
-    CompressedImagePlan, FRAME_BYTES, ImageKind, ImagePlan, SURFACE_BYTES, SurfacePlan,
-    SurfaceTextureSlots, edges_bytes, pack_surface_uniform,
+    CompressedImagePlan, FRAME_BYTES, ImageKind, ImagePlan, ReadbackLayout, SURFACE_BYTES,
+    SurfacePlan, SurfaceTextureSlots, edges_bytes, pack_surface_uniform,
 };
 use crate::scene::{
     CompressedFormat, CompressedImage, Image, Material, MaterialPatch, Sampler, UvTransform, Wrap,
 };
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
-use wgpu::{BindGroup, Buffer, BufferUsages, Texture, TextureFormat, TextureView};
+use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureFormat, TextureView};
 
 /// Live per-material GPU state enabling in-place uniform and texture hot-swaps.
 #[expect(
@@ -518,7 +518,7 @@ impl Renderer {
         buffer
     }
 
-    fn sampler(&self, sampler: Sampler, slot_index: usize) -> &wgpu::Sampler {
+    pub(super) fn sampler(&self, sampler: Sampler, slot_index: usize) -> &wgpu::Sampler {
         self.samplers[slot_index].get_or_init(|| {
             let filter = if sampler.linear {
                 wgpu::FilterMode::Linear
@@ -676,4 +676,65 @@ pub(super) fn extent(width: u32, height: u32) -> wgpu::Extent3d {
         height,
         depth_or_array_layers: 1,
     }
+}
+
+/// A buffer the resolved image is copied into, with `layout`.
+pub(super) fn copy(
+    renderer: &Renderer,
+    resolved: &Texture,
+    layout: ReadbackLayout,
+    encoder: &mut CommandEncoder,
+) -> Buffer {
+    let readback = renderer.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("ddon-render readback"),
+        size: layout.byte_size,
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture: resolved,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &readback,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(layout.bytes_per_row),
+                rows_per_image: Some(layout.height),
+            },
+        },
+        extent(layout.width, layout.height),
+    );
+    readback
+}
+
+/// The image in `readback`, laid out by `layout`.
+pub(super) fn read_back(
+    renderer: &Renderer,
+    readback: &Buffer,
+    layout: ReadbackLayout,
+) -> Result<Image, RenderError> {
+    let failed = |error: &dyn std::fmt::Display| RenderError::Readback(error.to_string());
+    let (sender, receiver) = std::sync::mpsc::channel();
+    readback.map_async(wgpu::MapMode::Read, .., move |result| {
+        sender.send(result).ok();
+    });
+    renderer
+        .device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|error| failed(&error))?;
+    receiver
+        .recv()
+        .map_err(|error| failed(&error))?
+        .map_err(|error| failed(&error))?;
+    let mapped = readback
+        .get_mapped_range(..)
+        .map_err(|error| failed(&error))?;
+    let image = layout.unpack(&mapped);
+    drop(mapped);
+    readback.unmap();
+    Ok(image)
 }

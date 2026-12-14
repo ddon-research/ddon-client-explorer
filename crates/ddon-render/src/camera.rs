@@ -214,8 +214,15 @@ impl Camera {
         }
     }
 
-    /// The world-to-clip transform, using reversed-Z (`near` at 1.0, `far` or infinity at 0.0).
-    pub fn view_projection(&self) -> Mat4 {
+    /// The world-to-view transform.
+    #[must_use]
+    pub fn view_matrix(&self) -> Mat4 {
+        glam::camera::rh::view::look_at_mat4(self.eye, self.target, self.up)
+    }
+
+    /// The view-to-clip projection transform, using reversed-Z (`near` at 1.0, `far` or infinity at 0.0).
+    #[must_use]
+    pub fn projection_matrix(&self) -> Mat4 {
         let aspect = valid_aspect(self.aspect);
         let fov_y = valid_fov(self.fov_y);
         let near = if self.near.is_finite() && self.near > 0.0 {
@@ -228,8 +235,7 @@ impl Camera {
         } else {
             near + 1.0
         };
-        let view = glam::camera::rh::view::look_at_mat4(self.eye, self.target, self.up);
-        let projection = match self.projection {
+        match self.projection {
             Projection::Perspective => {
                 glam::camera::rh::proj::directx::perspective_infinite_reverse(fov_y, aspect, near)
             }
@@ -242,8 +248,12 @@ impl Camera {
                     -half_x, half_x, -half_y, half_y, far, near,
                 )
             }
-        };
-        projection * view
+        }
+    }
+
+    /// The world-to-clip transform, using reversed-Z (`near` at 1.0, `far` or infinity at 0.0).
+    pub fn view_projection(&self) -> Mat4 {
+        self.projection_matrix() * self.view_matrix()
     }
 }
 

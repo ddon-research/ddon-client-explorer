@@ -2,7 +2,7 @@
 
 use super::VERTEX_BYTES;
 use super::pipelines::{CullMode, PipelineKey, TechniqueShaderKind};
-use crate::scene::{BlendMode, Draw, Material, MaterialRole, Scene, Vertex};
+use crate::scene::{BlendMode, Draw, Material, MaterialRole, Scene, ShadingTier, Vertex};
 use crate::skinning::{deform_vertices, transform_rigid_vertices};
 use glam::Mat4;
 
@@ -103,9 +103,28 @@ impl MeshSlice {
     /// Derives the [`PipelineKey`] for this slice with optional `double_sided_override`.
     #[must_use]
     pub const fn pipeline_key(&self, double_sided_override: bool) -> PipelineKey {
+        self.pipeline_key_for_tier(double_sided_override, ShadingTier::TechniqueMapped)
+    }
+
+    /// Derives the [`PipelineKey`] for this slice under `tier` (`ShadingTier::Standard` routes
+    /// non-edge passes to `fs_main` while preserving blend, depth, cull, and ATC state).
+    #[must_use]
+    pub const fn pipeline_key_for_tier(
+        &self,
+        double_sided_override: bool,
+        tier: ShadingTier,
+    ) -> PipelineKey {
         let two_sided = self.double_sided
             || double_sided_override
             || matches!(self.technique_shader, TechniqueShaderKind::Foliage);
+        let technique_shader = match tier {
+            ShadingTier::Standard
+                if !matches!(self.technique_shader, TechniqueShaderKind::Edges) =>
+            {
+                TechniqueShaderKind::Standard
+            }
+            _ => self.technique_shader,
+        };
         PipelineKey {
             blend: self.blend_mode,
             depth_test: self.depth_test,
@@ -116,7 +135,7 @@ impl MeshSlice {
                 CullMode::Back
             },
             alpha_to_coverage: self.alpha_to_coverage,
-            technique_shader: self.technique_shader,
+            technique_shader,
         }
     }
 }

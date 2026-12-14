@@ -66,6 +66,12 @@ mod npc;
 mod scene_placed;
 #[cfg(feature = "shader")]
 mod shader;
+#[cfg(feature = "shader")]
+#[expect(
+    clippy::expect_used,
+    reason = "synthetic shader fixture construction in tests"
+)]
+mod shader_bind;
 #[cfg(feature = "sound")]
 mod sound;
 #[cfg(feature = "sound")]

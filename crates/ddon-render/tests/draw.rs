@@ -1,6 +1,8 @@
 //! A scene drawn on the graphics device and read back. Without a device each test prints
 //! `unavailable` with the reason and checks nothing.
 
+#[path = "draw/spkg.rs"]
+mod spkg;
 mod support;
 #[path = "draw/techniques.rs"]
 mod techniques;

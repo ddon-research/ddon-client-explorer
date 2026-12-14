@@ -1,8 +1,8 @@
 //! GPU upload, update, and rendering passes for 3D wireframe overlays and camera-facing
 //! billboard batches.
 
-use super::frame::{copy, read_back};
 use super::overlay_pipelines::{create_billboard_pipeline, create_wire_pipeline};
+use super::upload::{copy, read_back};
 use super::{Renderer, Target, Uploaded, now};
 use crate::RenderError;
 use crate::billboard::{
@@ -362,6 +362,8 @@ impl Renderer {
             shot,
         );
         let frame = self.frame(&draw_list.frame_uniform);
+        let native_steps =
+            self.prepare_spkg_draws(&uploaded.spkg_surfaces, &draw_list, &shot.camera);
         let active_billboards = overlays.billboards.filter(|bb| !bb.steps.is_empty());
         if let Some(billboards) = active_billboards {
             let basis_bytes = pack_billboard_basis(&shot.camera);
@@ -394,7 +396,7 @@ impl Renderer {
         });
         pass.set_bind_group(0, &frame, &[]);
         pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
-        self.encode_steps(uploaded, &draw_list, &mut pass);
+        self.encode_steps(uploaded, &draw_list, &frame, &native_steps, &mut pass);
         if let Some(billboards) = active_billboards {
             self.encode_billboards_in_pass(billboards, &billboards.basis_bind_group, &mut pass);
         }

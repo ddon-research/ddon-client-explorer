@@ -21,7 +21,7 @@ pub use surface::{
 use crate::RenderError;
 use crate::camera::{Bounds, Camera};
 pub use crate::scene::SceneLight;
-use crate::scene::{Image, MaterialRole, Scene};
+use crate::scene::{Image, MaterialRole, Scene, ShadingTier};
 use glam::{Mat4, Vec3, Vec4};
 use std::fmt::Write as _;
 
@@ -102,6 +102,8 @@ pub struct Look {
     pub lighting_time: LightingTime,
     /// Draw both faces of single-sided geometry (for enclosed interior shells).
     pub double_sided_override: bool,
+    /// Active shading tier (Standard baseline, Technique-Mapped forward, or Native `.spkg`).
+    pub shading_tier: ShadingTier,
 }
 
 impl Look {
@@ -112,6 +114,7 @@ impl Look {
         proxies: ShadowProxies::Hide,
         lighting_time: LightingTime::Day,
         double_sided_override: false,
+        shading_tier: ShadingTier::TechniqueMapped,
     };
 }
 
@@ -481,6 +484,8 @@ pub struct DrawList {
     pub background: [f64; 4],
     /// Surface shading mode.
     pub shading: Shading,
+    /// Active shading tier.
+    pub shading_tier: ShadingTier,
     /// Primitive fill mode.
     pub fill: Fill,
     /// Ordered draw steps with redundant state bindings eliminated.
@@ -528,6 +533,7 @@ impl DrawList {
                 batch_count,
                 shot.look.proxies,
                 shot.look.double_sided_override,
+                shot.look.shading_tier,
                 eye,
             );
             for (mesh, pipeline, first_index, index_count) in candidates {
@@ -568,6 +574,7 @@ impl DrawList {
             frame_uniform: frame_uniform_bytes_with_lights(shot, lights),
             background: shot.background,
             shading: shot.look.shading,
+            shading_tier: shot.look.shading_tier,
             fill: shot.look.fill,
             steps,
         }
@@ -632,6 +639,10 @@ pub(crate) const fn role_visible(mesh: &MeshSlice, proxies: ShadowProxies) -> bo
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "pass collection filters meshes by visibility, overrides, shading tier, and camera depth"
+)]
 fn collect_pass_candidates(
     pass: DrawPass,
     meshes: &[MeshSlice],
@@ -639,6 +650,7 @@ fn collect_pass_candidates(
     batch_count: usize,
     proxies: ShadowProxies,
     double_sided_override: bool,
+    shading_tier: ShadingTier,
     eye: Vec3,
 ) -> Vec<(&MeshSlice, PipelineKey, u32, u32)> {
     let mut candidates: Vec<(usize, &MeshSlice, PipelineKey, u32, u32)> = Vec::new();
@@ -653,7 +665,7 @@ fn collect_pass_candidates(
             DrawPass::Opaque if mesh.blend => continue,
             DrawPass::Blend if !mesh.blend => continue,
             DrawPass::Opaque | DrawPass::Blend => (
-                mesh.pipeline_key(double_sided_override),
+                mesh.pipeline_key_for_tier(double_sided_override, shading_tier),
                 mesh.first_index,
                 mesh.triangle_indices,
             ),

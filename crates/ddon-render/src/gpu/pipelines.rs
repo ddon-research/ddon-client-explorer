@@ -73,7 +73,7 @@ pub(super) fn create_surface_layout(device: &Device) -> BindGroupLayout {
     )
 }
 
-fn uniform(binding: u32) -> BindGroupLayoutEntry {
+pub(super) fn uniform(binding: u32) -> BindGroupLayoutEntry {
     BindGroupLayoutEntry {
         binding,
         visibility: ShaderStages::VERTEX_FRAGMENT,
@@ -119,7 +119,7 @@ pub(super) fn layout(
     })
 }
 
-const fn wgpu_blend_state(mode: BlendMode) -> BlendState {
+pub(super) const fn wgpu_blend_state(mode: BlendMode) -> BlendState {
     match mode {
         BlendMode::Opaque | BlendMode::Mask => BlendState::REPLACE,
         BlendMode::AlphaBlend | BlendMode::Custom => BlendState::ALPHA_BLENDING,

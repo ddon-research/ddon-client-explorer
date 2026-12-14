@@ -38,6 +38,9 @@ families!(
     texture_paths,
 );
 
+#[cfg(feature = "shader")]
+mod shader;
+
 use ddon_client::Layout;
 use ddon_client::catalog::ClassInfo;
 use ddon_export::document::{self, TextForm};

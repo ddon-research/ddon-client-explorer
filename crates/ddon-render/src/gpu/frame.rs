@@ -3,7 +3,8 @@
 
 pub use crate::plan::Shot;
 
-use super::upload::{SurfaceState, TextureCache, extent};
+use super::spkg::{NativeDrawStep, SpkgSurface, surviving_instance_models};
+use super::upload::{SurfaceState, TextureCache, copy, read_back};
 use super::{COLOR, DEPTH, Renderer, SAMPLES, View, now};
 use crate::RenderError;
 use crate::camera::Frustum;
@@ -42,6 +43,7 @@ pub struct Uploaded {
     pub(super) surfaces: Vec<BindGroup>,
     surface_buffer: Option<Buffer>,
     surface_states: Vec<SurfaceState>,
+    pub(super) spkg_surfaces: Vec<Option<SpkgSurface>>,
     pub(super) batches: Vec<Batch>,
     pub(super) plan: ScenePlan,
     pub(super) variant_meshes: Vec<Vec<MeshSlice>>,
@@ -227,6 +229,7 @@ impl Renderer {
         textures: &[Option<TextureView>],
     ) -> Result<Uploaded, RenderError> {
         let uploaded_surfaces = self.surfaces(&scene.materials, textures)?;
+        let spkg_surfaces = self.create_spkg_surfaces(&scene.materials, textures)?;
         let plan = ScenePlan::build(
             scene,
             BatchLimits::from_max_buffer(self.device.limits().max_buffer_size),
@@ -247,6 +250,7 @@ impl Renderer {
             surfaces: uploaded_surfaces.bind_groups,
             surface_buffer: uploaded_surfaces.uniform_buffer,
             surface_states: uploaded_surfaces.states,
+            spkg_surfaces,
             batches,
             plan,
             variant_meshes,
@@ -326,6 +330,8 @@ impl Renderer {
             &uploaded.lights,
         );
         let frame = self.frame(&draw_list.frame_uniform);
+        let native_steps =
+            self.prepare_spkg_draws(&uploaded.spkg_surfaces, &draw_list, &shot.camera);
         let [r, g, b, a] = draw_list.background;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("ddon-render"),
@@ -352,7 +358,7 @@ impl Renderer {
         });
         pass.set_bind_group(0, &frame, &[]);
         pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
-        self.encode_steps(uploaded, &draw_list, &mut pass);
+        self.encode_steps(uploaded, &draw_list, &frame, &native_steps, &mut pass);
     }
 
     /// Updates `uploaded`'s vertex buffers with `scene` deformed into `joint_worlds` (or reset
@@ -457,6 +463,13 @@ impl Renderer {
                 .write_buffer(&instance_buffer.buffer, 0, &instanced.instance_bytes);
         }
         let frame = self.frame(&draw_list.frame_uniform);
+        let surviving_models = surviving_instance_models(instances, &frustum);
+        let native_steps = self.prepare_spkg_instanced_draws(
+            prototypes,
+            &draw_list,
+            &surviving_models,
+            &shot.camera,
+        );
         let [r, g, b, a] = draw_list.background;
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("ddon-render instanced"),
@@ -483,7 +496,7 @@ impl Renderer {
         });
         pass.set_bind_group(0, &frame, &[]);
         pass.set_vertex_buffer(1, instance_buffer.buffer.slice(..));
-        self.encode_instanced_steps(prototypes, &draw_list, &mut pass);
+        self.encode_instanced_steps(prototypes, &draw_list, &frame, &native_steps, &mut pass);
         instanced
     }
 
@@ -491,9 +504,12 @@ impl Renderer {
         &self,
         prototypes: &[Option<&Uploaded>],
         draw_list: &InstancedDrawList,
+        frame: &BindGroup,
+        native_steps: &[Option<NativeDrawStep>],
         pass: &mut wgpu::RenderPass<'_>,
     ) {
-        for step in &draw_list.steps {
+        let mut prev_native = false;
+        for (idx, step) in draw_list.steps.iter().enumerate() {
             let Some(Some(uploaded)) = prototypes.get(step.prototype) else {
                 continue;
             };
@@ -515,14 +531,29 @@ impl Renderer {
                     edges
                 }
             };
-            if let Some(pipeline_key) = step.set_pipeline {
-                let pipeline = self.pipeline(pipeline_key);
+            if let Some(Some(native)) = native_steps.get(idx) {
+                pass.set_pipeline(&native.pipeline);
+                pass.set_bind_group(0, &*native.group0, &[]);
+                pass.set_bind_group(1, &native.group1, &[]);
+                prev_native = true;
+            } else if prev_native {
+                pass.set_bind_group(0, frame, &[]);
+                let pipeline = self.pipeline(step.pipeline);
                 pass.set_pipeline(&pipeline);
-            }
-            if step.set_surface
-                && let Some(surface) = uploaded.surfaces.get(step.material)
-            {
-                pass.set_bind_group(1, surface, &[]);
+                if let Some(surface) = uploaded.surfaces.get(step.material) {
+                    pass.set_bind_group(1, surface, &[]);
+                }
+                prev_native = false;
+            } else {
+                if let Some(pipeline_key) = step.set_pipeline {
+                    let pipeline = self.pipeline(pipeline_key);
+                    pass.set_pipeline(&pipeline);
+                }
+                if step.set_surface
+                    && let Some(surface) = uploaded.surfaces.get(step.material)
+                {
+                    pass.set_bind_group(1, surface, &[]);
+                }
             }
             if step.set_batch {
                 pass.set_vertex_buffer(0, batch.vertices.slice(..));
@@ -597,9 +628,12 @@ impl Renderer {
         &self,
         uploaded: &Uploaded,
         draw_list: &DrawList,
+        frame: &BindGroup,
+        native_steps: &[Option<NativeDrawStep>],
         pass: &mut wgpu::RenderPass<'_>,
     ) {
-        for step in &draw_list.steps {
+        let mut prev_native = false;
+        for (idx, step) in draw_list.steps.iter().enumerate() {
             let Some(batch) = uploaded.batches.get(step.batch) else {
                 continue;
             };
@@ -618,14 +652,29 @@ impl Renderer {
                     edges
                 }
             };
-            if let Some(pipeline_key) = step.set_pipeline {
-                let pipeline = self.pipeline(pipeline_key);
+            if let Some(Some(native)) = native_steps.get(idx) {
+                pass.set_pipeline(&native.pipeline);
+                pass.set_bind_group(0, &*native.group0, &[]);
+                pass.set_bind_group(1, &native.group1, &[]);
+                prev_native = true;
+            } else if prev_native {
+                pass.set_bind_group(0, frame, &[]);
+                let pipeline = self.pipeline(step.pipeline);
                 pass.set_pipeline(&pipeline);
-            }
-            if let Some(material) = step.set_material
-                && let Some(surface) = uploaded.surfaces.get(material)
-            {
-                pass.set_bind_group(1, surface, &[]);
+                if let Some(surface) = uploaded.surfaces.get(step.material) {
+                    pass.set_bind_group(1, surface, &[]);
+                }
+                prev_native = false;
+            } else {
+                if let Some(pipeline_key) = step.set_pipeline {
+                    let pipeline = self.pipeline(pipeline_key);
+                    pass.set_pipeline(&pipeline);
+                }
+                if let Some(material) = step.set_material
+                    && let Some(surface) = uploaded.surfaces.get(material)
+                {
+                    pass.set_bind_group(1, surface, &[]);
+                }
             }
             if step.set_batch.is_some() {
                 pass.set_vertex_buffer(0, batch.vertices.slice(..));
@@ -691,65 +740,4 @@ fn draw_shot_variant(
         return Err(RenderError::Device(error.to_string()));
     }
     read_back(renderer, &readback, layout)
-}
-
-/// A buffer the resolved image is copied into, with `layout`.
-pub(super) fn copy(
-    renderer: &Renderer,
-    resolved: &Texture,
-    layout: ReadbackLayout,
-    encoder: &mut CommandEncoder,
-) -> Buffer {
-    let readback = renderer.device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("ddon-render readback"),
-        size: layout.byte_size,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture: resolved,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(layout.bytes_per_row),
-                rows_per_image: Some(layout.height),
-            },
-        },
-        extent(layout.width, layout.height),
-    );
-    readback
-}
-
-/// The image in `readback`, laid out by `layout`.
-pub(super) fn read_back(
-    renderer: &Renderer,
-    readback: &Buffer,
-    layout: ReadbackLayout,
-) -> Result<Image, RenderError> {
-    let failed = |error: &dyn std::fmt::Display| RenderError::Readback(error.to_string());
-    let (sender, receiver) = std::sync::mpsc::channel();
-    readback.map_async(wgpu::MapMode::Read, .., move |result| {
-        sender.send(result).ok();
-    });
-    renderer
-        .device
-        .poll(wgpu::PollType::wait_indefinitely())
-        .map_err(|error| failed(&error))?;
-    receiver
-        .recv()
-        .map_err(|error| failed(&error))?
-        .map_err(|error| failed(&error))?;
-    let mapped = readback
-        .get_mapped_range(..)
-        .map_err(|error| failed(&error))?;
-    let image = layout.unpack(&mapped);
-    drop(mapped);
-    readback.unmap();
-    Ok(image)
 }

@@ -41,8 +41,11 @@ pub use plan::InstanceInput;
 pub use scene::{
     Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, CompressedFormat, CompressedImage,
     DecodedImage, Draw, EvaluatedPose, ExtendedMaterialParams, FallbackDecoder, Image,
-    ImageDecoder, Input, Material, MaterialPatch, MaterialRole, Sampler, Scene, SceneError,
-    SceneNode, TechniqueFamily, TechniqueKind, Texture, UvTransform, Vertex, WaterParams, Wrap,
+    ImageDecoder, Input, Material, MaterialPatch, MaterialRole, MatrixRegisterSlots,
+    NativeFrameMatrices, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
+    NativeVertexAttrKind, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
+    SPKG_INT_UNIFORM_BYTES, Sampler, Scene, SceneError, SceneNode, ShadingTier, TechniqueFamily,
+    TechniqueKind, Texture, UvTransform, Vertex, WaterParams, Wrap,
 };
 pub use skinning::{
     DrawSkin, MAX_INFLUENCES, Skin, SkinVertex, deform_vertices, transform_rigid_vertices,

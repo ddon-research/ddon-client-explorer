@@ -5,6 +5,7 @@ mod effects;
 mod frame;
 mod overlay_pipelines;
 mod pipelines;
+mod spkg;
 mod upload;
 
 pub use crate::plan::{Fill, Look, Shading, ShadowProxies, View};
@@ -51,6 +52,8 @@ pub struct Renderer {
     pipeline_layout: PipelineLayout,
     /// Cached render pipelines keyed by [`PipelineKey`], each compiled on first draw.
     pipelines: PipelineCache,
+    /// Native `.spkg` shader pipeline cache and layouts.
+    spkg: spkg::SpkgCache,
     /// Cached samplers keyed by wrapping modes and filter, each made on first use.
     samplers: [OnceLock<wgpu::Sampler>; SAMPLER_SLOTS],
     /// A one-pixel white texture read by untextured materials, made on first use.
@@ -114,6 +117,7 @@ impl Renderer {
             bind_group_layouts: &[Some(&frame_layout), Some(&surface_layout)],
             immediate_size: 0,
         });
+        let spkg = spkg::SpkgCache::new(&device);
         if let Some(error) = now(scope.pop()).flatten() {
             return Err(Unavailable(format!("{}: {error}", info.name)));
         }
@@ -127,6 +131,7 @@ impl Renderer {
             module,
             pipeline_layout,
             pipelines: PipelineCache::default(),
+            spkg,
             samplers: [const { OnceLock::new() }; SAMPLER_SLOTS],
             white: OnceLock::new(),
             flat_normal: OnceLock::new(),

@@ -393,6 +393,7 @@ impl Builder<'_> {
             draw_pass: parsed.draw_pass,
             role: parsed.role,
             extended: parsed.extended,
+            native_shader: None,
         };
         let index = self.scene.materials.len();
         self.scene.materials.push(converted);

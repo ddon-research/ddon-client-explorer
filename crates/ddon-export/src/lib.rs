@@ -82,6 +82,8 @@ pub mod npc;
 pub mod scene;
 #[cfg(feature = "shader")]
 pub mod shader;
+#[cfg(feature = "shader")]
+mod shader_bind;
 pub mod sink;
 #[cfg(feature = "sound")]
 pub mod sound;
