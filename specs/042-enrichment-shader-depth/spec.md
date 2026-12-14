@@ -81,6 +81,16 @@ As an advanced graphics modder or researcher in the GUI, I want an optional **Na
 1. **Given** a loaded model/stage with `DDOShaderPackage.mfx` and `root.spkg`, **When** the user switches viewport shading to `Native SPKG`, **Then** forward-compatible `.spkg` VS/PS programs execute via Naga-generated `wgpu` pipelines with mapped constants and samplers, and deferred passes fall back cleanly to Technique-Mapped Tier 1.
 2. **Given** a selected mesh/material in GUI 3D **Inspector**, **When** viewing shader diagnostics, **Then** the UI displays the resolved MFX technique, draw pass, VS/PS `.spkg` program indices, and active rendering tier (or fallback reason).
 
+### User Story 6 - Code & Test-Suite Performance Profiling and Optimization (Priority: P1)
+
+As a maintainer and developer running workspace builds, `xtask check`, `conformance`, and large client exports/renders, I want measured runtime hot paths and slow test binaries/fixtures profiled and optimized so development gates and CLI/GUI operations stay fast across subsequent rendering waves.
+
+**Independent Test**: `specs/042-enrichment-shader-depth/research/perf-profile.md` baseline vs. post-optimization wall-time and hot-path measurements + `cargo xtask check` + targeted conformance passing without regressions.
+
+**Acceptance Scenarios**:
+
+1. **Given** `xtask check` / `conformance` and core client pipelines (`enrich`, `shader`, `export`, `render`, `cli`), **When** profiled before and after Wave 4b, **Then** measured bottlenecks and multi-binary test link overheads drop materially without altering byte-exact outputs or reducing coverage.
+
 ## Requirements *(mandatory)*
 
 - **FR-001**: `crates/ddon-client/src/enrich/paths.rs` and `enrich.rs` MUST include all 26 Season 2 `GUIMessageLookupTable` GMD paths (`CLAN_FURNITURE_LAYOUT_NAME`, `PARAMETER`, `EVENT_NAME`) and lookup mechanisms (`StageId` via `stage_list.slt`, `rMsgSet` group/message serials, cross-field `(job_id, skill_no)`).
@@ -93,6 +103,7 @@ As an advanced graphics modder or researcher in the GUI, I want an optional **Na
 - **FR-008**: `crates/ddon-render/src/gpu.rs` + WGSL shaders MUST implement technique-mapped pipelines covering all 70 MFX techniques across 6 use-case families and filter non-color proxy/deferred/shadow/occlusion passes in normal visual modes.
 - **FR-009**: `crates/ddon-render` + `crates/ddon-export::shader` + `crates/ddon-gui` MUST support opt-in **Native SPKG** WGSL execution via `sShader2::calcShaderID` + Naga translation, cached by `(vs, ps, state)`, with deterministic fallback to Technique-Mapped Tier 1 and clear **Inspector** diagnostics.
 - **FR-010**: All docs pages (`docs/manual/features/{documents-tables-and-text,shaders,models-and-textures,3d-viewports}.md`, `commands.md`) MUST stay synchronized after implementation, passing `cargo xtask site`, `zensical build --strict --clean`, `cargo xtask check`, and `cargo xtask doc`.
+- **FR-011**: A dedicated profiling pass MUST measure runtime hot paths (`enrich`, `shader`, `export`, `render`, `cli`) and per-binary/per-test wall times (`xtask check`, `conformance`) in `research/perf-profile.md`, implementing verified code and test-suite optimizations without altering byte-exact outputs or reducing coverage.
 
 ## Success Criteria *(mandatory)*
 
@@ -101,3 +112,4 @@ As an advanced graphics modder or researcher in the GUI, I want an optional **Na
 - **SC-003**: `ddon-client-explorer shader hlsl --fxc` achieves **0** compile failures across all `3,104 + 36` programs and strictly higher `instruction_identical` counts than `178 / 3,104` (`root.spkg`) and `20 / 36` (`launcher.spkg`).
 - **SC-004**: Every one of the `70` MFX techniques maps cleanly in `ddon-render` with verified blend/depth/technique-family tests and **Inspector** visibility in `ddon-gui`.
 - **SC-005**: Full `cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance enrich shader model stage`, `cargo xtask site`, and `zensical build --strict --clean` pass cleanly at spec end.
+- **SC-006**: `specs/042-enrichment-shader-depth/research/perf-profile.md` documents before/after timings demonstrating measurable speedups across profiled code hot paths and test-suite / `xtask` execution.

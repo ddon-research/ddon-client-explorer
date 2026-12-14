@@ -43,6 +43,13 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ---
 
+## Phase 5b (Wave 4b): Performance Profiling & Code/Test Optimization (`US6`)
+
+- [ ] T020 [US6] Profile runtime hot paths (`enrich`, `shader`, `export`, `render`, `cli`) and slowest test binaries/fixtures (`xtask check`, `conformance`) via `ddon-researcher`, writing baseline + action plan in `research/perf-profile.md` (`B2947`, `B2948`)
+- [ ] T021 [US6] Implement measured code hot-path optimizations (`B2947`) and test-suite/`xtask` speed improvements (`B2948` — e.g. consolidate non-GPU `ddon-render` CPU tests, share read-only conformance fixtures, speed slow tests) with before/after benchmarks in `research/perf-profile.md`
+
+---
+
 ## Phase 6 (Wave 5): Material State, Technique & Multi-UV Propagation (`US4`)
 
 - [ ] T011 [US4] Extend `ddon-render::scene::{Scene, Material, Vertex}` to carry MFX technique name, `BlendEquation`, depth-test/write, cull mode, secondary UV (`TEXCOORD_1`), and extended material parameters (`B2938`)
@@ -99,3 +106,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 - [ ] B2944 [high] GUI-SHADER-UI (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 8, T016): expose `Standard / Technique-Mapped / Native SPKG` mode switch and **Inspector** technique/program diagnostics in `ddon-gui`.
 - [ ] B2945 [low] DOCS-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T017–T018): synchronize feature/reference docs with Spec `042` changes and pass `ddon-editor` + `xtask site` + `zensical build --strict --clean`.
 - [ ] B2946 [medium] RETRO-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T019): write Spec `042` retrospective and revalidate, check, and improve docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) before closing Spec `042`.
+
+### Performance Profiling & Test Speed (`US6`)
+
+- [ ] B2947 [high] PERF-CODE-1 (`specs/042-enrichment-shader-depth/{spec.md#us6,tasks.md#phase-5b}` Wave 4b, T020–T021): profile and optimize runtime hot paths across `enrich`, `shader`, `export`, `render`, and `cli`.
+- [ ] B2948 [high] PERF-TESTS-1 (`specs/042-enrichment-shader-depth/{spec.md#us6,tasks.md#phase-5b}` Wave 4b, T020–T021): profile and speed up slow unit/integration/conformance tests and multi-binary link overhead (keeping GPU-device `ddon-render` binaries separate per `AGENTS.md`).
