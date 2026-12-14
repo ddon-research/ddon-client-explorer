@@ -46,7 +46,7 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 ## Phase 5b (Wave 4b): Performance Profiling & Code/Test Optimization (`US6`)
 
 - [x] T020 [US6] Profile runtime hot paths (`enrich`, `shader`, `export`, `render`, `cli`) and slowest test binaries/fixtures (`xtask check`, `conformance`) via `ddon-researcher`, writing baseline + action plan in `research/perf-profile.md` (`B2947`, `B2948`)
-- [ ] T021 [US6] Implement measured code hot-path optimizations (`B2947`) and test-suite/`xtask` speed improvements (`B2948` — e.g. consolidate non-GPU `ddon-render` CPU tests, share read-only conformance fixtures, speed slow tests) with before/after benchmarks in `research/perf-profile.md`
+- [x] T021 [US6] Implement measured code hot-path optimizations (`B2947`) and test-suite/`xtask` speed improvements (`B2948` — e.g. consolidate non-GPU `ddon-render` CPU tests, share read-only conformance fixtures, speed slow tests) with before/after benchmarks in `research/perf-profile.md`
 
 ---
 
@@ -109,5 +109,5 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ### Performance Profiling & Test Speed (`US6`)
 
-- [ ] B2947 [high] PERF-CODE-1 (`specs/042-enrichment-shader-depth/{spec.md#us6,tasks.md#phase-5b}` Wave 4b, T020–T021): profile and optimize runtime hot paths across `enrich`, `shader`, `export`, `render`, and `cli`.
-- [ ] B2948 [high] PERF-TESTS-1 (`specs/042-enrichment-shader-depth/{spec.md#us6,tasks.md#phase-5b}` Wave 4b, T020–T021): profile and speed up slow unit/integration/conformance tests and multi-binary link overhead (keeping GPU-device `ddon-render` binaries separate per `AGENTS.md`).
+- [x] B2947 [high] PERF-CODE-1 (`specs/042-enrichment-shader-depth/{spec.md#us6,tasks.md#phase-5b}` Wave 4b, T020–T021): profile and optimize runtime hot paths across `enrich`, `shader`, `export`, `render`, and `cli`. (done 2026-12-14: `3bbde0ce` — `ClassRules` hash index, zero-alloc `Translation`, direct `inline::to_node`, stage `TextureCache`, `TempDir` reuse & `schedule.rs` bitmasks; `export --enrich --translation` `3.96s -> 3.09s` dbg / `1.12s -> 0.85s` rel; `stage export 100` `90.96s -> 83.26s` dbg)
+- [x] B2948 [high] PERF-TESTS-1 (`specs/042-enrichment-shader-depth/{spec.md#us6,tasks.md#phase-5b}` Wave 4b, T020–T021): profile and speed up slow unit/integration/conformance tests and multi-binary link overhead (keeping GPU-device `ddon-render` binaries separate per `AGENTS.md`). (done 2026-12-14: `3bbde0ce` — `OnceLock` `json_schemas`/`tbl2` regexes/`architecture` metadata/`conformance` fixtures, consolidated 6 CPU `ddon-render` + `shader_source` binaries, gated `Plan::shown`; `xtask-tests` `9.00s -> 3.42s`, `ddon-cli it` `7.17s -> 2.05s`)
