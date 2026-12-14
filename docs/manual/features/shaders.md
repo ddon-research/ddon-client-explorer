@@ -17,7 +17,7 @@ Sample documents, each written by `export --to json --enrich` from one file of t
 
 ## Parsing, resolution and round-trip rules
 
-The diagram below shows how `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation and repacking. Arrows show data flow from binary shader resources to source outputs or patched packages; node colours mark shader binaries (amber), CLI extraction and packing steps (blue), and translated source outputs (green).
+How do `.spkg` shader packages and `.mfx` effect files flow through extraction, decompilation, WGSL translation and repacking? Arrows show data flow from binary shader resources to source outputs or patched packages; node colours mark shader binaries (amber), CLI extraction and packing steps (blue), and translated source outputs (green).
 
 ```mermaid
 flowchart LR
@@ -40,8 +40,9 @@ When extracting or replacing programs:
 - `shader extract --client [<dir>]` (or `DDON_CLIENT_DIR`) resolves the [client folder's](../../reference/glossary.md#client-folder) `rMaterial` requests against the `.spkg` request table and records matching hits (technique, pass, draw-state switches, and function slots) inside `programs.json`.
 - `shader replace` checks that the replacement file is a valid Direct3D 9 token stream matching the target program's shader stage before updating offsets and sizes.
 - `shader pack` rebuilds a `.spkg` by reading every program file named in `programs.json` and recomputing package offsets and sizes. You can also pass an extracted folder containing `programs.json` to `mod add --file` so `mod build` packs it directly into a [mod](../../reference/glossary.md#mod) archive.
-- `shader hlsl` decompiles programs to HLSL while keeping the `-o` directory clean of temporary `.o` or `.err` scratch files; pass `--log <dir>` to retain per-program `fxc.exe` diagnostics. When `fxc.exe` is present, it compiles each generated HLSL file back with row-major packing and records in `hlsl.json` whether the result is `byte_identical`, `instruction_identical`, `differs`, `compile_failed`, or `refused`.
-- `shader naga` translates vertex and pixel programs into naga modules, validates them with naga's validator, and writes WGSL strictly as a diagnostic or GUI preview path rather than a native `.spkg`/HLSL export format.
+- `shader hlsl` decompiles programs to HLSL (reconstructing expressions such as `floor`, `trunc`, `normalize` and constant-table ordering while keeping the `-o` directory clean of temporary `.o` or `.err` scratch files); pass `--log <dir>` to retain per-program `fxc.exe` diagnostics. When `fxc.exe` is present, it compiles each generated HLSL file back with row-major packing and records in `hlsl.json` whether the result is `byte_identical`, `instruction_identical`, `differs`, `compile_failed`, or `refused`.
+- `shader naga` translates vertex and pixel programs into naga modules, validates them with naga's validator, and writes WGSL strictly as a diagnostic or GUI preview/execution path rather than a native `.spkg`/HLSL export format.
+- `shader programs --package <spkg>` matches `.mfx` pass stage programs against `.spkg` function-slot and draw-state specialisations as well as default pass bindings.
 
 ## GUI mode
 
@@ -54,9 +55,9 @@ In `ddon-client-explorer-gui`, selecting an `rShaderPackage` or `rShader2` entry
 - **Opening and finding:** Open `nativePC` (to index loose `usershader/DDOShaderPackage.mfx` and `sa/DX9/*.arc` packages alongside `rom`) or `rom`, and filter **Tree** (`Alt+1`) by **Class** (`rShaderPackage` or `rShader2`) or **Glob** (`**/*.spkg`, `**/*.mfx`). For `.spkg` packages in **Inspector**, narrow the program table with **All**, **VS**, **PS**, or **GS** stage toggles and the **Filter** box (matching target, index, or CRC). For `.mfx` files, use **Technique filter** to narrow the scrollable technique list.
 - **Viewing and inspecting:**
   - **`rShaderPackage` (`.spkg`):** The program table lists **Index**, **Stage**, **Target**, **Offset**, **Size**, **Regs**, and **CTAB** constant count. Selecting a program expands its `D3DXSHADER_CONSTANTTABLE` (`Name`, `RegSet`, `Index`, `Count`, `Type`, `Shape`, target, creator, flags) and switches between **HLSL** and **WGSL** tabs with **Copy shader source**, or displays an inline refusal banner if an instruction or construct is unsupported.
-  - **`rShader2` (`.mfx`):** Shows object kind counts, a scrollable technique list (noting segmented techniques), a **Pass / Type / VS / PS / Blend / Rasterizer / DepthStencil** grid for the selected technique, and collapsible **Constant Buffers** listing word counts and variable names.
-- **Inline editing:** In **Inspector** for `.spkg`, **Replace Program…** swaps a single shader stage bytecode stream and **Pack Folder…** repacks an extracted program folder, staging the updated `.spkg` bytes directly into the in-memory edit buffer for review in **Changes** (`Alt+C`).
-- **Interactive export, import and staging:** Use **Extract Programs…** in **Inspector** to write `<index>_<vs|ps|gs>_<offset>.<vso|pso|gso>` files and `programs.json` to disk, or run **Export HLSL…** and (for `.spkg`) **Export WGSL…** from **Text**, the **Tree** context menu, the **Export** menu, or the **Command Palette** (`Ctrl+Shift+P`).
+  - **`rShader2` (`.mfx`):** Shows object kind counts, a scrollable technique list (noting segmented techniques), a **Pass / Type / VS / PS / Blend / Rasterizer / DepthStencil** grid for the selected technique, and collapsible **Constant Buffers** listing word counts and variable names. When inspecting 3D models, equipment, NPCs, enemies or stages in **Shaded** mode, **Inspector** also reports each material's MFX technique, family, draw pass, blend/depth/cull state, resolved `.spkg` VS/PS program indices and shader ID, active shading tier (**Standard**, **Technique-Mapped**, or **Native SPKG**), and any fallback reason.
+- **Inline editing:** In **Inspector** for `.spkg`, **Replace Program…** swaps a single shader stage bytecode stream and **Pack Folder…** repacks an extracted program folder, staging the updated `.spkg` bytes directly into the in-memory [edit buffer](../../reference/glossary.md#edit-buffer) for review in **Changes** (`Alt+C`).
+- **Interactive export, import and staging:** Use **Extract Programs…** in **Inspector** to write `<index>_<vs|ps|gs>_<offset>.<vso|pso|gso>` files and `programs.json` to disk, or run **Export HLSL…** and (for `.spkg`) **Export WGSL…** from **Text**, the **Tree** context menu, the **Export** menu, or the **Command palette** (`Ctrl+Shift+P`).
 
 ## CLI mode
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-13
 
-**Status**: Active
+**Status**: Closed 2026-12-14
 
 **Input**: User request for full depth across three pillars: (1) complete inventory and reimplementation of all `ddon-extractor` meta-information enrichments, (2) fixing the remaining MFX compile failures and SPKG HLSL decompilation diffs across all 70 MFX techniques and `.spkg` packages, and (3) applying the right shader techniques and real `.spkg` Naga-WGSL shader paths per use case in `ddon-render` and `ddon-gui`.
 

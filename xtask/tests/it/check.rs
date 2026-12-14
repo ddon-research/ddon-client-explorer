@@ -130,50 +130,50 @@ fn conformance(folder: &ClientFolder, filters: &[&str]) -> Result<Vec<String>, S
 #[case::no_filter_is_every_test_in_release(
     &[],
     [
-        "test --release --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
-        "test --release --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
+        "test --release --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --release --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: every test, the milestone run: 6 tests in release, 3 of them milestone rows",
-        "test --release --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture --include-ignored",
+        "test --release --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --nocapture --include-ignored",
     ]
 )]
 #[case::one_family_is_its_module_alone_in_debug(
     &["texture"],
     [
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: 1 of 6 tests in debug: texture; 1 milestone rows of theirs wait for the \
          run with no filter",
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture texture::",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --nocapture texture::",
     ]
 )]
 #[case::two_families_in_the_order_named(
     &["stage", "texture_paths"],
     [
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: 1 of 6 tests in debug: stage texture_paths; 2 milestone rows of theirs \
          wait for the run with no filter",
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture stage:: texture_paths::",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --nocapture stage:: texture_paths::",
     ]
 )]
 #[case::a_part_of_a_test_s_name(
     &["no_reader"],
     [
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: 1 of 6 tests in debug: no_reader; 0 milestone rows of theirs wait for the \
          run with no filter",
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture no_reader",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --nocapture no_reader",
     ]
 )]
 #[case::a_family_and_a_part_of_a_name(
     &["texture_paths", "200"],
     [
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list",
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --list --ignored",
         "conformance: 1 of 6 tests in debug: texture_paths 200; 1 milestone rows of theirs wait \
          for the run with no filter",
-        "test --locked -p ddon-cli -p ddon-schema --test conformance -- --nocapture texture_paths:: 200",
+        "test --locked --all-features -p ddon-cli -p ddon-schema --test conformance -- --nocapture texture_paths:: 200",
     ]
 )]
 fn conformance_lists_the_suite_and_runs_what_the_filters_name(

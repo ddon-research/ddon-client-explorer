@@ -16,7 +16,7 @@ Sample documents, each written by `export --to json --enrich` from one file of t
 
 ## Parsing, resolution and round-trip rules
 
-What assets feed into a glTF model export, and how do edited files return to the game? Solid arrows show inputs read during `model export` and `model import`; the dashed arrow shows the tolerance check run by `mod check`.
+What assets feed into a glTF model export, and how do edited files return to the game? Solid arrows show inputs read during `model export` and `model import`; the dashed arrow shows the tolerance check run by `mod check`; node colours mark binary model, material and montage data (amber), `.mfx` shader input layouts (purple), explorer export and import steps (green), and glTF/Blender interchange files and tools (teal).
 
 ```mermaid
 flowchart LR
@@ -53,24 +53,24 @@ In `ddon-client-explorer-gui`, locate an `rModel` (`.mod`) or `rMaterial` (`.mrl
 
 ### Visualisation and 3D viewport controls
 
-- **Shading and visibility:** Switch between **Unlit**, **Lit**, **Shaded** and **Normals**, toggle **Wireframe**, toggle **Interior 2-sided** when single-sided materials are present, toggle **Show helper proxies** (revealing `TMaterialNull`, near-zero alpha and non-RGB write-mask primitives), and pick **Day** or **Night** lighting when lights exist under **Lit** or **Shaded**.
-- **Skeleton, parts and presets:** Toggle **Show skeleton bones** and expand **Bone Hierarchy** to highlight individual joints (`#index`, `no`, parent, length and offset); toggle individual **Parts** when multiple part IDs exist; switch glTF `KHR_materials_variants` presets with **Variant**; and preview runtime presets via **Material status** (`Own`, `Erosion`, `Stone`, `Freeze`, `Fire Damage`, `Blood Stain`).
+- **Shading and visibility:** Switch between **Unlit**, **Lit**, **Shaded** and **Normals**, toggle **Wireframe**, toggle **Interior 2-sided** when single-sided materials are present, toggle **Show helper proxies** (revealing `TMaterialNull`, near-zero alpha and non-RGB write-mask primitives), and pick **Day** or **Night** lighting when lights exist under **Lit** or **Shaded**. Under **Shaded**, select the shading tier: **Standard** (baseline Blinn-Phong shading honouring blend, depth and cull states), **Technique-Mapped** (dedicated per-technique shaders with blend/depth/cull states, secondary UVs, terrain vertex-alpha blends, skin subsurface wrap lighting, foliage, water, sky and additive VFX), or **Native SPKG** (cached Naga-WGSL `.spkg` vertex and pixel programs resolved via `sShader2::calcShaderID`, falling back to **Technique-Mapped** on deferred or multi-target passes).
+- **Skeleton, parts and presets:** Toggle **Show skeleton bones** and expand **Bone Hierarchy** to highlight individual joints (`#index`, `no`, parent, length and offset); toggle individual **Parts** when multiple part IDs exist; switch glTF `KHR_materials_variants` presets with **Variant**; and preview runtime presets via **Material status** (`Own`, `Erosion`, `Stone`, `Freeze`, `FireDamage`, `BloodStain`).
 - **Camera and navigation:** Orbit with left-drag, fly-look with right-drag, pan with middle-drag, `Shift+middle-drag` or `Alt+left-drag`, zoom or adjust fly speed with the scroll wheel, and fly with `W A S D / Q E` (`Shift` 4× faster, `Ctrl` 0.25× slower). Use **Frame all** (`F` or double-click), **Orthographic** (`5`), axis views (**Top** `7`, **Front** `1`, **Right** `3`, with `Ctrl+` for **Back**, **Left** and **Bottom**), **FOV** (`20°–90°`), **Sensitivity**, **Invert Y** and **Fly speed** (`0.01x–100x` with **1x** reset).
 
 ### Live `.mrl` editing in Inspector
 
-Selecting an `rMaterial` (`.mrl`) entry opens its interactive editor in the **Inspector** pane:
+Selecting an `rMaterial` (`.mrl`), `rModel` (`.mod`), or stage preview opens shader diagnostics in the **Inspector** pane (`Alt+I` on models and stages shows each material's MFX technique, family, draw pass, blend/depth/cull state, resolved `.spkg` VS/PS indices and shader ID, active shading tier, and any fallback reason):
 
 - **Material selector:** Pick any material entry (`#index class (hash)`) in the `.mrl` to view its pass, layer ID and flags.
 - **Texture Table:** Edit non-`LUT` texture paths inline and press `Enter` or **Apply** to update the path and stage the `.mrl` edit; click **Jump ->** to open a referenced `.tex` directly.
 - **Render States:** Inspect **Blend**, **Rasterizer / Cull** and **Depth / Stencil** summaries, and adjust **Blend Factor** with the colour picker or `0.0..=1.0` channel drag fields.
 - **Texture Slots:** Reassign bound texture slots to entries from the **Texture Table** via drop-downs.
-- **Scalar & Vector Parameters:** Adjust shader constant buffer floats, integer flags and RGBA colours live; changes push immediate patches to the **3D** viewport and commit to the staged [edit buffer](../../reference/glossary.md#edit-buffer) on release or **Apply**.
+- **Scalar & Vector Parameters:** Adjust shader constant buffer floats, integer flags and RGBA colours live; changes push immediate patches to the **3D** viewport and commit to the [edit buffer](../../reference/glossary.md#edit-buffer) on release or **Apply**.
 - **Function Switches** and **Samplers:** Expand read-only lists of shader switch and sampler states.
 
 ### Interactive export, import and Changes
 
-Use **Export glTF + Sidecar…**, **Export GLB + Sidecar…**, **Import glTF + Sidecar…** and **Save 3D Screenshot PNG…** straight from the **3D** toolbar (or the **Export** menu). Importing an edited `.gltf` or `.glb` beside its `.ddon.json` sidecar—or applying `.mrl` edits in **Inspector**—stages the rebuilt binary in the in-memory edit buffer (`* ` in the **Tree**). Open **Changes** to inspect diffs, run **Validate**, **Undo** or **Redo**, and write output with **Save Mod…**, **Build Modded Archives…**, or the guarded **Replace in Archive…** modal.
+Use **Export glTF + Sidecar…**, **Export GLB + Sidecar…**, **Import glTF + Sidecar…** and **Save 3D Screenshot PNG…** straight from the **3D** toolbar (or the **Export** menu). Importing an edited `.gltf` or `.glb` beside its `.ddon.json` sidecar—or applying `.mrl` edits in **Inspector**—stages the rebuilt binary in the in-memory [edit buffer](../../reference/glossary.md#edit-buffer) (marked `*` in **Tree**). Open **Changes** to inspect diffs, run **Validate**, **Undo** or **Redo**, and write output with **Save Mod…**, **Build Modded Archives…**, or the guarded **Replace in Archive…** modal.
 
 ## CLI mode
 
@@ -120,7 +120,7 @@ The import prints `note` lines for any differences handled outside the document'
 
 ### Packaging and checking a mod (`mod build` and `mod check`)
 
-Place the `.gltf` or `.glb` directly in a `mod.json` [manifest](../../reference/glossary.md#manifest) alongside its `--sidecar` via `mod add`, then run `mod build` and `mod check` (which verifies rebuilt model vertices within `0.01` cm of the source glTF).
+Place the `.gltf` or `.glb` directly in a `mod.json` [manifest](../../reference/glossary.md#manifest) alongside its `--sidecar` via `mod add`, then run `mod build` and `mod check` (which verifies rebuilt model vertices within 0.01 cm of the source glTF).
 
 ## Limits and further reading
 

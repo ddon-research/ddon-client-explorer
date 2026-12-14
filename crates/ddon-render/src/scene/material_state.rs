@@ -304,7 +304,7 @@ pub enum BlendMode {
     PremultipliedAlpha,
     /// Subtractive / reverse-subtractive blending.
     Subtract,
-    /// Non-standard blend equation (raw details in [`Material::blend_equation`]).
+    /// Non-standard blend equation (raw details in [`super::Material::blend_equation`]).
     Custom,
 }
 

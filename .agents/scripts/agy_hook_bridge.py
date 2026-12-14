@@ -185,10 +185,30 @@ def _local_spec_codes() -> set[str]:
     return codes or {"037"}
 
 
+def _active_spec_codes() -> list[str]:
+    active_file = EXPLORER_ROOT / ".specify" / "active-specs.json"
+    if not active_file.is_file():
+        return []
+    try:
+        raw = json.loads(active_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    if not isinstance(raw, list):
+        return []
+    out: list[str] = []
+    for item in raw:
+        name = str(item or "").strip().rstrip("/").split("/")[-1]
+        m = SPEC_DIR_RE.match(name)
+        if m:
+            out.append(m.group(1))
+    return out
+
+
 def _infer_spec_and_pkg(data: dict, role: str = "", prompt: str = "") -> tuple[str, str | None]:
     hay = f"{role}\n{prompt[:600]}\n{data.get('cwd', '')}"
     codes = sorted(_local_spec_codes())
-    spec = "037"
+    active = [c for c in _active_spec_codes() if c in codes]
+    spec = active[0] if active else codes[-1]
     m_path = re.search(r"specs[/\\](\d{3})-", hay)
     if m_path and m_path.group(1) in codes:
         spec = m_path.group(1)

@@ -17,7 +17,7 @@ Sample documents, each written by `export --to json --enrich` from one file of t
 
 ## Parsing, resolution and round-trip rules
 
-The diagram below traces how a binary client file becomes a document or spreadsheet row, passes through validation, and returns to binary form. Solid arrows show conversion and validation steps across the document contract; the dashed arrow shows optional [enrichment](../../reference/glossary.md#enrichment) from client tables and translations; node colours mark binary/document data (amber), conversion steps (blue), GUI/text editing (green), client tables and translations (teal), and validation checks (purple).
+How does a binary client file become a document or spreadsheet row, pass validation, and return to binary form? Solid arrows show conversion and validation steps across the document contract; the dashed arrow shows optional [enrichment](../../reference/glossary.md#enrichment) from client tables and translations; node colours mark binary/document data (amber), conversion steps (blue), GUI/text editing (green), client tables and translations (teal), and validation checks (purple).
 
 ```mermaid
 flowchart LR
@@ -33,7 +33,7 @@ flowchart LR
 Every document exported by `export` follows a uniform envelope: the resource [class](../../reference/glossary.md#class) name, the binary [layout](../../reference/glossary.md#layout) (`pc` or `ps4`, printed by `layouts`), and a `data` tree containing every field under its schema name. When importing back with `import` or validating with `check`:
 
 - **Layout preservation:** `import` and `check` use the layout named in the document unless overridden with `--layout pc|ps4`.
-- **Exact round trip:** Exporting and re-importing a document without changes reproduces the original binary bytes identically, including [`rTbl2`](../../reference/glossary.md#rtbl2) headers and rows, self-describing [`XFS`](../../reference/glossary.md#xfs) object graphs, and message tables (`.gmd`, `.mss`, `.qtd`).
+- **Exact round trip:** Exporting and re-importing a document without changes reproduces the original binary bytes in an exact [round trip](../../reference/glossary.md#round-trip), including [`rTbl2`](../../reference/glossary.md#rtbl2) headers and rows, self-describing [`XFS`](../../reference/glossary.md#xfs) object graphs, and message tables (`.gmd`, `.mss`, `.qtd`).
 - **Load findings:** `check` (and GUI validation) writes the file in memory and runs class-level load checks, rejecting values that the client's loader would not accept even when they fit the JSON schema.
 
 Not every binary region of a class has named scalar fields. `fields --edits` prints the [edit ledger](../../reference/glossary.md#edit-ledger), classifying every [byte field](../../reference/glossary.md#byte-field) across all schema-readable classes into four kinds:
@@ -66,13 +66,14 @@ Each raw value stays; the field beside it is named after it:
 | Value | Field beside it | Holds |
 | --- | --- | --- |
 | an enum value | `<field>_name` | its enumerator |
-| a set of flags | `<field>_names` | each set flag's enumerator, as a list |
+| a set of flags | `<field>_names` | each set flag's enumerator, as a list (including multi-word bitflags across AI pawn, skill, ability, FSM node, magic, navigation, weapon, stage and layout classes) |
 | a message index or key (`mMsgIndex`, `mGmdIdx`) | `<field>_text` | the message's text |
-| a stage, quest, item, NPC, enemy, enemy group, named enemy, job, area, field area, spot or land ID | `<field>_name` | its name |
+| a stage, `stage_id`, quest, item, NPC, enemy, enemy group, named enemy, job, area, field area, spot, land, parameter, event or `(job, skill)` pair | `<field>_name` | its name |
 | a stage number | `<field>_area_name` | its area's name |
 | a `cResPath` | `<field>_path` | the resource's path in the archives |
+| a derived index, hash, size, flag or decoded value | unprefixed key beside the field (`level`, `item_index`, `enemy_no`, `stage_id`, `path_crc`, `type_`, `type_name`, `category2_name`, `sub_category_name`, `unit_type_name`, `resource_name`, `function_id_type`, `pitch_or_linear_size`, `controls_key_door_mechanism`, `word_name`) | 1-based experience levels, 0-based table indices, unpacked item categories, `stage_id`, DTI and function type names, key/door mechanism flags, `rTexture` pitch/linear sizes, `cResPath` CRCs and type names, and decoded ASCII strings (`rMagicCommandWord`) |
 
-An item's and an achievement's name also write `<field>_description`. With `--translation <csv>`, a name's Japanese and English text follow it as `<name field>_japanese` and `<name field>_english`, a description field's translations follow as `<field>_description_japanese` and `<field>_description_english`, and `rGUIMessage` documents write parallel `messages_japanese` and `messages_english` arrays beside `messages`. `--place <path>` selects where inline metadata appears, defaulting to inline next to the annotated fields. A number in a list is named by a list beside the list, one entry per element and `null` for an element without a name. `--no-cache` and `--rescan` control the shared archive index cache used to find `cResPath` targets.
+An item's, an achievement's and a skill's name also write `<field>_description`, and a skill's name writes `<field>_command` for its command text. With `--translation <csv>`, a name's Japanese and English text follow it as `<name field>_japanese` and `<name field>_english`, a description field's translations follow as `<field>_description_japanese` and `<field>_description_english`, and `rGUIMessage` documents write parallel `messages_japanese` and `messages_english` arrays beside `messages`. `--place <path>` names where input folders outside `<rom>` (such as an extracted archive) sit inside the client folder (for example `stage/st0100`) so documents whose message files are named after their path resolve them. A number in a list is named by a list beside the list, one entry per element and `null` for an element without a name. `--no-cache` and `--rescan` control the shared archive index cache used to find `cResPath` targets.
 
 The document writes `"enriched": true` only when at least one name or file-level annotation resolved, and is for reading only: `import` and `check` refuse it, naming `--enrich`. To edit a file, export it without `--enrich`; that document imports back byte for byte.
 
@@ -91,7 +92,7 @@ In `ddon-client-explorer-gui`, global string search and two specialised panes wo
 - **Inline editing:**
   - In **Text**, click **Edit JSON** to edit in a line-numbered buffer with **Validate**, **Apply** (`Ctrl+S`), **Cancel**, **Undo** (`Ctrl+Z`), **Redo** (`Ctrl+Y` / `Ctrl+Shift+Z`), and **Revert Entry**; clicking any validation error jumps the cursor directly to the offending line or JSON pointer.
   - In **Table**, edit scalar cells inline with `Enter` or multiline message text with `Ctrl+Enter`; edits apply immediately to the in-memory edit buffer.
-- **Interactive export, import and staging:** Use **Import file…** in **Text** (or **Export JSON…** / **Export YAML…** from **Tree**, **Export**, or batch document exports, which write inline metadata directly), or use **Copy CSV**, **Copy TSV**, **Export CSV…**, **Export TSV…**, and **Import CSV / TSV…** directly in **Table** (which reads inline annotations without altering editable cells). Staged changes appear in **Changes** (`Alt+C`), where **Save Mod…**, **Build Modded Archives…**, or **Replace in Archive…** write your edits out.
+- **Interactive export, import and staging:** Use **Import file…** in **Text** (or **Export JSON…** / **Export YAML…** from **Tree**, **Export**, or batch document exports, which write inline enrichment metadata directly), or use **Copy CSV**, **Copy TSV**, **Export CSV…**, **Export TSV…**, and **Import CSV / TSV…** directly in **Table** (which reads inline annotations without altering editable cells). Staged changes appear in **Changes** (`Alt+C`), where **Save Mod…**, **Build Modded Archives…**, or **Replace in Archive…** write your edits out.
 
 ## CLI mode
 

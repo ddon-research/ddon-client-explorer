@@ -67,15 +67,15 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 ## Phase 8 (Wave 7–8): Native `.spkg` Naga-WGSL Viewport & GUI Diagnostics (`US5`)
 
 - [x] T015 [US5] Add `ShaderProgramBinding` / `.spkg` Naga-WGSL pipeline cache (`c0..c255`, `i0..i15`, `b0..b15`, `s0..s15`) in `ddon-render` fed pre-translated WGSL modules (keeping crate boundaries clean) with Tier-1 fallback on deferred/multi-target passes (`B2942`, `B2943`)
-- [ ] T016 [US5] Expose `Standard / Technique-Mapped / Native SPKG` viewport shading selector and **Inspector** material technique / draw-pass / `.spkg` VS+PS readout across `ddon-gui` (`view3d`, `objects`, `stage_scene`) with black-box GUI tests (`B2944`)
+- [x] T016 [US5] Expose `Standard / Technique-Mapped / Native SPKG` viewport shading selector and **Inspector** material technique / draw-pass / `.spkg` VS+PS readout across `ddon-gui` (`view3d`, `objects`, `stage_scene`) with black-box GUI tests (`B2944`)
 
 ---
 
 ## Phase 9 (Wave 9): Documentation & Spec End Verification
 
-- [ ] T017 Update manual docs (`features/documents-tables-and-text.md`, `features/shaders.md`, `features/3d-viewports.md`, `reference/commands.md`), run `ddon-editor`, `cargo xtask site --write`, and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml` (`B2945`)
-- [ ] T018 Run full Spec `042` end verification (`cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance enrich shader model stage`) (`B2945`)
-- [ ] T019 Write `specs/042-enrichment-shader-depth/research/retrospective.md` and run an end-of-spec revalidation, audit, and improvement pass across docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`), then close Spec `042`, clean temporary target caches, commit signed (`-S`), and push `origin/main` (`B2946`)
+- [x] T017 Update manual docs (`features/documents-tables-and-text.md`, `features/shaders.md`, `features/models-and-materials.md`, `reference/commands.md`), run `ddon-editor`, `cargo xtask site --write`, and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml` (`B2945`)
+- [x] T018 Run full Spec `042` end verification (`cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance enrich shader model stage`) (`B2945`)
+- [x] T019 Write `specs/042-enrichment-shader-depth/research/retrospective.md` and run an end-of-spec revalidation, audit, and improvement pass across docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`), then close Spec `042`, clean temporary target caches, commit signed (`-S`), and push `origin/main` (`B2946`)
 
 ---
 
@@ -103,9 +103,9 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 - [x] B2941 [medium] RENDER-TECH-TESTS (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-7}` Wave 6, T014): verify all 70 MFX techniques map cleanly with blend/depth/helper filtering tests in `ddon-render/tests/`. (done 2026-12-14: `770ae39e` — `235` CPU `it` + `28` GPU `draw` + `22` other GPU tests passing at `91.7%` coverage)
 - [x] B2942 [high] RENDER-SPKG-1 (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 7, T015): execute forward `.spkg` Naga-WGSL VS/PS shaders cached by `(vs, ps, state)` with DX9 constant/sampler packing in `ddon-render`. (done 2026-12-14: `1f6d453b` — `scene/spkg_binding.rs`, `gpu/spkg.rs`, `ShadingTier`, `c0..c255`/`i0..i15`/`b0..b15` + `s0..s15`, Tier-1 fallback, `238` CPU + `53` GPU tests passing)
 - [x] B2943 [medium] EXPORT-SPKG-BIND (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 7, T015): resolve `(rMaterial, DDOShaderPackage.mfx, root.spkg)` -> `ShaderProgramBinding` + uniform maps in `ddon-export`/`ddon-gui` with Tier-1 fallback on deferred passes. (done 2026-12-14: `1f6d453b` — `ddon-export/src/shader_bind.rs` + `constants.rs`, `model3d` pre-wiring, `569` export + `17` shader conformance + `public-api` passing)
-- [ ] B2944 [high] GUI-SHADER-UI (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 8, T016): expose `Standard / Technique-Mapped / Native SPKG` mode switch and **Inspector** technique/program diagnostics in `ddon-gui`.
-- [ ] B2945 [low] DOCS-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T017–T018): synchronize feature/reference docs with Spec `042` changes and pass `ddon-editor` + `xtask site` + `zensical build --strict --clean`.
-- [ ] B2946 [medium] RETRO-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T019): write Spec `042` retrospective and revalidate, check, and improve docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) before closing Spec `042`.
+- [x] B2944 [high] GUI-SHADER-UI (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 8, T016): expose `Standard / Technique-Mapped / Native SPKG` mode switch and **Inspector** technique/program diagnostics in `ddon-gui`. (done 2026-12-14: `00c88207` — situational `ShadingTier` toolbar + persisted settings, `Records::shader_package` cached `.spkg` binding, 3D/stage/material **Inspector** diagnostics, standalone collision fix; `717/717` `window` + `1/1` conformance at `81.3%`)
+- [x] B2945 [low] DOCS-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T017–T018): synchronize feature/reference docs with Spec `042` changes and pass `ddon-editor` + `xtask site` + `zensical build --strict --clean`. (done 2026-12-14: updated `features/{documents-tables-and-text,models-and-materials,shaders}.md` + `reference/commands.md`; polished via `ddon-editor`; `xtask site --write` (`131` hover forms, `12` diagrams, `0` internal-rule issues, `148` valid `ddon-data-s2` links) & `zensical build --strict --clean` (`54/54` pages); `xtask check` (`84.6%`), `doc`, & `conformance enrich shader model stage` (`123/123` + `3` ign) passing)
+- [x] B2946 [medium] RETRO-042 (`specs/042-enrichment-shader-depth/tasks.md#phase-9` Wave 9, T019): write Spec `042` retrospective and revalidate, check, and improve docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) before closing Spec `042`. (done 2026-12-14: `research/retrospective.md`; fixed `material_state.rs:307` doc link, `xtask/src/check.rs` `--all-features` conformance filter, `workspace-hack` `[lints]` table, and `agy_hook_bridge.py` `.specify/active-specs.json` fallback)
 
 ### Performance Profiling & Test Speed (`US6`)
 

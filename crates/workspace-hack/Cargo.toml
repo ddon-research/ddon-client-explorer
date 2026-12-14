@@ -60,3 +60,5 @@ syn-7b89eefb6aaa9bf3 = { package = "syn", version = "3.0.10", features = ["extra
 syn-f595c2ba2a3f28df = { package = "syn", version = "2.0.119", features = ["extra-traits", "fold", "full", "visit"] }
 
 ### END HAKARI SECTION
+
+[lints]

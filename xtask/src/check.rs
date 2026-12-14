@@ -305,8 +305,8 @@ impl Profile {
     /// `cargo test` with the profile's flag.
     fn cargo_test(self) -> Vec<String> {
         let flags: &[&str] = match self {
-            Self::Debug => &["test", "--locked"],
-            Self::Release => &["test", "--release", "--locked"],
+            Self::Debug => &["test", "--locked", "--all-features"],
+            Self::Release => &["test", "--release", "--locked", "--all-features"],
         };
         flags.iter().map(|&flag| flag.to_owned()).collect()
     }
