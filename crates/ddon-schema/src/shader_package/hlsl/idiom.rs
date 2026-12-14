@@ -1,7 +1,9 @@
-//! Combined shader model 3 instruction forms: `rsq` with `rcp` as `sqrt`, and range-reduced
-//! `sincos` as `sin` or `cos`.
+//! Combined shader model 3 instruction forms: `rsq` with `rcp` as `sqrt`, range-reduced
+//! `sincos` as `sin` or `cos`, `dp3` + `rsq` + `mul` output normalization as `normalize`,
+//! `frc` + `add` + `slt` + `slt` + `mad` as `trunc`, and `rcp` + `mul` as division.
 
 use super::super::sm3::{Instruction, Param, Register, opcode};
+use super::schedule::{BlockItem, schedule_for_def, temps_dead_after};
 use super::statement::{BlockState, LETTERS, indent, letters, saturated};
 use super::{HlslError, Program, kind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,24 +40,54 @@ impl Program<'_> {
         &self,
         instructions: &[Instruction],
     ) -> Result<Vec<String>, HlslError> {
-        let mut body = Vec::new();
+        let literal_registers: BTreeSet<Register> = self.literal_bits.keys().copied().collect();
+        let mut items = Vec::new();
         let mut state = BlockState::new();
         let mut i = 0;
         while i < instructions.len() {
-            if let Some((consumed, lines)) = self.try_sqrt(instructions, i, state.depth)? {
-                body.extend(lines);
+            if let Some((consumed, lines)) = self.match_idiom(instructions, i, state.depth)? {
+                items.push(BlockItem::from_instructions(
+                    &instructions[i..i + consumed],
+                    lines,
+                    &literal_registers,
+                ));
                 i += consumed;
                 continue;
             }
-            if let Some((consumed, lines)) = self.try_sincos(instructions, i, state.depth)? {
-                body.extend(lines);
-                i += consumed;
-                continue;
-            }
-            body.extend(self.statement(&instructions[i], &mut state)?);
+            let lines = self.statement(&instructions[i], &mut state)?;
+            items.push(BlockItem::from_instructions(
+                &instructions[i..=i],
+                lines,
+                &literal_registers,
+            ));
             i += 1;
         }
-        Ok(body)
+        schedule_for_def(&mut items);
+        Ok(items.into_iter().flat_map(|item| item.lines).collect())
+    }
+
+    fn match_idiom(
+        &self,
+        instructions: &[Instruction],
+        start: usize,
+        depth: usize,
+    ) -> Result<Option<(usize, Vec<String>)>, HlslError> {
+        if let Some(res) = self.try_sqrt(instructions, start, depth)? {
+            return Ok(Some(res));
+        }
+        if let Some(res) = self.try_sincos(instructions, start, depth)? {
+            return Ok(Some(res));
+        }
+        if let Some(res) = self.try_normalize(instructions, start, depth)? {
+            return Ok(Some(res));
+        }
+        if let Some(res) = self.try_trunc(instructions, start, depth)? {
+            return Ok(Some(res));
+        }
+        if let Some(res) = self.try_floor(instructions, start, depth)? {
+            return Ok(Some(res));
+        }
+        self.try_div(instructions, start, depth)
     }
 
     /// Literal `u32` word of a single-component read if `param` names a `def` register with
@@ -99,7 +131,7 @@ impl Program<'_> {
             return Ok(None);
         };
         if !run.live_temps.is_empty()
-            && !temps_dead_after(&instructions[run.safe_end..], &run.live_temps)
+            && !temps_dead_after(instructions, start, run.safe_end, &run.live_temps)
         {
             return Ok(None);
         }
@@ -280,7 +312,7 @@ impl Program<'_> {
         };
         let mut dead = BTreeSet::new();
         dead.insert(tmp);
-        if !temps_dead_after(&instructions[start + 4..], &dead) {
+        if !temps_dead_after(instructions, start, start + 4, &dead) {
             return Ok(None);
         }
 
@@ -388,6 +420,155 @@ impl Program<'_> {
             None
         }
     }
+
+    /// Collapses `dp3` + `rsq` + `mul` writing an output `.xyz` into `normalize(...)`.
+    fn try_normalize(
+        &self,
+        instructions: &[Instruction],
+        start: usize,
+        depth: usize,
+    ) -> Result<Option<(usize, Vec<String>)>, HlslError> {
+        let [dp, rsq, mul] = instructions.get(start..start + 3).unwrap_or_default() else {
+            return Ok(None);
+        };
+        if (dp.opcode, rsq.opcode, mul.opcode) != (opcode::DP3, opcode::RSQ, opcode::MUL)
+            || dp.predicated
+            || rsq.predicated
+            || mul.predicated
+        {
+            return Ok(None);
+        }
+        let (p_dp, p_rsq, p_mul) = (dp.params(), rsq.params(), mul.params());
+        let ([d0, s1, s2], [d1, rsq_s], [dst, a, b]) =
+            (p_dp.as_slice(), p_rsq.as_slice(), p_mul.as_slice())
+        else {
+            return Ok(None);
+        };
+        let [c0] = d0.mask()[..] else {
+            return Ok(None);
+        };
+        let [c1] = d1.mask()[..] else {
+            return Ok(None);
+        };
+        if !is_plain_temp(*d0)
+            || !is_plain_temp(*d1)
+            || !matches!(dst.register.kind, kind::OUTPUT | kind::COLOROUT)
+            || dst.mask() != [0, 1, 2]
+            || dst.shift() != 0
+            || dst.relative.is_some()
+            || dst.result_modifier() & !1 != 0
+        {
+            return Ok(None);
+        }
+        if !same_vec3(*s1, *s2)
+            || rsq_s.register != d0.register
+            || rsq_s.swizzle()[3] != c0
+            || rsq_s.source_modifier() != 0
+            || rsq_s.relative.is_some()
+        {
+            return Ok(None);
+        }
+        let is_scale = |p: Param| {
+            p.register == d1.register
+                && p.source_modifier() == 0
+                && p.relative.is_none()
+                && p.swizzle()[0..3] == [c1, c1, c1]
+        };
+        let matches_vec = |p: Param| same_vec3(p, *s1);
+        let vec_src = if is_scale(*a) && matches_vec(*b) {
+            *b
+        } else if is_scale(*b) && matches_vec(*a) {
+            *a
+        } else {
+            return Ok(None);
+        };
+        if (s1.register == d0.register && s1.swizzle()[0..3].contains(&c0))
+            || (s1.register == d1.register && s1.swizzle()[0..3].contains(&c1))
+        {
+            return Ok(None);
+        }
+        let mut dead = BTreeSet::new();
+        dead.insert((d0.register, c0));
+        dead.insert((d1.register, c1));
+        if !temps_dead_after(instructions, start, start + 3, &dead) {
+            return Ok(None);
+        }
+        let expr = format!("normalize({})", self.source(vec_src, &[0, 1, 2], dp.at)?);
+        let line = self.assign(*dst, expr, depth, mul.at)?;
+        Ok(Some((3, vec![line])))
+    }
+
+    /// Collapses `rcp t.c, denom` + `mul dst, t.ccc, num` into `dst = num / denom`.
+    fn try_div(
+        &self,
+        instructions: &[Instruction],
+        start: usize,
+        depth: usize,
+    ) -> Result<Option<(usize, Vec<String>)>, HlslError> {
+        let [rcp, mul] = instructions.get(start..start + 2).unwrap_or_default() else {
+            return Ok(None);
+        };
+        if (rcp.opcode, mul.opcode) != (opcode::RCP, opcode::MUL)
+            || rcp.predicated
+            || mul.predicated
+        {
+            return Ok(None);
+        }
+        let (pr, pm) = (rcp.params(), mul.params());
+        let ([t_dst, denom], [dst, s1, s2]) = (pr.as_slice(), pm.as_slice()) else {
+            return Ok(None);
+        };
+        let [c] = t_dst.mask()[..] else {
+            return Ok(None);
+        };
+        let dst_mask = dst.mask();
+        if !is_plain_temp(*t_dst)
+            || dst_mask.is_empty()
+            || dst.shift() != 0
+            || dst.relative.is_some()
+            || dst.result_modifier() & !1 != 0
+            || denom.relative.is_some()
+        {
+            return Ok(None);
+        }
+        if s1.register != t_dst.register
+            || s1.source_modifier() != 0
+            || s1.relative.is_some()
+            || !dst_mask.iter().all(|lane| s1.swizzle()[*lane] == c)
+        {
+            return Ok(None);
+        }
+        if s2.register == t_dst.register && dst_mask.iter().any(|lane| s2.swizzle()[*lane] == c) {
+            return Ok(None);
+        }
+        let mut dead = BTreeSet::new();
+        if !(dst.register == t_dst.register && dst_mask.contains(&c)) {
+            dead.insert((t_dst.register, c));
+        }
+        if !dead.is_empty() && !temps_dead_after(instructions, start, start + 2, &dead) {
+            return Ok(None);
+        }
+        let num = self.source(*s2, &dst_mask, mul.at)?;
+        let den = self.source(*denom, &[3], rcp.at)?;
+        let line = self.assign(*dst, format!("{num} / {den}"), depth, mul.at)?;
+        Ok(Some((2, vec![line])))
+    }
+}
+
+const fn is_plain_temp(param: Param) -> bool {
+    param.register.kind == kind::TEMP
+        && param.result_modifier() == 0
+        && param.shift() == 0
+        && param.relative.is_none()
+}
+
+fn same_vec3(a: Param, b: Param) -> bool {
+    a.register == b.register
+        && a.source_modifier() == 0
+        && b.source_modifier() == 0
+        && a.relative.is_none()
+        && b.relative.is_none()
+        && a.swizzle()[0..3] == b.swizzle()[0..3]
 }
 
 /// Validates an `rsq` instruction for `collect_sqrt_run`, returning its scratch slot and source.
@@ -418,91 +599,4 @@ fn valid_rsq(
         return None;
     }
     Some((tmp, *src))
-}
-
-/// Returns `true` if every `(Register, usize)` in `watched` is never read before being
-/// unconditionally overwritten (or reaching the end of the function) in `rest`.
-fn temps_dead_after(rest: &[Instruction], watched: &BTreeSet<(Register, usize)>) -> bool {
-    let mut remaining = watched.clone();
-    for inst in rest {
-        if remaining.is_empty() {
-            return true;
-        }
-        if matches!(
-            inst.opcode,
-            opcode::IF
-                | opcode::IFC
-                | opcode::ELSE
-                | opcode::ENDIF
-                | opcode::REP
-                | opcode::ENDREP
-                | opcode::BREAK
-                | opcode::BREAKC
-                | opcode::CALL
-                | opcode::CALLNZ
-                | opcode::LOOP
-                | opcode::ENDLOOP
-        ) || inst.predicated
-        {
-            return false;
-        }
-        let params = inst.params();
-        if params.is_empty() {
-            continue;
-        }
-        let has_dst = inst.tokens.first().is_some_and(|t| t & 0x8000_0000 != 0)
-            && inst.opcode != opcode::TEXKILL;
-        let srcs = if has_dst { &params[1..] } else { &params[..] };
-        let dst_mask = if has_dst {
-            params[0].mask()
-        } else {
-            Vec::new()
-        };
-        for (slot, param) in srcs.iter().enumerate() {
-            if !remaining.iter().any(|(reg, _)| *reg == param.register) {
-                continue;
-            }
-            let read_comps = read_components(inst, slot + usize::from(has_dst), *param, &dst_mask);
-            if read_comps
-                .into_iter()
-                .any(|comp| remaining.contains(&(param.register, comp)))
-            {
-                return false;
-            }
-        }
-        if has_dst && params[0].relative.is_none() {
-            for comp in dst_mask {
-                remaining.remove(&(params[0].register, comp));
-            }
-        }
-    }
-    true
-}
-
-/// Which components of source `param` at operand `slot` `inst` reads.
-fn read_components(
-    inst: &Instruction,
-    slot: usize,
-    param: Param,
-    dst_mask: &[usize],
-) -> Vec<usize> {
-    let swizzle = param.swizzle();
-    match inst.opcode {
-        opcode::RCP | opcode::RSQ | opcode::EXP | opcode::LOG | opcode::SINCOS | opcode::POW => {
-            vec![swizzle[3]]
-        }
-        opcode::DP3 | opcode::CRS | opcode::NRM => vec![swizzle[0], swizzle[1], swizzle[2]],
-        opcode::DP4 => vec![swizzle[0], swizzle[1], swizzle[2], swizzle[3]],
-        opcode::DP2ADD => {
-            if slot == 3 {
-                vec![swizzle[3]]
-            } else {
-                vec![swizzle[0], swizzle[1]]
-            }
-        }
-        opcode::TEXLD | opcode::TEXLDL | opcode::TEXLDD => {
-            vec![swizzle[0], swizzle[1], swizzle[2], swizzle[3]]
-        }
-        _ => dst_mask.iter().map(|c| swizzle[*c]).collect(),
-    }
 }

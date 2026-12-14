@@ -40,14 +40,20 @@ Measured on 2026-12-13 against `D:\DDON_02030004\nativePC` using Windows Kits `1
 
 - **Naga validation (`shader naga`):** **`3,104 / 3,104` (`100%`)** on `root.spkg` and **`36 / 36` (`100%`)** on `launcher.spkg`.
 - **`fxc.exe` recompilation (`shader hlsl --fxc`):**
-  - **`root.spkg`:** `3,104 / 3,104` compile (`0` failures, `0` refusals), **`178 / 3,104` instruction-identical (`5.7%`)**, `2,926` `differs`.
-  - **`launcher.spkg`:** `36 / 36` compile (`0` failures, `0` refusals), **`20 / 36` instruction-identical (`55.6%`)**, `16` `differs`.
+  - **`root.spkg`:** `3,104 / 3,104` compile (`0` failures, `0` refusals), **`280 / 3,104` instruction-identical (`9.0%`)**, `2,824` `differs` (up from `178 / 3,104`, `+102` programs, `0` regressions).
+  - **`launcher.spkg`:** `36 / 36` compile (`0` failures, `0` refusals), **`23 / 36` instruction-identical (`63.9%`)**, `13` `differs` (up from `20 / 36`, `+3` programs, `0` regressions).
 
-### Root Causes of `differs` in `.spkg` HLSL Reconstruction
+### `.spkg` HLSL Reconstruction Fixes (`ddon-schema/src/shader_package/hlsl/`)
 
-- **`def` operand/register ordering dominates:** **`1,749 / 2,926` (`59.8%`)** of `root.spkg` diffs fail immediately at **instruction 0 (`1,395`) or instruction 1 (`354`)** with `the operands of def` (and `4 / 16` in `launcher.spkg`). Inline float literals (`float3(...)`) get re-allocated/packed into `def c#` constants by `fxc` in a different order or component permutation than the original binary's `def` table.
-- **High-frequency algebraic/intrinsic diffs:** After `def`, top instruction mismatches are:
-  - `mul` / `add` / `mad` operand ordering or `mov` vs `mul` (`dp3`, `mul`, `add`, `mad`)
-  - `rcp` / `rsq` decomposition patterns (`launcher.spkg` has `rcp where the original has rsq`)
-  - `dp3` / `nrm` reconstruction (normalise idiom recognition)
-  - `texld` / `texldl` / `cmp` / `lrp` / `max` operand folding and predicate/clamp idioms (`saturate`, `lerp`, `max`/`min`)
+- **`def` allocation & literal sign (`B2936`):**
+  - Dependency-preserving straight-line statement scheduling (`schedule_for_def`) orders independent `def` literal reads by `(c#, lane)` first-use order.
+  - `add_expression` emits `other - positive_literal` for negated positive `def` constants (matching `mad_expression`).
+  - `def` diffs in `root.spkg` dropped from `1,761` to `1,680` (`-81`); `launcher.spkg` remains `4 / 13` (caused by `fxc 10.1` vs `9.29` compiler differences: `-0.0` literal packing, component swizzle-reversal, and `o0.zw` vs `o1` scheduling).
+- **SM3 idiom reconstruction (`B2937`):**
+  - Scope-aware liveness (`temps_dead_after`) collapses `sincos` range reductions inside `rep` loops and `if` branches (`the operands of frc`: `95 -> 0` in `root.spkg`).
+  - `(mul +) frc + add + slt + slt + mad` reconstructs scalar/vector `trunc(...)` (`mad where the original has add`: `85 -> 2` in `root.spkg`).
+  - `(mul +) frc + add` reconstructs `floor(...)`.
+  - `dp3 + rsq + mul` writing an output `.xyz` reconstructs `normalize(...)`, and `rcp + mul` reconstructs `num / denom` (`the operands of mul`: `414 -> 235` in `root.spkg`, `3 -> 0` in `launcher.spkg`).
+- **Remaining `differs` breakdown (`root.spkg` `2,824`, `launcher.spkg` `13`):**
+  - `root.spkg` top buckets: `the operands of def` (`1,680`), `ifc where the original has breakc` (`243`), `the operands of mul` (`235`), `the operands of add` (`133`), `the operands of mov` (`132`), `the operands of dp3` (`102`), `the operands of rcp` (`72`), `the operands of min` (`29`), `mul where the original has texld` (`26`), `mov where the original has mul` (`25`).
+  - `launcher.spkg` buckets: `the operands of def` (`4`), `the operands of add` (`3`), `mul where the original has mov` (`2`), `mad where the original has add` (`1`), `mad where the original has mul` (`1`), `rcp where the original has rsq` (`1`), `the operands of mad` (`1`).
