@@ -95,6 +95,7 @@ pub(super) fn textured(low: f32, high: f32, images: Vec<Image>) -> Arc<Scene> {
         normal: [0.0, 1.0, 0.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
+        uv1: [0.0, 0.0],
         color: [1.0; 4],
     };
     let materials = (0..images.len())
@@ -271,6 +272,7 @@ fn ray_picking_picks_interior_prop_inside_enclosing_outer_room() {
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
+        uv1: [0.0, 0.0],
         color: [1.0; 4],
     };
     // Outer room: back wall at z=-20 (y in [-5, 5]) and side walls at x=+-20 extending to z=+20,
@@ -712,4 +714,78 @@ fn late_scroll_collision_respects_user_camera_control(#[case] user_moves: bool) 
             "auto camera still frames ground when user has not moved it"
         );
     }
+}
+
+#[test]
+fn stage_combine_remaps_extended_texture_indices_and_preserves_state() {
+    let mut mat_a = Material {
+        name: Some("terrain_a".to_owned()),
+        technique: Some("TDDMaterialStdScrVtxAlpBld".to_owned()),
+        technique_kind: ddon_render::TechniqueKind::TerrainVertexAlphaBlend,
+        technique_family: ddon_render::TechniqueFamily::Stage,
+        blend_mode: ddon_render::BlendMode::Additive,
+        depth_write: false,
+        draw_pass: Some(15),
+        ..Material::default()
+    };
+    let tex = |image: usize| Texture {
+        image,
+        sampler: Sampler {
+            wrap_u: Wrap::Repeat,
+            wrap_v: Wrap::Repeat,
+            linear: true,
+        },
+        transform: UvTransform::IDENTITY,
+    };
+    mat_a.texture = Some(tex(0));
+    mat_a.extended.albedo_ex_texture = Some(tex(1));
+    mat_a.extended.lightmap_texture = Some(tex(1));
+    let mut scene_a = (*textured(0.0, 1.0, vec![image(2, 2, 10), image(2, 2, 20)])).clone();
+    scene_a.materials = vec![mat_a];
+    scene_a.draws.truncate(1);
+    scene_a.draws[0].vertices[0].uv1 = [0.25, 0.75];
+
+    let mut mat_b = Material {
+        name: Some("terrain_b".to_owned()),
+        technique: Some("TWater".to_owned()),
+        technique_kind: ddon_render::TechniqueKind::Water,
+        technique_family: ddon_render::TechniqueFamily::Stage,
+        ..Material::default()
+    };
+    mat_b.texture = Some(tex(0));
+    mat_b.extended.normal_ex_texture = Some(tex(1));
+    mat_b.extended.albedo_blend_texture = Some(tex(1));
+    let mut scene_b = (*textured(0.0, 1.0, vec![image(2, 2, 30), image(2, 2, 40)])).clone();
+    scene_b.materials = vec![mat_b];
+    scene_b.draws.truncate(1);
+
+    let stage = plan(vec![
+        file(Layer::Scenery, Arc::new(scene_a)),
+        file(Layer::Objects, Arc::new(scene_b)),
+    ]);
+    let mesh = stage_scene::combine(&stage, &Showing::default()).expect("drawn");
+    assert_eq!(mesh.scene.images.len(), 4);
+    let out_b = &mesh.scene.materials[1];
+    assert_eq!(out_b.technique.as_deref(), Some("TWater"));
+    assert_eq!(
+        out_b
+            .extended
+            .normal_ex_texture
+            .map(|t| mesh.scene.images[t.image].pixels[0]),
+        Some(40)
+    );
+    assert_eq!(
+        out_b
+            .extended
+            .albedo_blend_texture
+            .map(|t| mesh.scene.images[t.image].pixels[0]),
+        Some(40)
+    );
+    assert_eq!(mesh.scene.draws[0].vertices[0].uv1, [0.25, 0.75]);
+    assert_eq!(
+        mesh.scene.materials[0].blend_mode,
+        ddon_render::BlendMode::Additive
+    );
+    assert!(!mesh.scene.materials[0].depth_write);
+    assert_eq!(mesh.scene.materials[0].draw_pass, Some(15));
 }

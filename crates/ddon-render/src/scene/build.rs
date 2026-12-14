@@ -1,5 +1,7 @@
 //! A glTF document's default scene walked into draws, materials and images.
 
+mod extras;
+
 use super::{
     Alpha, DecodedImage, Draw, Image, Input, Material, Sampler, Scene, SceneError, SceneNode,
     Texture, UvTransform, Vertex, Wrap,
@@ -19,6 +21,7 @@ type ImageDecodeFn<'a> = &'a dyn Fn(Option<&str>, Option<&[u8]>) -> Result<Decod
 /// The scene being built, and the document's materials and images already converted, by their
 /// index in the document.
 struct Builder<'a> {
+    document: &'a gltf::Document,
     decode_image: ImageDecodeFn<'a>,
     buffers: &'a Buffers,
     scene: Scene,
@@ -78,6 +81,7 @@ pub(super) fn read_decoded(
         }
     }
     let mut builder = Builder {
+        document: &gltf.document,
         decode_image,
         buffers: &buffers,
         scene: Scene {
@@ -345,6 +349,25 @@ impl Builder<'_> {
         let emissive_texture = material
             .emissive_texture()
             .and_then(|info| self.texture(material, &info, "emissive"));
+        let alpha = match material.alpha_mode() {
+            gltf::material::AlphaMode::Opaque => Alpha::Opaque,
+            gltf::material::AlphaMode::Mask => Alpha::Mask(material.alpha_cutoff().unwrap_or(0.5)),
+            gltf::material::AlphaMode::Blend => Alpha::Blend,
+        };
+        let mut parsed = extras::parse_material_extras(material, base_color, alpha);
+        let mut slot_tex = |slots: &[&str], label: &str| -> Option<Texture> {
+            let (tex_idx, _) = slots
+                .iter()
+                .find_map(|name| parsed.slot_textures.get(*name).copied())?;
+            let gltf_tex = self.document.textures().nth(tex_idx)?;
+            self.texture_from(material, &gltf_tex, UvTransform::IDENTITY, label)
+        };
+        parsed.extended.albedo_ex_texture =
+            slot_tex(&["tDDMaterialAlbedoMapEx", "tAlbedoMap2"], "albedo_ex");
+        parsed.extended.normal_ex_texture =
+            slot_tex(&["tDDMaterialNormalMapEx", "tNormalMap2"], "normal_ex");
+        parsed.extended.albedo_blend_texture = slot_tex(&["tAlbedoBlendMap"], "albedo_blend");
+        parsed.extended.lightmap_texture = slot_tex(&["tLightMap"], "lightmap");
         let converted = Material {
             name: material.name().map(str::to_owned),
             base_color,
@@ -356,15 +379,20 @@ impl Builder<'_> {
             roughness: pbr.roughness_factor(),
             emissive_factor,
             emissive_texture,
-            alpha: match material.alpha_mode() {
-                gltf::material::AlphaMode::Opaque => Alpha::Opaque,
-                gltf::material::AlphaMode::Mask => {
-                    Alpha::Mask(material.alpha_cutoff().unwrap_or(0.5))
-                }
-                gltf::material::AlphaMode::Blend => Alpha::Blend,
-            },
+            alpha,
             double_sided: material.double_sided(),
-            is_helper: is_helper_material(material, base_color),
+            is_helper: parsed.is_helper,
+            technique: parsed.technique,
+            technique_kind: parsed.technique_kind,
+            technique_family: parsed.technique_family,
+            blend_mode: parsed.blend_mode,
+            blend_equation: parsed.blend_equation,
+            alpha_blend_equation: parsed.alpha_blend_equation,
+            depth_test: parsed.depth_test,
+            depth_write: parsed.depth_write,
+            draw_pass: parsed.draw_pass,
+            role: parsed.role,
+            extended: parsed.extended,
         };
         let index = self.scene.materials.len();
         self.scene.materials.push(converted);
@@ -460,40 +488,6 @@ impl Builder<'_> {
         self.images.insert(image.index(), index);
         index
     }
-}
-
-/// Whether `material` is a helper/proxy material (`nDraw::Material::setDrawState` skips alpha
-/// below 0.001, `TMaterialNull` renders a diagnostic checker, and non-RGB `wmask` writes no color).
-fn is_helper_material(material: &gltf::Material<'_>, base_color: [f32; 4]) -> bool {
-    if base_color[3] < 0.001 {
-        return true;
-    }
-    let Some(raw) = material.extras() else {
-        return false;
-    };
-    let text = raw.get();
-    if !text.contains("TMaterialNull") && !text.contains("color_write") {
-        return false;
-    }
-    let Ok(extras) = gltf::json::deserialize::from_str::<gltf::json::Value>(text) else {
-        return false;
-    };
-    let technique = extras
-        .get("ddon")
-        .and_then(|v| v.get("states"))
-        .and_then(|v| v.get("class"))
-        .and_then(|v| v.get("named"))
-        .and_then(|v| v.get("technique"))
-        .and_then(gltf::json::Value::as_str);
-    if technique == Some("TMaterialNull") {
-        return true;
-    }
-    let color_write = extras
-        .get("draw")
-        .and_then(|v| v.get("blend"))
-        .and_then(|v| v.get("color_write"))
-        .and_then(gltf::json::Value::as_bool);
-    color_write == Some(false)
 }
 
 /// The coordinate set the primitive's base colour texture is read at, the texture transform's
@@ -610,6 +604,12 @@ where
             vertex.uv = uv;
         }
     }
+    let secondary_coord = u32::from(tex_coord != 1);
+    if let Some(uv1s) = reader.read_tex_coords(secondary_coord) {
+        for (vertex, uv1) in vertices.iter_mut().zip(uv1s.into_f32()) {
+            vertex.uv1 = uv1;
+        }
+    }
     if let Some(colors) = reader.read_colors(0) {
         for (vertex, color) in vertices.iter_mut().zip(colors.into_rgba_f32()) {
             vertex.color = color;
@@ -644,6 +644,7 @@ fn build_positions_and_normals<'s>(
                 normal: default_normal,
                 tangent: default_tangent,
                 uv: [0.0; 2],
+                uv1: [0.0; 2],
                 color: [1.0; 4],
             });
         }
@@ -662,6 +663,7 @@ fn build_positions_and_normals<'s>(
                 normal: [0.0; 3],
                 tangent: default_tangent,
                 uv: [0.0; 2],
+                uv1: [0.0; 2],
                 color: [1.0; 4],
             });
         }

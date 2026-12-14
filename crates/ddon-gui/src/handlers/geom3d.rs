@@ -418,6 +418,7 @@ fn push_triangle(verts: &mut Vec<Vertex>, idxs: &mut Vec<u32>, a: Vec3, b: Vec3,
             normal: n.to_array(),
             tangent: [1.0, 0.0, 0.0, 1.0],
             uv: [0.0, 0.0],
+            uv1: [0.0, 0.0],
             color: [1.0, 1.0, 1.0, 1.0],
         });
     }

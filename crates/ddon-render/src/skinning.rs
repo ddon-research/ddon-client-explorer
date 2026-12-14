@@ -139,6 +139,7 @@ fn transform_vertex(vertex: Vertex, matrix: Mat4) -> Vertex {
             vertex.tangent[3] * det_sign,
         ],
         uv: vertex.uv,
+        uv1: vertex.uv1,
         color: vertex.color,
     }
 }

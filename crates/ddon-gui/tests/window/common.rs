@@ -167,6 +167,7 @@ pub(crate) fn quad_scene(verts: [[f32; 3]; 4]) -> Arc<ddon_render::Scene> {
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
+        uv1: [0.0, 0.0],
         color: [1.0; 4],
     };
     Arc::new(ddon_render::Scene {

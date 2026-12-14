@@ -33,94 +33,25 @@ use super::edit_colors::{self, Edit, EditExtras};
 use super::edit_textures;
 use super::edit_variants::{self, RowMaterials, RowSource};
 use super::material_ctrl::{self, MaterialCtrl};
-use super::sidecar::{MaterialMap, TextureMap};
+use super::material_extras::{
+    AlphaTest, DdonExtras, DrawExtras, MaterialExtras, build_draw_extras, collect_slot_textures,
+};
+use super::sidecar::MaterialMap;
 use super::surface_maps::{self, BlendSupport};
 use super::textures::{Images, rgba};
 use super::{Colors, ExportOptions, Source};
 use crate::gltf_builder::{Builder, extras};
-use ddon_client::Text;
 use ddon_client::character_edit::colors::ALBEDO_COLOR;
 use ddon_client::material::EffectNames;
 use ddon_client::material::{MaterialInfo, NamedMaterial, TextureRef};
 use ddon_client::montage::color::MaterialColor;
 use ddon_client::shader::{
-    BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect,
-    Object, ObjectBody, PASS_TYPES,
+    BlendDesc, BlendEquation, BlendFactor, BlendOp, DepthStencilDesc, Effect, Object, ObjectBody,
 };
 use gltf::json::extensions::material::SpecularColorFactor;
 use gltf::json::material::{AlphaCutoff, AlphaMode, EmissiveFactor, StrengthFactor};
 use gltf::json::validation::Checked;
 use gltf::json::{Index, Material};
-use serde::Serialize;
-
-/// A material's fields glTF has no place for, as its `extras`.
-#[derive(Serialize)]
-struct MaterialExtras<'a> {
-    material: Option<usize>,
-    dti: Option<u32>,
-    textures: &'a [TextureMap],
-    /// The alpha test, where `alphatest` is set: the document's alpha mode does not always
-    /// hold it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    alphatest: Option<AlphaTest>,
-    /// The draw pass and the blend and depth states the material is drawn with.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    draw: Option<DrawExtras<'a>>,
-    /// The material's states named by the effect file, and what the document does not apply.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    ddon: Option<DdonExtras<'a>>,
-}
-
-/// The named states and what of them the document does not apply.
-#[derive(Serialize)]
-struct DdonExtras<'a> {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    states: Option<&'a NamedMaterial>,
-    #[serde(skip_serializing_if = "<[String]>::is_empty")]
-    not_applied: &'a [String],
-    /// What the character edit wrote into the material.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    edit: Option<&'a EditExtras>,
-    /// Structured `cDDMaterialCtrl` (`CBDDMaterialParam` and `CBBurnCommon`) parameters.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    material_ctrl: Option<MaterialCtrl>,
-}
-
-/// A material's draw pass and the states its handles name.
-#[derive(Serialize)]
-struct DrawExtras<'a> {
-    /// `draw_pass`: an `nDraw::PASS_TYPE`.
-    draw_pass: u8,
-    /// The pass's name, where `nDraw::PASS_TYPE` names it.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pass: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    blend: Option<BlendExtras<'a>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    depth: Option<DepthExtras<'a>>,
-}
-
-/// A blend state: its name and, where it blends the first render target, its equations.
-#[derive(Serialize)]
-struct BlendExtras<'a> {
-    state: Option<&'a Text>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    color: Option<BlendEquation>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    alpha: Option<BlendEquation>,
-    /// `Some(false)` when `wmask[0]` writes none of red, green, or blue.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    color_write: Option<bool>,
-}
-
-/// A depth state: its name, its depth test's function (`None` without the test) and whether it
-/// writes depth.
-#[derive(Serialize)]
-struct DepthExtras<'a> {
-    state: Option<&'a Text>,
-    test: Option<ComparisonFunc>,
-    write: bool,
-}
 
 /// The states a material's handles name in the effect file, each refused with why where its
 /// handle names no state read field by field.
@@ -169,26 +100,11 @@ fn state<'a, T>(
 
 impl<'a> DrawStates<'a> {
     fn extras(&self) -> DrawExtras<'a> {
-        DrawExtras {
-            draw_pass: self.draw_pass,
-            pass: PASS_TYPES.get(usize::from(self.draw_pass)).copied(),
-            blend: self.blend.as_ref().ok().map(|(object, desc)| {
-                let blends = desc.blends(0);
-                let wm = desc.wmask[0];
-                let color_write = (!(wm.red || wm.green || wm.blue)).then_some(false);
-                BlendExtras {
-                    state: object.name.as_ref(),
-                    color: blends.then(|| desc.color()),
-                    alpha: blends.then(|| desc.alpha()),
-                    color_write,
-                }
-            }),
-            depth: self.depth.as_ref().ok().map(|(object, desc)| DepthExtras {
-                state: object.name.as_ref(),
-                test: desc.depth_enable.then(|| desc.depth_func()),
-                write: desc.depth_wmask,
-            }),
-        }
+        build_draw_extras(
+            self.draw_pass,
+            self.blend.as_ref().ok().copied(),
+            self.depth.as_ref().ok().copied(),
+        )
     }
 
     /// How the blend state draws the first render target, `None` where the handle names none.
@@ -237,13 +153,6 @@ enum Blending {
     Other(BlendEquation),
 }
 
-/// A material's alpha test: its `nDraw::COMPARISON_FUNC` and its reference value.
-#[derive(Serialize)]
-struct AlphaTest {
-    alphatest_func: u8,
-    alphatest_ref: u8,
-}
-
 /// The glTF material of a material map: its albedo and normal textures, the rest in `extras`.
 pub(super) fn gltf_material(
     builder: &mut Builder,
@@ -254,6 +163,7 @@ pub(super) fn gltf_material(
     edit: Option<&EditExtras>,
     images: &mut Images,
 ) -> Material {
+    let slot_textures = collect_slot_textures(builder, images, map, named);
     let mut material = Material {
         name: Some(map.name.clone()),
         extras: extras(&MaterialExtras {
@@ -265,14 +175,17 @@ pub(super) fn gltf_material(
                 alphatest_ref: info.alphatest_ref,
             }),
             draw: draw.map(DrawStates::extras),
-            ddon: (named.is_some() || !map.not_applied.is_empty() || edit.is_some()).then_some(
-                DdonExtras {
-                    states: named,
-                    not_applied: &map.not_applied,
-                    edit,
-                    material_ctrl: named.and_then(MaterialCtrl::from_named),
-                },
-            ),
+            ddon: (named.is_some()
+                || !map.not_applied.is_empty()
+                || edit.is_some()
+                || !slot_textures.is_empty())
+            .then_some(DdonExtras {
+                states: named,
+                not_applied: &map.not_applied,
+                edit,
+                material_ctrl: named.and_then(MaterialCtrl::from_named),
+                slot_textures,
+            }),
         }),
         ..Material::default()
     };

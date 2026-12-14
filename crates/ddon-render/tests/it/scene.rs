@@ -5,7 +5,7 @@ use crate::support;
 
 use ddon_render::glam::Vec3;
 use ddon_render::{
-    Alpha, Bounds, Image, Material, Sampler, SceneError, Texture, UvTransform, Wrap,
+    Alpha, BlendMode, Bounds, Image, Material, Sampler, SceneError, Texture, UvTransform, Wrap,
 };
 use rstest::rstest;
 use support::Quad;
@@ -158,15 +158,15 @@ fn material(name: &str) -> Material {
 )]
 #[case::a_mask_at_its_default_cutoff(
     Some(r#"{"name":"m","alphaMode":"MASK"}"#),
-    Material { alpha: Alpha::Mask(0.5), ..material("m") }
+    Material { alpha: Alpha::Mask(0.5), blend_mode: BlendMode::Mask, ..material("m") }
 )]
 #[case::a_mask_at_a_cutoff(
     Some(r#"{"name":"m","alphaMode":"MASK","alphaCutoff":0.25}"#),
-    Material { alpha: Alpha::Mask(0.25), ..material("m") }
+    Material { alpha: Alpha::Mask(0.25), blend_mode: BlendMode::Mask, ..material("m") }
 )]
 #[case::blended(
     Some(r#"{"name":"m","alphaMode":"BLEND"}"#),
-    Material { alpha: Alpha::Blend, ..material("m") }
+    Material { alpha: Alpha::Blend, blend_mode: BlendMode::AlphaBlend, ..material("m") }
 )]
 #[case::double_sided(
     Some(r#"{"name":"m","doubleSided":true}"#),

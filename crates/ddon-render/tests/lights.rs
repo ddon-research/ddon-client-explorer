@@ -68,6 +68,7 @@ fn stage_point_lights_illuminate_closed_box_with_day_night_and_range() {
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
+        uv1: [0.0, 0.0],
         color: [1.0; 4],
     };
     let base_scene = Scene {

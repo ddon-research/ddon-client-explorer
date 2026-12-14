@@ -39,9 +39,10 @@ pub use gpu::{
 };
 pub use plan::InstanceInput;
 pub use scene::{
-    Alpha, CompressedFormat, CompressedImage, DecodedImage, Draw, EvaluatedPose, FallbackDecoder,
-    Image, ImageDecoder, Input, Material, MaterialPatch, Sampler, Scene, SceneError, SceneNode,
-    Texture, UvTransform, Vertex, Wrap,
+    Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, CompressedFormat, CompressedImage,
+    DecodedImage, Draw, EvaluatedPose, ExtendedMaterialParams, FallbackDecoder, Image,
+    ImageDecoder, Input, Material, MaterialPatch, MaterialRole, Sampler, Scene, SceneError,
+    SceneNode, TechniqueFamily, TechniqueKind, Texture, UvTransform, Vertex, WaterParams, Wrap,
 };
 pub use skinning::{
     DrawSkin, MAX_INFLUENCES, Skin, SkinVertex, deform_vertices, transform_rigid_vertices,

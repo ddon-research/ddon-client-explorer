@@ -47,6 +47,23 @@ pub fn image_kinds(materials: &[Material], image_count: usize) -> Vec<ImageKind>
         {
             *slot = true;
         }
+        for tex in [
+            material.extended.albedo_ex_texture,
+            material.extended.albedo_blend_texture,
+            material.extended.lightmap_texture,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let Some(slot) = used_color.get_mut(tex.image) {
+                *slot = true;
+            }
+        }
+        if let Some(tex) = material.extended.normal_ex_texture
+            && let Some(slot) = used_data.get_mut(tex.image)
+        {
+            *slot = true;
+        }
     }
     used_color
         .into_iter()

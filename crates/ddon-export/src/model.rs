@@ -23,6 +23,7 @@ mod export;
 mod import;
 mod invert;
 mod material_ctrl;
+mod material_extras;
 mod materials;
 pub mod resolved;
 mod sidecar;

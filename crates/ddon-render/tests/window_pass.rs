@@ -267,6 +267,7 @@ fn quad_at(z: f32, half: f32, color: [f32; 4]) -> Draw {
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
+        uv1: [0.0, 0.0],
         color,
     };
     Draw {

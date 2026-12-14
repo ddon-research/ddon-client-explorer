@@ -33,6 +33,8 @@ mod gui_raster;
 #[cfg(feature = "gui")]
 mod map_stitch;
 #[cfg(feature = "model")]
+mod material_extras;
+#[cfg(feature = "model")]
 mod material_status_infection;
 #[cfg(feature = "document")]
 mod material_view;

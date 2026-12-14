@@ -17,6 +17,7 @@ fn vertex(pos: [f32; 3], uv: [f32; 2], color: [f32; 4]) -> Vertex {
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv,
+        uv1: [0.0, 0.0],
         color,
     }
 }

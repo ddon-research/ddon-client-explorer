@@ -21,7 +21,10 @@ use ddon_client::resolve::Resolver;
 use ddon_client::texture::Texture;
 use ddon_export::texture::{Coverage, Pixels, image_of};
 use ddon_render::glam::Vec3;
-use ddon_render::{Alpha, BillboardBatch, Draw, Image, Material, Scene, Vertex};
+use ddon_render::{
+    Alpha, BillboardBatch, BlendMode, Draw, Image, Material, Scene, TechniqueFamily, TechniqueKind,
+    Vertex,
+};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -483,7 +486,11 @@ fn populate_strip_scene(strip: &Strip, t: f32, scene: &mut Scene) {
         name: Some("effect strip".to_owned()),
         base_color: [0.35, 0.85, 1.0, 0.75],
         alpha: Alpha::Blend,
+        blend_mode: BlendMode::AlphaBlend,
+        depth_write: false,
         double_sided: true,
+        technique_family: TechniqueFamily::Vfx,
+        technique_kind: TechniqueKind::Particle,
         ..Material::default()
     });
     let (mat, pulse) = (scene.materials.len() - 1, (t * 2.0).sin() * 0.05);
@@ -508,6 +515,7 @@ fn populate_strip_scene(strip: &Strip, t: f32, scene: &mut Scene) {
                     to_f32(i / 2) / to_f32(n),
                     if i % 2 == 0 { 0.0 } else { 1.0 },
                 ],
+                uv1: [0.0, 0.0],
                 color: [1.0; 4],
             })
             .collect();
@@ -581,6 +589,7 @@ fn reference_floor_scene() -> Scene {
         normal: [0.0, 1.0, 0.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv,
+        uv1: [0.0, 0.0],
         color: [1.0; 4],
     };
     scene.draws.push(Draw {

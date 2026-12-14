@@ -173,6 +173,7 @@ fn sub_quad(x0: f32, y0: f32, x1: f32, y1: f32, material: usize) -> Draw {
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [u, v],
+        uv1: [0.0, 0.0],
         color: [1.0; 4],
     };
     Draw {
@@ -391,6 +392,7 @@ fn instanced_draw_renders_placed_instances_and_skips_culled() {
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [0.0, 0.0],
+        uv1: [0.0, 0.0],
         color: [1.0, 0.0, 0.0, 1.0],
     };
     let proto = Scene {
@@ -477,6 +479,7 @@ fn bc1_red_quad_scene(fallback_called: std::sync::Arc<std::sync::atomic::AtomicB
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv,
+        uv1: [0.0, 0.0],
         color: [1.0; 4],
     };
     Scene {

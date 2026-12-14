@@ -16,6 +16,7 @@ use ddon_export::model::{Applied, Container};
 use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8};
 use ddon_render::{
     Alpha, Bounds, CompressedFormat, CompressedImage, DecodedImage, Image, Input, Material, Scene,
+    TechniqueFamily, TechniqueKind,
 };
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -435,6 +436,8 @@ fn colour_parts(scene: &mut Scene) {
             texture: None,
             alpha: Alpha::Opaque,
             double_sided: true,
+            technique_kind: TechniqueKind::Collision,
+            technique_family: TechniqueFamily::Debug,
             ..Material::default()
         })
         .collect();

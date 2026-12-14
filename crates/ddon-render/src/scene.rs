@@ -2,8 +2,13 @@
 //! scene in world space, its material and the base colour images.
 
 mod build;
+mod material_state;
 mod pose;
 
+pub use material_state::{
+    BlendEquation, BlendFactor, BlendMode, BlendOp, ExtendedMaterialParams, MaterialRole,
+    TechniqueFamily, TechniqueKind, WaterParams,
+};
 pub use pose::{EvaluatedPose, SceneNode};
 
 use crate::camera::Bounds;
@@ -249,8 +254,23 @@ pub struct Vertex {
     pub tangent: [f32; 4],
     /// The coordinate the base colour texture is read at; zero without one.
     pub uv: [f32; 2],
+    /// Secondary texture coordinate (`TEXCOORD_1`); zero without one.
+    pub uv1: [f32; 2],
     /// `COLOR_0` as linear RGBA; white without it.
     pub color: [f32; 4],
+}
+
+impl Default for Vertex {
+    fn default() -> Self {
+        Self {
+            position: [0.0; 3],
+            normal: [0.0, 0.0, 1.0],
+            tangent: [1.0, 0.0, 0.0, 1.0],
+            uv: [0.0; 2],
+            uv1: [0.0; 2],
+            color: [1.0; 4],
+        }
+    }
 }
 
 /// A triangle list in world space and the material it is drawn with.
@@ -338,6 +358,10 @@ pub struct Texture {
 }
 
 /// What a primitive is drawn with.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent hardware rasterizer, depth, and helper visibility flags"
+)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Material {
     /// The material's name; `None` for the default material of a primitive with none.
@@ -366,6 +390,28 @@ pub struct Material {
     /// Helper or shadow-proxy material (`TMaterialNull`, near-zero alpha, or non-RGB write mask)
     /// hidden in default scene views.
     pub is_helper: bool,
+    /// Raw MFX technique name (`ddon.states.class.named.technique`), when known.
+    pub technique: Option<String>,
+    /// Specific MFX technique classification.
+    pub technique_kind: TechniqueKind,
+    /// High-level MFX technique family.
+    pub technique_family: TechniqueFamily,
+    /// Resolved hardware/shader blend mode.
+    pub blend_mode: BlendMode,
+    /// Raw color-channel blend equation when specified in `draw.blend.color`.
+    pub blend_equation: Option<BlendEquation>,
+    /// Raw alpha-channel blend equation when specified in `draw.blend.alpha`.
+    pub alpha_blend_equation: Option<BlendEquation>,
+    /// Depth buffer comparison enabled (`draw.depth.test` is `Some`).
+    pub depth_test: bool,
+    /// Depth buffer write enabled (`draw.depth.write`).
+    pub depth_write: bool,
+    /// Engine draw pass index (`draw.draw_pass`), when present.
+    pub draw_pass: Option<u8>,
+    /// Functional material role used for proxy/deferred/collision classification.
+    pub role: MaterialRole,
+    /// Extended shader parameters and secondary texture slots.
+    pub extended: ExtendedMaterialParams,
 }
 
 /// Partial in-place material update applied to an [`Uploaded`](crate::Uploaded) scene without
@@ -461,6 +507,17 @@ impl Default for Material {
             alpha: Alpha::Opaque,
             double_sided: false,
             is_helper: false,
+            technique: None,
+            technique_kind: TechniqueKind::Unknown,
+            technique_family: TechniqueFamily::Unknown,
+            blend_mode: BlendMode::Opaque,
+            blend_equation: None,
+            alpha_blend_equation: None,
+            depth_test: true,
+            depth_write: true,
+            draw_pass: None,
+            role: MaterialRole::Standard,
+            extended: ExtendedMaterialParams::default(),
         }
     }
 }

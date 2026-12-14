@@ -107,6 +107,7 @@ fn quad_scene(color: [f32; 4], z: f32) -> Scene {
         normal: [0.0, 0.0, 1.0],
         tangent: [1.0, 0.0, 0.0, 1.0],
         uv: [u, uv_y],
+        uv1: [0.0, 0.0],
         color: [1.0; 4],
     };
     Scene {

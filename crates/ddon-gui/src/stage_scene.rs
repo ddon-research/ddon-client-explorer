@@ -600,6 +600,10 @@ fn add_file_materials<'a>(
             remap(&mut material.normal_texture);
             remap(&mut material.specular_texture);
             remap(&mut material.emissive_texture);
+            remap(&mut material.extended.albedo_ex_texture);
+            remap(&mut material.extended.normal_ex_texture);
+            remap(&mut material.extended.albedo_blend_texture);
+            remap(&mut material.extended.lightmap_texture);
             material
         }));
     materials
