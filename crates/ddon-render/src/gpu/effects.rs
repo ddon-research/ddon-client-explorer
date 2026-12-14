@@ -610,9 +610,13 @@ impl Renderer {
 
     fn billboard_tex_group_layout(&self) -> &BindGroupLayout {
         self.billboard_tex_layout.get_or_init(|| {
-            super::layout(
+            super::pipelines::layout(
                 &self.device,
-                &[super::texture_entry(0), super::sampler_entry(1)],
+                "ddon-render billboard texture layout",
+                &[
+                    super::pipelines::texture_entry(0),
+                    super::pipelines::sampler_entry(1),
+                ],
             )
         })
     }

@@ -1,7 +1,8 @@
 //! Merged CPU-side geometry batches and wireframe edge-index generation.
 
 use super::VERTEX_BYTES;
-use crate::scene::{Alpha, Draw, Material, Scene, Vertex};
+use super::pipelines::{CullMode, PipelineKey, TechniqueShaderKind};
+use crate::scene::{BlendMode, Draw, Material, MaterialRole, Scene, Vertex};
 use crate::skinning::{deform_vertices, transform_rigid_vertices};
 use glam::Mat4;
 
@@ -40,7 +41,11 @@ pub struct BatchData {
 }
 
 /// One draw's ranges inside a [`BatchData`] and its material and face pipeline flags.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent material blend, depth-test, depth-write, culling, ATC, and helper flags"
+)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeshSlice {
     /// Index of the owning batch in [`ScenePlan::batches`].
     pub batch: usize,
@@ -56,16 +61,68 @@ pub struct MeshSlice {
     pub edge_indices: u32,
     /// Index of the material in [`Scene::materials`].
     pub material: usize,
-    /// Whether the material alpha-blends.
+    /// Whether the material draws in the deferred transparent/additive pass.
     pub blend: bool,
     /// Whether the material is double-sided.
     pub double_sided: bool,
     /// Whether the material is a helper or shadow-proxy material hidden by default.
     pub is_helper: bool,
+    /// Resolved hardware blend mode.
+    pub blend_mode: BlendMode,
+    /// Depth buffer comparison enabled.
+    pub depth_test: bool,
+    /// Depth buffer write enabled.
+    pub depth_write: bool,
+    /// Multisample alpha-to-coverage enabled.
+    pub alpha_to_coverage: bool,
+    /// Technique-family shader entry point.
+    pub technique_shader: TechniqueShaderKind,
+    /// Functional scene role used for helper/shadow/deferred filtering.
+    pub role: MaterialRole,
+    /// World-space vertex centroid used for back-to-front transparent draw sorting.
+    pub center: [f32; 3],
+}
+
+impl MeshSlice {
+    /// Updates material-derived pipeline and filtering flags from `material` (used on variant
+    /// selection and live material hot-swaps).
+    pub fn sync_from_material(&mut self, material: &Material) {
+        let key = PipelineKey::from_material(material, false);
+        let role = PipelineKey::resolve_role(material);
+        self.blend = PipelineKey::is_transparent_blend(key.blend);
+        self.double_sided = material.double_sided;
+        self.is_helper = material.is_helper || role.is_helper();
+        self.blend_mode = key.blend;
+        self.depth_test = key.depth_test;
+        self.depth_write = key.depth_write;
+        self.alpha_to_coverage = key.alpha_to_coverage;
+        self.technique_shader = key.technique_shader;
+        self.role = role;
+    }
+
+    /// Derives the [`PipelineKey`] for this slice with optional `double_sided_override`.
+    #[must_use]
+    pub const fn pipeline_key(&self, double_sided_override: bool) -> PipelineKey {
+        let two_sided = self.double_sided
+            || double_sided_override
+            || matches!(self.technique_shader, TechniqueShaderKind::Foliage);
+        PipelineKey {
+            blend: self.blend_mode,
+            depth_test: self.depth_test,
+            depth_write: self.depth_write,
+            cull_mode: if two_sided {
+                CullMode::None
+            } else {
+                CullMode::Back
+            },
+            alpha_to_coverage: self.alpha_to_coverage,
+            technique_shader: self.technique_shader,
+        }
+    }
 }
 
 /// Merged geometry batches and per-draw ranges planned from a [`Scene`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ScenePlan {
     /// Merged vertex/index batches.
     pub batches: Vec<BatchData>,
@@ -132,9 +189,7 @@ impl ScenePlan {
                 && let Some(material) = scene.materials.get(mat_idx)
             {
                 slice.material = mat_idx;
-                slice.blend = material.alpha == Alpha::Blend;
-                slice.double_sided = material.double_sided;
-                slice.is_helper = material.is_helper;
+                slice.sync_from_material(material);
             }
         }
         out
@@ -209,7 +264,7 @@ fn flush_batch(
         .iter()
         .map(|(d, _)| d.indices.as_chunks::<3>().0.len() * 3)
         .sum();
-    let mut vertices = Vec::with_capacity(total_v * usize::try_from(VERTEX_BYTES).unwrap_or(64));
+    let mut vertices = Vec::with_capacity(total_v * usize::try_from(VERTEX_BYTES).unwrap_or(72));
     let mut triangle_indices = Vec::with_capacity(total_i * 4);
     let mut edge_source = Vec::with_capacity(total_tris);
     let (mut v_cursor, mut i_cursor) = (0usize, 0usize);
@@ -228,7 +283,7 @@ fn flush_batch(
         edge_source.extend_from_slice(tri_slice);
         v_cursor += draw.vertices.len();
         i_cursor += draw.indices.len();
-        meshes.push(MeshSlice {
+        let mut slice = MeshSlice {
             batch: batch_idx,
             base_vertex,
             first_index,
@@ -236,16 +291,43 @@ fn flush_batch(
             edge_first,
             edge_indices,
             material: draw.material,
-            blend: material.alpha == Alpha::Blend,
-            double_sided: material.double_sided,
-            is_helper: material.is_helper,
-        });
+            blend: false,
+            double_sided: false,
+            is_helper: false,
+            blend_mode: BlendMode::Opaque,
+            depth_test: true,
+            depth_write: true,
+            alpha_to_coverage: false,
+            technique_shader: TechniqueShaderKind::Standard,
+            role: MaterialRole::Standard,
+            center: draw_centroid(&draw.vertices),
+        };
+        slice.sync_from_material(material);
+        meshes.push(slice);
     }
     BatchData {
         vertices,
         triangle_indices,
         edge_source,
     }
+}
+
+fn draw_centroid(vertices: &[Vertex]) -> [f32; 3] {
+    if vertices.is_empty() {
+        return [0.0; 3];
+    }
+    let mut sum = [0.0_f32; 3];
+    for v in vertices {
+        sum[0] += v.position[0];
+        sum[1] += v.position[1];
+        sum[2] += v.position[2];
+    }
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "centroid weighting across vertex counts in a single mesh slice"
+    )]
+    let inv = 1.0 / vertices.len() as f32;
+    [sum[0] * inv, sum[1] * inv, sum[2] * inv]
 }
 
 fn push_vertex(dst: &mut Vec<u8>, vertex: &Vertex) {
@@ -262,6 +344,8 @@ fn push_vertex(dst: &mut Vec<u8>, vertex: &Vertex) {
         vertex.tangent[3],
         vertex.uv[0],
         vertex.uv[1],
+        vertex.uv1[0],
+        vertex.uv1[1],
         vertex.color[0],
         vertex.color[1],
         vertex.color[2],

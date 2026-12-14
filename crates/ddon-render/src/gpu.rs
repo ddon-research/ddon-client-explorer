@@ -4,6 +4,7 @@ mod blit;
 mod effects;
 mod frame;
 mod overlay_pipelines;
+mod pipelines;
 mod upload;
 
 pub use crate::plan::{Fill, Look, Shading, ShadowProxies, View};
@@ -13,19 +14,17 @@ pub use frame::{InstanceBuffer, Shot, Target, Uploaded};
 pub use upload::TextureCache;
 
 use crate::RenderError;
-use crate::plan::{INSTANCE_BYTES, PipelineKey, SAMPLER_SLOTS, VERTEX_BYTES};
+use crate::plan::{PipelineKey, SAMPLER_SLOTS};
 use crate::scene::{Image, Scene};
 use glam::Mat4;
+use pipelines::{PipelineCache, create_frame_layout, create_surface_layout};
 use std::future::Future;
 use std::pin::pin;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll, Waker};
 use wgpu::{
-    BindGroupLayout, BindGroupLayoutEntry, BindingType, BlendState, Buffer, BufferUsages,
-    ColorTargetState, ColorWrites, CompareFunction, DepthStencilState, Device, Face, FragmentState,
-    FrontFace, MultisampleState, PipelineLayout, PrimitiveState, PrimitiveTopology, Queue,
-    RenderPipeline, ShaderModule, ShaderStages, TextureFormat, VertexBufferLayout, VertexState,
-    VertexStepMode,
+    BindGroupLayout, Buffer, BufferUsages, Device, PipelineLayout, Queue, RenderPipeline,
+    ShaderModule, TextureFormat,
 };
 
 /// No usable graphics adapter to draw with: none, or one whose device did not open or
@@ -50,11 +49,8 @@ pub struct Renderer {
     surface_layout: BindGroupLayout,
     module: ShaderModule,
     pipeline_layout: PipelineLayout,
-    /// By [`PipelineKey::face_index`]: opaque or blended, one-sided or double-sided, each made
-    /// when first drawn with.
-    pipelines: [OnceLock<RenderPipeline>; 4],
-    /// The pipeline of triangles' edges, made when first drawn with.
-    edges: OnceLock<RenderPipeline>,
+    /// Cached render pipelines keyed by [`PipelineKey`], each compiled on first draw.
+    pipelines: PipelineCache,
     /// Cached samplers keyed by wrapping modes and filter, each made on first use.
     samplers: [OnceLock<wgpu::Sampler>; SAMPLER_SLOTS],
     /// A one-pixel white texture read by untextured materials, made on first use.
@@ -107,21 +103,8 @@ impl Renderer {
         info: &wgpu::AdapterInfo,
     ) -> Result<Self, Unavailable> {
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let frame_layout = layout(&device, &[uniform(0)]);
-        let surface_layout = layout(
-            &device,
-            &[
-                uniform(0),
-                texture_entry(1),
-                sampler_entry(2),
-                texture_entry(3),
-                sampler_entry(4),
-                texture_entry(5),
-                sampler_entry(6),
-                texture_entry(7),
-                sampler_entry(8),
-            ],
-        );
+        let frame_layout = create_frame_layout(&device);
+        let surface_layout = create_surface_layout(&device);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("ddon-render"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shader.wgsl").into()),
@@ -143,8 +126,7 @@ impl Renderer {
             surface_layout,
             module,
             pipeline_layout,
-            pipelines: Default::default(),
-            edges: OnceLock::new(),
+            pipelines: PipelineCache::default(),
             samplers: [const { OnceLock::new() }; SAMPLER_SLOTS],
             white: OnceLock::new(),
             flat_normal: OnceLock::new(),
@@ -167,12 +149,9 @@ impl Renderer {
     }
 
     /// The pipeline that draws `key`, made on first use.
-    fn pipeline(&self, key: PipelineKey) -> &RenderPipeline {
-        let slot = match key.face_index() {
-            Some(index) => &self.pipelines[index],
-            None => &self.edges,
-        };
-        slot.get_or_init(|| create_pipeline(&self.device, &self.module, &self.pipeline_layout, key))
+    fn pipeline(&self, key: PipelineKey) -> Arc<RenderPipeline> {
+        self.pipelines
+            .get_or_init(&self.device, &self.module, &self.pipeline_layout, key)
     }
 
     /// The adapter's name and backend.
@@ -261,135 +240,4 @@ fn now<F: Future>(future: F) -> Option<F::Output> {
         Poll::Ready(output) => Some(output),
         Poll::Pending => None,
     }
-}
-
-fn uniform(binding: u32) -> BindGroupLayoutEntry {
-    BindGroupLayoutEntry {
-        binding,
-        visibility: ShaderStages::VERTEX_FRAGMENT,
-        ty: BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Uniform,
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
-}
-
-fn texture_entry(binding: u32) -> BindGroupLayoutEntry {
-    BindGroupLayoutEntry {
-        binding,
-        visibility: ShaderStages::FRAGMENT,
-        ty: BindingType::Texture {
-            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled: false,
-        },
-        count: None,
-    }
-}
-
-fn sampler_entry(binding: u32) -> BindGroupLayoutEntry {
-    BindGroupLayoutEntry {
-        binding,
-        visibility: ShaderStages::FRAGMENT,
-        ty: BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-        count: None,
-    }
-}
-
-fn layout(device: &Device, entries: &[BindGroupLayoutEntry]) -> BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("ddon-render"),
-        entries,
-    })
-}
-
-fn create_pipeline(
-    device: &Device,
-    module: &ShaderModule,
-    layout: &PipelineLayout,
-    key: PipelineKey,
-) -> RenderPipeline {
-    let vertex_attributes = wgpu::vertex_attr_array![
-        0 => Float32x3,
-        1 => Float32x3,
-        2 => Float32x4,
-        3 => Float32x2,
-        4 => Float32x4
-    ];
-    let instance_attributes = wgpu::vertex_attr_array![
-        5 => Float32x4,
-        6 => Float32x4,
-        7 => Float32x4,
-        8 => Float32x4
-    ];
-    let is_edges = key == PipelineKey::Edges;
-    let topology = if is_edges {
-        PrimitiveTopology::LineList
-    } else {
-        PrimitiveTopology::TriangleList
-    };
-    let cull_mode = if key.is_double_sided() {
-        None
-    } else {
-        Some(Face::Back)
-    };
-    let blend = key.is_blended();
-    let fragment = if is_edges { "fs_edge" } else { "fs_main" };
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("ddon-render"),
-        layout: Some(layout),
-        vertex: VertexState {
-            module,
-            entry_point: Some("vs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[
-                Some(VertexBufferLayout {
-                    array_stride: VERTEX_BYTES,
-                    step_mode: VertexStepMode::Vertex,
-                    attributes: &vertex_attributes,
-                }),
-                Some(VertexBufferLayout {
-                    array_stride: INSTANCE_BYTES,
-                    step_mode: VertexStepMode::Instance,
-                    attributes: &instance_attributes,
-                }),
-            ],
-        },
-        primitive: PrimitiveState {
-            topology,
-            front_face: FrontFace::Ccw,
-            cull_mode,
-            ..PrimitiveState::default()
-        },
-        depth_stencil: Some(DepthStencilState {
-            format: DEPTH,
-            depth_write_enabled: Some(!blend),
-            depth_compare: Some(CompareFunction::GreaterEqual),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: MultisampleState {
-            count: SAMPLES,
-            mask: !0,
-            alpha_to_coverage_enabled: false,
-        },
-        fragment: Some(FragmentState {
-            module,
-            entry_point: Some(fragment),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(ColorTargetState {
-                format: COLOR,
-                blend: Some(if blend {
-                    BlendState::ALPHA_BLENDING
-                } else {
-                    BlendState::REPLACE
-                }),
-                write_mask: ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
 }

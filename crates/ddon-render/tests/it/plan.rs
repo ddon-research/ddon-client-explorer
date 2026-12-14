@@ -62,7 +62,7 @@ fn view_square_uses_default_background_and_look() {
 #[case::opaque_single(
     false,
     false,
-    PipelineKey::OpaqueSingleSided,
+    PipelineKey::faces(false, false),
     Some(0),
     false,
     false,
@@ -71,7 +71,7 @@ fn view_square_uses_default_background_and_look() {
 #[case::opaque_double(
     false,
     true,
-    PipelineKey::OpaqueDoubleSided,
+    PipelineKey::faces(false, true),
     Some(1),
     false,
     true,
@@ -80,7 +80,7 @@ fn view_square_uses_default_background_and_look() {
 #[case::blended_single(
     true,
     false,
-    PipelineKey::BlendedSingleSided,
+    PipelineKey::faces(true, false),
     Some(2),
     true,
     false,
@@ -89,7 +89,7 @@ fn view_square_uses_default_background_and_look() {
 #[case::blended_double(
     true,
     true,
-    PipelineKey::BlendedDoubleSided,
+    PipelineKey::faces(true, true),
     Some(3),
     true,
     true,
@@ -190,7 +190,7 @@ fn draw_list_double_sided_override_selects_double_sided_pipeline() {
         plan.batches.len(),
         &shot,
     );
-    assert_eq!(single.steps[0].pipeline, PipelineKey::OpaqueSingleSided);
+    assert_eq!(single.steps[0].pipeline, PipelineKey::faces(false, false));
 
     shot.look.double_sided_override = true;
     let double = DrawList::build(
@@ -199,15 +199,15 @@ fn draw_list_double_sided_override_selects_double_sided_pipeline() {
         plan.batches.len(),
         &shot,
     );
-    assert_eq!(double.steps[0].pipeline, PipelineKey::OpaqueDoubleSided);
+    assert_eq!(double.steps[0].pipeline, PipelineKey::faces(false, true));
 }
 
 #[test]
 fn pipeline_key_edges_properties() {
-    assert_eq!(PipelineKey::Edges.face_index(), None);
-    assert!(!PipelineKey::Edges.is_blended());
-    assert!(PipelineKey::Edges.is_double_sided());
-    assert_eq!(PipelineKey::Edges.label(), "edges");
+    assert_eq!(PipelineKey::EDGES.face_index(), None);
+    assert!(!PipelineKey::EDGES.is_blended());
+    assert!(PipelineKey::EDGES.is_double_sided());
+    assert_eq!(PipelineKey::EDGES.label(), "edges");
 }
 
 #[rstest]

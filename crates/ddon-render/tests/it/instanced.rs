@@ -284,8 +284,8 @@ fn instanced_draw_list_honors_double_sided_override_and_lighting_time_with_light
             .map(|s| s.pipeline)
             .collect::<Vec<_>>(),
         vec![
-            PipelineKey::OpaqueDoubleSided,
-            PipelineKey::BlendedDoubleSided
+            PipelineKey::faces(false, true),
+            PipelineKey::faces(true, true),
         ]
     );
     assert_eq!(
@@ -305,8 +305,8 @@ fn instanced_draw_list_honors_double_sided_override_and_lighting_time_with_light
     assert_eq!(
         single.steps.iter().map(|s| s.pipeline).collect::<Vec<_>>(),
         vec![
-            PipelineKey::OpaqueSingleSided,
-            PipelineKey::BlendedSingleSided
+            PipelineKey::faces(false, false),
+            PipelineKey::faces(true, false),
         ]
     );
     assert_eq!(

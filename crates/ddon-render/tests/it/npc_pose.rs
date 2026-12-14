@@ -2,7 +2,7 @@
 //! rigid/skinned weapons.
 
 use ddon_render::glam::{Mat4, Vec3};
-use ddon_render::plan::{BatchLimits, ScenePlan};
+use ddon_render::plan::{BatchLimits, ScenePlan, VERTEX_BYTES};
 use ddon_render::{Image, Input, Scene};
 
 fn decode_unused(_bytes: &[u8]) -> Result<Image, String> {
@@ -170,7 +170,8 @@ fn multi_skin_npc_doc() -> (Vec<u8>, Vec<u8>) {
 
 fn first_position_of_batch_draw(batch_bytes: &[u8], base_vertex: i32) -> [f32; 3] {
     let v_idx = usize::try_from(base_vertex).unwrap_or(0);
-    let offset = v_idx * 64;
+    let stride = usize::try_from(VERTEX_BYTES).unwrap_or(72);
+    let offset = v_idx * stride;
     let read_f32 = |at: usize| {
         let slice = batch_bytes.get(at..at + 4).unwrap_or(&[0; 4]);
         let bytes = <[u8; 4]>::try_from(slice).unwrap_or([0; 4]);

@@ -1,8 +1,10 @@
 //! Device-free instanced draw planning and reversed-Z frustum culling.
 
-use super::{DrawPass, FRAME_BYTES, MeshSlice, PipelineKey, frame_uniform_bytes_with_lights};
+use super::{
+    DrawPass, FRAME_BYTES, MeshSlice, PipelineKey, frame_uniform_bytes_with_lights, role_visible,
+};
 use crate::camera::{Bounds, Frustum};
-use crate::plan::{Fill, Shading, ShadowProxies, Shot};
+use crate::plan::{Fill, Shading, Shot};
 use crate::scene::SceneLight;
 use glam::Mat4;
 
@@ -233,21 +235,18 @@ impl InstancedDrawList {
                     if mesh.material >= surface_count || mesh.batch >= batch_count {
                         continue;
                     }
-                    if shot.look.proxies == ShadowProxies::Hide && mesh.is_helper {
+                    if !role_visible(mesh, shot.look.proxies) {
                         continue;
                     }
                     let (pipeline, first_index, index_count) = match pass {
                         DrawPass::Opaque if mesh.blend => continue,
                         DrawPass::Blend if !mesh.blend => continue,
                         DrawPass::Opaque | DrawPass::Blend => (
-                            PipelineKey::faces(
-                                mesh.blend,
-                                mesh.double_sided || shot.look.double_sided_override,
-                            ),
+                            mesh.pipeline_key(shot.look.double_sided_override),
                             mesh.first_index,
                             mesh.triangle_indices,
                         ),
-                        DrawPass::Edges => (PipelineKey::Edges, mesh.edge_first, mesh.edge_indices),
+                        DrawPass::Edges => (PipelineKey::EDGES, mesh.edge_first, mesh.edge_indices),
                     };
                     if index_count == 0 {
                         continue;

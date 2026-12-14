@@ -11,7 +11,7 @@ use crate::plan::{
     BatchLimits, DrawList, DrawPass, INSTANCE_BYTES, InstanceInput, InstancedDrawList,
     InstancedPlan, MeshSlice, ReadbackLayout, ScenePlan, fitted_shot, image_kinds, validate_size,
 };
-use crate::scene::{Alpha, Image, Material, MaterialPatch, Scene, SceneLight};
+use crate::scene::{Image, Material, MaterialPatch, Scene, SceneLight};
 use glam::Mat4;
 use std::sync::OnceLock;
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureView};
@@ -99,19 +99,15 @@ impl Uploaded {
             )));
         };
         renderer.apply_surface_patch(buffer, state, bind_group, patch)?;
-        let blend = state.material.alpha == Alpha::Blend;
-        let double_sided = state.material.double_sided;
         for slice in &mut self.plan.meshes {
             if slice.material == material_index {
-                slice.blend = blend;
-                slice.double_sided = double_sided;
+                slice.sync_from_material(&state.material);
             }
         }
         for variant in &mut self.variant_meshes {
             for slice in variant {
                 if slice.material == material_index {
-                    slice.blend = blend;
-                    slice.double_sided = double_sided;
+                    slice.sync_from_material(&state.material);
                 }
             }
         }
@@ -519,8 +515,9 @@ impl Renderer {
                     edges
                 }
             };
-            if let Some(pipeline) = step.set_pipeline {
-                pass.set_pipeline(self.pipeline(pipeline));
+            if let Some(pipeline_key) = step.set_pipeline {
+                let pipeline = self.pipeline(pipeline_key);
+                pass.set_pipeline(&pipeline);
             }
             if step.set_surface
                 && let Some(surface) = uploaded.surfaces.get(step.material)
@@ -621,8 +618,9 @@ impl Renderer {
                     edges
                 }
             };
-            if let Some(pipeline) = step.set_pipeline {
-                pass.set_pipeline(self.pipeline(pipeline));
+            if let Some(pipeline_key) = step.set_pipeline {
+                let pipeline = self.pipeline(pipeline_key);
+                pass.set_pipeline(&pipeline);
             }
             if let Some(material) = step.set_material
                 && let Some(surface) = uploaded.surfaces.get(material)

@@ -68,6 +68,7 @@ fn material_patch_applies_scalars_metallic_and_alpha_modes() {
             has_normal: true,
             has_specular: true,
             has_emissive: true,
+            ..SurfaceTextureSlots::default()
         },
     );
     assert_eq!(packed.len(), SURFACE_BYTES);

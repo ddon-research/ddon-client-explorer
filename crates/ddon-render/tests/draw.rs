@@ -2,6 +2,8 @@
 //! `unavailable` with the reason and checks nothing.
 
 mod support;
+#[path = "draw/techniques.rs"]
+mod techniques;
 
 use ddon_render::{
     Alpha, Draw, Fill, Image, Look, Material, RenderError, Renderer, Sampler, Scene, Shading,

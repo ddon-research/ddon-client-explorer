@@ -3,6 +3,7 @@
 
 mod batches;
 mod instanced;
+mod pipelines;
 mod surface;
 
 pub use batches::{BatchData, BatchLimits, MeshSlice, ScenePlan, edges_bytes};
@@ -10,6 +11,7 @@ pub use instanced::{
     INSTANCE_BYTES, InstanceInput, InstanceRange, InstancedDrawList, InstancedDrawStep,
     InstancedPlan,
 };
+pub use pipelines::{CullMode, PipelineKey, TechniqueShaderKind};
 pub use surface::{
     CompressedImagePlan, CompressedMipPlan, ImageKind, ImagePlan, MipLevel, SAMPLER_SLOTS,
     SURFACE_BYTES, SurfaceBinding, SurfacePlan, SurfaceTextureSlots, image_kinds,
@@ -19,7 +21,7 @@ pub use surface::{
 use crate::RenderError;
 use crate::camera::{Bounds, Camera};
 pub use crate::scene::SceneLight;
-use crate::scene::{Image, Scene};
+use crate::scene::{Image, MaterialRole, Scene};
 use glam::{Mat4, Vec3, Vec4};
 use std::fmt::Write as _;
 
@@ -35,8 +37,8 @@ pub const EMPTY_BOUNDS: Bounds = Bounds {
     max: Vec3::splat(0.5),
 };
 
-/// A vertex's size in bytes: position, normal, tangent, texture coordinate and colour, as `f32`s.
-pub const VERTEX_BYTES: u64 = 4 * (3 + 3 + 4 + 2 + 4);
+/// A vertex's size in bytes: position, normal, tangent, uv, uv1 and colour, as `f32`s.
+pub const VERTEX_BYTES: u64 = 4 * (3 + 3 + 4 + 2 + 2 + 4);
 
 /// Size in bytes of the packed `Frame` uniform (`view_projection`, lighting controls, and 32 point lights).
 pub const FRAME_BYTES: usize = 64 + 16 * 6 + MAX_POINT_LIGHTS * 32;
@@ -150,73 +152,6 @@ pub struct Shot {
     pub look: Look,
     /// Linear RGBA clear colour.
     pub background: [f64; 4],
-}
-
-/// Which render pipeline draws a step.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PipelineKey {
-    /// Opaque or alpha-masked faces, back faces culled.
-    OpaqueSingleSided,
-    /// Opaque or alpha-masked faces, both sides drawn.
-    OpaqueDoubleSided,
-    /// Alpha-blended faces, back faces culled.
-    BlendedSingleSided,
-    /// Alpha-blended faces, both sides drawn.
-    BlendedDoubleSided,
-    /// Wireframe triangle edges.
-    Edges,
-}
-
-impl PipelineKey {
-    /// Face pipeline key for `blend` and `double_sided`.
-    #[must_use]
-    pub const fn faces(blend: bool, double_sided: bool) -> Self {
-        match (blend, double_sided) {
-            (false, false) => Self::OpaqueSingleSided,
-            (false, true) => Self::OpaqueDoubleSided,
-            (true, false) => Self::BlendedSingleSided,
-            (true, true) => Self::BlendedDoubleSided,
-        }
-    }
-
-    /// Slot in `[0..4]` for face pipelines; `None` for wireframe edges.
-    #[must_use]
-    pub const fn face_index(self) -> Option<usize> {
-        match self {
-            Self::OpaqueSingleSided => Some(0),
-            Self::OpaqueDoubleSided => Some(1),
-            Self::BlendedSingleSided => Some(2),
-            Self::BlendedDoubleSided => Some(3),
-            Self::Edges => None,
-        }
-    }
-
-    /// Whether this pipeline draws alpha-blended faces.
-    #[must_use]
-    pub const fn is_blended(self) -> bool {
-        matches!(self, Self::BlendedSingleSided | Self::BlendedDoubleSided)
-    }
-
-    /// Whether this pipeline disables back-face culling.
-    #[must_use]
-    pub const fn is_double_sided(self) -> bool {
-        matches!(
-            self,
-            Self::OpaqueDoubleSided | Self::BlendedDoubleSided | Self::Edges
-        )
-    }
-
-    /// Short name used in draw-list snapshots.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::OpaqueSingleSided => "opaque-single",
-            Self::OpaqueDoubleSided => "opaque-double",
-            Self::BlendedSingleSided => "blended-single",
-            Self::BlendedDoubleSided => "blended-double",
-            Self::Edges => "edges",
-        }
-    }
 }
 
 /// Validates that a render target of `width` by `height` fits `max_texture_dimension_2d`.
@@ -584,30 +519,18 @@ impl DrawList {
         let mut current_material = None;
         let mut current_batch = None;
 
+        let eye = shot.camera.eye;
         for &pass in passes {
-            for mesh in meshes {
-                if mesh.material >= surface_count || mesh.batch >= batch_count {
-                    continue;
-                }
-                if shot.look.proxies == ShadowProxies::Hide && mesh.is_helper {
-                    continue;
-                }
-                let (pipeline, first_index, index_count) = match pass {
-                    DrawPass::Opaque if mesh.blend => continue,
-                    DrawPass::Blend if !mesh.blend => continue,
-                    DrawPass::Opaque | DrawPass::Blend => (
-                        PipelineKey::faces(
-                            mesh.blend,
-                            mesh.double_sided || shot.look.double_sided_override,
-                        ),
-                        mesh.first_index,
-                        mesh.triangle_indices,
-                    ),
-                    DrawPass::Edges => (PipelineKey::Edges, mesh.edge_first, mesh.edge_indices),
-                };
-                if index_count == 0 {
-                    continue;
-                }
+            let candidates = collect_pass_candidates(
+                pass,
+                meshes,
+                surface_count,
+                batch_count,
+                shot.look.proxies,
+                shot.look.double_sided_override,
+                eye,
+            );
+            for (mesh, pipeline, first_index, index_count) in candidates {
                 let set_pipeline = if current_pipeline == Some(pipeline) {
                     None
                 } else {
@@ -693,4 +616,70 @@ impl DrawList {
         }
         out
     }
+}
+
+/// Whether `mesh` is visible under `proxies`: standard materials draw normally;
+/// helpers/proxies/collision/debug draw only when `ShadowProxies::Show` is enabled, while
+/// deferred/post-process passes are always skipped in forward viewport passes.
+#[must_use]
+pub(crate) const fn role_visible(mesh: &MeshSlice, proxies: ShadowProxies) -> bool {
+    if matches!(mesh.role, MaterialRole::DeferredPass) {
+        return false;
+    }
+    match proxies {
+        ShadowProxies::Hide => !mesh.is_helper && !mesh.role.is_helper(),
+        ShadowProxies::Show => true,
+    }
+}
+
+fn collect_pass_candidates(
+    pass: DrawPass,
+    meshes: &[MeshSlice],
+    surface_count: usize,
+    batch_count: usize,
+    proxies: ShadowProxies,
+    double_sided_override: bool,
+    eye: Vec3,
+) -> Vec<(&MeshSlice, PipelineKey, u32, u32)> {
+    let mut candidates: Vec<(usize, &MeshSlice, PipelineKey, u32, u32)> = Vec::new();
+    for (idx, mesh) in meshes.iter().enumerate() {
+        if mesh.material >= surface_count || mesh.batch >= batch_count {
+            continue;
+        }
+        if !role_visible(mesh, proxies) {
+            continue;
+        }
+        let (pipeline, first_index, index_count) = match pass {
+            DrawPass::Opaque if mesh.blend => continue,
+            DrawPass::Blend if !mesh.blend => continue,
+            DrawPass::Opaque | DrawPass::Blend => (
+                mesh.pipeline_key(double_sided_override),
+                mesh.first_index,
+                mesh.triangle_indices,
+            ),
+            DrawPass::Edges => (PipelineKey::EDGES, mesh.edge_first, mesh.edge_indices),
+        };
+        if index_count > 0 {
+            candidates.push((idx, mesh, pipeline, first_index, index_count));
+        }
+    }
+    match pass {
+        DrawPass::Opaque => {
+            candidates.sort_by_key(|(idx, _, pipeline, _, _)| (!pipeline.depth_write, *idx));
+        }
+        DrawPass::Blend => {
+            candidates.sort_by(|(idx_a, mesh_a, _, _, _), (idx_b, mesh_b, _, _, _)| {
+                let dist_a = Vec3::from(mesh_a.center).distance_squared(eye);
+                let dist_b = Vec3::from(mesh_b.center).distance_squared(eye);
+                dist_b.total_cmp(&dist_a).then_with(|| idx_a.cmp(idx_b))
+            });
+        }
+        DrawPass::Edges => {}
+    }
+    candidates
+        .into_iter()
+        .map(|(_, mesh, pipeline, first_index, index_count)| {
+            (mesh, pipeline, first_index, index_count)
+        })
+        .collect()
 }

@@ -1,16 +1,16 @@
-//! Image mipmap planning, sampler slot deduplication, and 96-byte surface uniform packing.
+//! Image mipmap planning, sampler slot deduplication, and 240-byte surface uniform packing.
 
 use crate::scene::{
-    Alpha, CompressedFormat, CompressedImage, Material, Sampler, Texture, UvTransform, Wrap,
-    downsample_rgba,
+    Alpha, CompressedFormat, CompressedImage, Material, Sampler, TechniqueKind, Texture,
+    UvTransform, Wrap, downsample_rgba,
 };
 use std::collections::BTreeSet;
 
 /// Distinct sampler configurations (`3 wrap_u * 3 wrap_v * 2 filters`).
 pub const SAMPLER_SLOTS: usize = 18;
 
-/// Size in bytes of one packed `Surface` uniform (`6 * vec4<f32>`).
-pub const SURFACE_BYTES: usize = 96;
+/// Size in bytes of one packed `Surface` uniform (`15 * vec4<f32>`).
+pub const SURFACE_BYTES: usize = 240;
 
 /// Color space of an uploaded GPU image.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -295,6 +295,30 @@ pub struct SurfaceBinding {
     pub emissive_sampler: Sampler,
     /// Deduplicated emissive-map sampler slot in `[0..18)`.
     pub emissive_sampler_slot: usize,
+    /// Detail/secondary albedo scene image index bound at binding 9, or `None` for white fallback.
+    pub albedo_ex_image: Option<usize>,
+    /// Detail/secondary albedo sampler settings bound at binding 10.
+    pub albedo_ex_sampler: Sampler,
+    /// Deduplicated detail/secondary albedo sampler slot in `[0..18)`.
+    pub albedo_ex_sampler_slot: usize,
+    /// Detail/secondary normal scene image index bound at binding 11, or `None` for flat normal.
+    pub normal_ex_image: Option<usize>,
+    /// Detail/secondary normal sampler settings bound at binding 12.
+    pub normal_ex_sampler: Sampler,
+    /// Deduplicated detail/secondary normal sampler slot in `[0..18)`.
+    pub normal_ex_sampler_slot: usize,
+    /// Blend/tattoo/splat scene image index bound at binding 13, or `None` for white fallback.
+    pub albedo_blend_image: Option<usize>,
+    /// Blend/tattoo/splat sampler settings bound at binding 14.
+    pub albedo_blend_sampler: Sampler,
+    /// Deduplicated blend/tattoo/splat sampler slot in `[0..18)`.
+    pub albedo_blend_sampler_slot: usize,
+    /// Stage lightmap scene image index bound at binding 15, or `None` for white fallback.
+    pub lightmap_image: Option<usize>,
+    /// Stage lightmap sampler settings bound at binding 16.
+    pub lightmap_sampler: Sampler,
+    /// Deduplicated stage lightmap sampler slot in `[0..18)`.
+    pub lightmap_sampler_slot: usize,
 }
 
 /// Packed surface uniform buffer and bind-group plan for a scene's materials.
@@ -340,57 +364,27 @@ impl SurfacePlan {
         let mut distinct_slots = BTreeSet::new();
         let mut needs_white_fallback = false;
         let mut needs_normal_fallback = false;
-        let valid_tex = |tex: Option<Texture>| {
-            tex.filter(|texture| valid_images.get(texture.image).copied().unwrap_or(false))
-        };
-
         for (index, material) in materials.iter().enumerate() {
-            let base = valid_tex(material.texture);
-            let normal = valid_tex(material.normal_texture);
-            let specular = valid_tex(material.specular_texture);
-            let emissive = valid_tex(material.emissive_texture);
-            if base.is_none() || specular.is_none() || emissive.is_none() {
-                needs_white_fallback = true;
-            }
-            if normal.is_none() {
-                needs_normal_fallback = true;
-            }
             let slot_start = index * uniform_stride;
-            write_surface_uniform(
-                material,
-                base,
-                normal,
-                specular,
-                emissive,
-                &mut uniform_bytes[slot_start..slot_start + SURFACE_BYTES],
-            );
-            let sampler_of = |tex: Option<Texture>| {
-                let s = tex.map_or(DEFAULT_SAMPLER, |t| t.sampler);
-                (s, sampler_index(s))
-            };
-            let (sampler, sampler_slot) = sampler_of(base);
-            let (normal_sampler, normal_sampler_slot) = sampler_of(normal);
-            let (specular_sampler, specular_sampler_slot) = sampler_of(specular);
-            let (emissive_sampler, emissive_sampler_slot) = sampler_of(emissive);
-            distinct_slots.insert(sampler_slot);
-            distinct_slots.insert(normal_sampler_slot);
-            distinct_slots.insert(specular_sampler_slot);
-            distinct_slots.insert(emissive_sampler_slot);
-            surfaces.push(SurfaceBinding {
-                uniform_offset: u64::try_from(slot_start).unwrap_or(0),
-                image: base.map(|tex| tex.image),
-                sampler,
-                sampler_slot,
-                normal_image: normal.map(|tex| tex.image),
-                normal_sampler,
-                normal_sampler_slot,
-                specular_image: specular.map(|tex| tex.image),
-                specular_sampler,
-                specular_sampler_slot,
-                emissive_image: emissive.map(|tex| tex.image),
-                emissive_sampler,
-                emissive_sampler_slot,
-            });
+            let (binding, slots, missing_white, missing_normal) =
+                build_surface_binding(material, valid_images, slot_start);
+            needs_white_fallback |= missing_white;
+            needs_normal_fallback |= missing_normal;
+            let packed = pack_surface_uniform(material, slots);
+            uniform_bytes[slot_start..slot_start + SURFACE_BYTES].copy_from_slice(&packed);
+            for s in [
+                binding.sampler_slot,
+                binding.normal_sampler_slot,
+                binding.specular_sampler_slot,
+                binding.emissive_sampler_slot,
+                binding.albedo_ex_sampler_slot,
+                binding.normal_ex_sampler_slot,
+                binding.albedo_blend_sampler_slot,
+                binding.lightmap_sampler_slot,
+            ] {
+                distinct_slots.insert(s);
+            }
+            surfaces.push(binding);
         }
 
         Self {
@@ -403,7 +397,7 @@ impl SurfacePlan {
         }
     }
 
-    /// The 96-byte uniform slice for material `index`, if present.
+    /// The 240-byte uniform slice for material `index`, if present.
     #[must_use]
     pub fn uniform_slice(&self, index: usize) -> Option<&[u8]> {
         let start = index.checked_mul(self.uniform_stride)?;
@@ -411,8 +405,87 @@ impl SurfacePlan {
     }
 }
 
+fn build_surface_binding(
+    material: &Material,
+    valid_images: &[bool],
+    slot_start: usize,
+) -> (SurfaceBinding, SurfaceTextureSlots, bool, bool) {
+    let valid_tex = |tex: Option<Texture>| {
+        tex.filter(|texture| valid_images.get(texture.image).copied().unwrap_or(false))
+    };
+    let sampler_of = |tex: Option<Texture>| {
+        let s = tex.map_or(DEFAULT_SAMPLER, |t| t.sampler);
+        (s, sampler_index(s))
+    };
+    let base = valid_tex(material.texture);
+    let normal = valid_tex(material.normal_texture);
+    let specular = valid_tex(material.specular_texture);
+    let emissive = valid_tex(material.emissive_texture);
+    let albedo_ex = valid_tex(material.extended.albedo_ex_texture);
+    let normal_ex = valid_tex(material.extended.normal_ex_texture);
+    let albedo_blend = valid_tex(material.extended.albedo_blend_texture);
+    let lightmap = valid_tex(material.extended.lightmap_texture);
+    let missing_white = base.is_none()
+        || specular.is_none()
+        || emissive.is_none()
+        || albedo_ex.is_none()
+        || albedo_blend.is_none()
+        || lightmap.is_none();
+    let missing_normal = normal.is_none() || normal_ex.is_none();
+    let slots = SurfaceTextureSlots {
+        base_transform: base.map(|tex| tex.transform),
+        has_normal: normal.is_some(),
+        has_specular: specular.is_some(),
+        has_emissive: emissive.is_some(),
+        has_albedo_ex: albedo_ex.is_some(),
+        has_normal_ex: normal_ex.is_some(),
+        has_albedo_blend: albedo_blend.is_some(),
+        has_lightmap: lightmap.is_some(),
+    };
+    let (sampler, sampler_slot) = sampler_of(base);
+    let (normal_sampler, normal_sampler_slot) = sampler_of(normal);
+    let (specular_sampler, specular_sampler_slot) = sampler_of(specular);
+    let (emissive_sampler, emissive_sampler_slot) = sampler_of(emissive);
+    let (albedo_ex_sampler, albedo_ex_sampler_slot) = sampler_of(albedo_ex);
+    let (normal_ex_sampler, normal_ex_sampler_slot) = sampler_of(normal_ex);
+    let (albedo_blend_sampler, albedo_blend_sampler_slot) = sampler_of(albedo_blend);
+    let (lightmap_sampler, lightmap_sampler_slot) = sampler_of(lightmap);
+    let binding = SurfaceBinding {
+        uniform_offset: u64::try_from(slot_start).unwrap_or(0),
+        image: base.map(|tex| tex.image),
+        sampler,
+        sampler_slot,
+        normal_image: normal.map(|tex| tex.image),
+        normal_sampler,
+        normal_sampler_slot,
+        specular_image: specular.map(|tex| tex.image),
+        specular_sampler,
+        specular_sampler_slot,
+        emissive_image: emissive.map(|tex| tex.image),
+        emissive_sampler,
+        emissive_sampler_slot,
+        albedo_ex_image: albedo_ex.map(|tex| tex.image),
+        albedo_ex_sampler,
+        albedo_ex_sampler_slot,
+        normal_ex_image: normal_ex.map(|tex| tex.image),
+        normal_ex_sampler,
+        normal_ex_sampler_slot,
+        albedo_blend_image: albedo_blend.map(|tex| tex.image),
+        albedo_blend_sampler,
+        albedo_blend_sampler_slot,
+        lightmap_image: lightmap.map(|tex| tex.image),
+        lightmap_sampler,
+        lightmap_sampler_slot,
+    };
+    (binding, slots, missing_white, missing_normal)
+}
+
 /// Which optional texture slots are bound for a material's packed surface uniform.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent optional texture slot presence flags"
+)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SurfaceTextureSlots {
     /// Base colour UV transform when a base texture is bound; `None` without one.
     pub base_transform: Option<UvTransform>,
@@ -422,9 +495,17 @@ pub struct SurfaceTextureSlots {
     pub has_specular: bool,
     /// Whether an emissive texture is bound.
     pub has_emissive: bool,
+    /// Whether a detail/secondary albedo texture is bound.
+    pub has_albedo_ex: bool,
+    /// Whether a detail/secondary normal texture is bound.
+    pub has_normal_ex: bool,
+    /// Whether an albedo blend/tattoo/splat texture is bound.
+    pub has_albedo_blend: bool,
+    /// Whether a baked stage lightmap texture is bound.
+    pub has_lightmap: bool,
 }
 
-/// Packs a [`Material`] and its bound texture flags into the 96-byte `Surface` uniform layout.
+/// Packs a [`Material`] and its bound texture flags into the 240-byte `Surface` uniform layout.
 #[must_use]
 pub fn pack_surface_uniform(
     material: &Material,
@@ -443,9 +524,8 @@ pub fn pack_surface_uniform(
     } else {
         0.0
     };
-    let has_spec = if slots.has_specular { 1.0 } else { 0.0 };
-    let has_emissive = if slots.has_emissive { 1.0 } else { 0.0 };
-    let floats = [
+    let flag = |b: bool| if b { 1.0_f32 } else { 0.0_f32 };
+    let base: [f32; 24] = [
         material.base_color[0],
         material.base_color[1],
         material.base_color[2],
@@ -461,7 +541,7 @@ pub fn pack_surface_uniform(
         cutoff,
         textured,
         normal_scale,
-        has_spec,
+        flag(slots.has_specular),
         material.specular_color[0],
         material.specular_color[1],
         material.specular_color[2],
@@ -469,31 +549,66 @@ pub fn pack_surface_uniform(
         material.emissive_factor[0],
         material.emissive_factor[1],
         material.emissive_factor[2],
-        has_emissive,
+        flag(slots.has_emissive),
     ];
+    let ext = pack_extended_surface_floats(material, slots);
     let mut slot = [0u8; SURFACE_BYTES];
-    for (dst, value) in slot.as_chunks_mut::<4>().0.iter_mut().zip(floats) {
+    for (dst, value) in slot
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(base.into_iter().chain(ext))
+    {
         *dst = value.to_le_bytes();
     }
     slot
 }
 
-fn write_surface_uniform(
-    material: &Material,
-    base: Option<Texture>,
-    normal: Option<Texture>,
-    specular: Option<Texture>,
-    emissive: Option<Texture>,
-    slot: &mut [u8],
-) {
-    let packed = pack_surface_uniform(
-        material,
-        SurfaceTextureSlots {
-            base_transform: base.map(|tex| tex.transform),
-            has_normal: normal.is_some(),
-            has_specular: specular.is_some(),
-            has_emissive: emissive.is_some(),
-        },
-    );
-    slot.copy_from_slice(&packed);
+fn pack_extended_surface_floats(material: &Material, slots: SurfaceTextureSlots) -> [f32; 36] {
+    let flag = |b: bool| if b { 1.0_f32 } else { 0.0_f32 };
+    let ext = &material.extended;
+    let is_water = ext.water.is_some() || material.technique_kind == TechniqueKind::Water;
+    let water = ext.water.unwrap_or_default();
+    let is_vtx_blend = ext.is_vertex_alpha_blend
+        || material.technique_kind == TechniqueKind::TerrainVertexAlphaBlend;
+    let is_foliage = ext.is_foliage || material.technique_kind == TechniqueKind::Grass;
+    let is_tattoo = ext.is_tattoo || material.technique_kind == TechniqueKind::Tattoo;
+    [
+        ext.tint_color[0],
+        ext.tint_color[1],
+        ext.tint_color[2],
+        ext.tint_color[3],
+        ext.dd_material_factor[0],
+        ext.dd_material_factor[1],
+        ext.dd_material_factor[2],
+        ext.dd_material_factor[3],
+        ext.dd_material_uv_scale[0],
+        ext.dd_material_uv_scale[1],
+        ext.dd_material_uv_offset[0],
+        ext.dd_material_uv_offset[1],
+        ext.sss_color[0],
+        ext.sss_color[1],
+        ext.sss_color[2],
+        ext.sss_factor,
+        water.tint[0],
+        water.tint[1],
+        water.tint[2],
+        water.tint[3],
+        water.depth_fade,
+        water.fresnel_power,
+        water.uv_scroll[0],
+        water.uv_scroll[1],
+        flag(slots.has_albedo_ex),
+        flag(slots.has_normal_ex),
+        flag(slots.has_albedo_blend),
+        flag(slots.has_lightmap),
+        flag(is_vtx_blend),
+        flag(is_foliage),
+        flag(is_tattoo),
+        flag(is_water),
+        water.uv_scroll[2],
+        water.uv_scroll[3],
+        0.0,
+        0.0,
+    ]
 }

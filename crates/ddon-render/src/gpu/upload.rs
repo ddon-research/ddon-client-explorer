@@ -14,6 +14,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use wgpu::{BindGroup, Buffer, BufferUsages, Texture, TextureFormat, TextureView};
 
 /// Live per-material GPU state enabling in-place uniform and texture hot-swaps.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent optional texture slot presence flags"
+)]
 pub(super) struct SurfaceState {
     pub(super) material: Material,
     pub(super) uniform_offset: u64,
@@ -21,10 +25,18 @@ pub(super) struct SurfaceState {
     pub(super) has_normal: bool,
     pub(super) has_specular: bool,
     pub(super) has_emissive: bool,
+    pub(super) has_albedo_ex: bool,
+    pub(super) has_normal_ex: bool,
+    pub(super) has_albedo_blend: bool,
+    pub(super) has_lightmap: bool,
     pub(super) base_view: TextureView,
     pub(super) normal_view: TextureView,
     pub(super) specular_view: TextureView,
     pub(super) emissive_view: TextureView,
+    pub(super) albedo_ex_view: TextureView,
+    pub(super) normal_ex_view: TextureView,
+    pub(super) albedo_blend_view: TextureView,
+    pub(super) lightmap_view: TextureView,
     pub(super) base_sampler: Sampler,
     pub(super) base_sampler_slot: usize,
     pub(super) normal_sampler: Sampler,
@@ -33,6 +45,14 @@ pub(super) struct SurfaceState {
     pub(super) specular_sampler_slot: usize,
     pub(super) emissive_sampler: Sampler,
     pub(super) emissive_sampler_slot: usize,
+    pub(super) albedo_ex_sampler: Sampler,
+    pub(super) albedo_ex_sampler_slot: usize,
+    pub(super) normal_ex_sampler: Sampler,
+    pub(super) normal_ex_sampler_slot: usize,
+    pub(super) albedo_blend_sampler: Sampler,
+    pub(super) albedo_blend_sampler_slot: usize,
+    pub(super) lightmap_sampler: Sampler,
+    pub(super) lightmap_sampler_slot: usize,
 }
 
 impl SurfaceState {
@@ -42,6 +62,10 @@ impl SurfaceState {
             has_normal: self.has_normal,
             has_specular: self.has_specular,
             has_emissive: self.has_emissive,
+            has_albedo_ex: self.has_albedo_ex,
+            has_normal_ex: self.has_normal_ex,
+            has_albedo_blend: self.has_albedo_blend,
+            has_lightmap: self.has_lightmap,
         }
     }
 }
@@ -322,7 +346,7 @@ impl Renderer {
             None
         };
         let uniform_buffer = self.buffer_aligned(&plan.uniform_bytes, BufferUsages::UNIFORM);
-        let uniform_size = wgpu::BufferSize::new(u64::try_from(SURFACE_BYTES).unwrap_or(96));
+        let uniform_size = wgpu::BufferSize::new(u64::try_from(SURFACE_BYTES).unwrap_or(240));
         let mut bind_groups = Vec::with_capacity(plan.surfaces.len());
         let mut states = Vec::with_capacity(plan.surfaces.len());
         for (material, binding) in materials.iter().zip(&plan.surfaces) {
@@ -347,6 +371,19 @@ impl Renderer {
         let normal_sampler = self.sampler(state.normal_sampler, state.normal_sampler_slot);
         let spec_sampler = self.sampler(state.specular_sampler, state.specular_sampler_slot);
         let emissive_sampler = self.sampler(state.emissive_sampler, state.emissive_sampler_slot);
+        let albedo_ex_sampler = self.sampler(state.albedo_ex_sampler, state.albedo_ex_sampler_slot);
+        let normal_ex_sampler = self.sampler(state.normal_ex_sampler, state.normal_ex_sampler_slot);
+        let albedo_blend_sampler =
+            self.sampler(state.albedo_blend_sampler, state.albedo_blend_sampler_slot);
+        let lightmap_sampler = self.sampler(state.lightmap_sampler, state.lightmap_sampler_slot);
+        let [e1, e2] = tex_sampler_entries(1, &state.base_view, base_sampler);
+        let [e3, e4] = tex_sampler_entries(3, &state.normal_view, normal_sampler);
+        let [e5, e6] = tex_sampler_entries(5, &state.specular_view, spec_sampler);
+        let [e7, e8] = tex_sampler_entries(7, &state.emissive_view, emissive_sampler);
+        let [e9, e10] = tex_sampler_entries(9, &state.albedo_ex_view, albedo_ex_sampler);
+        let [e11, e12] = tex_sampler_entries(11, &state.normal_ex_view, normal_ex_sampler);
+        let [e13, e14] = tex_sampler_entries(13, &state.albedo_blend_view, albedo_blend_sampler);
+        let [e15, e16] = tex_sampler_entries(15, &state.lightmap_view, lightmap_sampler);
         self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ddon-render material"),
             layout: &self.surface_layout,
@@ -359,38 +396,22 @@ impl Renderer {
                         size: uniform_size,
                     }),
                 },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&state.base_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(base_sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: wgpu::BindingResource::TextureView(&state.normal_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: wgpu::BindingResource::Sampler(normal_sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::TextureView(&state.specular_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 6,
-                    resource: wgpu::BindingResource::Sampler(spec_sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 7,
-                    resource: wgpu::BindingResource::TextureView(&state.emissive_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 8,
-                    resource: wgpu::BindingResource::Sampler(emissive_sampler),
-                },
+                e1,
+                e2,
+                e3,
+                e4,
+                e5,
+                e6,
+                e7,
+                e8,
+                e9,
+                e10,
+                e11,
+                e12,
+                e13,
+                e14,
+                e15,
+                e16,
             ],
         })
     }
@@ -436,7 +457,7 @@ impl Renderer {
         self.queue
             .write_buffer(uniform_buffer, state.uniform_offset, &packed);
         if swapped {
-            let uniform_size = wgpu::BufferSize::new(u64::try_from(SURFACE_BYTES).unwrap_or(96));
+            let uniform_size = wgpu::BufferSize::new(u64::try_from(SURFACE_BYTES).unwrap_or(240));
             *bind_group = self.surface_bind_group(state, uniform_buffer, uniform_size);
         }
         Ok(())
@@ -561,6 +582,17 @@ fn build_surface_state(
     .clone();
     let specular_view = resolve_view(textures, binding.specular_image, white, "texture")?.clone();
     let emissive_view = resolve_view(textures, binding.emissive_image, white, "texture")?.clone();
+    let albedo_ex_view = resolve_view(textures, binding.albedo_ex_image, white, "texture")?.clone();
+    let normal_ex_view = resolve_view(
+        textures,
+        binding.normal_ex_image,
+        flat_normal,
+        "normal texture",
+    )?
+    .clone();
+    let albedo_blend_view =
+        resolve_view(textures, binding.albedo_blend_image, white, "texture")?.clone();
+    let lightmap_view = resolve_view(textures, binding.lightmap_image, white, "texture")?.clone();
     Ok(SurfaceState {
         material: material.clone(),
         uniform_offset: binding.uniform_offset,
@@ -570,10 +602,18 @@ fn build_surface_state(
         has_normal: binding.normal_image.is_some(),
         has_specular: binding.specular_image.is_some(),
         has_emissive: binding.emissive_image.is_some(),
+        has_albedo_ex: binding.albedo_ex_image.is_some(),
+        has_normal_ex: binding.normal_ex_image.is_some(),
+        has_albedo_blend: binding.albedo_blend_image.is_some(),
+        has_lightmap: binding.lightmap_image.is_some(),
         base_view,
         normal_view,
         specular_view,
         emissive_view,
+        albedo_ex_view,
+        normal_ex_view,
+        albedo_blend_view,
+        lightmap_view,
         base_sampler: binding.sampler,
         base_sampler_slot: binding.sampler_slot,
         normal_sampler: binding.normal_sampler,
@@ -582,6 +622,14 @@ fn build_surface_state(
         specular_sampler_slot: binding.specular_sampler_slot,
         emissive_sampler: binding.emissive_sampler,
         emissive_sampler_slot: binding.emissive_sampler_slot,
+        albedo_ex_sampler: binding.albedo_ex_sampler,
+        albedo_ex_sampler_slot: binding.albedo_ex_sampler_slot,
+        normal_ex_sampler: binding.normal_ex_sampler,
+        normal_ex_sampler_slot: binding.normal_ex_sampler_slot,
+        albedo_blend_sampler: binding.albedo_blend_sampler,
+        albedo_blend_sampler_slot: binding.albedo_blend_sampler_slot,
+        lightmap_sampler: binding.lightmap_sampler,
+        lightmap_sampler_slot: binding.lightmap_sampler_slot,
     })
 }
 
@@ -595,6 +643,23 @@ fn resolve_view<'a>(
         .and_then(|idx| textures.get(idx).and_then(Option::as_ref))
         .or(fallback)
         .ok_or_else(|| RenderError::Device(format!("a one-pixel {what} was refused")))
+}
+
+fn tex_sampler_entries<'a>(
+    binding: u32,
+    view: &'a TextureView,
+    sampler: &'a wgpu::Sampler,
+) -> [wgpu::BindGroupEntry<'a>; 2] {
+    [
+        wgpu::BindGroupEntry {
+            binding,
+            resource: wgpu::BindingResource::TextureView(view),
+        },
+        wgpu::BindGroupEntry {
+            binding: binding + 1,
+            resource: wgpu::BindingResource::Sampler(sampler),
+        },
+    ]
 }
 
 fn address(wrap: Wrap) -> wgpu::AddressMode {
