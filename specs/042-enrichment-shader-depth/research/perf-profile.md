@@ -202,3 +202,39 @@ Additionally, `xtask/src/main.rs:392-399` spawns `cargo` **three separate times*
 | 5 | `crates/ddon-cli/src/shader/source/specialize.rs`, `crates/ddon-schema/src/shader/source/program.rs:239`, `disasm.rs:94` | Cache unchanged callee function sources across `EffectSpecializer::variants` (or check which slots in `functions` are actually reachable before running 21 presets); replace linear `globals.contains` with `HashSet`/`BTreeSet`; reuse one `TempDir` per worker in `compile_text`. | Cuts `ProgramWriter` CPU during `shader programs --package --fxc` specialization passes. | Deterministic HLSL output order preserved (`Vec` order + set membership). |
 | 6 | `crates/ddon-schema/src/shader_package/hlsl/schedule.rs:176-287` | Reuse scratch `BTreeSet`/bitmask buffers (or fixed `[u8; N]` register liveness bitsets for `r0..r31`) in `temps_dead_after` and `BlockItem::from_instructions`, and avoid allocating `dst_mask: Vec<usize>` / `inst.params(): Vec<Param>` on every instruction step. | Eliminates `O(N^2)` heap allocations in `temps_dead_after` and `schedule_for_def` for large SM3 shaders. | Exact bit-for-bit HLSL decompilation output. |
 | 7 | `crates/ddon-render/src/scene/build.rs:215-231,467-550` | Pre-size vertex/index buffers, convert strip/fan indices directly from `ReadIndices` without a double `Vec<u32>`, and check `extras` presence before JSON-parsing material extras; in `ddon-render` before Waves 5–7, avoid cloning `draw.vertices` into `source_vertices` when no skin deforms or when rigid node transform is identity. | Reduces peak memory and CPU in `Scene::read` for large multi-primitive/stage scenes. | Preserves `Scene` outputs and `apply_rest_skinning` invariants. |
+
+---
+
+## Post-Optimization Results (Measured)
+
+Measured after Wave 4b (`B2947`, `B2948`, task `T021`) on the same `D:\DDON_02030004\nativePC` dataset (`rustc 1.102.0-nightly`):
+
+### `B2948` — Test Suites & Targets (Debug, Warm `--report-time`)
+
+| Suite / Metric | Before | After | Delta |
+| --- | ---: | ---: | --- |
+| `xtask-tests` (`cargo test -p xtask`) wall | `9.00s` | `3.42s` (`0.31s` lib + `3.11s` it) | **2.63x faster** |
+| `xtask-tests` cumulative CPU sum / tests `>= 500ms` | `135.35s` / `94` | `20.35s` / `4` | **6.65x less CPU** (`-90` slow tests) |
+| `ddon-cli --test it` wall | `7.17s` | `2.05s` | **3.50x faster** |
+| `ddon-cli --test it` cumulative CPU sum / tests `>= 500ms` | `115.23s` / `76` | `58.05s` / `24` | **1.98x less CPU** (`-52` slow tests) |
+| `conformance enrich::` wall (`DDON_CLIENT_DIR` set) | `7.54s` | `4.22s`–`6.15s` (86 tests) | Shared `ArchiveIndex` + `Translation` + per-key `OnceLock` |
+| `conformance shader::` + `shader_pick::` wall | `27.15s` + `0.99s` | `23.44s` combined (16 tests) | Shared `OnceLock` `.mfx`/`root.spkg`; 15/16 tests `<1.80s` |
+| `ddon-render` integration test binaries | `11` (`6` CPU + `5` GPU) | `6` (`it` consolidated + `5` GPU) | **-5 binary targets** (GPU process isolation preserved) |
+| `ddon-schema` integration test binaries | `2` (`it` + `shader_source`) | `1` (`it`) | **-1 binary target** |
+| `ddon-schema` default-feature `clippy --all-targets` | Failed (`Plan::shown` `dead_code`) | `0` warnings/errors | `#[cfg(feature = "document")]` gated |
+
+### `B2947` — Runtime Code Hot Paths (`D:\DDON_02030004\nativePC`)
+
+| Workflow | Debug Before -> After | Release Before -> After | Notes |
+| --- | ---: | ---: | --- |
+| `export rom/base --to json` | `0.48s` -> `0.49s` | `0.12s` -> `0.06s` | Plain baseline |
+| `export rom/base --to json --enrich rom` | `3.24s` -> `2.40s` | `0.94s` -> `0.80s` | **26% faster dbg / 15% rel** (`ClassRules` index, `walk` buffer, `NodeSerializer`, `inline` buffer) |
+| `export rom/base --to json --enrich rom --translation gmd.csv` | `3.96s` -> `3.09s` | `1.12s` -> `0.85s` | **22% faster dbg / 24% rel** (grouped `Translation` + zero-alloc fast path) |
+| `export itemlist.ipa --to json --enrich rom --translation gmd.csv` | `3.79s` -> `3.39s` | `0.99s` -> `1.02s` | Dominated by 139k-row `serde_json::to_vec_pretty` + `22.2 MB` CSV parse |
+| `stage export 100 --client nativePC` | `90.96s` -> `83.26s` | `18.92s` -> `17.82s` | **100% byte-identical** across all `5,332` files (`TextureCache` shared across models) |
+
+Other implemented runtime optimizations:
+- `ddon-schema/src/shader/source/program.rs`: replaced `O(G^2)` `globals.contains` with `BTreeSet` deduplication.
+- `ddon-schema/src/shader_package/hlsl/schedule.rs`: replaced per-instruction `BTreeSet` clones and `Vec<usize>` component-mask allocations in `temps_dead_after` and `BlockItem::from_instructions` with `u128`/`u8` bitmasks.
+- `ddon-cli/src/shader/disasm.rs`, `specialize.rs`, `shader.rs`: reused one `TempDir` per pass in `specialize_program`, eliminated double `TempDir` in `compile_text`, and created `args.out` once in `shader extract`.
+- `ddon-render/src/scene/build.rs`: added fast substring pre-check in `is_helper_material` before JSON parsing and single-pass `strip_triangles`/`fan_triangles` in `read_triangles`.

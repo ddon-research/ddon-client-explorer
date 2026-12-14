@@ -12,6 +12,7 @@ use ddon_client_fs::verify;
 use serde::Serialize;
 use std::collections::BTreeSet;
 use std::io::Write;
+use std::sync::OnceLock;
 
 /// The arguments of `fields`.
 #[derive(Args, Debug)]
@@ -168,6 +169,12 @@ pub(crate) fn run(args: &FieldsArgs, out: &mut impl Write) -> Result<(), Failure
     Ok(())
 }
 
+/// Cached edit ledgers across all classes (schemas + route availability are process-constant).
+fn cached_ledgers() -> &'static [ledger::ClassLedger] {
+    static LEDGERS: OnceLock<Vec<ledger::ClassLedger>> = OnceLock::new();
+    LEDGERS.get_or_init(|| ledger::ledger(&ddon_export::document::json_schemas(), &crate::serves))
+}
+
 /// `classes editable N of M` over the classes `report` found files or entries of. A class
 /// editable by files counts as editable where the entries census found its entries and none
 /// of their documents keeps a raw value or its model's form; without that census it does
@@ -184,7 +191,9 @@ pub(crate) fn print_editable_with_files(
         .filter(|row| row.files > 0)
         .map(|row| row.class)
         .collect();
-    let ledgers = ledger::ledger(&ddon_export::document::json_schemas(), &crate::serves);
+    if with_files.is_empty() {
+        return writeln!(out, "{}", ledger::count_line(&[]));
+    }
     let confirmed: BTreeSet<&str> = report
         .entries
         .iter()
@@ -192,9 +201,10 @@ pub(crate) fn print_editable_with_files(
         .filter(|line| line.editable())
         .map(|line| line.class)
         .collect();
-    let judged: Vec<ledger::ClassLedger> = ledgers
-        .into_iter()
+    let judged: Vec<ledger::ClassLedger> = cached_ledgers()
+        .iter()
         .filter(|entry| with_files.contains(entry.class.as_str()))
+        .cloned()
         .map(|mut entry| {
             if entry.by_files && confirmed.contains(entry.class.as_str()) {
                 entry.editable = true;
@@ -209,8 +219,7 @@ pub(crate) fn print_editable_with_files(
 
 /// The ledger of `classes` (each with a document schema) in `form`, then its count.
 fn print_ledger(classes: &[&str], form: TableForm, out: &mut impl Write) -> Result<(), Failure> {
-    let ledgers = ledger::ledger(&ddon_export::document::json_schemas(), &crate::serves);
-    let chosen: Vec<&ledger::ClassLedger> = ledgers
+    let chosen: Vec<&ledger::ClassLedger> = cached_ledgers()
         .iter()
         .filter(|entry| classes.contains(&entry.class.as_str()))
         .collect();

@@ -124,11 +124,12 @@ pub(super) fn export(
             })
         })
         .collect();
+    let texture_cache = ddon_export::model::TextureCache::new();
     let results: Vec<((Layer, ResourceKey), Result<Written, String>)> = planned
         .drawn
         .into_par_iter()
         .map(|((layer, key), drawn)| {
-            let written = write_drawn(args, &files, &resolver, layer, &key, drawn);
+            let written = write_drawn(args, &files, &resolver, layer, &key, drawn, &texture_cache);
             ((layer, key), written)
         })
         .collect();
@@ -219,6 +220,7 @@ fn write_drawn(
     layer: Layer,
     key: &ResourceKey,
     drawn: Drawn,
+    texture_cache: &ddon_export::model::TextureCache,
 ) -> Result<Written, String> {
     let found =
         fetch(resolver, files.client, &drawn.edge, key).map_err(|error| error.to_string())?;
@@ -236,7 +238,7 @@ fn write_drawn(
         .map(|archive| ClientEntry::of(&found.key, Path::new(archive), &found.bytes))
         .transpose()?;
     let (exported, tree) = if layer.is_model() {
-        export_model(files, &found, &name, &path)?
+        export_model(files, &found, &name, &path, texture_cache)?
     } else {
         (export_collision(&found, layer, &name, &path)?, None)
     };
@@ -269,6 +271,7 @@ fn export_model(
     found: &Found,
     name: &str,
     path: &std::path::Path,
+    texture_cache: &ddon_export::model::TextureCache,
 ) -> Result<(Document, Option<Node>), String> {
     let model = read_model(found, files.layout).map_err(|error| error.to_string())?;
     let archive = found.archive.clone().unwrap_or_default();
@@ -284,7 +287,8 @@ fn export_model(
         edit: None,
         set: &[],
     };
-    let (exported, tree) = client::export(files, &part, name).map_err(|error| error.to_string())?;
+    let (exported, tree) = client::export(files, &part, name, Some(texture_cache))
+        .map_err(|error| error.to_string())?;
     write_files(path, name, &exported, &mut std::io::sink()).map_err(|error| error.to_string())?;
     Ok((
         Document {

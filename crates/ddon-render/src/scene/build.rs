@@ -471,7 +471,11 @@ fn is_helper_material(material: &gltf::Material<'_>, base_color: [f32; 4]) -> bo
     let Some(raw) = material.extras() else {
         return false;
     };
-    let Ok(extras) = gltf::json::deserialize::from_str::<gltf::json::Value>(raw.get()) else {
+    let text = raw.get();
+    if !text.contains("TMaterialNull") && !text.contains("color_write") {
+        return false;
+    }
+    let Ok(extras) = gltf::json::deserialize::from_str::<gltf::json::Value>(text) else {
         return false;
     };
     let technique = extras
@@ -512,41 +516,72 @@ fn read_triangles(
     indices: Option<gltf::mesh::util::ReadIndices<'_>>,
     count: usize,
 ) -> Result<Vec<u32>, String> {
-    if matches!(
-        mode,
-        Mode::Points | Mode::Lines | Mode::LineLoop | Mode::LineStrip
-    ) {
-        return Err(format!("drawn as {mode:?}, which has no triangle"));
-    }
-    let mut raw: Vec<u32> = match indices {
-        Some(indices) => indices.into_u32().collect(),
-        None => (0..u32::try_from(count).map_err(|_| "too many vertices")?).collect(),
-    };
     match mode {
-        Mode::Triangles => {
-            raw.truncate(raw.len() - raw.len() % 3);
-            Ok(raw)
-        }
-        Mode::TriangleStrip => Ok(raw
-            .windows(3)
-            .enumerate()
-            .flat_map(|(at, triangle)| {
-                if at % 2 == 0 {
-                    [triangle[0], triangle[1], triangle[2]]
-                } else {
-                    [triangle[1], triangle[0], triangle[2]]
-                }
-            })
-            .collect()),
-        Mode::TriangleFan => Ok(raw.split_first().map_or_else(Vec::new, |(first, rest)| {
-            rest.windows(2)
-                .flat_map(|pair| [*first, pair[0], pair[1]])
-                .collect()
-        })),
         Mode::Points | Mode::Lines | Mode::LineLoop | Mode::LineStrip => {
             Err(format!("drawn as {mode:?}, which has no triangle"))
         }
+        Mode::Triangles => {
+            let mut out: Vec<u32> = match indices {
+                Some(indices) => indices.into_u32().collect(),
+                None => (0..u32::try_from(count).map_err(|_| "too many vertices")?).collect(),
+            };
+            out.truncate(out.len() - out.len() % 3);
+            Ok(out)
+        }
+        Mode::TriangleStrip => {
+            if let Some(indices) = indices {
+                Ok(strip_triangles(indices.into_u32()))
+            } else {
+                let end = u32::try_from(count).map_err(|_| "too many vertices")?;
+                Ok(strip_triangles(0..end))
+            }
+        }
+        Mode::TriangleFan => {
+            if let Some(indices) = indices {
+                Ok(fan_triangles(indices.into_u32()))
+            } else {
+                let end = u32::try_from(count).map_err(|_| "too many vertices")?;
+                Ok(fan_triangles(0..end))
+            }
+        }
     }
+}
+
+fn strip_triangles(mut iter: impl ExactSizeIterator<Item = u32>) -> Vec<u32> {
+    let len = iter.len();
+    if len < 3 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity((len - 2) * 3);
+    let (Some(mut a), Some(mut b)) = (iter.next(), iter.next()) else {
+        return out;
+    };
+    for (at, c) in iter.enumerate() {
+        if at % 2 == 0 {
+            out.extend_from_slice(&[a, b, c]);
+        } else {
+            out.extend_from_slice(&[b, a, c]);
+        }
+        a = b;
+        b = c;
+    }
+    out
+}
+
+fn fan_triangles(mut iter: impl ExactSizeIterator<Item = u32>) -> Vec<u32> {
+    let len = iter.len();
+    if len < 3 {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity((len - 2) * 3);
+    let (Some(first), Some(mut prev)) = (iter.next(), iter.next()) else {
+        return out;
+    };
+    for next in iter {
+        out.extend_from_slice(&[first, prev, next]);
+        prev = next;
+    }
+    out
 }
 
 fn build_vertices<'a, 's, F>(

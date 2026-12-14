@@ -15,6 +15,7 @@ use ddon_client::shader::Effect;
 use ddon_client::{ClientBuild, Layout};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 /// The client's files as an enricher reads them: by their path in the client folder.
 pub type ClientEnricher = Enricher<ClientReader>;
@@ -84,7 +85,10 @@ pub fn export_viewed(
 /// [`ddon_client::enrich::Named`] values.
 #[must_use]
 pub fn json_schemas() -> BTreeMap<&'static str, Value> {
-    plain::json_schemas::<ClientEnricher>()
+    static SCHEMAS: OnceLock<BTreeMap<&'static str, Value>> = OnceLock::new();
+    SCHEMAS
+        .get_or_init(plain::json_schemas::<ClientEnricher>)
+        .clone()
 }
 
 /// A plain document's export as an enriched one's, which named nothing.

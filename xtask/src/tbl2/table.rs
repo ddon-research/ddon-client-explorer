@@ -7,6 +7,7 @@ use super::interpret::{Interpreter, Kind, Read, Refusal};
 use super::source::{Body, Source};
 use super::{Container, Layout, Row, layout, returned};
 use regex::Regex;
+use std::sync::OnceLock;
 
 /// The patterns of an `rTable` load's own statements.
 #[derive(Debug)]
@@ -22,6 +23,11 @@ struct Shapes {
 }
 
 impl Shapes {
+    fn get() -> Result<&'static Self, regex::Error> {
+        static SHAPES: OnceLock<Result<Shapes, regex::Error>> = OnceLock::new();
+        SHAPES.get_or_init(Self::new).as_ref().map_err(Clone::clone)
+    }
+
     fn new() -> Result<Self, regex::Error> {
         Ok(Self {
             word: Regex::new(r"^u32 (\w+) = \w+\.read(U32|U16)\(\);$")?,
@@ -51,12 +57,12 @@ pub(crate) fn rows(
     interpreter: &Interpreter<'_>,
     read_elsewhere: &[(&str, &str)],
 ) -> Result<Vec<Row>, regex::Error> {
-    let shapes = Shapes::new()?;
+    let shapes = Shapes::get()?;
     let source = interpreter.source;
     Ok(source
         .subclasses("rTable")
         .map(|class| {
-            let mut row = row(interpreter, &shapes, class);
+            let mut row = row(interpreter, shapes, class);
             if let Some((_, module)) = read_elsewhere.iter().find(|(name, _)| *name == class) {
                 row.outcome = Err(format!("read by `ddon_client::{module}`"));
             }

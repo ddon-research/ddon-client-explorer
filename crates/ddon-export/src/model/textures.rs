@@ -10,10 +10,55 @@ use super::Source;
 use super::sidecar::{MaterialMap, TextureMap, TextureOrigin};
 use crate::gltf_builder::Builder;
 use crate::texture::{GpuTexture, Pixels, encode_png, gpu_texture};
+use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::texture::Texture;
 use gltf::json::{Image, Index};
-use std::collections::{BTreeMap, BTreeSet};
+use sha2::{Digest as _, Sha256};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::{Arc, PoisonError, RwLock};
+
+type CachedPngs = HashMap<([u8; 32], Layout), Result<Arc<Vec<u8>>, String>>;
+
+/// Thread-safe cache of decoded and PNG-encoded `.tex` images shared across multiple model
+/// exports (such as a stage export).
+#[derive(Clone, Default)]
+pub struct TextureCache {
+    pngs: Arc<RwLock<CachedPngs>>,
+}
+
+impl TextureCache {
+    /// An empty shared texture cache.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn get_or_encode_png(
+        &self,
+        bytes: &[u8],
+        layout: Layout,
+        encode: impl FnOnce() -> Result<Vec<u8>, String>,
+    ) -> Result<Vec<u8>, String> {
+        let key: ([u8; 32], Layout) = (Sha256::digest(bytes).into(), layout);
+        {
+            let guard = self.pngs.read().unwrap_or_else(PoisonError::into_inner);
+            if let Some(hit) = guard.get(&key) {
+                return hit
+                    .as_ref()
+                    .map(|arc| (**arc).clone())
+                    .map_err(Clone::clone);
+            }
+        }
+        let encoded = encode().map(Arc::new);
+        let mut guard = self.pngs.write().unwrap_or_else(PoisonError::into_inner);
+        let entry = guard.entry(key).or_insert(encoded);
+        entry
+            .as_ref()
+            .map(|arc| (**arc).clone())
+            .map_err(Clone::clone)
+    }
+}
 
 /// How [`Images`] emits converted textures: PNG files for glTF export, or direct GPU
 /// textures for in-memory rendering.
@@ -40,18 +85,20 @@ pub(super) struct Images {
     textures: BTreeMap<String, Index<gltf::json::Texture>>,
     /// Each image made from others, by what it was made of: its file.
     made: BTreeMap<String, String>,
+    /// Optional cross-model PNG cache.
+    cache: Option<TextureCache>,
 }
 
 impl Images {
-    pub(super) fn new(name: &str) -> Self {
-        Self::with_mode(name, TextureMode::Png)
+    pub(super) fn new_cached(name: &str, cache: Option<TextureCache>) -> Self {
+        Self::with_mode(name, TextureMode::Png, cache)
     }
 
     pub(super) fn new_gpu(name: &str, max_side: Option<u32>) -> Self {
-        Self::with_mode(name, TextureMode::Gpu { max_side })
+        Self::with_mode(name, TextureMode::Gpu { max_side }, None)
     }
 
-    fn with_mode(name: &str, mode: TextureMode) -> Self {
+    fn with_mode(name: &str, mode: TextureMode, cache: Option<TextureCache>) -> Self {
         Self {
             name: name.to_owned(),
             mode,
@@ -60,6 +107,7 @@ impl Images {
             gpu_files: BTreeMap::new(),
             textures: BTreeMap::new(),
             made: BTreeMap::new(),
+            cache,
         }
     }
 
@@ -146,7 +194,13 @@ impl Images {
         let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
         let file = lookup.bytes.and_then(|bytes| match self.mode {
             TextureMode::Png => {
-                let png = encode_png(&rgba_of(&bytes, source)?)?;
+                let png = if let Some(cache) = &self.cache {
+                    cache.get_or_encode_png(&bytes, source.layout, || {
+                        encode_png(&rgba_of(&bytes, source)?)
+                    })?
+                } else {
+                    encode_png(&rgba_of(&bytes, source)?)?
+                };
                 Ok(self.add(stem, png))
             }
             TextureMode::Gpu { max_side } => {

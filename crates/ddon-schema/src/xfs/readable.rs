@@ -116,18 +116,25 @@ pub fn readability(graph: &Xfs) -> Readability {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Plan {
     /// Each type's class name, by its index.
+    #[cfg(feature = "document")]
     pub(crate) classes: Vec<String>,
     /// Each type's property keys, by its index.
+    #[cfg(feature = "document")]
     pub(crate) keys: Vec<Vec<String>>,
     /// The ids follow the write order and `max_object_id` is the number of objects.
+    #[cfg(feature = "document")]
     pub(crate) implicit: bool,
     /// The ids references name.
+    #[cfg(feature = "document")]
     pub(crate) referenced: BTreeSet<u16>,
 }
 
 impl Plan {
     pub(crate) fn of(graph: &Xfs) -> Result<Self, Refusal> {
+        #[cfg(feature = "document")]
         let (classes, keys) = names(&graph.objects)?;
+        #[cfg(not(feature = "document"))]
+        let _ = names(&graph.objects)?;
         let mut order = Vec::new();
         let mut targets = BTreeMap::new();
         let mut references = Vec::new();
@@ -167,20 +174,28 @@ impl Plan {
                 Some(_) => {}
             }
         }
+        #[cfg(feature = "document")]
         let in_order = order
             .iter()
             .enumerate()
             .all(|(place, id)| usize::from(*id) == place);
+        #[cfg(not(feature = "document"))]
+        let _ = (&order, graph.max_object_id);
         Ok(Self {
+            #[cfg(feature = "document")]
             classes,
+            #[cfg(feature = "document")]
             keys,
+            #[cfg(feature = "document")]
             implicit: in_order && u32::try_from(order.len()).ok() == Some(graph.max_object_id),
+            #[cfg(feature = "document")]
             referenced: references.into_iter().map(|(id, _)| id).collect(),
         })
     }
 
     /// Whether an object's id is written: every id where they do not follow the write order,
     /// and a reference's target's.
+    #[cfg(feature = "document")]
     pub(crate) fn shown(&self, id: u16) -> bool {
         !self.implicit || self.referenced.contains(&id)
     }

@@ -12,6 +12,7 @@ pub(crate) use framed::{Compared, Framed};
 use super::source::Source;
 use regex::Regex;
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 /// What one read takes from the stream: the schema's field kinds.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -157,6 +158,11 @@ pub(crate) struct Shapes {
 }
 
 impl Shapes {
+    pub(crate) fn get() -> Result<&'static Self, regex::Error> {
+        static SHAPES: OnceLock<Result<Shapes, regex::Error>> = OnceLock::new();
+        SHAPES.get_or_init(Self::new).as_ref().map_err(Clone::clone)
+    }
+
     pub(crate) fn new() -> Result<Self, regex::Error> {
         Ok(Self {
             read_data: Regex::new(r"^nDDOIO::readData\((\w+), (.+)\);$")?,

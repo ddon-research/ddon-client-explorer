@@ -69,11 +69,12 @@ pub(crate) fn resolver<'a>(files: &ClientFiles<'a>, archive: Option<&'a str>) ->
 }
 
 /// `part` as a glTF document named `name`, and its dependency tree marked with what the
-/// export found.
+/// export found, optionally sharing decoded/PNG textures via `cache`.
 pub(crate) fn export(
     files: &ClientFiles<'_>,
     part: &ClientModel<'_>,
     name: &str,
+    cache: Option<&ddon_export::model::TextureCache>,
 ) -> Result<(Exported, Option<Node>), Failure> {
     let resolver = resolver(files, Some(part.archive));
     let lookups = Lookups {
@@ -109,14 +110,25 @@ pub(crate) fn export(
         edit: edit.as_ref(),
         set: part.set,
     };
-    let exported = resolved::export(
-        &lookups,
-        part.model,
-        &applied,
-        Container::Gltf,
-        name,
-        Dependencies::Tree,
-    );
+    let exported = match cache {
+        Some(cache) => resolved::export_cached(
+            &lookups,
+            part.model,
+            &applied,
+            Container::Gltf,
+            name,
+            Dependencies::Tree,
+            cache,
+        ),
+        None => resolved::export(
+            &lookups,
+            part.model,
+            &applied,
+            Container::Gltf,
+            name,
+            Dependencies::Tree,
+        ),
+    };
     let mut exported =
         exported.map_err(|error| Failure::Refused(format!("{name}: {}", error.0)))?;
     let mut tree = exported.sidecar.dependencies.take();

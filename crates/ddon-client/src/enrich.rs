@@ -404,16 +404,13 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         {
             self.name_stage_file(stage, &mut enrichment);
         }
-        if rules.is_empty() && !has_cross && !has_derived {
+        if rules.is_none() && !has_cross && !has_derived {
             return enrichment;
         }
         let walked = walk::walk(data, root);
         for leaf in &walked.leaves {
             let Some(holder) = leaf.holder else { continue };
-            let Some(rule) = rules
-                .iter()
-                .find(|rule| (rule.record, rule.field) == (holder.record, holder.field))
-            else {
+            let Some(rule) = rules.and_then(|map| map.get(holder.record, holder.field)) else {
                 continue;
             };
             // A `cResPath` of 0 names no resource; 0 in `is_use_job` means any job, and 0 in

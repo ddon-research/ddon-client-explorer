@@ -536,7 +536,7 @@ pub fn export_viewed<E: Enrich>(
     };
     let document = match enrichment {
         Some((Placement::Inline, names, file)) if !names.is_empty() || !file.is_empty() => {
-            let values: inline::Node = serde_json::from_slice(&serde_json::to_vec(&document)?)?;
+            let values = inline::to_node(&document)?;
             let file: Vec<(String, serde_json::Value)> =
                 file.iter().flat_map(FileValue::fields).collect();
             written(&inline::readable(values, &file, &names)?, form)?

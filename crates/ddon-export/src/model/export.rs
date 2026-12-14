@@ -25,7 +25,7 @@ use super::sidecar::{
     Extent, FORMAT, Gap, Hidden, MaterialMap, PrimitiveMap, Quantisation, Sidecar, StoredBytes,
     digest,
 };
-use super::textures::{self, Images};
+use super::textures::{self, Images, TextureCache};
 use super::{
     Container, ExportError, ExportOptions, Exported, MaterialStatus, Source, ViewerExported,
 };
@@ -138,8 +138,23 @@ pub(super) fn export_with_options(
     container: Container,
     name: &str,
 ) -> Result<Exported, ExportError> {
-    let (written, images, named, sidecar) =
-        build_export(source, options, container, name, Images::new(name))?;
+    export_with_options_and_cache(source, options, container, name, None)
+}
+
+pub(super) fn export_with_options_and_cache(
+    source: &Source<'_>,
+    options: &ExportOptions<'_, '_>,
+    container: Container,
+    name: &str,
+    cache: Option<TextureCache>,
+) -> Result<Exported, ExportError> {
+    let (written, images, named, sidecar) = build_export(
+        source,
+        options,
+        container,
+        name,
+        Images::new_cached(name, cache),
+    )?;
     Ok(Exported {
         document: written.document,
         buffer: written.buffer,

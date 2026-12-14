@@ -8,6 +8,7 @@
 
 use super::materials::Applied;
 use super::sidecar::{Sidecar, TextureOrigin};
+use super::textures::TextureCache;
 use super::{Container, ExportError, Exported, Source, ViewerExported};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -147,6 +148,37 @@ pub fn export(
     export_with_options(lookups, model, &options, container, name, dependencies)
 }
 
+/// As [`export`], sharing decoded and PNG-encoded textures across calls via `cache`.
+///
+/// # Errors
+///
+/// Why the model could not be exported at all.
+pub fn export_cached(
+    lookups: &Lookups<'_>,
+    model: &Model,
+    applied: &Applied<'_, '_>,
+    container: Container,
+    name: &str,
+    dependencies: Dependencies,
+    cache: &TextureCache,
+) -> Result<Exported, ExportError> {
+    let options = super::ExportOptions {
+        colors: applied.colors,
+        edit: applied.edit,
+        set: applied.set,
+        status: super::MaterialStatus::MaterialOwn,
+    };
+    export_with_options_and_cache(
+        lookups,
+        model,
+        &options,
+        container,
+        name,
+        dependencies,
+        Some(cache.clone()),
+    )
+}
+
 /// As [`export`], with runtime [`super::ExportOptions`] (including `MaterialStatus`).
 pub fn export_with_options(
     lookups: &Lookups<'_>,
@@ -155,6 +187,18 @@ pub fn export_with_options(
     container: Container,
     name: &str,
     dependencies: Dependencies,
+) -> Result<Exported, ExportError> {
+    export_with_options_and_cache(lookups, model, options, container, name, dependencies, None)
+}
+
+fn export_with_options_and_cache(
+    lookups: &Lookups<'_>,
+    model: &Model,
+    options: &super::ExportOptions<'_, '_>,
+    container: Container,
+    name: &str,
+    dependencies: Dependencies,
+    cache: Option<TextureCache>,
 ) -> Result<Exported, ExportError> {
     let references = lookups.references();
     let materials = lookups.materials(&references);
@@ -166,7 +210,8 @@ pub fn export_with_options(
         materials: materials.as_ref(),
         texture: &texture,
     };
-    let mut exported = super::export::export_with_options(&source, options, container, name)?;
+    let mut exported =
+        super::export::export_with_options_and_cache(&source, options, container, name, cache)?;
     if dependencies == Dependencies::Tree {
         exported.sidecar.dependencies = lookups.tree(&exported.sidecar);
     }

@@ -231,19 +231,7 @@ impl ProgramWriter<'_> {
             &mut out_pool,
             wrap,
         )?;
-        let mut globals = Vec::new();
-        let mut bodies = String::new();
-        let mut unresolved = Vec::new();
-        for (_, source) in &order {
-            for global in &source.globals {
-                if !globals.contains(global) {
-                    globals.push(global.clone());
-                }
-            }
-            bodies.push_str(&source.text);
-            bodies.push('\n');
-            unresolved.extend(source.unresolved.iter().cloned());
-        }
+        let (globals, mut bodies, unresolved) = collect_order_body(&order);
         if wrap.is_wrapped()
             && let Some(Ok(body)) = self.bodies.get(&entry)
         {
@@ -274,7 +262,33 @@ impl ProgramWriter<'_> {
             unresolved,
         })
     }
+}
 
+fn collect_order_body(order: &[(usize, FunctionSource)]) -> (Vec<Global>, String, Vec<String>) {
+    let mut globals = Vec::new();
+    let mut seen_globals = BTreeSet::new();
+    let mut bodies = String::new();
+    let mut unresolved = Vec::new();
+    for (_, source) in order {
+        for global in &source.globals {
+            let key = (
+                global.owner,
+                global.object,
+                global.offset,
+                &global.declaration,
+            );
+            if seen_globals.insert(key) {
+                globals.push(global.clone());
+            }
+        }
+        bodies.push_str(&source.text);
+        bodies.push('\n');
+        unresolved.extend(source.unresolved.iter().cloned());
+    }
+    (globals, bodies, unresolved)
+}
+
+impl ProgramWriter<'_> {
     /// Pre-renders structures directly used as `entry` input or output parameters so they
     /// share semantic pools with bare entry parameters without colliding.
     fn render_entry_structs(

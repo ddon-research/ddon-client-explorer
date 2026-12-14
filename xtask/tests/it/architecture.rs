@@ -7,8 +7,10 @@
 )]
 
 use rstest::rstest;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 use xtask::architecture::{
     ALLOWED_EDGES, FS_CRATE, FS_LIBRARY, HEAVY, LAYERS, Layer, NO_PATH_API, PURE_SOURCES, Package,
     TABLE_DIR, Tables, Violation, allowed_edges, crates_of, file_system_source, heavy, layers,
@@ -22,23 +24,29 @@ fn root() -> PathBuf {
         .to_path_buf()
 }
 
-fn tables() -> Tables {
-    let read = |name: &str| {
-        std::fs::read_to_string(root().join(TABLE_DIR).join(name)).expect("the table reads")
-    };
-    Tables::parse(&read("crates.tsv"), &read("externals.tsv")).expect("the tables parse")
+fn tables() -> &'static Tables {
+    static TABLES: OnceLock<Tables> = OnceLock::new();
+    TABLES.get_or_init(|| {
+        let read = |name: &str| {
+            std::fs::read_to_string(root().join(TABLE_DIR).join(name)).expect("the table reads")
+        };
+        Tables::parse(&read("crates.tsv"), &read("externals.tsv")).expect("the tables parse")
+    })
 }
 
 /// The workspace's crates, from `cargo metadata`.
-fn workspace() -> Vec<Package> {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let output = Command::new(cargo)
-        .args(["metadata", "--format-version", "1", "--no-deps", "--locked"])
-        .current_dir(root())
-        .output()
-        .expect("cargo metadata runs");
-    assert!(output.status.success(), "cargo metadata: {output:?}");
-    packages(&String::from_utf8(output.stdout).expect("UTF-8")).expect("the metadata parses")
+fn workspace() -> &'static [Package] {
+    static PACKAGES: OnceLock<Vec<Package>> = OnceLock::new();
+    PACKAGES.get_or_init(|| {
+        let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+        let output = Command::new(cargo)
+            .args(["metadata", "--format-version", "1", "--no-deps", "--locked"])
+            .current_dir(root())
+            .output()
+            .expect("cargo metadata runs");
+        assert!(output.status.success(), "cargo metadata: {output:?}");
+        packages(&String::from_utf8(output.stdout).expect("UTF-8")).expect("the metadata parses")
+    })
 }
 
 fn assert_none(violations: &[Violation]) {
@@ -48,36 +56,31 @@ fn assert_none(violations: &[Violation]) {
 
 #[test]
 fn each_crate_depends_only_on_the_workspace_crates_its_row_allows() {
-    assert_none(&allowed_edges(&tables(), &workspace()));
+    assert_none(&allowed_edges(tables(), workspace()));
 }
 
 #[test]
 fn a_crate_depends_only_on_the_layers_its_layer_may_use() {
-    assert_none(&layers(&tables(), &workspace()));
+    assert_none(&layers(tables(), workspace()));
 }
 
 #[test]
 fn a_heavy_third_party_crate_stays_in_the_crates_its_row_names() {
-    assert_none(&heavy(&tables(), &workspace()));
+    assert_none(&heavy(tables(), workspace()));
 }
 
 #[test]
 fn a_pure_crate_touches_no_file_system_environment_process_or_network() {
     let tables = tables();
-    let pure = crates_of(&tables, Layer::Pure);
+    let pure = crates_of(tables, Layer::Pure);
     assert!(!pure.is_empty(), "crates.tsv names no pure crate");
     let mut violations = Vec::new();
     for package in workspace()
         .iter()
         .filter(|package| pure.contains(&package.name.as_str()))
     {
-        for entry in walkdir::WalkDir::new(package.dir.join("src")) {
-            let entry = entry.expect("the source folder walks");
-            if entry.path().extension().is_some_and(|ext| ext == "rs") {
-                let text = std::fs::read_to_string(entry.path()).expect("the source reads");
-                let file = entry.path().display().to_string();
-                violations.extend(pure_source(&file, &text).expect("the source parses"));
-            }
+        for (file, text) in sources(package) {
+            violations.extend(pure_source(file, text).expect("the source parses"));
         }
     }
     assert_none(&violations);
@@ -272,8 +275,8 @@ fn the_window_depends_on_the_library_and_never_on_the_command_line(
     let tables = tables();
     let workspace = gui_on_cli();
     let found = [
-        allowed_edges(&tables, &workspace),
-        layers(&tables, &workspace),
+        allowed_edges(tables, &workspace),
+        layers(tables, &workspace),
     ]
     .concat();
     assert!(
@@ -288,7 +291,7 @@ fn the_window_depends_on_the_library_and_never_on_the_command_line(
 #[case::the_api_on_the_schema("ddon-schema-api", "ddon-schema")]
 #[case::the_api_on_the_client("ddon-schema-api", "ddon-client")]
 fn the_schema_api_depends_on_no_impl_crate(#[case] from: &str, #[case] to: &str) {
-    let found = allowed_edges(&tables(), &schema_planted(from, to));
+    let found = allowed_edges(tables(), &schema_planted(from, to));
     assert!(
         found.iter().any(|violation| violation.rule == ALLOWED_EDGES
             && violation.what.contains(&format!("{from} -> {to}"))),
@@ -302,7 +305,7 @@ fn the_schema_api_depends_on_no_impl_crate(#[case] from: &str, #[case] to: &str)
 #[case::the_api("ddon-schema-api", false)]
 fn only_the_schema_api_depends_on_the_derives(#[case] from: &str, #[case] refused: bool) {
     let tables = tables();
-    let found = allowed_edges(&tables, &schema_planted(from, "ddon-schema-derive"));
+    let found = allowed_edges(tables, &schema_planted(from, "ddon-schema-derive"));
     let edge = format!("{from} -> ddon-schema-derive");
     assert_eq!(
         found
@@ -329,7 +332,7 @@ fn the_schema_touches_no_file_system_environment_or_process(
     #[case] path: &str,
 ) {
     let tables = tables();
-    let pure = crates_of(&tables, Layer::Pure);
+    let pure = crates_of(tables, Layer::Pure);
     assert!(pure.contains(&"ddon-schema") && pure.contains(&"ddon-schema-api"));
     let found = pure_source("crates/ddon-schema/src/lib.rs", source).expect("the source parses");
     assert!(
@@ -349,22 +352,35 @@ const PATHLESS: [&str; 4] = [
 ];
 
 /// Each `.rs` file under `package`'s `src`, with its text.
-fn sources(package: &Package) -> Vec<(String, String)> {
-    walkdir::WalkDir::new(package.dir.join("src"))
-        .into_iter()
-        .map(|entry| entry.expect("the source folder walks"))
-        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
-        .map(|entry| {
-            let text = std::fs::read_to_string(entry.path()).expect("the source reads");
-            (entry.path().display().to_string(), text)
-        })
-        .collect()
+fn sources(package: &Package) -> &'static [(String, String)] {
+    static CACHE: OnceLock<BTreeMap<String, Vec<(String, String)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| {
+        let mut map = BTreeMap::new();
+        for pkg in workspace() {
+            let src = pkg.dir.join("src");
+            if !src.is_dir() {
+                continue;
+            }
+            let files: Vec<(String, String)> = walkdir::WalkDir::new(src)
+                .into_iter()
+                .map(|entry| entry.expect("the source folder walks"))
+                .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
+                .map(|entry| {
+                    let text = std::fs::read_to_string(entry.path()).expect("the source reads");
+                    (entry.path().display().to_string(), text)
+                })
+                .collect();
+            map.insert(pkg.name.clone(), files);
+        }
+        map
+    });
+    cache.get(&package.name).map_or(&[], Vec::as_slice)
 }
 
 #[test]
 fn a_pure_crate_s_public_api_names_no_path_or_path_buf() {
     let tables = tables();
-    let pure = crates_of(&tables, Layer::Pure);
+    let pure = crates_of(tables, Layer::Pure);
     let mut violations = Vec::new();
     for package in workspace()
         .iter()
@@ -376,7 +392,7 @@ fn a_pure_crate_s_public_api_names_no_path_or_path_buf() {
             package.name
         );
         for (file, text) in sources(package) {
-            violations.extend(path_api(&file, &text).expect("the source parses"));
+            violations.extend(path_api(file, text).expect("the source parses"));
         }
     }
     assert_none(&violations);
@@ -385,8 +401,8 @@ fn a_pure_crate_s_public_api_names_no_path_or_path_buf() {
 #[test]
 fn only_ddon_client_fs_among_the_library_crates_touches_the_file_system() {
     let tables = tables();
-    let mut library = crates_of(&tables, Layer::Pure);
-    library.extend(crates_of(&tables, Layer::Adapter));
+    let mut library = crates_of(tables, Layer::Pure);
+    library.extend(crates_of(tables, Layer::Adapter));
     assert!(library.contains(&FS_CRATE));
     let mut violations = Vec::new();
     for package in workspace()
@@ -394,9 +410,8 @@ fn only_ddon_client_fs_among_the_library_crates_touches_the_file_system() {
         .filter(|package| library.contains(&package.name.as_str()))
     {
         for (file, text) in sources(package) {
-            violations.extend(
-                file_system_source(&package.name, &file, &text).expect("the source parses"),
-            );
+            violations
+                .extend(file_system_source(&package.name, file, text).expect("the source parses"));
         }
     }
     assert_none(&violations);
@@ -510,7 +525,7 @@ fn ports_planted(from: &str, to: &str) -> Vec<Package> {
 #[case::the_client("ddon-client", true)]
 #[case::the_folder("ddon-client-fs", true)]
 fn the_client_api_depends_only_on_the_schema_api(#[case] to: &str, #[case] refused: bool) {
-    let found = allowed_edges(&tables(), &ports_planted("ddon-client-api", to));
+    let found = allowed_edges(tables(), &ports_planted("ddon-client-api", to));
     let edge = format!("ddon-client-api -> {to}");
     assert_eq!(
         found
@@ -530,7 +545,7 @@ fn the_export_reads_the_client_through_its_ports_never_the_folder(
     #[case] to: &str,
     #[case] refused: bool,
 ) {
-    let found = allowed_edges(&tables(), &ports_planted("ddon-export", to));
+    let found = allowed_edges(tables(), &ports_planted("ddon-export", to));
     let edge = format!("ddon-export -> {to}");
     assert_eq!(
         found
@@ -549,7 +564,7 @@ fn the_export_touches_no_file_system_environment_or_process(
     #[case] source: &str,
     #[case] path: &str,
 ) {
-    assert!(crates_of(&tables(), Layer::Pure).contains(&"ddon-export"));
+    assert!(crates_of(tables(), Layer::Pure).contains(&"ddon-export"));
     let found = pure_source("crates/ddon-export/src/lib.rs", source).expect("the source parses");
     assert!(
         found.iter().any(|violation| violation.rule == PURE_SOURCES

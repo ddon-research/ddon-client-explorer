@@ -46,6 +46,7 @@ pub use sidecar::{
     ColorMap, ElementMap, FORMAT, Gap, Hidden, Kept, MaterialMap, PrimitiveMap, Quantisation,
     Replaced, Sidecar, StoredBytes, TextureLookup, TextureMap, TextureOrigin,
 };
+pub use textures::TextureCache;
 
 use crate::sink::{File, Part, Sink};
 use ddon_client::Layout;

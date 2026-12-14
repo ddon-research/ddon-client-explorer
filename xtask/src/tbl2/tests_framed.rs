@@ -84,10 +84,10 @@ fn framed_rows(load: &str) -> Vec<super::framed::FramedRow> {
     let mut source = Source::new().expect("patterns");
     source.add("DD_ONLINE/prog/rThing.h", HEADER);
     source.add("DD_ONLINE/prog/rThing.cpp", &methods(load));
-    let shapes = Shapes::new().expect("patterns");
+    let shapes = Shapes::get().expect("patterns");
     let interpreter = Interpreter {
         source: &source,
-        shapes: &shapes,
+        shapes,
     };
     rows(&source, &interpreter)
 }
@@ -230,10 +230,10 @@ fn a_class_a_module_of_its_own_reads_is_left_to_it() {
     );
     let methods = methods(NESTED).replace("rThing", "rStageInfo");
     source.add("DD_ONLINE/prog/rStageInfo.cpp", &methods);
-    let shapes = Shapes::new().expect("patterns");
+    let shapes = Shapes::get().expect("patterns");
     let interpreter = Interpreter {
         source: &source,
-        shapes: &shapes,
+        shapes,
     };
     let rows = rows(&source, &interpreter);
     let reason = "read by `ddon_client::stage_info`";
@@ -299,10 +299,10 @@ fn a_list_s_alias_is_the_reading_class_s_own() {
     let mut source = Source::new().expect("patterns");
     source.add("DD_ONLINE/prog/rThing.h", ALIASED);
     source.add("DD_ONLINE/prog/rThing.cpp", ALIASED_METHODS);
-    let shapes = Shapes::new().expect("patterns");
+    let shapes = Shapes::get().expect("patterns");
     let interpreter = Interpreter {
         source: &source,
-        shapes: &shapes,
+        shapes,
     };
     let rows = rows(&source, &interpreter);
     let framed = rows[0].outcome.as_ref().expect("reads");
@@ -407,10 +407,10 @@ fn a_load_reads_parts_resources_and_names(
     source.add("DD_ONLINE/prog/rThing.h", SHAPED);
     source.add("DD_ONLINE/prog/cPart.cpp", PART_LOAD);
     source.add("DD_ONLINE/prog/rThing.cpp", &methods(load));
-    let shapes = Shapes::new().expect("patterns");
+    let shapes = Shapes::get().expect("patterns");
     let interpreter = Interpreter {
         source: &source,
-        shapes: &shapes,
+        shapes,
     };
     let rows = rows(&source, &interpreter);
     let framed = rows[0].outcome.as_ref().expect("reads");
@@ -432,10 +432,10 @@ fn counted_values_into_a_member_that_is_no_array_are_refused() {
         "    nDDOIO::readDataArray(r, mprNext, 4u);",
     );
     source.add("DD_ONLINE/prog/rThing.cpp", &methods(&load));
-    let shapes = Shapes::new().expect("patterns");
+    let shapes = Shapes::get().expect("patterns");
     let interpreter = Interpreter {
         source: &source,
-        shapes: &shapes,
+        shapes,
     };
     let rows = rows(&source, &interpreter);
     let reason = "readDataArray of `mprNext`, not an array of values";

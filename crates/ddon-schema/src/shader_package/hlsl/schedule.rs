@@ -46,26 +46,24 @@ impl BlockItem {
                 }
             }
             let dst_mask = if has_dst {
-                params[0].mask()
+                mask_bits(params[0])
             } else {
-                vec![0, 1, 2, 3]
+                0b1111
             };
             let srcs = if has_dst { &params[1..] } else { &params[..] };
             for (slot, param) in srcs.iter().enumerate() {
                 if param.relative.is_some() {
                     barrier = true;
                 }
-                let comps = read_components(inst, slot + usize::from(has_dst), *param, &dst_mask);
-                if literal_registers.contains(&param.register) {
-                    for comp in &comps {
-                        let key = (param.register.number, *comp);
-                        def_key = Some(def_key.map_or(key, |cur| cur.min(key)));
-                    }
-                } else if !is_readonly_register(param.register.kind) {
-                    for comp in comps {
-                        reads.insert((param.register, comp));
-                    }
-                }
+                let comps =
+                    read_components_mask(inst, slot + usize::from(has_dst), *param, dst_mask);
+                record_read_components(
+                    param.register,
+                    comps,
+                    literal_registers,
+                    &mut def_key,
+                    &mut reads,
+                );
             }
         }
 
@@ -179,6 +177,239 @@ pub(super) fn temps_dead_after(
     after_idx: usize,
     watched: &BTreeSet<(Register, usize)>,
 ) -> bool {
+    if watched.is_empty() {
+        return true;
+    }
+    if watched.len() <= 128 {
+        return temps_dead_after_bits(instructions, start, after_idx, watched);
+    }
+    temps_dead_after_set(instructions, start, after_idx, watched)
+}
+
+fn temps_dead_after_bits(
+    instructions: &[Instruction],
+    start: usize,
+    after_idx: usize,
+    watched: &BTreeSet<(Register, usize)>,
+) -> bool {
+    let mut keys = [(Register { kind: 0, number: 0 }, 0usize); 128];
+    let mut n = 0usize;
+    for &entry in watched {
+        keys[n] = entry;
+        n += 1;
+    }
+    let keys = &keys[..n];
+    let mut remaining: u128 = if n == 128 {
+        u128::MAX
+    } else {
+        (1u128 << n) - 1
+    };
+    let mut killed_in_scope: Vec<u128> = Vec::new();
+    let mut idx = after_idx;
+    while idx < instructions.len() {
+        if remaining == 0 {
+            return true;
+        }
+        let inst = &instructions[idx];
+        if inst.predicated
+            || matches!(
+                inst.opcode,
+                opcode::CALL | opcode::CALLNZ | opcode::LOOP | opcode::ENDLOOP
+            )
+        {
+            return false;
+        }
+        match inst.opcode {
+            opcode::IF | opcode::IFC | opcode::REP => {
+                killed_in_scope.push(0);
+                idx += 1;
+                continue;
+            }
+            opcode::ELSE => {
+                if let Some(top) = killed_in_scope.last_mut() {
+                    *top = 0;
+                    idx += 1;
+                } else {
+                    let Some(endif_idx) = matching_endif(instructions, idx + 1) else {
+                        return false;
+                    };
+                    idx = endif_idx + 1;
+                }
+                continue;
+            }
+            opcode::ENDIF => {
+                killed_in_scope.pop();
+                idx += 1;
+                continue;
+            }
+            opcode::ENDREP => {
+                if killed_in_scope.pop().is_some() {
+                    idx += 1;
+                    continue;
+                }
+                let Some(rep_idx) = matching_rep_before(instructions, start) else {
+                    return false;
+                };
+                if !prefix_overwrites_all_bits(&instructions[rep_idx + 1..start], keys, remaining) {
+                    return false;
+                }
+                idx += 1;
+                continue;
+            }
+            _ => {}
+        }
+        let active_killed = killed_in_scope.last().copied();
+        if step_liveness_bits(inst, keys, &mut remaining, active_killed) == StepOutcome::Read {
+            return false;
+        }
+        record_scope_kill_bits(inst, keys, killed_in_scope.last_mut());
+        idx += 1;
+    }
+    true
+}
+
+fn record_read_components(
+    register: Register,
+    comps: u8,
+    literal_registers: &BTreeSet<Register>,
+    def_key: &mut Option<(u32, usize)>,
+    reads: &mut BTreeSet<(Register, usize)>,
+) {
+    if literal_registers.contains(&register) {
+        for comp in 0..4usize {
+            if (comps & (1 << comp)) != 0 {
+                let key = (register.number, comp);
+                *def_key = Some(def_key.map_or(key, |cur| cur.min(key)));
+            }
+        }
+    } else if !is_readonly_register(register.kind) {
+        for comp in 0..4usize {
+            if (comps & (1 << comp)) != 0 {
+                reads.insert((register, comp));
+            }
+        }
+    }
+}
+
+fn record_scope_kill_bits(
+    inst: &Instruction,
+    keys: &[(Register, usize)],
+    killed: Option<&mut u128>,
+) {
+    let Some(killed) = killed else {
+        return;
+    };
+    let params = inst.params();
+    if !params.is_empty() && has_destination(inst) && params[0].relative.is_none() {
+        let dst = params[0].register;
+        let mask = mask_bits(params[0]);
+        for (bit, &(reg, comp)) in keys.iter().enumerate() {
+            if reg == dst && comp < 4 && (mask & (1 << comp)) != 0 {
+                *killed |= 1u128 << bit;
+            }
+        }
+    }
+}
+
+fn step_liveness_bits(
+    inst: &Instruction,
+    keys: &[(Register, usize)],
+    remaining: &mut u128,
+    scope_killed: Option<u128>,
+) -> StepOutcome {
+    let params = inst.params();
+    if params.is_empty() {
+        return StepOutcome::Ok;
+    }
+    let has_dst = has_destination(inst);
+    let srcs = if has_dst { &params[1..] } else { &params[..] };
+    let dst_mask = if has_dst {
+        mask_bits(params[0])
+    } else {
+        0b1111
+    };
+    let live_unmasked = *remaining & !scope_killed.unwrap_or(0);
+    for (slot, param) in srcs.iter().enumerate() {
+        let mut any_live = false;
+        for (bit, &(reg, _)) in keys.iter().enumerate() {
+            if (*remaining & (1u128 << bit)) != 0 && reg == param.register {
+                any_live = true;
+                break;
+            }
+        }
+        if !any_live {
+            continue;
+        }
+        let read_comps = read_components_mask(inst, slot + usize::from(has_dst), *param, dst_mask);
+        for (bit, &(reg, comp)) in keys.iter().enumerate() {
+            if (live_unmasked & (1u128 << bit)) != 0
+                && reg == param.register
+                && comp < 4
+                && (read_comps & (1 << comp)) != 0
+            {
+                return StepOutcome::Read;
+            }
+        }
+    }
+    if scope_killed.is_none() && has_dst && params[0].relative.is_none() {
+        let dst = params[0].register;
+        for (bit, &(reg, comp)) in keys.iter().enumerate() {
+            if reg == dst && comp < 4 && (dst_mask & (1 << comp)) != 0 {
+                *remaining &= !(1u128 << bit);
+            }
+        }
+    }
+    StepOutcome::Ok
+}
+
+fn prefix_overwrites_all_bits(
+    prefix: &[Instruction],
+    keys: &[(Register, usize)],
+    watched: u128,
+) -> bool {
+    let mut remaining = watched;
+    let mut depth = 0usize;
+    for inst in prefix {
+        if remaining == 0 {
+            return true;
+        }
+        if inst.predicated
+            || matches!(
+                inst.opcode,
+                opcode::CALL | opcode::CALLNZ | opcode::LOOP | opcode::ENDLOOP
+            )
+        {
+            return false;
+        }
+        match inst.opcode {
+            opcode::IF | opcode::IFC | opcode::REP => {
+                depth += 1;
+                continue;
+            }
+            opcode::ELSE => continue,
+            opcode::ENDIF | opcode::ENDREP => {
+                if depth == 0 {
+                    return false;
+                }
+                depth -= 1;
+                continue;
+            }
+            _ => {}
+        }
+        let scope = if depth == 0 { None } else { Some(0u128) };
+        if step_liveness_bits(inst, keys, &mut remaining, scope) == StepOutcome::Read {
+            return false;
+        }
+    }
+    remaining == 0
+}
+
+fn temps_dead_after_set(
+    instructions: &[Instruction],
+    start: usize,
+    after_idx: usize,
+    watched: &BTreeSet<(Register, usize)>,
+) -> bool {
     let mut remaining = watched.clone();
     let mut killed_in_scope: Vec<BTreeSet<(Register, usize)>> = Vec::new();
     let mut idx = after_idx;
@@ -262,25 +493,30 @@ fn step_liveness(
     let has_dst = has_destination(inst);
     let srcs = if has_dst { &params[1..] } else { &params[..] };
     let dst_mask = if has_dst {
-        params[0].mask()
+        mask_bits(params[0])
     } else {
-        vec![0, 1, 2, 3]
+        0b1111
     };
     for (slot, param) in srcs.iter().enumerate() {
         if !remaining.iter().any(|(reg, _)| *reg == param.register) {
             continue;
         }
-        let read_comps = read_components(inst, slot + usize::from(has_dst), *param, &dst_mask);
-        if read_comps.into_iter().any(|comp| {
-            let key = (param.register, comp);
-            remaining.contains(&key) && !scope_killed.is_some_and(|killed| killed.contains(&key))
+        let read_comps = read_components_mask(inst, slot + usize::from(has_dst), *param, dst_mask);
+        if (0..4usize).any(|comp| {
+            (read_comps & (1 << comp)) != 0 && {
+                let key = (param.register, comp);
+                remaining.contains(&key)
+                    && !scope_killed.is_some_and(|killed| killed.contains(&key))
+            }
         }) {
             return StepOutcome::Read;
         }
     }
     if scope_killed.is_none() && has_dst && params[0].relative.is_none() {
-        for comp in dst_mask {
-            remaining.remove(&(params[0].register, comp));
+        for comp in 0..4usize {
+            if (dst_mask & (1 << comp)) != 0 {
+                remaining.remove(&(params[0].register, comp));
+            }
         }
     }
     StepOutcome::Ok
@@ -371,31 +607,42 @@ fn prefix_overwrites_all(prefix: &[Instruction], watched: &BTreeSet<(Register, u
     remaining.is_empty()
 }
 
-/// Which components of source `param` at operand `slot` `inst` reads.
-pub(super) fn read_components(
-    inst: &Instruction,
-    slot: usize,
-    param: Param,
-    dst_mask: &[usize],
-) -> Vec<usize> {
+fn mask_bits(param: Param) -> u8 {
+    param
+        .mask()
+        .into_iter()
+        .fold(0u8, |bits, comp| bits | (1 << comp))
+}
+
+/// Which components of source `param` at operand `slot` `inst` reads, as a 4-bit mask.
+fn read_components_mask(inst: &Instruction, slot: usize, param: Param, dst_mask: u8) -> u8 {
     let swizzle = param.swizzle();
     match inst.opcode {
-        opcode::IF | opcode::REP | opcode::IFC | opcode::BREAKC => vec![swizzle[0]],
+        opcode::IF | opcode::REP | opcode::IFC | opcode::BREAKC => 1 << swizzle[0],
         opcode::RCP | opcode::RSQ | opcode::EXP | opcode::LOG | opcode::SINCOS | opcode::POW => {
-            vec![swizzle[3]]
+            1 << swizzle[3]
         }
-        opcode::DP3 | opcode::CRS | opcode::NRM => vec![swizzle[0], swizzle[1], swizzle[2]],
-        opcode::DP4 => vec![swizzle[0], swizzle[1], swizzle[2], swizzle[3]],
+        opcode::DP3 | opcode::CRS | opcode::NRM => {
+            (1 << swizzle[0]) | (1 << swizzle[1]) | (1 << swizzle[2])
+        }
+        opcode::DP4 | opcode::TEXLD | opcode::TEXLDL | opcode::TEXLDD | opcode::TEXKILL => {
+            (1 << swizzle[0]) | (1 << swizzle[1]) | (1 << swizzle[2]) | (1 << swizzle[3])
+        }
         opcode::DP2ADD => {
             if slot == 3 {
-                vec![swizzle[3]]
+                1 << swizzle[3]
             } else {
-                vec![swizzle[0], swizzle[1]]
+                (1 << swizzle[0]) | (1 << swizzle[1])
             }
         }
-        opcode::TEXLD | opcode::TEXLDL | opcode::TEXLDD | opcode::TEXKILL => {
-            vec![swizzle[0], swizzle[1], swizzle[2], swizzle[3]]
+        _ => {
+            let mut bits = 0u8;
+            for (comp, &swiz) in swizzle.iter().enumerate() {
+                if (dst_mask & (1 << comp)) != 0 {
+                    bits |= 1 << swiz;
+                }
+            }
+            bits
         }
-        _ => dst_mask.iter().map(|c| swizzle[*c]).collect(),
     }
 }

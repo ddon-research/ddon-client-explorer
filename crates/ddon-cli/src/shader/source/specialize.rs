@@ -169,8 +169,17 @@ pub(super) fn specialize_program(
         return (default_outcome, None);
     }
     let mut first_compiled: Option<(Outcome, String)> = None;
+    let scratch = if variants.is_empty() {
+        None
+    } else {
+        tempfile::tempdir().ok()
+    };
     for text in variants {
-        match fxc.compile_text(text, target, entry_name) {
+        let compiled = match &scratch {
+            Some(dir) => fxc.compile_text_in(dir.path(), text, target, entry_name),
+            None => fxc.compile_text(text, target, entry_name),
+        };
+        match compiled {
             Compiled::Bytes(compiled) => {
                 if let Some(pkg) = index {
                     let outcome = pkg.match_compiled(&compiled);

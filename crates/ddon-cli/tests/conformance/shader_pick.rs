@@ -4,61 +4,20 @@
 //! function states set as its material file sets them, walked through the same request; and
 //! every function's lists and technique's passes written back in place.
 
-use crate::shader::packages;
+use crate::shader::{PcShaderInputs as Inputs, pc_shader_inputs as inputs};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::material::StateKind;
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::ModelFile;
-use ddon_client::shader::{Effect, FUNCTION, Object, Pass, Shader, TECHNIQUE, object_id};
-use ddon_client::shader_package::Package;
+use ddon_client::shader::{Effect, FUNCTION, Object, Pass, TECHNIQUE, object_id};
 use ddon_client::shader_package::key::{RequestHead, States, request_words, shader_id};
-use ddon_client_fs::{ClientDirs, ClientFolder};
 use rstest::rstest;
-use std::path::PathBuf;
-use std::sync::OnceLock;
 
-/// The effect file's path under a client's native folder.
-const EFFECT: &str = "usershader/DDOShaderPackage.mfx";
 /// The makeup layer drawn over the face, under `rom`.
 const MAKEUP: &str = "character_edit_common/obj/mk/mk120000/model/mk120000";
 /// The technique the makeup's material class draws with.
 const MAKEUP_TECHNIQUE: &str = "TDDMaterialStdEstObj";
-
-/// The PC client's effect file and `root.spkg`, with its `rom`.
-struct Inputs {
-    rom: PathBuf,
-    effect: Effect,
-    package: Package,
-}
-
-static INPUTS: OnceLock<Option<Inputs>> = OnceLock::new();
-
-/// The inputs, read once, or `None` (reported `unavailable`) without the client folder.
-fn inputs() -> Option<&'static Inputs> {
-    INPUTS
-        .get_or_init(|| {
-            let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
-                eprintln!("conformance: shader pick unavailable (DDON_CLIENT_DIR names no folder)");
-                return None;
-            };
-            let native = rom.parent()?.to_path_buf();
-            let bytes = std::fs::read(native.join(EFFECT)).ok()?;
-            let shader = Shader::read(&bytes, Layout::Pc).expect("the effect file reads");
-            let effect = shader.effect().expect("version 33").clone();
-            let root = packages(&native.join("sa/DX9/root.arc"), Layout::Pc)
-                .into_iter()
-                .find(|file| file.name.contains("root"))
-                .expect("root.arc holds root.spkg");
-            let package = root.package.package().expect("version 36").clone();
-            Some(Inputs {
-                rom,
-                effect,
-                package,
-            })
-        })
-        .as_ref()
-}
 
 /// The technique named `name`, found by its handle's id.
 fn technique<'e>(effect: &'e Effect, name: &str) -> &'e Object {

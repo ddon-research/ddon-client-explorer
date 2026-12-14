@@ -12,7 +12,7 @@ use serde::ser::{
     self, SerializeMap, SerializeSeq, SerializeStruct, SerializeStructVariant, SerializeTuple,
     SerializeTupleStruct, SerializeTupleVariant,
 };
-use std::fmt;
+use std::fmt::{self, Write as _};
 use std::ops::Range;
 use text::{KeyText, StringText};
 
@@ -41,10 +41,12 @@ pub(crate) struct Walked {
 /// Every integer `value` holds, in the order it writes them, under the place `root`, plus any
 /// `rGUIMessage` `Package::messages` list bounds.
 pub(crate) fn walk<T: Serialize + ?Sized>(value: &T, root: &str) -> Walked {
-    let mut out = Out::default();
+    let mut out = Out {
+        path: String::from(root),
+        ..Out::default()
+    };
     let walk = Walk {
         out: &mut out,
-        path: root.to_owned(),
         holder: None,
         direct_field: None,
         element_index: None,
@@ -59,6 +61,7 @@ pub(crate) fn walk<T: Serialize + ?Sized>(value: &T, root: &str) -> Walked {
 
 #[derive(Default)]
 struct Out {
+    path: String,
     leaves: Vec<Leaf>,
     claimed: Vec<bool>,
     message_lists: Vec<(String, usize)>,
@@ -68,6 +71,21 @@ impl Out {
     fn push(&mut self, leaf: Leaf, claimed: bool) {
         self.leaves.push(leaf);
         self.claimed.push(claimed);
+    }
+
+    fn push_key(&mut self, key: &str) -> usize {
+        let saved = self.path.len();
+        if !self.path.is_empty() {
+            self.path.push('.');
+        }
+        self.path.push_str(key);
+        saved
+    }
+
+    fn push_index(&mut self, index: usize) -> usize {
+        let saved = self.path.len();
+        let _ = write!(self.path, "[{index}]");
+        saved
     }
 }
 
@@ -92,7 +110,6 @@ impl ser::Error for Refused {
 /// The walk at one place.
 struct Walk<'a> {
     out: &'a mut Out,
-    path: String,
     holder: Option<Holder>,
     direct_field: Option<Holder>,
     element_index: Option<u32>,
@@ -101,9 +118,10 @@ struct Walk<'a> {
 impl<'a> Walk<'a> {
     fn integer(self, value: i128) {
         let claimed = self.holder.is_some();
+        let path = self.out.path.clone();
         self.out.push(
             Leaf {
-                path: self.path,
+                path,
                 holder: self.holder,
                 element_index: self.element_index,
                 value,
@@ -112,19 +130,10 @@ impl<'a> Walk<'a> {
         );
     }
 
-    /// The place `key` under this one.
-    fn key(&self, key: &str) -> String {
-        if self.path.is_empty() {
-            key.to_owned()
-        } else {
-            format!("{}.{key}", self.path)
-        }
-    }
-
-    fn compound(self, path: String, record: &'static str, track_len: bool) -> Compound<'a> {
+    fn compound(self, saved: usize, record: &'static str, track_len: bool) -> Compound<'a> {
         Compound {
             out: self.out,
-            path,
+            saved,
             record,
             holder: self.holder,
             index: 0,
@@ -139,7 +148,7 @@ impl<'a> Walk<'a> {
 /// A sequence, a map or a struct being walked.
 struct Compound<'a> {
     out: &'a mut Out,
-    path: String,
+    saved: usize,
     /// The struct's type name, or a struct variant's name.
     record: &'static str,
     holder: Option<Holder>,
@@ -157,14 +166,12 @@ struct Compound<'a> {
 impl Compound<'_> {
     fn at(
         &mut self,
-        path: String,
         holder: Option<Holder>,
         direct_field: Option<Holder>,
         element_index: Option<u32>,
     ) -> Walk<'_> {
         Walk {
             out: self.out,
-            path,
             holder,
             direct_field,
             element_index,
@@ -173,10 +180,12 @@ impl Compound<'_> {
 
     fn element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), Refused> {
         let index = self.index;
-        let path = format!("{}[{index}]", self.path);
+        let saved = self.out.push_index(index);
         self.index += 1;
         let holder = self.holder;
-        value.serialize(self.at(path, holder, None, u32::try_from(index).ok()))
+        let result = value.serialize(self.at(holder, None, u32::try_from(index).ok()));
+        self.out.path.truncate(saved);
+        result
     }
 
     fn field<T: Serialize + ?Sized>(
@@ -185,13 +194,11 @@ impl Compound<'_> {
         value: &T,
     ) -> Result<(), Refused> {
         let record = self.record;
-        let path = if self.path.is_empty() {
-            key.to_owned()
-        } else {
-            format!("{}.{key}", self.path)
-        };
+        let saved = self.out.push_key(key);
         let holder = Some(Holder { record, field: key });
-        value.serialize(self.at(path, holder, holder, None))
+        let result = value.serialize(self.at(holder, holder, None));
+        self.out.path.truncate(saved);
+        result
     }
 }
 
@@ -276,34 +283,35 @@ impl<'a> ser::Serializer for Walk<'a> {
         variant: &'static str,
         value: &T,
     ) -> Result<(), Refused> {
-        let path = self.key(variant);
-        value.serialize(Walk {
+        let saved = self.out.push_key(variant);
+        let result = value.serialize(Walk {
             out: self.out,
-            path,
             holder: self.holder,
             direct_field: None,
             element_index: self.element_index,
-        })
+        });
+        self.out.path.truncate(saved);
+        result
     }
 
     fn serialize_seq(self, _: Option<usize>) -> Result<Compound<'a>, Refused> {
-        let path = self.path.clone();
+        let saved = self.out.path.len();
         let track_len = self.direct_field
             == Some(Holder {
                 record: "Package",
                 field: "messages",
             });
-        Ok(self.compound(path, "", track_len))
+        Ok(self.compound(saved, "", track_len))
     }
 
     fn serialize_tuple(self, _: usize) -> Result<Compound<'a>, Refused> {
-        let path = self.path.clone();
-        Ok(self.compound(path, "", false))
+        let saved = self.out.path.len();
+        Ok(self.compound(saved, "", false))
     }
 
     fn serialize_tuple_struct(self, _: &'static str, _: usize) -> Result<Compound<'a>, Refused> {
-        let path = self.path.clone();
-        Ok(self.compound(path, "", false))
+        let saved = self.out.path.len();
+        Ok(self.compound(saved, "", false))
     }
 
     fn serialize_tuple_variant(
@@ -313,18 +321,18 @@ impl<'a> ser::Serializer for Walk<'a> {
         variant: &'static str,
         _: usize,
     ) -> Result<Compound<'a>, Refused> {
-        let path = self.key(variant);
-        Ok(self.compound(path, "", false))
+        let saved = self.out.push_key(variant);
+        Ok(self.compound(saved, "", false))
     }
 
     fn serialize_map(self, _: Option<usize>) -> Result<Compound<'a>, Refused> {
-        let path = self.path.clone();
-        Ok(self.compound(path, "", false))
+        let saved = self.out.path.len();
+        Ok(self.compound(saved, "", false))
     }
 
     fn serialize_struct(self, name: &'static str, _: usize) -> Result<Compound<'a>, Refused> {
-        let path = self.path.clone();
-        Ok(self.compound(path, name, false))
+        let saved = self.out.path.len();
+        Ok(self.compound(saved, name, false))
     }
 
     fn serialize_struct_variant(
@@ -334,8 +342,8 @@ impl<'a> ser::Serializer for Walk<'a> {
         variant: &'static str,
         _: usize,
     ) -> Result<Compound<'a>, Refused> {
-        let path = self.key(variant);
-        Ok(self.compound(path, variant, false))
+        let saved = self.out.push_key(variant);
+        Ok(self.compound(saved, variant, false))
     }
 }
 
@@ -349,8 +357,11 @@ impl SerializeSeq for Compound<'_> {
 
     fn end(self) -> Result<(), Refused> {
         if self.track_len {
-            self.out.message_lists.push((self.path, self.index));
+            self.out
+                .message_lists
+                .push((self.out.path[..self.saved].to_owned(), self.index));
         }
+        self.out.path.truncate(self.saved);
         Ok(())
     }
 }
@@ -364,6 +375,7 @@ impl SerializeTuple for Compound<'_> {
     }
 
     fn end(self) -> Result<(), Refused> {
+        self.out.path.truncate(self.saved);
         Ok(())
     }
 }
@@ -377,6 +389,7 @@ impl SerializeTupleStruct for Compound<'_> {
     }
 
     fn end(self) -> Result<(), Refused> {
+        self.out.path.truncate(self.saved);
         Ok(())
     }
 }
@@ -390,6 +403,7 @@ impl SerializeTupleVariant for Compound<'_> {
     }
 
     fn end(self) -> Result<(), Refused> {
+        self.out.path.truncate(self.saved);
         Ok(())
     }
 }
@@ -414,15 +428,13 @@ impl SerializeMap for Compound<'_> {
         if is_xfs_meta_key(&key) {
             return Ok(());
         }
-        let path = if self.path.is_empty() {
-            key.clone()
-        } else {
-            format!("{}.{key}", self.path)
-        };
+        let saved = self.out.push_key(&key);
         if let Some(class) = &self.map_class {
             let holder = xfs_holder(class, &key);
             let start = self.out.leaves.len();
-            value.serialize(self.at(path, holder, holder, None))?;
+            let result = value.serialize(self.at(holder, holder, None));
+            self.out.path.truncate(saved);
+            result?;
             let end = self.out.leaves.len();
             for claimed in &mut self.out.claimed[start..end] {
                 *claimed = true;
@@ -430,7 +442,9 @@ impl SerializeMap for Compound<'_> {
             return Ok(());
         }
         let start = self.out.leaves.len();
-        value.serialize(self.at(path, None, None, None))?;
+        let result = value.serialize(self.at(None, None, None));
+        self.out.path.truncate(saved);
+        result?;
         let end = self.out.leaves.len();
         if start < end {
             self.unresolved.push((start..end, key));
@@ -439,6 +453,7 @@ impl SerializeMap for Compound<'_> {
     }
 
     fn end(self) -> Result<(), Refused> {
+        self.out.path.truncate(self.saved);
         if let Some(class) = self.map_class {
             for (range, key) in self.unresolved {
                 let holder = xfs_holder(&class, &key);

@@ -159,10 +159,10 @@ pub(crate) fn run(root: &Path, data: &Path, mode: Mode) -> Result<()> {
         "tbl2: {read} of {} classes read, {TABLE} {done}",
         rows.len()
     );
-    let shapes = Shapes::new()?;
+    let shapes = Shapes::get()?;
     let interpreter = Interpreter {
         source: &source,
-        shapes: &shapes,
+        shapes,
     };
     let framed_rows = framed::rows(&source, &interpreter);
     let text = framed::table(&framed_rows);
@@ -182,11 +182,8 @@ pub(crate) fn run(root: &Path, data: &Path, mode: Mode) -> Result<()> {
 
 /// Every table class's row, by class name.
 pub(crate) fn rows(source: &Source) -> Result<Vec<Row>> {
-    let shapes = Shapes::new()?;
-    let interpreter = Interpreter {
-        source,
-        shapes: &shapes,
-    };
+    let shapes = Shapes::get()?;
+    let interpreter = Interpreter { source, shapes };
     let mut rows: Vec<Row> = source
         .tables
         .iter()

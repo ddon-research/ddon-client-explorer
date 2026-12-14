@@ -96,11 +96,29 @@ impl Disassembler {
             Ok(dir) => dir,
             Err(error) => return Compiled::Failed(format!("scratch directory: {error}")),
         };
-        let source = scratch.path().join("shader.hlsl");
+        self.compile_text_in(scratch.path(), text, target, entry)
+    }
+
+    /// Compiles HLSL `text` using caller-provided `scratch` directory for `target` with `entry`.
+    pub(super) fn compile_text_in(
+        &self,
+        scratch: &Path,
+        text: &str,
+        target: &str,
+        entry: &str,
+    ) -> Compiled {
+        let source = scratch.join("shader.hlsl");
         if let Err(error) = std::fs::write(&source, text.as_bytes()) {
             return Compiled::Failed(format!("{}: {error}", source.display()));
         }
-        self.compile_entry(&source, target, entry, None)
+        self.compile_in(
+            scratch,
+            Path::new("shader.hlsl"),
+            scratch,
+            target,
+            entry,
+            None,
+        )
     }
 
     /// Compiles the HLSL at `source` for `target` with its entry point `entry` and row-major
@@ -112,11 +130,6 @@ impl Disassembler {
         entry: &str,
         log_dir: Option<&Path>,
     ) -> Compiled {
-        let fxc = match self {
-            Self::NotAsked => return Compiled::Unavailable("not asked for".into()),
-            Self::Unavailable(why) => return Compiled::Unavailable(why.clone()),
-            Self::Fxc(fxc) => fxc,
-        };
         let (Some(folder), Some(name)) = (source.parent(), source.file_name()) else {
             return Compiled::Failed(format!("{} names no file", source.display()));
         };
@@ -129,8 +142,32 @@ impl Disassembler {
             Ok(dir) => dir,
             Err(error) => return Compiled::Failed(format!("scratch directory: {error}")),
         };
-        let object = scratch.path().join("out.o");
-        let errors = scratch.path().join("stderr.err");
+        self.compile_in(
+            folder,
+            Path::new(name),
+            scratch.path(),
+            target,
+            entry,
+            log_dir,
+        )
+    }
+
+    fn compile_in(
+        &self,
+        folder: &Path,
+        name: &Path,
+        scratch: &Path,
+        target: &str,
+        entry: &str,
+        log_dir: Option<&Path>,
+    ) -> Compiled {
+        let fxc = match self {
+            Self::NotAsked => return Compiled::Unavailable("not asked for".into()),
+            Self::Unavailable(why) => return Compiled::Unavailable(why.clone()),
+            Self::Fxc(fxc) => fxc,
+        };
+        let object = scratch.join("out.o");
+        let errors = scratch.join("stderr.err");
         let ran = std::fs::File::create(&errors).and_then(|log| {
             Command::new(fxc)
                 .current_dir(folder)

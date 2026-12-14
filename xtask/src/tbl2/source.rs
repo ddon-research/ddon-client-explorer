@@ -5,6 +5,7 @@ use anyhow::{Context as _, Result};
 use regex::Regex;
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::OnceLock;
 use walkdir::WalkDir;
 
 /// One data member, as a header declares it.
@@ -53,7 +54,15 @@ struct Patterns {
 }
 
 impl Patterns {
-    fn new() -> Result<Self> {
+    fn get() -> Result<&'static Self, regex::Error> {
+        static PATTERNS: OnceLock<Result<Patterns, regex::Error>> = OnceLock::new();
+        PATTERNS
+            .get_or_init(Self::new_inner)
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+
+    fn new_inner() -> Result<Self, regex::Error> {
         Ok(Self {
             class_open: Regex::new(
                 r"^(\s*)(?:class|struct) (?:alignas\(\d+\) )?([\w:]+)(?: final)?(?: : (.+))?$",
@@ -76,7 +85,7 @@ impl Patterns {
 /// The index of every header and source file.
 #[derive(Debug)]
 pub(crate) struct Source {
-    patterns: Patterns,
+    patterns: &'static Patterns,
     /// Classes by qualified name (`cEnemyGroup::cEmList`).
     classes: BTreeMap<String, ClassDecl>,
     /// Method bodies by `Class::method`.
@@ -94,7 +103,7 @@ impl Source {
     /// An empty index.
     pub(crate) fn new() -> Result<Self> {
         Ok(Self {
-            patterns: Patterns::new()?,
+            patterns: Patterns::get()?,
             classes: BTreeMap::new(),
             bodies: BTreeMap::new(),
             aliases: BTreeMap::new(),

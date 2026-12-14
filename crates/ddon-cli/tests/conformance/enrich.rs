@@ -3,7 +3,7 @@
 //! no mark, and the import refuses an enriched document while the plain one comes back byte for
 //! byte.
 
-use crate::support::run_cli;
+use crate::support::{find_translation_csv, run_cli, shared_enrich, with_enriched_keys};
 use ddon_client_fs::{ClientDirs, ClientFolder};
 use rstest::rstest;
 use serde_json::Value;
@@ -337,43 +337,22 @@ use tempfile::TempDir;
     &["mType"]
 )]
 fn enum_and_flag_rules_enrich_real_files(
-    #[case] relative: &str,
+    #[case] relative: &'static str,
     #[case] output_name: &str,
     #[case] fields: &[&str],
 ) {
-    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
-        eprintln!("conformance: enrich: unavailable (DDON_CLIENT_DIR names no folder)");
+    let Some(shared) = shared_enrich() else {
         return;
     };
-    let input = rom.join(relative);
-    let root = TempDir::new().expect("temporary folder");
-    let out = root.path().join("out");
-    let input_str = input.to_str().expect("UTF-8 input path");
-    let out_str = out.to_str().expect("UTF-8 out path");
-    let rom_str = rom.to_str().expect("UTF-8 rom path");
-
-    let (result, printed) = run_cli(&[
-        "export",
-        input_str,
-        "--to",
-        "json",
-        "--out",
-        out_str,
-        "--enrich",
-        rom_str,
-    ]);
-    assert!(result.is_ok(), "{result:?}\n{printed}");
-
-    let bytes = std::fs::read(out.join(output_name)).expect("exported JSON");
-    let document: Value = serde_json::from_slice(&bytes).expect("valid JSON");
-    let keys = keys(&document);
-    for field in fields {
-        let named = [format!("{field}_name"), format!("{field}_names")];
-        assert!(
-            named.iter().any(|name| keys.contains(name)),
-            "expected `{field}` named beside it in {output_name}"
-        );
-    }
+    with_enriched_keys(shared, relative, false, keys, |keys| {
+        for field in fields {
+            let named = [format!("{field}_name"), format!("{field}_names")];
+            assert!(
+                named.iter().any(|name| keys.contains(name)),
+                "expected `{field}` named beside it in {output_name}"
+            );
+        }
+    });
 }
 
 /// Every key of every object `value` holds.
@@ -605,35 +584,18 @@ fn import_refuses_an_enriched_document_and_takes_the_plain_one(
     &["word_name"]
 )]
 fn derived_cross_table_joins_enrich_real_files(
-    #[case] relative: &str,
+    #[case] relative: &'static str,
     #[case] output_name: &str,
     #[case] fields: &[&str],
 ) {
-    let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
-        eprintln!("conformance: enrich: unavailable (DDON_CLIENT_DIR names no folder)");
+    let Some(shared) = shared_enrich() else {
         return;
     };
-    let input = rom.join(relative);
-    let root = TempDir::new().expect("temporary folder");
-    let out = root.path().join("out");
-    let (result, printed) = run_cli(&[
-        "export",
-        input.to_str().expect("UTF-8 input path"),
-        "--to",
-        "json",
-        "--out",
-        out.to_str().expect("UTF-8 out path"),
-        "--enrich",
-        rom.to_str().expect("UTF-8 rom path"),
-    ]);
-    assert!(result.is_ok(), "{result:?}\n{printed}");
-
-    let bytes = std::fs::read(out.join(output_name)).expect("exported JSON");
-    let document: Value = serde_json::from_slice(&bytes).expect("valid JSON");
-    let keys = keys(&document);
-    for field in fields {
-        assert!(keys.contains(*field), "expected `{field}` in {output_name}");
-    }
+    with_enriched_keys(shared, relative, false, keys, |keys| {
+        for field in fields {
+            assert!(keys.contains(*field), "expected `{field}` in {output_name}");
+        }
+    });
 }
 
 #[rstest]
@@ -663,28 +625,35 @@ fn derived_cross_table_joins_enrich_real_files(
     ]
 )]
 fn translation_csv_enriches_real_files_inline(
-    #[case] relative: &str,
+    #[case] relative: &'static str,
     #[case] output_name: &str,
     #[case] fields: &[&str],
 ) {
+    let Some(shared) = shared_enrich() else {
+        return;
+    };
+    if shared.translated.is_none() {
+        eprintln!("conformance: enrich: unavailable (gmd.csv not beside DDON_CLIENT_DIR)");
+        return;
+    }
+    with_enriched_keys(shared, relative, true, keys, |keys| {
+        for field in fields {
+            assert!(keys.contains(*field), "expected `{field}` in {output_name}");
+        }
+    });
+}
+
+#[test]
+fn translation_cli_smoke_enriches_stage_list() {
     let ClientFolder::Available(ClientDirs { rom, .. }) = ClientFolder::from_env() else {
         eprintln!("conformance: enrich: unavailable (DDON_CLIENT_DIR names no folder)");
         return;
     };
-    let csv = [
-        rom.parent().map(|parent| parent.join("gmd.csv")),
-        rom.parent()
-            .and_then(|parent| parent.parent())
-            .map(|parent| parent.join("gmd.csv")),
-    ]
-    .into_iter()
-    .flatten()
-    .find(|path| path.is_file());
-    let Some(csv) = csv else {
+    let Some(csv) = find_translation_csv(&rom) else {
         eprintln!("conformance: enrich: unavailable (gmd.csv not beside DDON_CLIENT_DIR)");
         return;
     };
-    let input = rom.join(relative);
+    let input = rom.join("ui/gui_cmn/ui/00_message/common/stage_list.gmd");
     let root = TempDir::new().expect("temporary folder");
     let out = root.path().join("out");
     let (result, printed) = run_cli(&[
@@ -700,11 +669,9 @@ fn translation_csv_enriches_real_files_inline(
         csv.to_str().expect("UTF-8 csv path"),
     ]);
     assert!(result.is_ok(), "{result:?}\n{printed}");
-
-    let bytes = std::fs::read(out.join(output_name)).expect("exported JSON");
+    let bytes = std::fs::read(out.join("stage_list.gmd.json")).expect("exported JSON");
     let document: Value = serde_json::from_slice(&bytes).expect("valid JSON");
     let keys = keys(&document);
-    for field in fields {
-        assert!(keys.contains(*field), "expected `{field}` in {output_name}");
-    }
+    assert!(keys.contains("messages_japanese"));
+    assert!(keys.contains("messages_english"));
 }

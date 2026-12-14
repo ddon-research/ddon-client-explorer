@@ -7,6 +7,7 @@
 //! (`\quest\q00000001.arc` and `ui\00_message\quest_info\q00000001_00.gmd` are
 //! `quest/q00000001/ui/00_message/quest_info/q00000001_00.gmd`), compared without case.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// Why a translation did not read.
@@ -28,7 +29,8 @@ pub struct Translated {
 /// The translation's messages, by message file and index.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Translation {
-    messages: HashMap<(String, u32), Translated>,
+    messages: HashMap<String, HashMap<u32, Translated>>,
+    count: usize,
 }
 
 /// The columns a translation needs.
@@ -51,51 +53,86 @@ impl Translation {
                 .ok_or(TranslationError::Column(column))?;
         }
         let [japanese, english, gmd, arc, index] = at;
-        let mut messages = HashMap::new();
+        let mut messages: HashMap<String, HashMap<u32, Translated>> = HashMap::new();
+        let mut count = 0usize;
+        let mut scratch = String::with_capacity(128);
         for record in reader.records() {
             let record = record.map_err(|error| failed(&error))?;
             let field = |column: usize| record.get(column).unwrap_or_default();
             let Ok(message) = field(index).parse::<u32>() else {
                 continue;
             };
-            let path = file_path(field(arc), field(gmd));
-            messages
-                .entry((path, message))
-                .or_insert_with(|| Translated {
+            write_file_path(field(arc), field(gmd), &mut scratch);
+            let file_map = if let Some(existing) = messages.get_mut(scratch.as_str()) {
+                existing
+            } else {
+                messages.entry(scratch.clone()).or_default()
+            };
+            file_map.entry(message).or_insert_with(|| {
+                count += 1;
+                Translated {
                     japanese: field(japanese).to_owned(),
                     english: field(english).to_owned(),
-                });
+                }
+            });
         }
-        Ok(Self { messages })
+        Ok(Self { messages, count })
     }
 
     /// Message `index` of the message file at `path` in the client folder.
     pub fn text(&self, path: &str, index: u32) -> Option<&Translated> {
-        self.messages.get(&(normal(path), index))
+        let key = normal_cow(path);
+        self.messages
+            .get(key.as_ref())
+            .and_then(|file| file.get(&index))
     }
 
     /// How many messages it holds.
     pub fn len(&self) -> usize {
-        self.messages.len()
+        self.count
     }
 
     /// Whether it holds no message.
     pub fn is_empty(&self) -> bool {
-        self.messages.is_empty()
+        self.count == 0
     }
 }
 
-/// The message file's path in a client folder, from its archive's path and its own in it.
-fn file_path(arc: &str, gmd: &str) -> String {
+/// Writes the normalized message file path into `out` without extra intermediate allocations.
+fn write_file_path(arc: &str, gmd: &str, out: &mut String) {
+    out.clear();
     let arc = arc.trim_start_matches(['\\', '/']);
     let arc = arc
         .strip_suffix(".arc")
         .or_else(|| arc.strip_suffix(".ARC"))
         .unwrap_or(arc);
-    normal(&format!("{arc}/{gmd}"))
+    out.reserve(arc.len() + 1 + gmd.len());
+    for byte in arc.bytes() {
+        let ch = if byte == b'\\' {
+            b'/'
+        } else {
+            byte.to_ascii_lowercase()
+        };
+        out.push(ch as char);
+    }
+    out.push('/');
+    for byte in gmd.bytes() {
+        let ch = if byte == b'\\' {
+            b'/'
+        } else {
+            byte.to_ascii_lowercase()
+        };
+        out.push(ch as char);
+    }
 }
 
-/// A path with forward slashes, in lower case.
-fn normal(path: &str) -> String {
-    path.replace('\\', "/").to_ascii_lowercase()
+/// A path with forward slashes, in lower case, borrowing when already normalized.
+fn normal_cow(path: &str) -> Cow<'_, str> {
+    if !path
+        .bytes()
+        .any(|byte| byte == b'\\' || byte.is_ascii_uppercase())
+    {
+        return Cow::Borrowed(path);
+    }
+    Cow::Owned(path.replace('\\', "/").to_ascii_lowercase())
 }

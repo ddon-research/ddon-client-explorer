@@ -16,6 +16,64 @@ use ddon_client_fs::{ClientDirs, ClientFolder};
 use rayon::prelude::*;
 use rstest::rstest;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+/// Shared PC effect + `root.spkg` fixture for non-destructive conformance rows.
+pub(crate) struct PcShaderInputs {
+    pub(crate) rom: PathBuf,
+    pub(crate) effect: Effect,
+    pub(crate) package: ddon_client::shader_package::Package,
+}
+
+/// Reads and caches the PC client's `DDOShaderPackage.mfx` and `root.spkg` once per test binary.
+pub(crate) fn pc_shader_inputs() -> Option<&'static PcShaderInputs> {
+    static INPUTS: OnceLock<Option<PcShaderInputs>> = OnceLock::new();
+    INPUTS
+        .get_or_init(|| {
+            let ClientFolder::Available(ClientDirs { rom, native }) = ClientFolder::from_env() else {
+                eprintln!(
+                    "conformance: shader inputs unavailable (DDON_CLIENT_DIR names no folder)"
+                );
+                return None;
+            };
+            let effect_bytes = std::fs::read(native.join(EFFECT)).ok()?;
+            let shader = Shader::read(&effect_bytes, Layout::Pc).expect("the effect file reads");
+            let effect = shader.effect().expect("version 33").clone();
+            let root = root_package(&native.join("sa/DX9/root.arc"), Layout::Pc);
+            let package = root.package.package().expect("version 36").clone();
+            Some(PcShaderInputs {
+                rom,
+                effect,
+                package,
+            })
+        })
+        .as_ref()
+}
+
+/// Reads and round-trips only the `root.spkg` entry from `path`.
+fn root_package(path: &Path, layout: Layout) -> PackageFile {
+    let bytes = std::fs::read(path).expect("the archive reads");
+    let cipher = Cipher::pc().expect("the PC key");
+    let archive = match Archive::read(&bytes, &cipher).expect("the archive opens") {
+        Archive::Resources(archive) => Some(archive),
+        Archive::Ids(_) => None,
+    };
+    let archive = archive.expect("an archive of resources");
+    let entry = archive
+        .entries
+        .iter()
+        .find(|entry| entry.info().path_text().to_ascii_lowercase().contains("root"))
+        .expect("root.spkg in root.arc");
+    let inflated = entry.inflate().expect("the entry inflates");
+    let package = ShaderPackage::read(&inflated.data, layout).expect("the package reads");
+    let written = package.write(layout).expect("and writes");
+    same(&written, &inflated.data, "a package");
+    PackageFile {
+        name: entry.info().path_text(),
+        bytes: inflated.data,
+        package,
+    }
+}
 
 /// The effect file's path under a client's native folder.
 const EFFECT: &str = "usershader/DDOShaderPackage.mfx";
@@ -615,13 +673,11 @@ fn shader_reach_and_extract_resolve_a_client_archive_sample() {
     assert_eq!(report.total_requests, 7859);
     assert!(!report.reached_requests.is_empty());
 
-    let pkgs = packages(&sa.join("root.arc"), Layout::Pc);
-    let root_pkg = pkgs
-        .into_iter()
-        .find(|pkg| pkg.name.to_ascii_lowercase().contains("root"))
-        .expect("root.spkg in root.arc");
+    let spkg_bytes = shader_package
+        .write(Layout::Pc)
+        .expect("root.spkg writes");
     let spkg_path = folder.path().join("root.spkg");
-    std::fs::write(&spkg_path, &root_pkg.bytes).expect("write root.spkg");
+    std::fs::write(&spkg_path, &spkg_bytes).expect("write root.spkg");
     let extract_out = folder.path().join("extracted");
     let (result, output) = run_cli(&[
         "shader",
@@ -676,21 +732,14 @@ fn shader_reach_reports_the_pc_clients_reached_requests() {
 /// matched request ID.
 #[test]
 fn shader_enumerate_tier1_subset_matches_root_package() {
-    let ClientFolder::Available(ClientDirs { native, .. }) = ClientFolder::from_env() else {
-        eprintln!("conformance: shader enumerate unavailable (DDON_CLIENT_DIR names no folder)");
+    let Some(inputs) = pc_shader_inputs() else {
         return;
     };
-    let effect_bytes = std::fs::read(native.join(EFFECT)).expect("effect");
-    let effect = read_effect(&effect_bytes, Layout::Pc);
-    let pkgs = packages(&native.join("sa/DX9/root.arc"), Layout::Pc);
-    let root_pkg = pkgs
-        .into_iter()
-        .find(|pkg| pkg.name.to_ascii_lowercase().contains("root"))
-        .expect("root.spkg in root.arc");
-    let core = root_pkg.package.package().expect("v36");
+    let effect = &inputs.effect;
+    let core = &inputs.package;
 
     let report = ddon_client::shader_enum::enumerate_package(
-        &effect,
+        effect,
         core,
         &ddon_client::shader_enum::EnumConfig {
             mode: ddon_client::shader_enum::FilterMode::PlayoutBloom,

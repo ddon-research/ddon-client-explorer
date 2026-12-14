@@ -487,12 +487,13 @@ fn extract(args: &ExtractArgs, context: &Context, out: &mut impl Write) -> Resul
     } else {
         Disassembler::NotAsked
     };
+    std::fs::create_dir_all(&args.out).map_err(Failure::Output)?;
     let programs = listed
         .par_iter()
         .map(|listed| {
             let file = file_name(listed);
             let path = args.out.join(&file);
-            inputs::write(&path, &listed.program.code)
+            std::fs::write(&path, &listed.program.code)
                 .map_err(|error| format!("{}: {error}", path.display()))?;
             let shaders = refs_by_program
                 .get(&listed.index)

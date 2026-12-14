@@ -7,6 +7,8 @@ use super::{
     FURNITURE_LAYOUT_NAMES, INSTITUTION_NAMES, ITEM_NAMES, NPC_CLASS_NAMES, NPC_NAMES, NameKind,
     SPOT_CATEGORY, STAGE_NAMES, TUTORIAL_GUIDE, TUTORIAL_GUIDE_CATEGORY,
 };
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 /// One field whose value is looked up: the document's class, the struct's type name and the
 /// field's key.
@@ -76,11 +78,16 @@ pub(super) enum CrossLookup {
 }
 
 /// Every cross-field rule that applies to `class`.
-pub(super) fn cross_rules_for(class: &str) -> Vec<&'static CrossRule> {
-    CROSS_RULES
-        .iter()
-        .filter(|rule| rule.class == class)
-        .collect()
+pub(super) fn cross_rules_for(class: &str) -> &'static [&'static CrossRule] {
+    static BY_CLASS: OnceLock<HashMap<&'static str, Vec<&'static CrossRule>>> = OnceLock::new();
+    let map = BY_CLASS.get_or_init(|| {
+        let mut map: HashMap<&'static str, Vec<&'static CrossRule>> = HashMap::new();
+        for rule in CROSS_RULES {
+            map.entry(rule.class).or_default().push(rule);
+        }
+        map
+    });
+    map.get(class).map_or(&[], Vec::as_slice)
 }
 
 /// Cross-field rules where an enclosing record carries both the condition/job and the target id.
@@ -163,9 +170,34 @@ pub(super) fn all_rules() -> impl Iterator<Item = &'static Rule> {
         .chain(super::class_rules::CLASS_RULES.iter())
 }
 
-/// Every rule that applies to `class`.
-pub(super) fn rules_for(class: &str) -> Vec<&'static Rule> {
-    all_rules().filter(|rule| rule.class == class).collect()
+/// Pre-indexed rules for a single document class, keyed by `(record, field)`.
+pub(super) struct ClassRules {
+    by_holder: HashMap<(&'static str, &'static str), &'static Rule>,
+}
+
+impl ClassRules {
+    pub(super) fn get(&self, record: &str, field: &str) -> Option<&'static Rule> {
+        self.by_holder.get(&(record, field)).copied()
+    }
+}
+
+/// Every rule that applies to `class`, indexed by `(record, field)`.
+pub(super) fn rules_for(class: &str) -> Option<&'static ClassRules> {
+    static BY_CLASS: OnceLock<HashMap<&'static str, ClassRules>> = OnceLock::new();
+    let map = BY_CLASS.get_or_init(|| {
+        let mut map: HashMap<&'static str, ClassRules> = HashMap::new();
+        for rule in all_rules() {
+            map.entry(rule.class)
+                .or_insert_with(|| ClassRules {
+                    by_holder: HashMap::new(),
+                })
+                .by_holder
+                .entry((rule.record, rule.field))
+                .or_insert(rule);
+        }
+        map
+    });
+    map.get(class)
 }
 
 /// `normal_skill_data_<job>.nsd`'s skill names: `normal_skill_name_<job>.gmd`.

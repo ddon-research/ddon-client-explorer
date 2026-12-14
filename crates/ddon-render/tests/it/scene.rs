@@ -1,7 +1,7 @@
 //! The scene built from a glTF document: its draws in world space, its materials and what was
 //! left out.
 
-mod support;
+use crate::support;
 
 use ddon_render::glam::Vec3;
 use ddon_render::{
