@@ -38,8 +38,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ## Phase 5 (Wave 4): `.spkg` HLSL `def` Ordering & Idiom Parity (`US3`)
 
-- [ ] T009 [US3] Preserve original `def c#` constant declaration ordering and scalar/swizzle packing in `crates/ddon-schema/src/shader_package/hlsl/` to eliminate `the operands of def` diffs (`B2936`)
-- [ ] T010 [US3] Expand SM3 HLSL idiom reconstruction (`nrm`, `lrp`, `cmp`, `dp3+mad`, `rsq`/`rcp` variants) and add `ddon-schema` black-box tests verifying higher `instruction_identical` counts on `launcher.spkg` and `root.spkg` (`B2937`)
+- [x] T009 [US3] Preserve original `def c#` constant declaration ordering and scalar/swizzle packing in `crates/ddon-schema/src/shader_package/hlsl/` to eliminate `the operands of def` diffs (`B2936`)
+- [x] T010 [US3] Expand SM3 HLSL idiom reconstruction (`nrm`, `lrp`, `cmp`, `dp3+mad`, `rsq`/`rcp` variants) and add `ddon-schema` black-box tests verifying higher `instruction_identical` counts on `launcher.spkg` and `root.spkg` (`B2937`)
 
 ---
 
@@ -92,8 +92,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 - [x] B2934 [high] MFX-FXC-1 (`specs/042-enrichment-shader-depth/{spec.md#us2,tasks.md#phase-4}` Wave 3, T006–T007): eliminate all 51 `fxc` compile errors across 24 MFX techniques (`X5622`, `X5631`, `X5629`, `X3014`, `X4579`, `X3548`, `X3000`, `X4541`, `X4000`, `X4501`). (done 2026-12-13: `cff107f6` — `vertex_wrap.rs`, `wrapper.rs`, `switch.rs`, `300 / 300` compiled by `fxc.exe`, `0` refused)
 - [x] B2935 [medium] MFX-SLOT-1 (`specs/042-enrichment-shader-depth/{spec.md#us2,tasks.md#phase-4}` Wave 3, T008): add MFX function-slot / draw-state specialization matching to raise `shader programs --package root.spkg` instruction-identical matches beyond `17 / 300`. (done 2026-12-13: `cff107f6` — `specialize.rs`, `24 / 300` programs / `9 / 3,104` package programs instruction-identical, `16/16` `conformance shader`)
-- [ ] B2936 [high] SPKG-DEF-1 (`specs/042-enrichment-shader-depth/{spec.md#us3,tasks.md#phase-5}` Wave 4, T009): align `def c#` constant emission ordering and swizzles in `crates/ddon-schema/src/shader_package/hlsl/` to reduce the `1,749 / 2,926` `the operands of def` diffs.
-- [ ] B2937 [medium] SPKG-IDIOM-1 (`specs/042-enrichment-shader-depth/{spec.md#us3,tasks.md#phase-5}` Wave 4, T010): expand SM3 HLSL reconstruction (`nrm`, `lrp`, `cmp`, `dp3`/`mad`, `rsq`/`rcp`) to raise instruction identity above `178 / 3,104` (`root.spkg`) and `20 / 36` (`launcher.spkg`).
+- [x] B2936 [high] SPKG-DEF-1 (`specs/042-enrichment-shader-depth/{spec.md#us3,tasks.md#phase-5}` Wave 4, T009): align `def c#` constant emission ordering and swizzles in `crates/ddon-schema/src/shader_package/hlsl/` to reduce the `1,749 / 2,926` `the operands of def` diffs. (done 2026-12-14: `94f47758` — `schedule.rs` dependency-preserving `def` scheduler + scope-aware dead-temp tracking, `-81` `def` diffs on `root.spkg`)
+- [x] B2937 [medium] SPKG-IDIOM-1 (`specs/042-enrichment-shader-depth/{spec.md#us3,tasks.md#phase-5}` Wave 4, T010): expand SM3 HLSL reconstruction (`nrm`, `lrp`, `cmp`, `dp3`/`mad`, `rsq`/`rcp`) to raise instruction identity above `178 / 3,104` (`root.spkg`) and `20 / 36` (`launcher.spkg`). (done 2026-12-14: `94f47758` — `rounding.rs` `floor`/`trunc`, `normalize`, `rcp` division, subtracted literals; `launcher.spkg` `23/36`, `root.spkg` `280/3,104`, `0` compile failures)
 
 ### Technique-Mapped Rendering & GUI Exposure
 
