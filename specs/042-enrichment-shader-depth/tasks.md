@@ -52,8 +52,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ## Phase 6 (Wave 5): Material State, Technique & Multi-UV Propagation (`US4`)
 
-- [ ] T011 [US4] Extend `ddon-render::scene::{Scene, Material, Vertex}` to carry MFX technique name, `BlendEquation`, depth-test/write, cull mode, secondary UV (`TEXCOORD_1`), and extended material parameters (`B2938`)
-- [ ] T012 [US4] Populate technique, blend/depth/cull states, terrain splats, SSS, detail/tattoo, and water/foliage attributes from glTF `extras` (`ddon-render/src/scene/build.rs`), `ddon-export`, and `ddon-gui` direct scene builders (`model3d.rs`, `stage_scene/`, `objects/`) (`B2939`)
+- [x] T011 [US4] Extend `ddon-render::scene::{Scene, Material, Vertex}` to carry MFX technique name, `BlendEquation`, depth-test/write, cull mode, secondary UV (`TEXCOORD_1`), and extended material parameters (`B2938`)
+- [x] T012 [US4] Populate technique, blend/depth/cull states, terrain splats, SSS, detail/tattoo, and water/foliage attributes from glTF `extras` (`ddon-render/src/scene/build.rs`), `ddon-export`, and `ddon-gui` direct scene builders (`model3d.rs`, `stage_scene/`, `objects/`) (`B2939`)
 
 ---
 
@@ -97,8 +97,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ### Technique-Mapped Rendering & GUI Exposure
 
-- [ ] B2938 [high] RENDER-STATE-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-6}` Wave 5, T011): add MFX technique name, `BlendEquation`, depth test/write, cull mode, `TEXCOORD_1`, and extended material parameters to `ddon-render::scene`.
-- [ ] B2939 [high] EXPORT-STATE-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-6}` Wave 5, T012): populate technique, blend/depth/cull, terrain splat, SSS, tattoo/detail, and water/foliage attributes from glTF `extras`, `ddon-export`, and `ddon-gui` builders.
+- [x] B2938 [high] RENDER-STATE-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-6}` Wave 5, T011): add MFX technique name, `BlendEquation`, depth test/write, cull mode, `TEXCOORD_1`, and extended material parameters to `ddon-render::scene`. (done 2026-12-14: `4c01458a` — `material_state.rs`, `TechniqueKind` covering all 70 MFX techniques, `BlendMode`/`BlendEquation`, `MaterialRole`, `ExtendedMaterialParams`, `Vertex::uv1`)
+- [x] B2939 [high] EXPORT-STATE-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-6}` Wave 5, T012): populate technique, blend/depth/cull, terrain splat, SSS, tattoo/detail, and water/foliage attributes from glTF `extras`, `ddon-export`, and `ddon-gui` builders. (done 2026-12-14: `4c01458a` — `material_extras.rs`, `scene/build/extras.rs`, `stage_scene`/`model3d`/`effects_3d`/`geom3d`, `268` render + `567` export + `712` gui tests passing)
 - [ ] B2940 [high] RENDER-TECH-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-7}` Wave 6, T013): implement `(BlendMode, DepthWrite, CullMode)` pipeline matrix and 6 use-case WGSL shader families covering all 70 MFX techniques in `ddon-render`.
 - [ ] B2941 [medium] RENDER-TECH-TESTS (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-7}` Wave 6, T014): verify all 70 MFX techniques map cleanly with blend/depth/helper filtering tests in `ddon-render/tests/`.
 - [ ] B2942 [high] RENDER-SPKG-1 (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 7, T015): execute forward `.spkg` Naga-WGSL VS/PS shaders cached by `(vs, ps, state)` with DX9 constant/sampler packing in `ddon-render`.
