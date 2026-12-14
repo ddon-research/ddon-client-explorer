@@ -59,8 +59,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ## Phase 7 (Wave 6): Technique-Mapped Multi-Pipeline Renderer (`US4`)
 
-- [ ] T013 [US4] Refactor `ddon-render/src/gpu.rs` & WGSL modules to dispatch `(BlendMode, DepthWrite, CullMode)` pipelines and dedicated WGSL shaders across all 6 MFX technique families (Characters/SSS/Tattoo, Stage/Terrain/Water/Grass/Sky, VFX/Particles, Helper/Deferred/Shadow/Post filter, 2D/UI, Debug) (`B2940`)
-- [ ] T014 [US4] Add `ddon-render` tests verifying all 70 MFX techniques map to valid pipeline descriptors, additive/alpha blending works, terrain splats/SSS/water/grass execute cleanly, and proxy/deferred passes stay suppressed (`B2941`)
+- [x] T013 [US4] Refactor `ddon-render/src/gpu.rs` & WGSL modules to dispatch `(BlendMode, DepthWrite, CullMode)` pipelines and dedicated WGSL shaders across all 6 MFX technique families (Characters/SSS/Tattoo, Stage/Terrain/Water/Grass/Sky, VFX/Particles, Helper/Deferred/Shadow/Post filter, 2D/UI, Debug) (`B2940`)
+- [x] T014 [US4] Add `ddon-render` tests verifying all 70 MFX techniques map to valid pipeline descriptors, additive/alpha blending works, terrain splats/SSS/water/grass execute cleanly, and proxy/deferred passes stay suppressed (`B2941`)
 
 ---
 
@@ -99,8 +99,8 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 - [x] B2938 [high] RENDER-STATE-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-6}` Wave 5, T011): add MFX technique name, `BlendEquation`, depth test/write, cull mode, `TEXCOORD_1`, and extended material parameters to `ddon-render::scene`. (done 2026-12-14: `4c01458a` — `material_state.rs`, `TechniqueKind` covering all 70 MFX techniques, `BlendMode`/`BlendEquation`, `MaterialRole`, `ExtendedMaterialParams`, `Vertex::uv1`)
 - [x] B2939 [high] EXPORT-STATE-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-6}` Wave 5, T012): populate technique, blend/depth/cull, terrain splat, SSS, tattoo/detail, and water/foliage attributes from glTF `extras`, `ddon-export`, and `ddon-gui` builders. (done 2026-12-14: `4c01458a` — `material_extras.rs`, `scene/build/extras.rs`, `stage_scene`/`model3d`/`effects_3d`/`geom3d`, `268` render + `567` export + `712` gui tests passing)
-- [ ] B2940 [high] RENDER-TECH-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-7}` Wave 6, T013): implement `(BlendMode, DepthWrite, CullMode)` pipeline matrix and 6 use-case WGSL shader families covering all 70 MFX techniques in `ddon-render`.
-- [ ] B2941 [medium] RENDER-TECH-TESTS (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-7}` Wave 6, T014): verify all 70 MFX techniques map cleanly with blend/depth/helper filtering tests in `ddon-render/tests/`.
+- [x] B2940 [high] RENDER-TECH-1 (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-7}` Wave 6, T013): implement `(BlendMode, DepthWrite, CullMode)` pipeline matrix and 6 use-case WGSL shader families covering all 70 MFX techniques in `ddon-render`. (done 2026-12-14: `770ae39e` — `PipelineCache`/`PipelineKey`, `SURFACE_BYTES=240`, bindings `0..16`, `shader.wgsl` 11 entry points across all 6 families, back-to-front blend sort, role suppression)
+- [x] B2941 [medium] RENDER-TECH-TESTS (`specs/042-enrichment-shader-depth/{spec.md#us4,tasks.md#phase-7}` Wave 6, T014): verify all 70 MFX techniques map cleanly with blend/depth/helper filtering tests in `ddon-render/tests/`. (done 2026-12-14: `770ae39e` — `235` CPU `it` + `28` GPU `draw` + `22` other GPU tests passing at `91.7%` coverage)
 - [ ] B2942 [high] RENDER-SPKG-1 (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 7, T015): execute forward `.spkg` Naga-WGSL VS/PS shaders cached by `(vs, ps, state)` with DX9 constant/sampler packing in `ddon-render`.
 - [ ] B2943 [medium] EXPORT-SPKG-BIND (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 7, T015): resolve `(rMaterial, DDOShaderPackage.mfx, root.spkg)` -> `ShaderProgramBinding` + uniform maps in `ddon-export`/`ddon-gui` with Tier-1 fallback on deferred passes.
 - [ ] B2944 [high] GUI-SHADER-UI (`specs/042-enrichment-shader-depth/{spec.md#us5,tasks.md#phase-8}` Wave 8, T016): expose `Standard / Technique-Mapped / Native SPKG` mode switch and **Inspector** technique/program diagnostics in `ddon-gui`.
