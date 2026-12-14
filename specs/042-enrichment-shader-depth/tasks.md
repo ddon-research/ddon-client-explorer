@@ -45,7 +45,7 @@ description: "Task list for Spec 042: Deep Enrichment Parity, Complete MFX/SPKG 
 
 ## Phase 5b (Wave 4b): Performance Profiling & Code/Test Optimization (`US6`)
 
-- [ ] T020 [US6] Profile runtime hot paths (`enrich`, `shader`, `export`, `render`, `cli`) and slowest test binaries/fixtures (`xtask check`, `conformance`) via `ddon-researcher`, writing baseline + action plan in `research/perf-profile.md` (`B2947`, `B2948`)
+- [x] T020 [US6] Profile runtime hot paths (`enrich`, `shader`, `export`, `render`, `cli`) and slowest test binaries/fixtures (`xtask check`, `conformance`) via `ddon-researcher`, writing baseline + action plan in `research/perf-profile.md` (`B2947`, `B2948`)
 - [ ] T021 [US6] Implement measured code hot-path optimizations (`B2947`) and test-suite/`xtask` speed improvements (`B2948` — e.g. consolidate non-GPU `ddon-render` CPU tests, share read-only conformance fixtures, speed slow tests) with before/after benchmarks in `research/perf-profile.md`
 
 ---
