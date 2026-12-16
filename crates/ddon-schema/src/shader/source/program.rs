@@ -11,6 +11,9 @@
 
 use super::{
     Dialect, FunctionSource, Global, Role,
+    bridge::{self, BridgeRequest},
+    bridge_input::PackedVertexInputs,
+    bridge_tex,
     direct3d9::{self, SemanticPool, SemanticRole, write_struct},
     text_of,
     wrapper::{self, EntryWrap},
@@ -21,6 +24,7 @@ use crate::shader::{
     TECHNIQUE, Variable,
 };
 use crate::shader_package::key::States;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -171,7 +175,7 @@ impl ProgramWriter<'_> {
     /// The program whose stage function is the object at `entry`, with each function slot
     /// resolved through `states`. Refused where a function it reaches does not write.
     pub fn program(&self, entry: usize, states: &States) -> Result<ProgramSource, Error> {
-        self.program_with_stage(entry, None, states)
+        self.program_with_stage(entry, None, states, None)
     }
 
     /// The program whose stage function is the object at `entry` in `stage`, with each
@@ -183,7 +187,20 @@ impl ProgramWriter<'_> {
         stage: Stage,
         states: &States,
     ) -> Result<ProgramSource, Error> {
-        self.program_with_stage(entry, Some(stage), states)
+        self.program_with_stage(entry, Some(stage), states, None)
+    }
+
+    /// The program whose stage function is the object at `entry` in `stage`, with each
+    /// function slot resolved through `states` and optional Direct3D 9 shader-bridge
+    /// transformations applied from `bridge`.
+    pub fn program_for_request(
+        &self,
+        entry: usize,
+        stage: Stage,
+        states: &States,
+        bridge: Option<&BridgeRequest<'_>>,
+    ) -> Result<ProgramSource, Error> {
+        self.program_with_stage(entry, Some(stage), states, bridge)
     }
 
     fn program_with_stage(
@@ -191,34 +208,25 @@ impl ProgramWriter<'_> {
         entry: usize,
         explicit_stage: Option<Stage>,
         states: &States,
+        bridge: Option<&BridgeRequest<'_>>,
     ) -> Result<ProgramSource, Error> {
         let stage = explicit_stage.or_else(|| self.entry_stages.get(&entry).copied());
-        let (in_role, out_role, other_role) = match stage {
-            Some(Stage::Vertex) => (
-                SemanticRole::VertexInput,
-                SemanticRole::VertexOutput,
-                SemanticRole::General,
-            ),
-            Some(Stage::Pixel) => (
-                SemanticRole::PixelInput,
-                SemanticRole::PixelOutput,
-                SemanticRole::PixelInput,
-            ),
-            None => (
-                SemanticRole::General,
-                SemanticRole::General,
-                SemanticRole::General,
-            ),
-        };
-        let wrap = match self.bodies.get(&entry) {
-            Some(Ok(body)) => EntryWrap::detect(stage, body, &self.structs),
-            _ => EntryWrap::None,
-        };
+        let (in_role, out_role, other_role) = stage_semantic_roles(stage);
+        let is_bridge = bridge.is_some() && matches!(stage, Some(Stage::Vertex | Stage::Pixel));
+        let has_packed_vs_inputs = self.has_packed_vs_inputs(stage, bridge);
+        let wrap = self.detect_wrap(entry, stage, is_bridge);
         let mut in_pool = SemanticPool::new(in_role);
         let mut out_pool = SemanticPool::new(out_role);
-        let entry_struct_sources =
-            self.render_entry_structs(entry, &mut in_pool, &mut out_pool, wrap);
-
+        let entry_struct_sources = self.render_entry_structs(
+            entry,
+            &mut in_pool,
+            &mut out_pool,
+            wrap,
+            stage,
+            is_bridge,
+            has_packed_vs_inputs,
+        );
+        let decode_modes = RefCell::new(BTreeSet::new());
         let mut order = Vec::new();
         self.visit(
             entry,
@@ -230,37 +238,100 @@ impl ProgramWriter<'_> {
             &mut in_pool,
             &mut out_pool,
             wrap,
+            is_bridge,
+            is_bridge.then_some(&decode_modes),
         )?;
-        let (globals, mut bodies, unresolved) = collect_order_body(&order);
-        if wrap.is_wrapped()
-            && let Some(Ok(body)) = self.bodies.get(&entry)
-        {
-            wrapper::emit_entry_wrapper(
-                &mut bodies,
-                self.effect,
-                entry,
-                body,
-                &self.bodies,
-                &self.structs,
-                &order,
-                &mut in_pool,
-                wrap,
-            )?;
-        }
+        let (mut globals, mut bodies, unresolved) = collect_order_body(&order);
+        self.emit_program_wrappers(
+            entry,
+            stage,
+            states,
+            bridge,
+            wrap,
+            &order,
+            &mut in_pool,
+            &mut globals,
+            &mut bodies,
+        )?;
         let globals = direct3d9::in_declaration_order(globals);
         let structures = self.reachable_structures(&order, &entry_struct_sources, other_role);
-        let mut text = format!("{RESERVED_C0}\n{structures}");
-        for global in &globals {
-            let _ = writeln!(text, "{}", global.declaration);
-        }
-        text.push('\n');
-        text.push_str(&bodies);
+        let text = assemble_program_text(&structures, &globals, &decode_modes.borrow(), &bodies);
         Ok(ProgramSource {
             text,
             functions: order.iter().map(|(index, _)| *index).collect(),
             globals,
             unresolved,
         })
+    }
+
+    fn has_packed_vs_inputs(
+        &self,
+        stage: Option<Stage>,
+        bridge: Option<&BridgeRequest<'_>>,
+    ) -> bool {
+        stage == Some(Stage::Vertex)
+            && bridge
+                .is_some_and(|b| PackedVertexInputs::build(self.effect, b.head.layouts).is_some())
+    }
+
+    fn detect_wrap(&self, entry: usize, stage: Option<Stage>, is_bridge: bool) -> EntryWrap {
+        if is_bridge {
+            return EntryWrap::None;
+        }
+        match self.bodies.get(&entry) {
+            Some(Ok(body)) => EntryWrap::detect(stage, body, &self.structs),
+            _ => EntryWrap::None,
+        }
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "dispatches bridge or legacy entry wrapper emission"
+    )]
+    fn emit_program_wrappers(
+        &self,
+        entry: usize,
+        stage: Option<Stage>,
+        states: &States,
+        bridge: Option<&BridgeRequest<'_>>,
+        wrap: EntryWrap,
+        order: &[(usize, FunctionSource)],
+        in_pool: &mut SemanticPool,
+        globals: &mut Vec<Global>,
+        bodies: &mut String,
+    ) -> Result<(), Error> {
+        let Some(Ok(body)) = self.bodies.get(&entry) else {
+            return Ok(());
+        };
+        if let Some(b) = bridge
+            && matches!(stage, Some(Stage::Vertex | Stage::Pixel))
+        {
+            bridge::emit_bridge_entry(
+                bodies,
+                self.effect,
+                entry,
+                stage,
+                body,
+                &self.bodies,
+                &self.structs,
+                globals,
+                states,
+                b,
+            )?;
+        } else if wrap.is_wrapped() {
+            wrapper::emit_entry_wrapper(
+                bodies,
+                self.effect,
+                entry,
+                body,
+                &self.bodies,
+                &self.structs,
+                order,
+                in_pool,
+                wrap,
+            )?;
+        }
+        Ok(())
     }
 }
 
@@ -291,12 +362,19 @@ fn collect_order_body(order: &[(usize, FunctionSource)]) -> (Vec<Global>, String
 impl ProgramWriter<'_> {
     /// Pre-renders structures directly used as `entry` input or output parameters so they
     /// share semantic pools with bare entry parameters without colliding.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "pre-renders entry input/output structs under bridge and legacy wrap modes"
+    )]
     fn render_entry_structs(
         &self,
         entry: usize,
         in_pool: &mut SemanticPool,
         out_pool: &mut SemanticPool,
         wrap: EntryWrap,
+        stage: Option<Stage>,
+        is_bridge: bool,
+        has_packed_vs_inputs: bool,
     ) -> BTreeMap<usize, String> {
         let mut rendered = BTreeMap::new();
         let Some(Ok(body)) = self.bodies.get(&entry) else {
@@ -319,13 +397,31 @@ impl ProgramWriter<'_> {
             }
         }
         for slot in in_slots {
-            if (out_slots.contains(&slot) && !wrap.wraps_vertex_output())
+            if (out_slots.contains(&slot) && !wrap.wraps_vertex_output() && !is_bridge)
                 || rendered.contains_key(&slot)
             {
                 continue;
             }
             if let Some(members) = self.structs.get(&slot) {
-                let text = self.render_entry_in_struct(slot, members, in_pool, wrap);
+                let text = if is_bridge && (stage == Some(Stage::Pixel) || has_packed_vs_inputs) {
+                    write_struct(
+                        self.effect,
+                        slot,
+                        members,
+                        Dialect::Tree,
+                        None,
+                        &self.structs,
+                    )
+                } else {
+                    wrapper::render_entry_in_struct(
+                        self.effect,
+                        slot,
+                        members,
+                        in_pool,
+                        wrap,
+                        &self.structs,
+                    )
+                };
                 rendered.insert(slot, text);
             }
         }
@@ -334,76 +430,29 @@ impl ProgramWriter<'_> {
                 continue;
             }
             if let Some(members) = self.structs.get(&slot) {
-                let text = self.render_entry_out_struct(slot, members, out_pool, wrap);
+                let text = if is_bridge && stage == Some(Stage::Vertex) {
+                    write_struct(
+                        self.effect,
+                        slot,
+                        members,
+                        Dialect::Tree,
+                        None,
+                        &self.structs,
+                    )
+                } else {
+                    wrapper::render_entry_out_struct(
+                        self.effect,
+                        slot,
+                        members,
+                        out_pool,
+                        wrap,
+                        &self.structs,
+                    )
+                };
                 rendered.insert(slot, text);
             }
         }
         rendered
-    }
-
-    fn render_entry_in_struct(
-        &self,
-        slot: usize,
-        members: &[Variable],
-        in_pool: &mut SemanticPool,
-        wrap: EntryWrap,
-    ) -> String {
-        match wrap {
-            EntryWrap::PixelVpos => wrapper::write_inner_pixel_struct(
-                self.effect,
-                slot,
-                members,
-                in_pool,
-                &self.structs,
-            ),
-            EntryWrap::Vertex {
-                pack_inputs: true, ..
-            } if wrapper::has_wide_scalar_array(members) => {
-                wrapper::write_packed_vertex_input_struct(
-                    self.effect,
-                    slot,
-                    members,
-                    in_pool,
-                    &self.structs,
-                )
-            }
-            _ => write_struct(
-                self.effect,
-                slot,
-                members,
-                Dialect::Direct3D9,
-                Some(in_pool),
-                &self.structs,
-            ),
-        }
-    }
-
-    fn render_entry_out_struct(
-        &self,
-        slot: usize,
-        members: &[Variable],
-        out_pool: &mut SemanticPool,
-        wrap: EntryWrap,
-    ) -> String {
-        if wrap.wraps_vertex_output() {
-            write_struct(
-                self.effect,
-                slot,
-                members,
-                Dialect::Tree,
-                None,
-                &self.structs,
-            )
-        } else {
-            write_struct(
-                self.effect,
-                slot,
-                members,
-                Dialect::Direct3D9,
-                Some(out_pool),
-                &self.structs,
-            )
-        }
     }
 
     /// Direct3D 9 declarations of every structure reachable from `order`'s functions and
@@ -580,7 +629,7 @@ impl ProgramWriter<'_> {
     /// `states` ([`FunctionSource::callees`]).
     #[expect(
         clippy::too_many_arguments,
-        reason = "recursive visit carries stage and entry semantic pools"
+        reason = "recursive visit carries stage, bridge flags, and entry semantic pools"
     )]
     fn visit(
         &self,
@@ -593,6 +642,8 @@ impl ProgramWriter<'_> {
         in_pool: &mut SemanticPool,
         out_pool: &mut SemanticPool,
         wrap: EntryWrap,
+        is_bridge: bool,
+        decode_modes: Option<&RefCell<BTreeSet<u8>>>,
     ) -> Result<(), Error> {
         if depth > MAX_DEPTH {
             return Err(CALL_CYCLE);
@@ -605,7 +656,7 @@ impl ProgramWriter<'_> {
             Some(Err(error)) => return Err(error.clone()),
             None => return Err(NOT_A_FUNCTION),
         };
-        let source = if depth == 0 && !wrap.is_wrapped() {
+        let source = if depth == 0 && !wrap.is_wrapped() && !is_bridge {
             self.effect.function_source_with(
                 index,
                 body,
@@ -616,6 +667,8 @@ impl ProgramWriter<'_> {
                 stage,
                 Some(in_pool),
                 Some(out_pool),
+                is_bridge,
+                decode_modes,
             )?
         } else if depth == 0 {
             let inner = self.effect.function_source_with(
@@ -628,6 +681,8 @@ impl ProgramWriter<'_> {
                 stage,
                 None,
                 None,
+                is_bridge,
+                decode_modes,
             )?;
             wrapper::into_impl(inner, &self.effect.name_of(index))
         } else {
@@ -641,6 +696,8 @@ impl ProgramWriter<'_> {
                 None,
                 None,
                 None,
+                is_bridge,
+                decode_modes,
             )?
         };
         for callee in &source.callees {
@@ -654,6 +711,8 @@ impl ProgramWriter<'_> {
                 in_pool,
                 out_pool,
                 wrap,
+                is_bridge,
+                decode_modes,
             )?;
         }
         order.push((index, source));
@@ -674,4 +733,45 @@ fn struct_index(variable: &Variable) -> Option<usize> {
     } else {
         None
     }
+}
+
+const fn stage_semantic_roles(stage: Option<Stage>) -> (SemanticRole, SemanticRole, SemanticRole) {
+    match stage {
+        Some(Stage::Vertex) => (
+            SemanticRole::VertexInput,
+            SemanticRole::VertexOutput,
+            SemanticRole::General,
+        ),
+        Some(Stage::Pixel) => (
+            SemanticRole::PixelInput,
+            SemanticRole::PixelOutput,
+            SemanticRole::PixelInput,
+        ),
+        None => (
+            SemanticRole::General,
+            SemanticRole::General,
+            SemanticRole::General,
+        ),
+    }
+}
+
+fn assemble_program_text(
+    structures: &str,
+    globals: &[Global],
+    decode_modes: &BTreeSet<u8>,
+    bodies: &str,
+) -> String {
+    let mut helpers = String::new();
+    bridge_tex::emit_decode_helpers(&mut helpers, decode_modes);
+    let mut text = format!("{RESERVED_C0}\n{structures}");
+    for global in globals {
+        let _ = writeln!(text, "{}", global.declaration);
+    }
+    text.push('\n');
+    if !helpers.is_empty() {
+        text.push_str(&helpers);
+        text.push('\n');
+    }
+    text.push_str(bodies);
+    text
 }

@@ -1,0 +1,515 @@
+//! VS-to-PS interpolator pruning, `o1.xy : COLOR0 = o0.zw` emission, and size-descending
+//! first-fit packing into `TEXCOORD0..8`.
+
+use super::bridge_liveness::PixelInputUsage;
+use super::text_of;
+use super::wrapper::{is_position_semantic, is_vpos_semantic, scalar_cols, struct_slot};
+use crate::Error;
+use crate::shader::{FunctionBody, Variable};
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+const MAX_TEXCOORD_SLOTS: usize = 10;
+
+/// Component scalar type of an interpolator field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ScalarKind {
+    Float,
+    Int,
+    UInt,
+    Bool,
+}
+
+impl ScalarKind {
+    pub(super) const fn of(var: &Variable) -> Self {
+        match var.type_info & 0xf {
+            3 => Self::Bool,
+            4 => Self::Int,
+            5 => Self::UInt,
+            _ => Self::Float,
+        }
+    }
+
+    fn to_float_cast(self, cols: usize) -> String {
+        if self == Self::Float {
+            String::new()
+        } else {
+            format!("({})", vec_type(cols))
+        }
+    }
+
+    fn cast_from_float(self, cols: usize) -> String {
+        let base = match self {
+            Self::Float => return String::new(),
+            Self::Int => "int",
+            Self::UInt => "uint",
+            Self::Bool => "bool",
+        };
+        if cols <= 1 {
+            format!("({base})")
+        } else {
+            format!("({base}{})", cols.min(4))
+        }
+    }
+}
+
+/// One non-position interpolator field or array element to pack.
+#[derive(Clone, Debug)]
+pub(super) struct InterpField {
+    pub(super) name: String,
+    pub(super) cols: usize,
+    pub(super) elements: usize,
+    pub(super) scalar: ScalarKind,
+}
+
+/// Assignment of one scalar/vector `InterpField` to a packed `TEXCOORD` bin.
+#[derive(Clone, Debug)]
+pub(super) struct PackedFieldPlace {
+    pub(super) field: InterpField,
+    pub(super) lane_start: usize,
+}
+
+/// One packed `TEXCOORD<reg>` bin holding 1..=4 components.
+#[derive(Clone, Debug)]
+pub(super) struct PackedBin {
+    pub(super) reg: usize,
+    pub(super) used_cols: usize,
+    pub(super) fields: Vec<PackedFieldPlace>,
+}
+
+/// One contiguous `TEXCOORD` range reserved for an array interpolator (`float4[N]`).
+#[derive(Clone, Debug)]
+pub(super) struct PackedArray {
+    pub(super) field: InterpField,
+    pub(super) start_reg: usize,
+}
+
+/// Complete VS→PS `TEXCOORD` packing plan.
+#[derive(Clone, Debug, Default)]
+pub(super) struct InterpPlan {
+    pub(super) arrays: Vec<PackedArray>,
+    pub(super) bins: Vec<PackedBin>,
+}
+
+impl InterpPlan {
+    /// Packs active non-position interpolators: arrays first in contiguous `float4` slots,
+    /// then scalars/vectors sorted strictly by `cols` descending (`4 -> 3 -> 2 -> 1`) via
+    /// first-fit into `TEXCOORD0..N`.
+    pub(super) fn build(fields: Vec<InterpField>) -> Result<Self, Error> {
+        let mut arrays = Vec::new();
+        let mut scalars = Vec::new();
+        for f in fields {
+            if f.elements > 1 {
+                arrays.push(f);
+            } else {
+                scalars.push(f);
+            }
+        }
+
+        let mut next_reg = 0usize;
+        let mut packed_arrays = Vec::with_capacity(arrays.len());
+        for arr in arrays {
+            let start_reg = next_reg;
+            next_reg += arr.elements;
+            packed_arrays.push(PackedArray {
+                field: arr,
+                start_reg,
+            });
+        }
+
+        // Stable sort strictly descending by component count, preserving declaration order on ties.
+        scalars.sort_by_key(|f| Reverse(f.cols));
+
+        let mut bins: Vec<PackedBin> = Vec::new();
+        for f in scalars {
+            let need = f.cols.clamp(1, 4);
+            if let Some(bin) = bins.iter_mut().find(|b| 4 - b.used_cols >= need) {
+                let lane_start = bin.used_cols;
+                bin.used_cols += need;
+                bin.fields.push(PackedFieldPlace {
+                    field: f,
+                    lane_start,
+                });
+            } else {
+                let reg = next_reg;
+                next_reg += 1;
+                bins.push(PackedBin {
+                    reg,
+                    used_cols: need,
+                    fields: vec![PackedFieldPlace {
+                        field: f,
+                        lane_start: 0,
+                    }],
+                });
+            }
+        }
+
+        if next_reg > MAX_TEXCOORD_SLOTS {
+            return Err(Error::Invalid {
+                what: "interpolators",
+                why: "exceed shader model 3 TEXCOORD register capacity",
+            });
+        }
+
+        Ok(Self {
+            arrays: packed_arrays,
+            bins,
+        })
+    }
+
+    /// Emits struct fields for the packed `TEXCOORD` slots (`__tc_arr*` and `__tc*`).
+    pub(super) fn emit_struct_fields(&self, out: &mut String) {
+        for (idx, arr) in self.arrays.iter().enumerate() {
+            let ty = vec_type(arr.field.cols);
+            let sem = texcoord_sem(arr.start_reg);
+            let _ = writeln!(
+                out,
+                "    {ty} __tc_arr{idx}[{}] : {sem};",
+                arr.field.elements
+            );
+        }
+        for bin in &self.bins {
+            let ty = vec_type(bin.used_cols);
+            let sem = texcoord_sem(bin.reg);
+            let _ = writeln!(out, "    {ty} __tc{} : {sem};", bin.reg);
+        }
+    }
+
+    /// Emits VS output assignments from `src_prefix` (e.g. `__o.`) into `dst_prefix` (`__out.`).
+    pub(super) fn emit_vs_writes(&self, out: &mut String, src_prefix: &str, dst_prefix: &str) {
+        for (idx, arr) in self.arrays.iter().enumerate() {
+            let cast = arr.field.scalar.to_float_cast(arr.field.cols);
+            for elem in 0..arr.field.elements {
+                let _ = writeln!(
+                    out,
+                    "    {dst_prefix}__tc_arr{idx}[{elem}] = {cast}{src_prefix}{}[{elem}];",
+                    arr.field.name
+                );
+            }
+        }
+        for bin in &self.bins {
+            if bin.fields.len() == 1 {
+                let place = &bin.fields[0];
+                let expr = format!("{src_prefix}{}", place.field.name);
+                let cast = place.field.scalar.to_float_cast(place.field.cols);
+                let _ = writeln!(out, "    {dst_prefix}__tc{} = {cast}{expr};", bin.reg);
+            } else {
+                let mut parts = Vec::new();
+                for place in &bin.fields {
+                    let expr = format!("{src_prefix}{}", place.field.name);
+                    let scalar_cast = if place.field.scalar == ScalarKind::Float {
+                        ""
+                    } else {
+                        "(float)"
+                    };
+                    if place.field.cols == 1 {
+                        parts.push(format!("{scalar_cast}{expr}"));
+                    } else {
+                        for c in 0..place.field.cols {
+                            let ch = lane_char(c);
+                            parts.push(format!("{scalar_cast}{expr}.{ch}"));
+                        }
+                    }
+                }
+                let ty = vec_type(bin.used_cols);
+                let _ = writeln!(
+                    out,
+                    "    {dst_prefix}__tc{} = {ty}({});",
+                    bin.reg,
+                    parts.join(", ")
+                );
+            }
+        }
+    }
+
+    /// Emits PS input unpacking from `src_prefix` (`__in.`) into `dst_prefix` (`I.`).
+    pub(super) fn emit_ps_reads(&self, out: &mut String, src_prefix: &str, dst_prefix: &str) {
+        for (idx, arr) in self.arrays.iter().enumerate() {
+            let cast = arr.field.scalar.cast_from_float(arr.field.cols);
+            for elem in 0..arr.field.elements {
+                let _ = writeln!(
+                    out,
+                    "    {dst_prefix}{}[{elem}] = {cast}{src_prefix}__tc_arr{idx}[{elem}];",
+                    arr.field.name
+                );
+            }
+        }
+        for bin in &self.bins {
+            if bin.fields.len() == 1 {
+                let place = &bin.fields[0];
+                let rhs = format!("{src_prefix}__tc{}", bin.reg);
+                let lhs = format!("{dst_prefix}{}", place.field.name);
+                let cast = place.field.scalar.cast_from_float(place.field.cols);
+                let _ = writeln!(out, "    {lhs} = {cast}{rhs};");
+            } else {
+                for place in &bin.fields {
+                    let swiz: String = (0..place.field.cols)
+                        .map(|c| lane_char(place.lane_start + c))
+                        .collect();
+                    let rhs = format!("{src_prefix}__tc{}.{swiz}", bin.reg);
+                    let lhs = format!("{dst_prefix}{}", place.field.name);
+                    let cast = place.field.scalar.cast_from_float(place.field.cols);
+                    let _ = writeln!(out, "    {lhs} = {cast}{rhs};");
+                }
+            }
+        }
+    }
+}
+
+/// Collects non-position interpolator fields from VS return struct `members`, optionally pruned
+/// against the paired PS (`ps_body` + `ps_usage`), flattening nested structs (`ctype == 5`).
+pub(super) fn collect_struct_interpolators(
+    ret_slot: usize,
+    members: &[Variable],
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    ps_body: Option<&FunctionBody>,
+    ps_usage: Option<&PixelInputUsage>,
+) -> Vec<InterpField> {
+    let mut fields = Vec::new();
+    for (idx, member) in members.iter().enumerate() {
+        if is_position_semantic(member) || is_vpos_semantic(member) {
+            continue;
+        }
+        if !is_vs_member_live(ret_slot, idx, member, structs, ps_body, ps_usage) {
+            continue;
+        }
+        push_var_fields("", member, structs, &mut fields, 0);
+    }
+    fields
+}
+
+/// Collects non-position interpolator fields from PS input struct `members`, pruned by
+/// `ps_usage` and flattening nested structs (`ctype == 5`).
+pub(super) fn collect_ps_struct_interpolators(
+    members: &[Variable],
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    ps_usage: &PixelInputUsage,
+    arg_idx: u16,
+) -> Vec<InterpField> {
+    let mut fields = Vec::new();
+    for (idx, member) in members.iter().enumerate() {
+        if is_position_semantic(member) || is_vpos_semantic(member) {
+            continue;
+        }
+        if let Ok(m_u16) = u16::try_from(idx)
+            && !ps_usage.is_struct_member_live(arg_idx, m_u16)
+        {
+            continue;
+        }
+        push_var_fields("", member, structs, &mut fields, 0);
+    }
+    fields
+}
+
+/// Builds a packed `TEXCOORD` interpolator plan for bare PS input parameters, pruning dead
+/// parameters against `ps_usage` while keeping all bare indices for wrapper local setup.
+pub(super) fn build_bare_ps_plan(
+    body: &FunctionBody,
+    ps_usage: &PixelInputUsage,
+    struct_defs: &mut String,
+    params: &mut Vec<String>,
+) -> Result<(Vec<usize>, Option<InterpPlan>), Error> {
+    let mut indices = Vec::new();
+    let mut fields = Vec::new();
+    for (idx, arg) in body
+        .locals
+        .iter()
+        .take(usize::from(body.arguments))
+        .enumerate()
+    {
+        let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
+        if !is_out
+            && !is_vpos_semantic(arg)
+            && !super::bridge::is_vface_param(arg)
+            && struct_slot(arg).is_none()
+        {
+            indices.push(idx);
+            if let Ok(arg_u16) = u16::try_from(idx)
+                && ps_usage.is_param_live(arg_u16)
+            {
+                let name = arg
+                    .name
+                    .as_ref()
+                    .map_or_else(|| format!("__a{idx}"), text_of);
+                let elements = usize::try_from(arg.type_info >> 20).unwrap_or(1).max(1);
+                let cols = usize::from(scalar_cols(arg)).max(1);
+                fields.push(InterpField {
+                    name,
+                    cols,
+                    elements,
+                    scalar: ScalarKind::of(arg),
+                });
+            }
+        }
+    }
+    if fields.is_empty() {
+        return Ok((indices, None));
+    }
+    let plan = InterpPlan::build(fields)?;
+    if plan.arrays.is_empty() && plan.bins.is_empty() {
+        return Ok((indices, None));
+    }
+    struct_defs.push_str("struct __BRIDGE_PS_BARES\n{\n");
+    plan.emit_struct_fields(struct_defs);
+    struct_defs.push_str("};\n");
+    params.push("__BRIDGE_PS_BARES __bares".to_owned());
+    Ok((indices, Some(plan)))
+}
+
+/// Pushes one interpolator variable or recursively flattens nested `struct` (`ctype == 5`)
+/// fields so packed slots always carry scalar/vector/array primitives.
+pub(super) fn push_var_fields(
+    prefix: &str,
+    var: &Variable,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    out: &mut Vec<InterpField>,
+    depth: usize,
+) {
+    if is_position_semantic(var) || is_vpos_semantic(var) {
+        return;
+    }
+    let name_part = var.name.as_ref().map_or_else(String::new, text_of);
+    let path = if prefix.is_empty() {
+        name_part
+    } else {
+        format!("{prefix}.{name_part}")
+    };
+    let elements = usize::try_from(var.type_info >> 20).unwrap_or(1).max(1);
+    if var.ctype == 5 {
+        if depth >= 8 {
+            return;
+        }
+        let Ok(slot) = usize::try_from(var.type_info & 0xfff) else {
+            return;
+        };
+        let Some(inner) = structs.get(&slot) else {
+            return;
+        };
+        if elements > 1 {
+            for elem in 0..elements {
+                let elem_prefix = format!("{path}[{elem}]");
+                for member in inner {
+                    push_var_fields(&elem_prefix, member, structs, out, depth + 1);
+                }
+            }
+        } else {
+            for member in inner {
+                push_var_fields(&path, member, structs, out, depth + 1);
+            }
+        }
+        return;
+    }
+    let cols = usize::from(scalar_cols(var)).max(1);
+    out.push(InterpField {
+        name: path,
+        cols,
+        elements,
+        scalar: ScalarKind::of(var),
+    });
+}
+
+fn is_vs_member_live(
+    ret_slot: usize,
+    member_idx: usize,
+    member: &Variable,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    ps_body: Option<&FunctionBody>,
+    ps_usage: Option<&PixelInputUsage>,
+) -> bool {
+    let (Some(body), Some(usage)) = (ps_body, ps_usage) else {
+        return true;
+    };
+    let Ok(m_u16) = u16::try_from(member_idx) else {
+        return true;
+    };
+    let mut has_same_struct = false;
+    let mut other_structs = Vec::new();
+    for (arg_idx, arg) in body
+        .locals
+        .iter()
+        .take(usize::from(body.arguments))
+        .enumerate()
+    {
+        let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
+        if is_out {
+            continue;
+        }
+        if let Some(slot) = struct_slot(arg) {
+            if slot == ret_slot {
+                has_same_struct = true;
+                if let Ok(a_u16) = u16::try_from(arg_idx)
+                    && usage.is_struct_member_live(a_u16, m_u16)
+                {
+                    return true;
+                }
+            } else {
+                other_structs.push((arg_idx, slot));
+            }
+        }
+    }
+    if has_same_struct {
+        return false;
+    }
+    if !other_structs.is_empty() {
+        return other_structs.into_iter().any(|(arg_idx, slot)| {
+            let Some(other_members) = structs.get(&slot) else {
+                return false;
+            };
+            let Ok(a_u16) = u16::try_from(arg_idx) else {
+                return false;
+            };
+            other_members.iter().enumerate().any(|(om_idx, om)| {
+                vars_match_interp(member, om)
+                    && u16::try_from(om_idx)
+                        .is_ok_and(|om_u16| usage.is_struct_member_live(a_u16, om_u16))
+            })
+        });
+    }
+    body.locals
+        .iter()
+        .take(usize::from(body.arguments))
+        .enumerate()
+        .any(|(arg_idx, arg)| {
+            let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
+            !is_out
+                && !is_vpos_semantic(arg)
+                && !super::bridge::is_vface_param(arg)
+                && struct_slot(arg).is_none()
+                && vars_match_interp(member, arg)
+                && u16::try_from(arg_idx).is_ok_and(|a_u16| usage.is_param_live(a_u16))
+        })
+}
+
+fn vars_match_interp(a: &Variable, b: &Variable) -> bool {
+    if let (Some(sa), Some(sb)) = (&a.sname, &b.sname) {
+        return text_of(sa).eq_ignore_ascii_case(&text_of(sb)) && a.sindex == b.sindex;
+    }
+    matches!((&a.name, &b.name), (Some(na), Some(nb)) if text_of(na) == text_of(nb))
+}
+
+fn texcoord_sem(reg: usize) -> String {
+    if reg == 0 {
+        "TEXCOORD".to_owned()
+    } else {
+        format!("TEXCOORD{reg}")
+    }
+}
+
+const fn vec_type(cols: usize) -> &'static str {
+    match cols {
+        1 => "float",
+        2 => "float2",
+        3 => "float3",
+        _ => "float4",
+    }
+}
+
+const fn lane_char(idx: usize) -> char {
+    match idx {
+        0 => 'x',
+        1 => 'y',
+        2 => 'z',
+        _ => 'w',
+    }
+}

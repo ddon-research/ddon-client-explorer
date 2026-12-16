@@ -1,6 +1,6 @@
 //! Direct3D 9 lowering of `switch` statements to `if` / `else if` / `else` chains.
 
-use super::{Names, expression_text, write_statement};
+use super::{Names, statements::expression_text, write_statement};
 use crate::Error;
 use crate::shader::{Expression, Statement};
 use std::fmt::Write as _;

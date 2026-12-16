@@ -1,6 +1,8 @@
 //! ddon-schema's integration tests in one binary.
 
 mod model_vertex;
+mod shader_bridge;
+mod shader_bridge_regressions;
 mod shader_d3d9_lowering;
 mod shader_hlsl;
 mod shader_hlsl_annot;

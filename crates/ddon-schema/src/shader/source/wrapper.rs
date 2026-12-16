@@ -1,7 +1,7 @@
 //! Direct3D 9 shader model 3 entry wrappers: pixel-entry `VPOS` input narrowing (`float2`
 //! packed to `(xy, 0, 1)`) and vertex-entry input/output wrapper dispatch.
 
-use super::direct3d9::{SemanticPool, SemanticRole, semantic_with_pool};
+use super::direct3d9::{SemanticPool, SemanticRole, semantic_with_pool, write_struct};
 use super::vertex_wrap::emit_vertex_wrapper;
 use super::{Dialect, FunctionSource, Stage, text_of};
 use crate::Error;
@@ -62,7 +62,49 @@ impl EntryWrap {
     }
 }
 
-fn is_vpos_semantic(variable: &Variable) -> bool {
+pub(super) fn render_entry_in_struct(
+    effect: &Effect,
+    slot: usize,
+    members: &[Variable],
+    in_pool: &mut SemanticPool,
+    wrap: EntryWrap,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+) -> String {
+    match wrap {
+        EntryWrap::PixelVpos => write_inner_pixel_struct(effect, slot, members, in_pool, structs),
+        EntryWrap::Vertex {
+            pack_inputs: true, ..
+        } if has_wide_scalar_array(members) => {
+            write_packed_vertex_input_struct(effect, slot, members, in_pool, structs)
+        }
+        _ => write_struct(
+            effect,
+            slot,
+            members,
+            Dialect::Direct3D9,
+            Some(in_pool),
+            structs,
+        ),
+    }
+}
+
+pub(super) fn render_entry_out_struct(
+    effect: &Effect,
+    slot: usize,
+    members: &[Variable],
+    out_pool: &mut SemanticPool,
+    wrap: EntryWrap,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+) -> String {
+    let (dialect, pool) = if wrap.wraps_vertex_output() {
+        (Dialect::Tree, None)
+    } else {
+        (Dialect::Direct3D9, Some(out_pool))
+    };
+    write_struct(effect, slot, members, dialect, pool, structs)
+}
+
+pub(super) fn is_vpos_semantic(variable: &Variable) -> bool {
     let Some(sname) = &variable.sname else {
         return false;
     };

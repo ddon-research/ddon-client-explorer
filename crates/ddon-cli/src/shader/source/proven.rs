@@ -9,10 +9,12 @@ use super::ProgramsArgs;
 use crate::inputs;
 use crate::{Context, Failure};
 use ddon_client::core::Resource;
-use ddon_client::shader::{Effect, FUNCTION, HANDLE_ID_SHIFT, PassStage, Shader, Stage, object_id};
+use ddon_client::shader::{
+    BridgeRequest, Effect, FUNCTION, HANDLE_ID_SHIFT, PassStage, Shader, Stage, object_id,
+};
 use ddon_client::shader_enum::{EnumConfig, FilterMode, Tier, enumerate_package};
 use ddon_client::shader_package::Package;
-use ddon_client::shader_package::key::States;
+use ddon_client::shader_package::key::{RequestHead, States};
 use ddon_client::shader_reach::{MaterialHit, ReachReport, reach_package};
 use rayon::prelude::*;
 use report::{
@@ -25,15 +27,25 @@ use std::path::Path;
 
 const SAMPLE_REQUEST_LIMIT: usize = 5;
 
-type HlslKey = (usize, Stage, Vec<(usize, u32)>);
+type HlslKey = (
+    usize,
+    Stage,
+    Vec<(usize, u32)>,
+    Vec<(usize, u32)>,
+    u32,
+    [u32; 4],
+    Option<usize>,
+);
 type HlslResultMap = BTreeMap<HlslKey, Result<GeneratedHlsl, String>>;
 type PassEntryMap = BTreeMap<(String, usize), (Option<usize>, Option<usize>)>;
 
 struct StageHit {
     stage: Stage,
     entry_idx: usize,
+    paired_entry: Option<usize>,
     program_index: usize,
     fn_choices: Vec<(usize, u32)>,
+    tex_choices: Vec<(usize, u32)>,
     request_id: u64,
     shader_index: usize,
     playout: u64,
@@ -41,6 +53,30 @@ struct StageHit {
     encode_targets: u32,
     layouts: [u32; 4],
     reached_by_materials: Option<bool>,
+}
+
+fn hlsl_key(hit: &StageHit) -> HlslKey {
+    let tex_modes: Vec<(usize, u32)> = hit
+        .tex_choices
+        .iter()
+        .filter_map(|&(slot, crc)| {
+            let mode = crc & 0xff;
+            (mode != 0).then_some((slot, mode))
+        })
+        .collect();
+    let (encode_targets, layouts, paired_entry) = match hit.stage {
+        Stage::Vertex => (hit.encode_targets, hit.layouts, hit.paired_entry),
+        Stage::Pixel => (hit.encode_targets, [0; 4], None),
+    };
+    (
+        hit.entry_idx,
+        hit.stage,
+        hit.fn_choices.clone(),
+        tex_modes,
+        encode_targets,
+        layouts,
+        paired_entry,
+    )
 }
 
 struct GeneratedHlsl {
@@ -294,22 +330,44 @@ fn run_reach_if_asked(
 fn generate_hlsl_map(effect: &Effect, stage_hits: &[StageHit]) -> (HlslResultMap, usize, usize) {
     let unique_keys: Vec<HlslKey> = stage_hits
         .iter()
-        .map(|h| (h.entry_idx, h.stage, h.fn_choices.clone()))
+        .map(hlsl_key)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
     let writer = effect.program_writer();
     let generated_list: Vec<(HlslKey, Result<GeneratedHlsl, String>)> = unique_keys
         .into_par_iter()
-        .map(|(entry_idx, stage, fn_choices)| {
+        .map(|key| {
+            let (
+                entry_idx,
+                stage,
+                ref fn_choices,
+                ref tex_modes,
+                encode_targets,
+                layouts,
+                paired_entry,
+            ) = key;
             let mut states = States::defaults(effect);
-            for &(slot, crc) in &fn_choices {
+            for &(slot, crc) in fn_choices {
                 if let Err(err) = states.set(slot, crc) {
-                    return ((entry_idx, stage, fn_choices), Err(err.to_string()));
+                    return (key, Err(err.to_string()));
                 }
             }
+            for &(slot, mode) in tex_modes {
+                if let Err(err) = states.set(slot, mode) {
+                    return (key, Err(err.to_string()));
+                }
+            }
+            let head = RequestHead {
+                layouts,
+                encode_targets,
+            };
+            let bridge = BridgeRequest {
+                head: &head,
+                paired_entry,
+            };
             let result = writer
-                .program_for_stage(entry_idx, stage, &states)
+                .program_for_request(entry_idx, stage, &states, Some(&bridge))
                 .map(|program| {
                     let sha256 =
                         base16ct::lower::encode_string(&Sha256::digest(program.text.as_bytes()));
@@ -320,7 +378,7 @@ fn generate_hlsl_map(effect: &Effect, stage_hits: &[StageHit]) -> (HlslResultMap
                     }
                 })
                 .map_err(|err| err.to_string());
-            ((entry_idx, stage, fn_choices), result)
+            (key, result)
         })
         .collect();
 
@@ -345,7 +403,7 @@ fn group_targets(
 ) -> Result<Vec<TargetAccum>, Failure> {
     let mut targets_map: BTreeMap<(Stage, usize, String), TargetAccum> = BTreeMap::new();
     for hit in stage_hits {
-        let key = (hit.entry_idx, hit.stage, hit.fn_choices.clone());
+        let key = hlsl_key(hit);
         match generated_map.get(&key) {
             Some(Ok(generated)) => {
                 let target_key = (hit.stage, hit.program_index, generated.sha256.clone());
@@ -462,6 +520,7 @@ fn collect_enumerated_stage_hits(
             package,
             &meta,
             fn_choices,
+            hit.tex_choices.clone(),
             pass_entries,
             &mut out,
             refusals,
@@ -547,6 +606,7 @@ fn collect_material_stage_hits(
             package,
             &meta,
             fn_choices,
+            Vec::new(),
             pass_entries,
             out,
             refusals,
@@ -565,10 +625,15 @@ struct HitMeta<'a> {
     reached_by_materials: Option<bool>,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "maps hit metadata, function choices, and texture modes to stage targets"
+)]
 fn push_hit_stages(
     package: &Package,
     meta: &HitMeta<'_>,
     fn_choices: Vec<(usize, u32)>,
+    tex_choices: Vec<(usize, u32)>,
     pass_entries: &PassEntryMap,
     out: &mut Vec<StageHit>,
     refusals: &mut BTreeSet<ProvenRefusal>,
@@ -604,6 +669,7 @@ fn push_hit_stages(
         push_stage_target(
             Stage::Vertex,
             entry_idx,
+            ps_entry,
             shader.pvs.0,
             package.vertex.len(),
             0,
@@ -611,6 +677,7 @@ fn push_hit_stages(
             meta,
             &tp,
             fn_choices.clone(),
+            tex_choices.clone(),
             out,
             refusals,
             invalid_program_refs,
@@ -620,6 +687,7 @@ fn push_hit_stages(
         push_stage_target(
             Stage::Pixel,
             entry_idx,
+            vs_entry,
             shader.pps.0,
             package.pixel.len(),
             package.vertex.len(),
@@ -627,6 +695,7 @@ fn push_hit_stages(
             meta,
             &tp,
             fn_choices,
+            tex_choices,
             out,
             refusals,
             invalid_program_refs,
@@ -641,6 +710,7 @@ fn push_hit_stages(
 fn push_stage_target(
     stage: Stage,
     entry_idx: usize,
+    paired_entry: Option<usize>,
     raw_idx: u64,
     stage_len: usize,
     base_offset: usize,
@@ -648,6 +718,7 @@ fn push_stage_target(
     meta: &HitMeta<'_>,
     tp: &str,
     fn_choices: Vec<(usize, u32)>,
+    tex_choices: Vec<(usize, u32)>,
     out: &mut Vec<StageHit>,
     refusals: &mut BTreeSet<ProvenRefusal>,
     invalid_program_refs: &mut usize,
@@ -657,8 +728,10 @@ fn push_stage_target(
             out.push(StageHit {
                 stage,
                 entry_idx,
+                paired_entry,
                 program_index: base_offset + idx,
                 fn_choices,
+                tex_choices,
                 request_id: meta.request_id,
                 shader_index: meta.shader_index,
                 playout,

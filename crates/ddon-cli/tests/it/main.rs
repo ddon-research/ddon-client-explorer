@@ -55,6 +55,7 @@ mod savedata;
 mod shader_hlsl_effect;
 mod shader_programs;
 mod shader_proven;
+mod shader_proven_fxc;
 mod shader_reach;
 mod shader_source;
 mod shader_specialize;

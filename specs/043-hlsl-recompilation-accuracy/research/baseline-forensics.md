@@ -157,3 +157,28 @@ After Wave 2b (`hlsl/dag.rs` + `dag_emit.rs` + `induction.rs` + `annot.rs`, `tem
    - Adds `177` material-reached requests -> `398` unique targets (`117` VS, `281` PS; `547` VS + `547` PS = `1,094` stage hits; `100` reached by materials, `298` enumeration-only; `0` refused, `0` invalid program refs).
    - **VS (`117` targets):** `116` `abi-diff`, `1` `body-differs`, `117` `semantic-diverged`, `total_instr_delta = +716`.
    - **PS (`281` targets):** `2` `instruction-identical`, `255` `abi-diff`, `24` `body-differs`, `15` L2 `semantic-equivalent`, `266` `semantic-diverged`, `total_instr_delta = -2,174`.
+
+---
+
+## 9. Wave 3b Scorecard — Capcom's 6 DX9 Bridge Transforms (`T011` / `B2959`)
+
+Derived empirically in `research/dx9-bridge-transforms.md` and implemented via `ProgramWriter::program_for_request` (`BridgeRequest { head, paired_entry }`) across all 6 transforms (`VPOS + 0.5`, `fScreenHalfPixelOffset`, `texture_crc` fetch decode, `encode_targets` `FOutputEncode*`, `playout` `IEF_*` vertex unpack, and PS-liveness-pruned VS→PS size-descending `TEXCOORD0..8` bin packing + `o1.xy : COLOR0 = o0.zw`), plus all 7 adversarial review fixes verified (`0` compile failures, `0` refused, `0` invalid program refs, Win10 `fxc.exe` `10.0.26100.0`).
+
+### Wave 3a -> Wave 3b Proven Deltas
+1. **`--proven --tier small` (`DDOShaderPackage.mfx` + `root.spkg`):**
+   - `targets`: `298 -> 302` (`unique-hlsl`: `342 -> 651`)
+   - **VS** (`52 -> 54` targets): L4 `instruction-identical` **`0 -> 6`**, L2 `semantic-equivalent` **`0 -> 7`**, L1 `abi-diff` `51 -> 41`, `instr-delta total` `8 -> 63` (`avg = +1.17`).
+   - **PS** (`246 -> 248` targets): L4 `instruction-identical` **`2 -> 54` (`27.0x`)**, L2 `semantic-equivalent` **`15 -> 99` (`6.6x`)**, L1 `abi-diff` **`224 -> 47` (`-79.0%`)**, `instr-delta total` `-1,816 -> +365`.
+   - `missing rsq` (`613`) and `missing rcp` (`465`) eliminated from top body buckets; `TGUI:2` (`48` PS) `encode_targets = 0x5` `sqrt` bug resolved (`ident 0 -> 2`, `l2_eq 0 -> 6`).
+2. **`--proven --tier tier1`:**
+   - **PS (`3` targets):** L4 `instruction-identical` **`1 -> 3` (`100.0%`)**, L2 `semantic-equivalent` **`3 / 3` (`100.0%`)**, `abi-diff` `1 -> 0`, `instr-delta total = 0` (`avg = 0.00`).
+   - **VS (`16 -> 20` targets):** L1 `abi-diff` **`16 -> 5`** (`1500_vs` `encode_targets=0xa` `COLOR0` fixed).
+3. **`--proven --tier small --client D:\DDON_02030004\nativePC`:**
+   - `targets`: `398 -> 464` (`unique-hlsl`: `411 -> 864`)
+   - **VS** (`117 -> 181` targets): L4 `instruction-identical` **`0 -> 6`**, L2 `semantic-equivalent` **`0 -> 7`**, L1 `abi-diff` `116 -> 168`, `instr-delta total` `+716 -> -724`.
+   - **PS** (`281 -> 283` targets): L4 `instruction-identical` **`2 -> 56` (`28.0x`)**, L2 `semantic-equivalent` **`15 -> 101` (`6.7x`)**, L1 `abi-diff` **`255 -> 63` (`-75.3%`)**, `instr-delta total` `-2,174 -> 0`.
+
+### Remaining Diagnosed Gaps (for Wave 3c / Future Refinement)
+- `CTAB` cbuffer declaration ordering & `row_major` packing diffs (e.g., `0140_vs` `fView` vs `fSbNullWorldMatrix`, `1748_ps` `TGUI:1` `fGUIUVClamp` vs `CBROPTest`).
+- `MaterialHit` in `ddon-client` does not yet carry `tex_choices` for material-reached PS targets under `--client`.
+- Unobserved `PC_DECODE_MODES` (`0x1`, `0x8` linear, `0x9`, `0xa`, `0xf`, `0x14`, `0x18`) and `encode_targets` indices `{1, 2, 3, 7, 8, 11, 13}`.

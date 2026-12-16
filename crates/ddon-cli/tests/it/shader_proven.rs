@@ -265,7 +265,7 @@ fn proven_deduplicates_hits_runs_l1_l4_and_writes_proven_json(#[case] has_fxc: b
     assert!(result.is_ok(), "{result:?}\n{stdout}");
     assert!(stdout.contains("enumerated-requests\t2\tof\t2"), "{stdout}");
     assert!(stdout.contains("enumerated-hits\t2"), "{stdout}");
-    assert!(stdout.contains("unique-hlsl\t2"), "{stdout}");
+    assert!(stdout.contains("unique-hlsl\t4"), "{stdout}");
     assert!(stdout.contains("targets\t2"), "{stdout}");
     assert!(
         stdout.contains("by-encode-targets\t0x0\ttargets=2\tvs=1\tps=1\thits=2\t"),
@@ -305,7 +305,7 @@ fn proven_deduplicates_hits_runs_l1_l4_and_writes_proven_json(#[case] has_fxc: b
             .expect("valid json");
     assert_eq!(report["enumerated_requests"], 2);
     assert_eq!(report["enumerated_hits"], 2);
-    assert_eq!(report["unique_hlsl_generated"], 2);
+    assert_eq!(report["unique_hlsl_generated"], 4);
     assert_eq!(report["hlsl_refused"], 0);
     assert_eq!(report["invalid_program_refs"], 0);
     assert_eq!(report["by_encode_targets"]["0x00000000"]["hits"], 2);
@@ -438,4 +438,200 @@ fn proven_skips_sentinel_program_ptr_without_cross_stage_compare(
     assert_eq!(report["by_encode_targets"]["0x00000000"]["targets"], 1);
     assert_eq!(report["by_encode_targets"]["0x00000001"]["hits"], 1);
     assert_eq!(report["by_encode_targets"]["0x00000001"]["targets"], 1);
+}
+
+fn build_vs_pos_effect() -> (Effect, Pass) {
+    let mut vs = fn_obj("VSEntry");
+    if let ObjectBody::Function(ref mut f) = vs.body {
+        f.body.ret = Variable {
+            name: Some(Text::from("ret")),
+            attr: 0,
+            ctype: 3,
+            size: 1,
+            type_info: 1 | (4 << 4) | (1 << 8) | (1 << 20),
+            sname: Some(Text::from("SV_Position")),
+            sindex: 0,
+            offset: 0,
+            svalue: 0,
+            annotations: Vec::new(),
+            initial_values: None,
+        };
+        f.body.locals = vec![Variable {
+            name: Some(Text::from("pos")),
+            attr: 0,
+            ctype: 3,
+            size: 1,
+            type_info: 1 | (4 << 4) | (1 << 8) | (1 << 20),
+            sname: None,
+            sindex: 0,
+            offset: 0,
+            svalue: 0,
+            annotations: Vec::new(),
+            initial_values: None,
+        }];
+        f.body.statement = Some(Statement::Block {
+            attribute: Attribute::default(),
+            statements: vec![Statement::Return(Some(ddon_client::shader::Expression {
+                sequences: vec![ddon_client::shader::Sequence::Variable {
+                    cbuffer: 0,
+                    variable: 0,
+                }],
+            }))],
+        });
+    }
+    let ps = fn_obj("PSEntry");
+    let pass = Pass {
+        vs_handle: (object_id(b"VSEntry") << HANDLE_ID_SHIFT) | 1,
+        ps_handle: (object_id(b"PSEntry") << HANDLE_ID_SHIFT) | 2,
+        technique: 3,
+        ..Pass::default()
+    };
+    let tech = Object {
+        name: Some(Text::from("TMaterialVelocity")),
+        sname: None,
+        kind: TECHNIQUE,
+        attr: 0,
+        sindex: 0,
+        index: 0,
+        hash: 0,
+        body: ObjectBody::Technique(Technique {
+            segmentation: false,
+            reserved: 0,
+            passes: vec![TechniquePass {
+                pass,
+                name: Some(Text::from("P0")),
+                annotations: Vec::new(),
+            }],
+            annotations: Vec::new(),
+        }),
+    };
+    let effect = Effect {
+        shader_version: 1,
+        objects: vec![None, Some(vs), Some(ps), Some(tech)],
+        string_pool: vec![Text::from("")],
+        fill: 0,
+    };
+    (effect, pass)
+}
+
+fn write_vs_encode_targets_fixture(folder: &Path) -> (PathBuf, PathBuf) {
+    let (effect, pass) = build_vs_pos_effect();
+    let layouts = [0x1111_1000, 0, 0, 0];
+    let states = States::defaults(&effect);
+    let ids = [0x6u32, 0xau32].map(|encode_targets| {
+        shader_id(
+            &request_words(
+                &effect,
+                &pass,
+                &states,
+                &RequestHead {
+                    layouts,
+                    encode_targets,
+                },
+            )
+            .expect("words"),
+        )
+    });
+    let mut buckets = vec![0u64; TABLE_SIZE];
+    let mut tables = vec![ShaderTable {
+        id: 0,
+        next: 0,
+        index: 0,
+        conflict: false,
+    }];
+    for id in ids {
+        let bucket = usize::try_from(id & 0xfff).expect("bucket");
+        let new_idx = tables.len();
+        let prev = buckets[bucket];
+        buckets[bucket] = u64::try_from(new_idx).expect("idx");
+        tables.push(ShaderTable {
+            id,
+            next: u32::try_from(prev).expect("prev"),
+            index: 0,
+            conflict: prev != 0,
+        });
+    }
+    let mov = 0x0200_0001u32;
+    let end = 0x0000_ffffu32;
+    let code: Vec<u8> = [0xfffe_0300, mov, 0xe00f_0000, 0x90e4_0000, end]
+        .into_iter()
+        .flat_map(u32::to_le_bytes)
+        .collect();
+    let prog = Program {
+        reserved: false,
+        compiled: true,
+        regcount: 1,
+        crc: 0,
+        code,
+    };
+    let pkg = ShaderPackage {
+        shader_version: 0x4363_cdf4,
+        data: PackageData::V36(Package {
+            buckets,
+            shaders: vec![PkgShader {
+                pvs: Word(0),
+                pps: Word(0),
+                playout: Word(0),
+                ..PkgShader::default()
+            }],
+            params: Vec::new(),
+            resources: Vec::new(),
+            inputs: vec![ShaderInput { layouts, crc: 0 }],
+            vertex: vec![prog.clone()],
+            pixel: vec![prog],
+            geometry: Vec::new(),
+            tables,
+        }),
+    };
+    let mfx = folder.join("effect.mfx");
+    let spkg = folder.join("pkg.spkg");
+    std::fs::write(&mfx, Shader::V33(effect).write(Layout::Pc).expect("mfx")).expect("write");
+    std::fs::write(&spkg, pkg.write(Layout::Pc).expect("spkg")).expect("write");
+    (mfx, spkg)
+}
+
+#[test]
+fn proven_vs_hlsl_key_distinguishes_encode_targets() {
+    let folder = TempDir::new().expect("tempdir");
+    let (mfx, spkg) = write_vs_encode_targets_fixture(folder.path());
+    let out = folder.path().join("out");
+    let (result, stdout) = run_args(&[
+        "shader",
+        "programs",
+        mfx.to_str().expect("utf8"),
+        "--package",
+        spkg.to_str().expect("utf8"),
+        "--out",
+        out.to_str().expect("utf8"),
+        "--proven",
+        "--tier",
+        "tier1",
+    ]);
+    assert!(result.is_ok(), "{result:?}\n{stdout}");
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("proven.json")).expect("proven.json"))
+            .expect("json");
+    assert_eq!(report["unique_hlsl_generated"], 4);
+    let vs_targets: Vec<_> = report["targets"]
+        .as_array()
+        .expect("targets")
+        .iter()
+        .filter(|t| t["stage"] == "vs")
+        .collect();
+    assert_eq!(vs_targets.len(), 2, "{vs_targets:?}");
+
+    let vs_06 = vs_targets
+        .iter()
+        .find(|t| t["encode_targets"] == serde_json::json!([6]))
+        .expect("0x6 vs target");
+    let vs_0a = vs_targets
+        .iter()
+        .find(|t| t["encode_targets"] == serde_json::json!([10]))
+        .expect("0xa vs target");
+    let text_06 =
+        std::fs::read_to_string(out.join(vs_06["file"].as_str().expect("file"))).expect("read 0x6");
+    let text_0a =
+        std::fs::read_to_string(out.join(vs_0a["file"].as_str().expect("file"))).expect("read 0xa");
+    assert!(!text_06.contains("__svpos_zw"), "{text_06}");
+    assert!(text_0a.contains("float2 __svpos_zw : COLOR0;"), "{text_0a}");
 }

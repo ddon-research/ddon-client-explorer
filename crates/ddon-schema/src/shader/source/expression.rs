@@ -471,7 +471,9 @@ fn texture_call(
         ))
     };
     if method == LOAD {
-        return load(texture, operands, names).ok_or_else(refused);
+        return load(texture, operands, names)
+            .map(|expr| maybe_decode_sample(expr, texture, names))
+            .ok_or_else(refused);
     }
     let [sampler, coordinates, rest @ ..] = operands else {
         return Err(refused());
@@ -512,7 +514,7 @@ fn texture_call(
         let padding = ", 0".repeat(3 - texture.dimension.coordinates());
         format!("float4({uv}{padding}, {})", last.at(3, false))
     };
-    Ok(match (method, rest) {
+    let raw_sample = match (method, rest) {
         (96, []) => format!("tex{suffix}({sampler}, {uv})"),
         (96, [by]) => format!("tex{suffix}({sampler}, {})", offset(by)),
         (97, [bias]) => format!("tex{suffix}bias({sampler}, {})", padded(&uv, bias)),
@@ -524,7 +526,18 @@ fn texture_call(
             y.at(3, false)
         ),
         _ => return Err(refused()),
-    })
+    };
+    Ok(maybe_decode_sample(raw_sample, texture, names))
+}
+
+fn maybe_decode_sample(expr: String, texture: &Texture, names: &Names<'_>) -> String {
+    if names.bridge_tex
+        && let Some(modes) = names.decode_modes
+        && let Some(mode) = super::bridge_tex::decode_mode_of(names.slots, texture.index)
+    {
+        return super::bridge_tex::wrap_texture_sample(&expr, mode, &mut modes.borrow_mut());
+    }
+    expr
 }
 
 /// A 2D texture's `Load(location)` or `Load(location, offset)` in Direct3D 9: `tex2Dlod`

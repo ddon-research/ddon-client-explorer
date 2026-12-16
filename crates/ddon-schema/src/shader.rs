@@ -83,8 +83,8 @@ use pool::Pool;
 pub use pool::{POOL_UNENDED, bytes as pool_bytes, texts as pool_texts};
 pub use records::{ConstantBuffer, InputElement, InputLayout, Variable};
 pub use source::{
-    CALL_CYCLE, Dialect, EffectSource, FunctionSource, Global, Owner, PassStage, ProgramSource,
-    ProgramWriter, RESERVED_C0, Stage, intrinsic_name,
+    BridgeRequest, CALL_CYCLE, Dialect, EffectSource, FunctionSource, Global, Owner, PassStage,
+    ProgramSource, ProgramWriter, RESERVED_C0, Stage, intrinsic_name,
 };
 pub use statement::{Attribute, Expression, Sequence, Statement, ValueType};
 pub use states::{
