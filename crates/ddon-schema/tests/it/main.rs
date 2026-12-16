@@ -5,3 +5,4 @@ mod shader_d3d9_lowering;
 mod shader_hlsl;
 mod shader_source;
 mod shader_source_expr;
+mod shader_verify;

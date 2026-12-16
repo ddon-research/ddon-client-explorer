@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 /// Maximum distinct `program.text` variants compiled per unmatched or `X4579`-failed pass.
 const MAX_VARIANTS: usize = 24;
 
-type InstKey = (u32, Vec<(u16, u32, Vec<u32>)>);
+type InstKey = (u32, Vec<(u16, u32, bool, Vec<u32>)>);
 
 /// O(1) lookup index over a shader package's compiled programs.
 pub(super) struct PackageIndex<'p> {
@@ -60,7 +60,7 @@ fn instruction_key(code: &[u8]) -> Option<InstKey> {
     let insts = sm3::instructions(code).ok()?;
     let sig = insts
         .into_iter()
-        .map(|inst| (inst.opcode, inst.control, inst.tokens))
+        .map(|inst| (inst.opcode, inst.control, inst.predicated, inst.tokens))
         .collect();
     Some((version, sig))
 }

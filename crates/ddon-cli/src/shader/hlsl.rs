@@ -9,6 +9,8 @@ use clap::Args;
 use ddon_client::Layout;
 use ddon_client::shader_package::hlsl::{self, Comparison};
 use ddon_client::shader_package::program::{self, Listed};
+use ddon_client::shader_package::sm3::canonical::{CanonicalVerdict, compare_canonical};
+use ddon_client::shader_package::sm3::eval::{SemanticResult, verify_equivalence};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -44,7 +46,92 @@ struct HlslEntry {
     /// The HLSL file, when the program decompiled.
     #[serde(skip_serializing_if = "Option::is_none")]
     file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    creator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    flags: Option<u32>,
     verdict: Verdict,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    semantic: Option<SemanticEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    canonical: Option<CanonicalEntry>,
+}
+
+/// L2 differential semantic evaluation summary for one program.
+#[derive(Debug, Serialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+enum SemanticEntry {
+    Equivalent {
+        cases_run: usize,
+        max_abs_err: f32,
+        max_rel_err: f32,
+        max_ulp: u32,
+    },
+    Diverged {
+        case_idx: usize,
+        lane: usize,
+        register: String,
+        component: usize,
+        original: f32,
+        compiled: f32,
+        abs_err: f32,
+        ulp: u32,
+        reason: String,
+    },
+    Error {
+        message: String,
+    },
+}
+
+/// L3 canonicalized multi-diff summary for one program.
+#[derive(Debug, Serialize)]
+struct CanonicalEntry {
+    verdict: CanonicalKind,
+    original_body_len: usize,
+    compiled_body_len: usize,
+    instr_delta: isize,
+    abi_diffs: Vec<String>,
+    def_diff: bool,
+    body_diff_count: usize,
+    body_buckets: BTreeMap<String, usize>,
+    first_body_diffs: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum CanonicalKind {
+    ByteIdentical,
+    InstructionIdentical,
+    AbiDiff,
+    DefLayoutOnly,
+    CanonicalEquivalent,
+    BodyDiffers,
+}
+
+impl CanonicalKind {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::ByteIdentical => "byte-identical",
+            Self::InstructionIdentical => "instruction-identical",
+            Self::AbiDiff => "abi-diff",
+            Self::DefLayoutOnly => "def-layout-only",
+            Self::CanonicalEquivalent => "canonical-equivalent",
+            Self::BodyDiffers => "body-differs",
+        }
+    }
+}
+
+impl From<CanonicalVerdict> for CanonicalKind {
+    fn from(value: CanonicalVerdict) -> Self {
+        match value {
+            CanonicalVerdict::ByteIdentical => Self::ByteIdentical,
+            CanonicalVerdict::InstructionIdentical => Self::InstructionIdentical,
+            CanonicalVerdict::AbiDiff => Self::AbiDiff,
+            CanonicalVerdict::DefLayoutOnly => Self::DefLayoutOnly,
+            CanonicalVerdict::CanonicalEquivalent => Self::CanonicalEquivalent,
+            CanonicalVerdict::BodyDiffers => Self::BodyDiffers,
+        }
+    }
 }
 
 /// What became of one program.
@@ -142,7 +229,56 @@ pub(super) fn run(args: &HlslArgs, out: &mut impl Write) -> Result<(), Failure> 
     for ((count, class), number) in ranked {
         writeln!(out, "{count}: {class}\t{number}")?;
     }
+    write_layered_summary(out, &entries)?;
     writeln!(out, "wrote {}", path.display())?;
+    Ok(())
+}
+
+fn write_layered_summary(out: &mut impl Write, entries: &[HlslEntry]) -> Result<(), Failure> {
+    let mut sem_counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut canon_counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut body_buckets: BTreeMap<String, usize> = BTreeMap::new();
+    let mut abi_diff_programs = 0usize;
+    let mut total_instr_delta = 0isize;
+    let mut evaluated = 0usize;
+
+    for entry in entries {
+        if let Some(sem) = &entry.semantic {
+            evaluated += 1;
+            let key = match sem {
+                SemanticEntry::Equivalent { .. } => "semantic-equivalent",
+                SemanticEntry::Diverged { .. } => "semantic-diverged",
+                SemanticEntry::Error { .. } => "semantic-error",
+            };
+            *sem_counts.entry(key).or_default() += 1;
+        }
+        if let Some(canon) = &entry.canonical {
+            *canon_counts.entry(canon.verdict.label()).or_default() += 1;
+            total_instr_delta += canon.instr_delta;
+            if !canon.abi_diffs.is_empty() {
+                abi_diff_programs += 1;
+            }
+            for (bucket, count) in &canon.body_buckets {
+                *body_buckets.entry(bucket.clone()).or_default() += count;
+            }
+        }
+    }
+    if evaluated == 0 {
+        return Ok(());
+    }
+    for (k, v) in sem_counts {
+        writeln!(out, "l2\t{k}\t{v}")?;
+    }
+    writeln!(out, "l1\tabi-diff\t{abi_diff_programs}")?;
+    for (k, v) in canon_counts {
+        writeln!(out, "l3\t{k}\t{v}")?;
+    }
+    writeln!(out, "l3\ttotal-instr-delta\t{total_instr_delta}")?;
+    let mut ranked_buckets: Vec<_> = body_buckets.into_iter().collect();
+    ranked_buckets.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    for (bucket, count) in ranked_buckets.into_iter().take(12) {
+        writeln!(out, "l3-body: {bucket}\t{count}")?;
+    }
     Ok(())
 }
 
@@ -154,16 +290,28 @@ fn program_entry(
     log_dir: Option<&Path>,
 ) -> Result<HlslEntry, Failure> {
     let code = &listed.program.code;
+    let stream = program::read_token_stream(code);
+    let (creator, flags) = match &stream {
+        Ok(s) => (
+            s.constants.as_ref().map(|c| c.creator.clone()),
+            s.constants.as_ref().map(|c| c.flags),
+        ),
+        Err(_) => (None, None),
+    };
     let refused = |why: String| HlslEntry {
         index: listed.index,
         file: None,
+        creator: creator.clone(),
+        flags,
         verdict: Verdict::Refused(why),
+        semantic: None,
+        canonical: None,
     };
     let text = match hlsl::decompile(code) {
         Ok(text) => text,
         Err(why) => return Ok(refused(why.to_string())),
     };
-    let target = match program::read_token_stream(code) {
+    let target = match &stream {
         Ok(stream) => stream.version.to_string(),
         Err(why) => return Ok(refused(why.to_string())),
     };
@@ -175,21 +323,83 @@ fn program_entry(
     );
     let path = out.join(&file);
     inputs::write(&path, text.as_bytes()).map_err(Failure::Output)?;
+    let mut semantic = None;
+    let mut canonical = None;
     let verdict = match fxc.compile(&path, &target, log_dir) {
         Compiled::Unavailable(why) => Verdict::Unavailable(why),
         Compiled::Failed(error) => Verdict::CompileFailed(error),
-        Compiled::Bytes(compiled) => match hlsl::compare(code, &compiled) {
-            Ok(Comparison::ByteIdentical) => Verdict::ByteIdentical,
-            Ok(Comparison::InstructionIdentical) => Verdict::InstructionIdentical,
-            Ok(Comparison::Differs { instruction, class }) => {
-                Verdict::Differs { instruction, class }
+        Compiled::Bytes(compiled) => {
+            semantic = Some(evaluate_semantic(code, &compiled));
+            canonical = compare_canonical(code, &compiled)
+                .ok()
+                .map(|rep| CanonicalEntry {
+                    verdict: rep.verdict.into(),
+                    original_body_len: rep.original_body_len,
+                    compiled_body_len: rep.compiled_body_len,
+                    instr_delta: rep.instr_delta,
+                    abi_diffs: rep.abi_diffs,
+                    def_diff: rep.def_diff,
+                    body_diff_count: rep.body_diff_count,
+                    body_buckets: rep.body_buckets,
+                    first_body_diffs: rep.first_body_diffs,
+                });
+            match hlsl::compare(code, &compiled) {
+                Ok(Comparison::ByteIdentical) => Verdict::ByteIdentical,
+                Ok(Comparison::InstructionIdentical) => Verdict::InstructionIdentical,
+                Ok(Comparison::Differs { instruction, class }) => {
+                    Verdict::Differs { instruction, class }
+                }
+                Err(why) => Verdict::CompileFailed(why.to_string()),
             }
-            Err(why) => Verdict::CompileFailed(why.to_string()),
-        },
+        }
     };
     Ok(HlslEntry {
         index: listed.index,
         file: Some(file),
+        creator,
+        flags,
         verdict,
+        semantic,
+        canonical,
     })
+}
+
+fn evaluate_semantic(original: &[u8], compiled: &[u8]) -> SemanticEntry {
+    match verify_equivalence(original, compiled) {
+        Ok(SemanticResult::Equivalent {
+            cases_run,
+            max_abs_err,
+            max_rel_err,
+            max_ulp,
+        }) => SemanticEntry::Equivalent {
+            cases_run,
+            max_abs_err,
+            max_rel_err,
+            max_ulp,
+        },
+        Ok(SemanticResult::Diverged {
+            case_idx,
+            lane,
+            register,
+            component,
+            original,
+            compiled,
+            abs_err,
+            ulp,
+            reason,
+        }) => SemanticEntry::Diverged {
+            case_idx,
+            lane,
+            register,
+            component,
+            original,
+            compiled,
+            abs_err,
+            ulp,
+            reason,
+        },
+        Err(why) => SemanticEntry::Error {
+            message: why.to_string(),
+        },
+    }
 }

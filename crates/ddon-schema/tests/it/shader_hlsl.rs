@@ -17,6 +17,7 @@ const OUTPUT: u32 = 6;
 const CONSTINT: u32 = 7;
 const COLOROUT: u32 = 8;
 const CONSTBOOL: u32 = 14;
+const MISCTYPE: u32 = 17;
 
 fn bytes(words: &[u32]) -> Vec<u8> {
     words.iter().flat_map(|word| word.to_le_bytes()).collect()
@@ -104,11 +105,7 @@ fn rsq_and_rcp_with_live_temp_keeps_rsqrt_and_reciprocal() {
     ]);
     assert_eq!(
         statements(&code),
-        vec![
-            "r0.x = rsqrt(v0.x);",
-            "r1.x = 1.0 / r0.x;",
-            "oC0 = r0.xxxx * r1.xxxx;",
-        ]
+        vec!["r0.x = rsqrt(v0.x);", "oC0 = r0.xxxx / r0.x;"]
     );
 }
 
@@ -470,4 +467,175 @@ fn rcp_then_mul_folds_into_division() {
         ),
     ]);
     assert_eq!(statements(&code), vec!["oC0.xyz = v0.xyz / v0.w;"]);
+}
+
+#[test]
+fn rep_with_leading_breakc_folds_into_compound_loop_header() {
+    let code = pixel(&[
+        op(48, &[dst(CONSTINT, 0, 0xf), 255, 0, 0, 0]),
+        op(38, &[scalar_src(CONSTINT, 0, 0, 0)]),
+        op(
+            0x0003_002d,
+            &[scalar_src(TEMP, 0, 0, 0), scalar_src(INPUT, 0, 0, 0)],
+        ), // break_ge r0.x, v0.x
+        op(1, &[dst(COLOROUT, 0, 0xf), src(INPUT, 0, XYZW, 0)]),
+        op(39, &[]),
+    ]);
+    assert_eq!(
+        statements(&code),
+        vec![
+            "[loop] for (int i0 = 0; i0 < 255 && (r0.x < v0.x); i0++) {",
+            "oC0 = v0;",
+        ]
+    );
+}
+
+#[test]
+fn self_negated_comparison_simplifies_to_zero_comparison() {
+    let code = pixel(&[
+        op(
+            0x0005_0029,
+            &[scalar_src(TEMP, 0, 0, 0), scalar_src(TEMP, 0, 0, 1)],
+        ), // if_ne r0.x, -r0.x
+        op(1, &[dst(COLOROUT, 0, 0xf), src(INPUT, 0, XYZW, 0)]),
+        op(43, &[]),
+    ]);
+    assert_eq!(
+        statements(&code),
+        vec!["[branch] if (r0.x != 0.0) {", "oC0 = v0;"]
+    );
+}
+
+#[test]
+fn paired_xy_sincos_emits_single_sincos_call_and_skips_non_inv_two_pi() {
+    let make_code = |mul_bits: u32| {
+        pixel(&[
+            op(
+                81,
+                &[
+                    dst(CONST, 0, 0xf),
+                    mul_bits,
+                    0x3f00_0000, // 0.5
+                    0x40c9_0fdb, // 2 * pi
+                    0xc049_0fdb, // -pi
+                ],
+            ),
+            op(
+                4,
+                &[
+                    dst(TEMP, 0, 0x1),
+                    scalar_src(INPUT, 0, 0, 0),
+                    scalar_src(CONST, 0, 0, 0),
+                    scalar_src(CONST, 0, 1, 0),
+                ],
+            ),
+            op(19, &[dst(TEMP, 0, 0x1), scalar_src(TEMP, 0, 0, 0)]),
+            op(
+                4,
+                &[
+                    dst(TEMP, 0, 0x1),
+                    scalar_src(TEMP, 0, 0, 0),
+                    scalar_src(CONST, 0, 2, 0),
+                    scalar_src(CONST, 0, 3, 0),
+                ],
+            ),
+            op(37, &[dst(TEMP, 1, 0x3), scalar_src(TEMP, 0, 0, 0)]),
+            op(1, &[dst(COLOROUT, 0, 0xf), src(TEMP, 1, XYZW, 0)]),
+        ])
+    };
+    let paired = statements(&make_code(0x3e22_f983));
+    assert_eq!(paired, vec!["sincos(v0.x, r1.y, r1.x);", "oC0 = r1;"]);
+
+    let scaled = statements(&make_code(0x3980_0000));
+    assert!(
+        scaled.iter().any(|line| line.contains("frac(")),
+        "non-1/(2*pi) range reduction must not double-multiply: {scaled:?}"
+    );
+}
+
+#[test]
+fn commutative_rcp_mul_and_temp_normalize_fold_cleanly() {
+    let code = pixel(&[
+        op(6, &[dst(TEMP, 0, 0x8), scalar_src(INPUT, 0, 3, 0)]),
+        op(
+            5,
+            &[
+                dst(TEMP, 1, 0x7),
+                src(INPUT, 0, XYZW, 0),
+                scalar_src(TEMP, 0, 3, 0),
+            ],
+        ),
+        op(
+            8,
+            &[
+                dst(TEMP, 0, 0x1),
+                src(TEMP, 1, XYZW, 0),
+                src(TEMP, 1, XYZW, 0),
+            ],
+        ),
+        op(7, &[dst(TEMP, 0, 0x1), scalar_src(TEMP, 0, 0, 0)]),
+        op(
+            5,
+            &[
+                dst(TEMP, 2, 0x7),
+                scalar_src(TEMP, 0, 0, 0),
+                src(TEMP, 1, XYZW, 0),
+            ],
+        ),
+        op(1, &[dst(COLOROUT, 0, 0xf), src(TEMP, 2, XYZW, 0)]),
+    ]);
+    assert_eq!(
+        statements(&code),
+        vec![
+            "r1.xyz = v0.xyz / v0.w;",
+            "r2.xyz = normalize(r1.xyz);",
+            "oC0 = r2;",
+        ]
+    );
+}
+
+#[test]
+fn break_inside_rep_prevents_unsafe_temp_elimination() {
+    let code = pixel(&[
+        op(48, &[dst(CONSTINT, 0, 0xf), 4, 0, 0, 0]),
+        op(38, &[scalar_src(CONSTINT, 0, 0, 0)]),
+        op(6, &[dst(TEMP, 0, 0x8), scalar_src(INPUT, 0, 3, 0)]),
+        op(
+            5,
+            &[
+                dst(TEMP, 1, 0x7),
+                src(INPUT, 0, XYZW, 0),
+                scalar_src(TEMP, 0, 3, 0),
+            ],
+        ),
+        op(44, &[]), // break: r0.w may be live after endrep
+        op(1, &[dst(TEMP, 0, 0x8), scalar_src(INPUT, 0, 0, 0)]),
+        op(39, &[]),
+        op(1, &[dst(COLOROUT, 0, 0xf), src(TEMP, 0, XYZW, 0)]),
+    ]);
+    let stmts = statements(&code);
+    assert!(
+        stmts.iter().any(|line| line == "r0.w = 1.0 / v0.w;"),
+        "must not fold r0.w across break: {stmts:?}"
+    );
+}
+
+#[test]
+fn vface_cmp_uses_strict_gt_zero_to_avoid_fxc_optimizer_bug() {
+    let code = pixel(&[
+        op(81, &[dst(CONST, 0, 0xf), 0x3f80_0000, 0xbf80_0000, 0, 0]),
+        op(
+            88,
+            &[
+                dst(COLOROUT, 0, 0x1),
+                scalar_src(MISCTYPE, 1, 0, 0),
+                scalar_src(CONST, 0, 0, 0),
+                scalar_src(CONST, 0, 1, 0),
+            ],
+        ),
+    ]);
+    assert_eq!(
+        statements(&code),
+        vec!["oC0.x = (vFace.x > 0 ? 1.0 : -1.0);"]
+    );
 }

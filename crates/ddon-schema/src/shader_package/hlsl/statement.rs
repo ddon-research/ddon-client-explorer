@@ -9,6 +9,8 @@ pub(super) const LETTERS: [char; 4] = ['x', 'y', 'z', 'w'];
 
 /// `ifc` and `breakc`'s comparisons, by control value.
 const COMPARISONS: [&str; 7] = ["", ">", "==", ">=", "<", "!=", "<="];
+/// Inverted `breakc` comparisons for `[loop] for (... && !(cond); ...)`.
+const INVERTED_COMPARISONS: [&str; 7] = ["", "<=", "!=", "<", ">=", "==", ">"];
 
 /// The components the texture functions read: the texture type's coordinates.
 pub(super) const fn coordinates(texture: u32) -> (&'static str, usize) {
@@ -74,6 +76,34 @@ fn comparison(instruction: &Instruction) -> Result<&'static str, HlslError> {
             at: instruction.at,
             what: format!("the comparison {}", instruction.control & 7),
         })
+}
+
+/// Inverted `breakc` comparison for a compound loop continuation guard.
+pub(super) fn inverted_comparison(instruction: &Instruction) -> Result<&'static str, HlslError> {
+    usize::try_from(instruction.control & 7)
+        .ok()
+        .and_then(|control| INVERTED_COMPARISONS.get(control))
+        .filter(|comparison| !comparison.is_empty())
+        .copied()
+        .ok_or_else(|| HlslError::Unsupported {
+            at: instruction.at,
+            what: format!("the comparison {}", instruction.control & 7),
+        })
+}
+
+/// Returns the unnegated parameter when `left` and `right` compare a scalar against `-itself`.
+pub(super) fn same_negated_pair(left: Param, right: Param) -> Option<Param> {
+    if left.register != right.register
+        || left.relative != right.relative
+        || left.swizzle()[0] != right.swizzle()[0]
+    {
+        return None;
+    }
+    match (left.source_modifier(), right.source_modifier()) {
+        (0, 1) => Some(left),
+        (1, 0) => Some(right),
+        _ => None,
+    }
 }
 
 pub(super) fn indent(depth: usize) -> String {
@@ -162,6 +192,14 @@ impl Program<'_> {
         if instruction.opcode == 37 {
             // sincos: x the cosine, y the sine.
             let value = operands.scalar(1)?;
+            if k.contains(&0) && k.contains(&1) && destination.result_modifier() == 0 {
+                return Ok(vec![format!(
+                    "{}sincos({value}, {}.y, {}.x);",
+                    indent(state.depth),
+                    target.name,
+                    target.name
+                )]);
+            }
             let mut lines = Vec::new();
             for (component, function) in [(0, "cos"), (1, "sin")] {
                 if k.contains(&component) {
@@ -203,15 +241,23 @@ impl Program<'_> {
                 (format!("clip({name}.{});", letters(&target.mask())), 0)
             }
             40 => (format!("[branch] if ({}) {{", operands.source(0, &[0])?), 1),
-            41 => (
-                format!(
-                    "[branch] if ({} {} {}) {{",
-                    operands.source(0, &[0])?,
-                    comparison(instruction)?,
-                    operands.source(1, &[0])?
-                ),
-                1,
-            ),
+            41 => {
+                let p0 = operands.param(0)?;
+                let p1 = operands.param(1)?;
+                let cmp = comparison(instruction)?;
+                let cond = if matches!(instruction.control & 7, 2 | 5)
+                    && let Some(unneg) = same_negated_pair(p0, p1)
+                {
+                    format!("{} {cmp} 0.0", self.source(unneg, &[0], at)?)
+                } else {
+                    format!(
+                        "{} {cmp} {}",
+                        self.source(p0, &[0], at)?,
+                        self.source(p1, &[0], at)?
+                    )
+                };
+                (format!("[branch] if ({cond}) {{"), 1)
+            }
             42 => {
                 let line = format!("{}}} else {{", indent(state.depth.saturating_sub(1)));
                 return Ok(Some(vec![line]));
@@ -229,15 +275,23 @@ impl Program<'_> {
                 )
             }
             44 => ("break;".to_owned(), 0),
-            45 => (
-                format!(
-                    "if ({} {} {}) break;",
-                    operands.source(0, &[0])?,
-                    comparison(instruction)?,
-                    operands.source(1, &[0])?
-                ),
-                0,
-            ),
+            45 => {
+                let p0 = operands.param(0)?;
+                let p1 = operands.param(1)?;
+                let cmp = comparison(instruction)?;
+                let cond = if matches!(instruction.control & 7, 2 | 5)
+                    && let Some(unneg) = same_negated_pair(p0, p1)
+                {
+                    format!("{} {cmp} 0.0", self.source(unneg, &[0], at)?)
+                } else {
+                    format!(
+                        "{} {cmp} {}",
+                        self.source(p0, &[0], at)?,
+                        self.source(p1, &[0], at)?
+                    )
+                };
+                (format!("if ({cond}) break;"), 0)
+            }
             _ => return Ok(None),
         };
         if change < 0 {
@@ -306,12 +360,23 @@ impl Program<'_> {
                 source(1, &[0, 1, 2])?,
                 within(k, 3, at)?
             ),
-            88 => format!(
-                "({} >= 0 ? {} : {})",
-                source(1, k)?,
-                source(2, k)?,
-                source(3, k)?
-            ),
+            88 => {
+                let p1 = operands.param(1)?;
+                let cmp_op = if p1.register.kind == kind::MISCTYPE
+                    && p1.register.number == 1
+                    && p1.source_modifier() == 0
+                {
+                    ">"
+                } else {
+                    ">="
+                };
+                format!(
+                    "({} {cmp_op} 0 ? {} : {})",
+                    source(1, k)?,
+                    source(2, k)?,
+                    source(3, k)?
+                )
+            }
             90 => format!(
                 "dot({}, {}) + {}",
                 source(1, &[0, 1])?,

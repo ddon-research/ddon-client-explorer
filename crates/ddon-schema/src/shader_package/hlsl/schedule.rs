@@ -214,7 +214,13 @@ fn temps_dead_after_bits(
         if inst.predicated
             || matches!(
                 inst.opcode,
-                opcode::CALL | opcode::CALLNZ | opcode::LOOP | opcode::ENDLOOP
+                opcode::CALL
+                    | opcode::CALLNZ
+                    | opcode::LOOP
+                    | opcode::ENDLOOP
+                    | opcode::BREAK
+                    | opcode::BREAKC
+                    | opcode::BREAKP
             )
         {
             return false;
@@ -376,7 +382,13 @@ fn prefix_overwrites_all_bits(
         if inst.predicated
             || matches!(
                 inst.opcode,
-                opcode::CALL | opcode::CALLNZ | opcode::LOOP | opcode::ENDLOOP
+                opcode::CALL
+                    | opcode::CALLNZ
+                    | opcode::LOOP
+                    | opcode::ENDLOOP
+                    | opcode::BREAK
+                    | opcode::BREAKC
+                    | opcode::BREAKP
             )
         {
             return false;
@@ -421,7 +433,13 @@ fn temps_dead_after_set(
         if inst.predicated
             || matches!(
                 inst.opcode,
-                opcode::CALL | opcode::CALLNZ | opcode::LOOP | opcode::ENDLOOP
+                opcode::CALL
+                    | opcode::CALLNZ
+                    | opcode::LOOP
+                    | opcode::ENDLOOP
+                    | opcode::BREAK
+                    | opcode::BREAKC
+                    | opcode::BREAKP
             )
         {
             return false;
@@ -578,7 +596,13 @@ fn prefix_overwrites_all(prefix: &[Instruction], watched: &BTreeSet<(Register, u
         if inst.predicated
             || matches!(
                 inst.opcode,
-                opcode::CALL | opcode::CALLNZ | opcode::LOOP | opcode::ENDLOOP
+                opcode::CALL
+                    | opcode::CALLNZ
+                    | opcode::LOOP
+                    | opcode::ENDLOOP
+                    | opcode::BREAK
+                    | opcode::BREAKC
+                    | opcode::BREAKP
             )
         {
             return false;

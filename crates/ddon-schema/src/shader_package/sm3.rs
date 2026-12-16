@@ -14,6 +14,9 @@
 //! their register first and its values after it. A predicated instruction holds the predicate
 //! register's source token after its destination.
 
+pub mod canonical;
+pub mod eval;
+
 use super::program::ProgramError;
 
 /// The end token.
@@ -350,10 +353,10 @@ pub fn compare(original: &[u8], compiled: &[u8]) -> Result<Comparison, ProgramEr
         return Ok(Comparison::ByteIdentical);
     }
     let (left, right) = (instructions(original)?, instructions(compiled)?);
-    let first = left
-        .iter()
-        .zip(&right)
-        .position(|(a, b)| (a.opcode, a.control, &a.tokens) != (b.opcode, b.control, &b.tokens));
+    let first = left.iter().zip(&right).position(|(a, b)| {
+        (a.opcode, a.control, a.predicated, &a.tokens)
+            != (b.opcode, b.control, b.predicated, &b.tokens)
+    });
     let first = match first {
         None if left.len() == right.len()
             && original.first_chunk::<4>() == compiled.first_chunk::<4>() =>

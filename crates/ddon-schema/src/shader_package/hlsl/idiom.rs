@@ -4,7 +4,9 @@
 
 use super::super::sm3::{Instruction, Param, Register, opcode};
 use super::schedule::{BlockItem, schedule_for_def, temps_dead_after};
-use super::statement::{BlockState, LETTERS, indent, letters, saturated};
+use super::statement::{
+    BlockState, LETTERS, indent, inverted_comparison, letters, same_negated_pair, saturated,
+};
 use super::{HlslError, Program, kind};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,6 +47,15 @@ impl Program<'_> {
         let mut state = BlockState::new();
         let mut i = 0;
         while i < instructions.len() {
+            if let Some((consumed, lines)) = self.try_rep_breakc(instructions, i, &mut state)? {
+                items.push(BlockItem::from_instructions(
+                    &instructions[i..i + consumed],
+                    lines,
+                    &literal_registers,
+                ));
+                i += consumed;
+                continue;
+            }
             if let Some((consumed, lines)) = self.match_idiom(instructions, i, state.depth)? {
                 items.push(BlockItem::from_instructions(
                     &instructions[i..i + consumed],
@@ -64,6 +75,53 @@ impl Program<'_> {
         }
         schedule_for_def(&mut items);
         Ok(items.into_iter().flat_map(|item| item.lines).collect())
+    }
+
+    /// Combines `rep i#` + leading `breakc` into `[loop] for (int iN = 0; iN < count && cond; iN++) {`.
+    fn try_rep_breakc(
+        &self,
+        instructions: &[Instruction],
+        start: usize,
+        state: &mut BlockState,
+    ) -> Result<Option<(usize, Vec<String>)>, HlslError> {
+        let [rep, brk] = instructions.get(start..start + 2).unwrap_or_default() else {
+            return Ok(None);
+        };
+        if rep.opcode != opcode::REP
+            || rep.predicated
+            || brk.opcode != opcode::BREAKC
+            || brk.predicated
+        {
+            return Ok(None);
+        }
+        let rep_params = rep.params();
+        let brk_params = brk.params();
+        let (Some(&count_param), [Some(&p0), Some(&p1)]) =
+            (rep_params.first(), [brk_params.first(), brk_params.get(1)])
+        else {
+            return Ok(None);
+        };
+        let inv = inverted_comparison(brk)?;
+        let count = self.source(count_param, &[0], rep.at)?;
+        let guard = if matches!(brk.control & 7, 2 | 5)
+            && let Some(unneg) = same_negated_pair(p0, p1)
+        {
+            format!("{} {inv} 0.0", self.source(unneg, &[0], brk.at)?)
+        } else {
+            format!(
+                "{} {inv} {}",
+                self.source(p0, &[0], brk.at)?,
+                self.source(p1, &[0], brk.at)?
+            )
+        };
+        let counter = format!("i{}", state.loops);
+        state.loops += 1;
+        let line = format!(
+            "{}[loop] for (int {counter} = 0; {counter} < {count} && ({guard}); {counter}++) {{",
+            indent(state.depth)
+        );
+        state.depth += 1;
+        Ok(Some((2, vec![line])))
     }
 
     fn match_idiom(
@@ -320,6 +378,17 @@ impl Program<'_> {
         let m1 = &instructions[start];
         let target = self.target(dst, sc.at)?;
         let value = self.source(angle, &[comp], m1.at)?;
+        if target.mask.contains(&0) && target.mask.contains(&1) && dst.result_modifier() == 0 {
+            return Ok(Some((
+                4,
+                vec![format!(
+                    "{}sincos({value}, {}.y, {}.x);",
+                    indent(depth),
+                    target.name,
+                    target.name
+                )],
+            )));
+        }
         let mut lines = Vec::new();
         for (component, function) in [(0, "cos"), (1, "sin")] {
             if target.mask.contains(&component) {
@@ -452,7 +521,10 @@ impl Program<'_> {
         };
         if !is_plain_temp(*d0)
             || !is_plain_temp(*d1)
-            || !matches!(dst.register.kind, kind::OUTPUT | kind::COLOROUT)
+            || !matches!(
+                dst.register.kind,
+                kind::TEMP | kind::OUTPUT | kind::COLOROUT
+            )
             || dst.mask() != [0, 1, 2]
             || dst.shift() != 0
             || dst.relative.is_some()
@@ -531,14 +603,22 @@ impl Program<'_> {
         {
             return Ok(None);
         }
-        if s1.register != t_dst.register
-            || s1.source_modifier() != 0
-            || s1.relative.is_some()
-            || !dst_mask.iter().all(|lane| s1.swizzle()[*lane] == c)
-        {
+        let is_rcp_src = |p: Param| {
+            p.register == t_dst.register
+                && p.source_modifier() == 0
+                && p.relative.is_none()
+                && dst_mask.iter().all(|lane| p.swizzle()[*lane] == c)
+        };
+        let num_param = if is_rcp_src(*s1) {
+            *s2
+        } else if is_rcp_src(*s2) {
+            *s1
+        } else {
             return Ok(None);
-        }
-        if s2.register == t_dst.register && dst_mask.iter().any(|lane| s2.swizzle()[*lane] == c) {
+        };
+        if num_param.register == t_dst.register
+            && dst_mask.iter().any(|lane| num_param.swizzle()[*lane] == c)
+        {
             return Ok(None);
         }
         let mut dead = BTreeSet::new();
@@ -548,7 +628,7 @@ impl Program<'_> {
         if !dead.is_empty() && !temps_dead_after(instructions, start, start + 2, &dead) {
             return Ok(None);
         }
-        let num = self.source(*s2, &dst_mask, mul.at)?;
+        let num = self.source(num_param, &dst_mask, mul.at)?;
         let den = self.source(*denom, &[3], rcp.at)?;
         let line = self.assign(*dst, format!("{num} / {den}"), depth, mul.at)?;
         Ok(Some((2, vec![line])))
