@@ -115,6 +115,7 @@ mod shader_kinds;
 mod shader_package;
 mod shader_pick;
 mod shader_reach;
+mod shader_reverse;
 mod shader_states;
 mod sky;
 mod sound;

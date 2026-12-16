@@ -1,14 +1,14 @@
 //! Texture header and material state collection across an [`ArchiveIndex`] for shader
 //! package reachability.
 
-use super::ID_BITS;
+use super::{ID_BITS, MaterialHit};
 use crate::Layout;
 use crate::container::Cipher;
 use crate::core::Resource;
 use crate::dti::type_id_of_class;
 use crate::index::{ArchiveIndex, ByteSource, Holder, parallel};
 use crate::material::{EffectNames, Material, MaterialClass, StateKind, TextureData};
-use crate::shader::{Effect, TECHNIQUE};
+use crate::shader::{Effect, FUNCTION, HANDLE_ID_SHIFT, Pass, TECHNIQUE, TEXTURE, object_id};
 use crate::shader_package::key::{
     AlphaTest, AmbientMask, ColorSpace, DeferredLight, Dissolve, DrawState, Fog, Instancing,
     Lambert, Lighting, Placement, States, TextureUsage, texture_crc,
@@ -323,4 +323,406 @@ pub(super) fn enumerate_draws(info: MaterialDrawInfo) -> Vec<DrawState> {
         }
     }
     out
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct RefOverride {
+    pub(super) slot: usize,
+    pub(super) ref_fn: usize,
+    pub(super) crc: u32,
+}
+
+pub(super) struct DrawWrites {
+    pub(super) draw: DrawState,
+    pub(super) ok: Vec<(usize, u32)>,
+    pub(super) not_ok: Vec<(usize, u32)>,
+}
+
+pub(super) fn collect_reference_overrides(effect: &Effect) -> Vec<RefOverride> {
+    let mut overrides: Vec<RefOverride> = effect
+        .reference_functions()
+        .into_iter()
+        .filter_map(|(target_slot, ref_fn)| {
+            let slot_name = effect.object(target_slot)?.name.as_ref()?;
+            let ref_name = effect.object(ref_fn)?.name.as_ref()?;
+            let slot_id = object_id(slot_name.as_bytes()) << HANDLE_ID_SHIFT;
+            let ref_id = object_id(ref_name.as_bytes()) << HANDLE_ID_SHIFT;
+            let idx_u32 = u32::try_from(ref_fn).ok()?;
+            Some(RefOverride {
+                slot: target_slot,
+                ref_fn,
+                crc: ((slot_id ^ ref_id) & ID_BITS) | idx_u32,
+            })
+        })
+        .collect();
+    overrides.sort();
+    overrides.dedup();
+    overrides
+}
+
+pub(super) fn reachable_target_slots(
+    effect: &Effect,
+    pass: &Pass,
+    states: &States,
+    targets: &BTreeSet<usize>,
+) -> BTreeSet<usize> {
+    let mut reached = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut stack: Vec<(u32, usize)> = pass
+        .stages()
+        .into_iter()
+        .filter(|&h| h != 0)
+        .filter_map(|h| {
+            let idx = effect.object_index_by_handle(h).ok()?;
+            let idx_u32 = u32::try_from(idx).ok()?;
+            Some(((h & ID_BITS) | idx_u32, 0))
+        })
+        .collect();
+    while let Some((handle, depth)) = stack.pop() {
+        if depth > 64 {
+            continue;
+        }
+        let idx = usize::try_from(handle & 0xfff).unwrap_or(usize::MAX);
+        if !seen.insert(idx) {
+            continue;
+        }
+        if targets.contains(&idx) {
+            reached.insert(idx);
+        }
+        let Some(obj) = effect.object(idx).filter(|o| o.kind == FUNCTION) else {
+            continue;
+        };
+        let Ok(func) = obj.function() else {
+            continue;
+        };
+        for dep in func.depends {
+            let d = usize::from(dep);
+            if targets.contains(&d) {
+                reached.insert(d);
+            }
+            if effect.object(d).is_some_and(|o| o.kind == FUNCTION)
+                && let Ok(crc) = states.crc(d)
+            {
+                stack.push((crc, depth + 1));
+            }
+        }
+    }
+    reached
+}
+
+pub(super) fn pass_tex_choices(effect: &Effect, pass: &Pass, states: &States) -> Vec<(usize, u32)> {
+    let mut out = BTreeMap::new();
+    let mut stack: Vec<(u32, usize)> = pass
+        .stages()
+        .into_iter()
+        .filter(|&h| h != 0)
+        .filter_map(|h| {
+            let idx = effect.object_index_by_handle(h).ok()?;
+            let idx_u32 = u32::try_from(idx).ok()?;
+            Some(((h & ID_BITS) | idx_u32, 0))
+        })
+        .collect();
+    while let Some((handle, depth)) = stack.pop() {
+        if depth > 64 {
+            continue;
+        }
+        let idx = usize::try_from(handle & 0xfff).unwrap_or(usize::MAX);
+        let Some(obj) = effect.object(idx).filter(|o| o.kind == FUNCTION) else {
+            continue;
+        };
+        let Ok(func) = obj.function() else {
+            continue;
+        };
+        for dep in func.depends {
+            let d = usize::from(dep);
+            let Some(dep_obj) = effect.object(d) else {
+                continue;
+            };
+            if dep_obj.kind == FUNCTION {
+                if let Ok(crc) = states.crc(d) {
+                    stack.push((crc, depth + 1));
+                }
+            } else if dep_obj.kind == TEXTURE
+                && let Ok(crc) = states.crc(d)
+                && crc != 0
+            {
+                out.insert(d, crc);
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+pub(super) fn non_default_functions(
+    effect: &Effect,
+    defaults: &States,
+    crcs: &[u32],
+    applied_refs: &[RefOverride],
+) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for (slot_index, &crc) in crcs.iter().enumerate() {
+        let Ok(default_crc) = defaults.crc(slot_index) else {
+            continue;
+        };
+        if default_crc == 0 || crc == default_crc {
+            continue;
+        }
+        let target_index = usize::try_from(crc & 0xfff).unwrap_or(usize::MAX);
+        if target_index < effect.objects.len() {
+            out.insert(effect.name_of(slot_index), effect.name_of(target_index));
+        }
+    }
+    for entry in applied_refs {
+        if entry.slot < effect.objects.len()
+            && entry.ref_fn < effect.objects.len()
+            && defaults.crc(entry.slot).ok() != Some(entry.crc)
+        {
+            out.insert(effect.name_of(entry.slot), effect.name_of(entry.ref_fn));
+        }
+    }
+    out
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "constructs one deduplicated MaterialHit from reconstructed draw and override states"
+)]
+pub(super) fn build_material_hit(
+    effect: &Effect,
+    defaults: &States,
+    request_id: u64,
+    shader_index: usize,
+    layouts: [u32; 4],
+    encode_targets: u32,
+    set: &MaterialSet,
+    pass_idx: usize,
+    draw: DrawState,
+    applied_refs: &[RefOverride],
+    writes: &BTreeMap<MaterialDrawInfo, Vec<DrawWrites>>,
+    brdf: usize,
+    brdf_ok: &BTreeSet<usize>,
+) -> MaterialHit {
+    let draw_writes = writes
+        .get(&set.info)
+        .and_then(|list| list.iter().find(|entry| entry.draw == draw));
+    let (function_slots, tex_choices) = effect
+        .objects
+        .get(set.technique)
+        .and_then(Option::as_ref)
+        .and_then(|obj| obj.passes().ok())
+        .and_then(|passes| passes.get(pass_idx).copied())
+        .map_or_else(Default::default, |pass| {
+            rebuild_hit_states(
+                effect,
+                defaults,
+                set,
+                &pass,
+                draw_writes,
+                brdf,
+                brdf_ok,
+                applied_refs,
+            )
+        });
+    MaterialHit {
+        request_id,
+        shader_index,
+        technique: effect.name_of(set.technique),
+        pass: pass_idx,
+        draw,
+        layouts,
+        encode_targets,
+        function_slots,
+        tex_choices,
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "reconstructs hit state choices from set, draw writes, and applied ReferenceFunction overrides"
+)]
+fn rebuild_hit_states(
+    effect: &Effect,
+    defaults: &States,
+    set: &MaterialSet,
+    pass: &Pass,
+    draw_writes: Option<&DrawWrites>,
+    brdf: usize,
+    brdf_ok: &BTreeSet<usize>,
+    applied_refs: &[RefOverride],
+) -> (BTreeMap<String, String>, Vec<(usize, u32)>) {
+    let mut states = defaults.clone();
+    for (i, crc) in set.crcs.iter().enumerate() {
+        let _ = states.set(i, *crc);
+    }
+    if let Some(entry) = draw_writes {
+        let allowed = set
+            .crcs
+            .get(brdf)
+            .and_then(|crc| usize::try_from(crc & 0xfff).ok())
+            .is_some_and(|idx| brdf_ok.contains(&idx));
+        for &(i, c) in if allowed { &entry.ok } else { &entry.not_ok } {
+            let _ = states.set(i, c);
+        }
+    }
+    for entry in applied_refs {
+        let _ = states.set(entry.slot, entry.crc);
+    }
+    let tex_choices = pass_tex_choices(effect, pass, &states);
+    let function_slots = non_default_functions(effect, defaults, &set.crcs, applied_refs);
+    (function_slots, tex_choices)
+}
+
+pub(super) struct MissedSource {
+    pub(super) set: usize,
+    pub(super) pass: usize,
+    pub(super) draw: DrawState,
+}
+
+pub(super) struct FallbackSuffix {
+    pub(super) words: Vec<u32>,
+    pub(super) set: usize,
+    pub(super) pass: usize,
+    pub(super) draw: DrawState,
+    pub(super) applied_refs: Vec<RefOverride>,
+}
+
+fn pass_ref_combinations(
+    reachable: &BTreeSet<usize>,
+    by_slot: &BTreeMap<usize, Vec<RefOverride>>,
+) -> Vec<Vec<RefOverride>> {
+    let groups: Vec<&[RefOverride]> = reachable
+        .iter()
+        .filter_map(|slot| by_slot.get(slot).map(Vec::as_slice))
+        .filter(|slice| !slice.is_empty())
+        .collect();
+    if groups.is_empty() {
+        return Vec::new();
+    }
+    let mut combos = Vec::new();
+    for &group in &groups {
+        for &entry in group {
+            combos.push(vec![entry]);
+        }
+    }
+    if groups.len() > 1 {
+        let total = groups
+            .iter()
+            .try_fold(1usize, |acc, g| acc.checked_mul(g.len() + 1));
+        if total.is_some_and(|n| n <= 64) {
+            let mut partials: Vec<Vec<RefOverride>> = vec![Vec::new()];
+            for &group in &groups {
+                let mut next = Vec::with_capacity(partials.len() * (group.len() + 1));
+                for prefix in &partials {
+                    next.push(prefix.clone());
+                    for &entry in group {
+                        let mut extended = prefix.clone();
+                        extended.push(entry);
+                        next.push(extended);
+                    }
+                }
+                partials = next;
+            }
+            for combo in partials {
+                if combo.len() > 1 {
+                    combos.push(combo);
+                }
+            }
+        } else {
+            let first_each: Vec<RefOverride> =
+                groups.iter().filter_map(|g| g.first().copied()).collect();
+            if first_each.len() > 1 {
+                combos.push(first_each);
+            }
+        }
+    }
+    combos
+}
+
+pub(super) fn build_fallback_suffixes(
+    effect: &Effect,
+    brdf: usize,
+    brdf_ok: &BTreeSet<usize>,
+    sets: &[MaterialSet],
+    writes: &BTreeMap<MaterialDrawInfo, Vec<DrawWrites>>,
+    missed_sources: &[MissedSource],
+    ref_overrides: &[RefOverride],
+) -> Vec<FallbackSuffix> {
+    let ref_targets: BTreeSet<usize> = ref_overrides.iter().map(|entry| entry.slot).collect();
+    let mut by_slot: BTreeMap<usize, Vec<RefOverride>> = BTreeMap::new();
+    for &entry in ref_overrides {
+        by_slot.entry(entry.slot).or_default().push(entry);
+    }
+    let empty = crate::shader_package::key::RequestHead {
+        layouts: [0; 4],
+        encode_targets: 0,
+    };
+    let mut out: BTreeMap<Vec<u32>, (MissedSource, Vec<RefOverride>)> = BTreeMap::new();
+    for &MissedSource {
+        set: set_idx,
+        pass: pass_idx,
+        draw,
+    } in missed_sources
+    {
+        let set = &sets[set_idx];
+        let Some(passes) = effect
+            .objects
+            .get(set.technique)
+            .and_then(Option::as_ref)
+            .and_then(|obj| obj.passes().ok())
+        else {
+            continue;
+        };
+        let Some(pass) = passes.get(pass_idx) else {
+            continue;
+        };
+        let Some(draw_list) = writes.get(&set.info) else {
+            continue;
+        };
+        let Some(entry) = draw_list.iter().find(|entry| entry.draw == draw) else {
+            continue;
+        };
+        let mut states = States::defaults(effect);
+        for (i, crc) in set.crcs.iter().enumerate() {
+            let _ = states.set(i, *crc);
+        }
+        let allowed = set
+            .crcs
+            .get(brdf)
+            .and_then(|crc| usize::try_from(crc & 0xfff).ok())
+            .is_some_and(|idx| brdf_ok.contains(&idx));
+        for &(i, c) in if allowed { &entry.ok } else { &entry.not_ok } {
+            let _ = states.set(i, c);
+        }
+        let reachable = reachable_target_slots(effect, pass, &states, &ref_targets);
+        let combos = pass_ref_combinations(&reachable, &by_slot);
+        for combo in combos {
+            let mut trial = states.clone();
+            for ref_entry in &combo {
+                let _ = trial.set(ref_entry.slot, ref_entry.crc);
+            }
+            let Ok(words) = crate::shader_package::key::request_words(effect, pass, &trial, &empty)
+            else {
+                continue;
+            };
+            if let Some(suffix) = words.get(1..) {
+                out.entry(suffix.to_vec()).or_insert((
+                    MissedSource {
+                        set: set_idx,
+                        pass: pass_idx,
+                        draw,
+                    },
+                    combo,
+                ));
+            }
+        }
+    }
+    out.into_iter()
+        .map(|(words, (src, applied_refs))| FallbackSuffix {
+            words,
+            set: src.set,
+            pass: src.pass,
+            draw: src.draw,
+            applied_refs,
+        })
+        .collect()
 }

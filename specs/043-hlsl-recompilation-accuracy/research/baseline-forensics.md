@@ -182,3 +182,16 @@ Derived empirically in `research/dx9-bridge-transforms.md` and implemented via `
 - `CTAB` cbuffer declaration ordering & `row_major` packing diffs (e.g., `0140_vs` `fView` vs `fSbNullWorldMatrix`, `1748_ps` `TGUI:1` `fGUIUVClamp` vs `CBROPTest`).
 - `MaterialHit` in `ddon-client` does not yet carry `tex_choices` for material-reached PS targets under `--client`.
 - Unobserved `PC_DECODE_MODES` (`0x1`, `0x8` linear, `0x9`, `0xa`, `0xf`, `0x14`, `0x18`) and `encode_targets` indices `{1, 2, 3, 7, 8, 11, 13}`.
+
+---
+
+## 10. Wave 3c Scorecard — Reverse-Mapping (`shader_reverse`), Recovered Reach Rules & `MaterialHit::tex_choices` (`T012` / `B2960`)
+
+Implemented `ddon_client::shader_reverse`, `Effect::reference_functions` (`FLocalWindReference -> FLocalWind`, `FBruteForceLightingNullLightTexture -> FLighting`), deferred pass-17 / `tDSFBuffer` bindings, `MaterialHit::tex_choices` wiring into `shader programs --proven`, and `ddon-cli shader reverse`, plus all 3 adversarial review fixes verified.
+
+- **`shader reverse` on `root.spkg` + `DDOShaderPackage.mfx` (`--validate-tier small --client`):**
+  - `total shaders`: **`6,738 / 6,738`** (`top1 mapped: 6,738`, `unmatched: 0`)
+  - `total programs`: **`3,104 / 3,104`** (`ctab parsed: 3,104`)
+  - `resources resolved`: **`134,552 / 134,552`** (direct `Effect::objects` index lookup `raw >> 12 == 0`, with `SO_HANDLE` fallback)
+  - Empirical recall across `527` hash-proven ground-truth hits (after compiler-injected CBuffer exemptions + MRT `desc_compatibility` fixes): **`Top-1 = 0.7989 (421 / 527)`**, **`Top-3 = 0.9374 (494 / 527)`**, **`MRR = 0.8650`**.
+- **`shader_reach` on `02030004`:** `177 / 7,859` requests across `5` techniques (confirming PC runtime does not trigger `ReferenceFunction` or `tDSFBuffer` pass-17 hits via material files alone; `MaterialHit::tex_choices` now feeds active material texture decodes into `--proven`).

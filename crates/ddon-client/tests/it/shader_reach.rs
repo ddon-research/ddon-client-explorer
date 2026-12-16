@@ -517,3 +517,201 @@ fn missing_effect_or_root_package_returns_typed_error() {
         Err(ReachError::MissingRootPackage)
     ));
 }
+
+fn setup_ref_effect() -> (Effect, Pass, usize, u32) {
+    let mut effect = minimal_effect();
+    effect.string_pool = vec![Text::from(""), Text::from("FLighting")];
+    let pool = ddon_client::shader::pool_bytes(&effect.string_pool);
+    let fl_offset = pool
+        .windows(b"FLighting\0".len())
+        .position(|w| w == b"FLighting\0")
+        .expect("pool offset");
+
+    let mut ref_ann = dummy_var();
+    ref_ann.name = Some(Text::from("ReferenceFunction"));
+    ref_ann.size = 1;
+    ref_ann.initial_values = Some(vec![u32::try_from(fl_offset).expect("u32")]);
+    let mut ref_obj = fn_object("FBruteForceLightingNullLightTexture", &[]);
+    if let ObjectBody::Function(ref mut f) = ref_obj.body {
+        f.body.ret.annotations = vec![ref_ann];
+    }
+    effect.objects.push(Some(ref_obj));
+
+    let fl_slot = u16::try_from(
+        effect
+            .object_index_by_handle(object_id(b"FLighting") << HANDLE_ID_SHIFT)
+            .expect("FLighting"),
+    )
+    .expect("u16");
+    let vs_idx = effect
+        .object_index_by_handle(object_id(b"VSEntry") << HANDLE_ID_SHIFT)
+        .expect("VSEntry");
+    if let Some(Some(vs_obj)) = effect.objects.get_mut(vs_idx)
+        && let ObjectBody::Function(ref mut f) = vs_obj.body
+    {
+        f.depends.push(fl_slot);
+    }
+
+    let pass = effect
+        .object_by_handle(object_id(b"TMaterialStd") << HANDLE_ID_SHIFT)
+        .expect("technique")
+        .passes()
+        .expect("passes")[0];
+    let albedo = effect
+        .object_index_by_handle(object_id(b"tAlbedoMap") << HANDLE_ID_SHIFT)
+        .expect("tAlbedoMap");
+    let albedo_word = ((object_id(b"tAlbedoMap") << HANDLE_ID_SHIFT) & 0xffff_f000)
+        | texture_crc(47, TextureUsage::DEFAULT);
+    (effect, pass, albedo, albedo_word)
+}
+
+#[test]
+fn reach_package_populates_tex_choices_and_retries_reference_function_fallback() {
+    let (effect, pass, albedo, albedo_word) = setup_ref_effect();
+    let layout = 0x1234_5000u32;
+    let draw = DrawState {
+        weights: 0,
+        inputlayout: layout,
+        placement: Placement::World,
+        scene_pass: 12,
+        lambert: Lambert::Full,
+        color: ColorSpace::Linear,
+        lighting: Lighting::Forward,
+        alpha_test: AlphaTest::Off,
+        fog: Fog::Default,
+        ambient_mask: AmbientMask::Off,
+        instancing: Instancing::Off,
+        dissolve: Dissolve::Own,
+        encode_targets: 3,
+    };
+    let mut states = States::defaults(&effect);
+    draw.apply(&effect, &mut states).expect("draw applies");
+    states
+        .set_function(
+            &effect,
+            object_id(b"FLighting") << HANDLE_ID_SHIFT,
+            object_id(b"FBruteForceLightingNullLightTexture") << HANDLE_ID_SHIFT,
+        )
+        .expect("ref fn");
+    states.set(albedo, albedo_word).expect("tex state");
+    let req_id = shader_id(
+        &request_words(
+            &effect,
+            &pass,
+            &states,
+            &RequestHead {
+                layouts: [layout, 0, 0, 0],
+                encode_targets: 3,
+            },
+        )
+        .expect("words"),
+    );
+
+    let package = build_package_with_id(req_id, layout);
+    let cipher = Cipher::pc().expect("cipher");
+    let source = build_reach_source(&effect, &package, &cipher);
+    let index = source.index(&cipher);
+    let report = reach_package(&effect, &package, &index, &source, &cipher).expect("reaches");
+    assert!(report.reached_requests.contains(&req_id));
+    assert_eq!(report.hits.len(), 1);
+    assert_eq!(report.hits[0].tex_choices, vec![(albedo, albedo_word)]);
+    assert_eq!(
+        report.hits[0]
+            .function_slots
+            .get("FLighting")
+            .map(String::as_str),
+        Some("FBruteForceLightingNullLightTexture")
+    );
+}
+
+fn push_ref_override(effect: &mut Effect, name: &str, target_offset: usize) {
+    let mut ann = dummy_var();
+    ann.name = Some(Text::from("ReferenceFunction"));
+    ann.size = 1;
+    ann.initial_values = Some(vec![u32::try_from(target_offset).expect("u32")]);
+    let mut obj = fn_object(name, &[]);
+    if let ObjectBody::Function(ref mut f) = obj.body {
+        f.body.ret.annotations = vec![ann];
+    }
+    effect.objects.push(Some(obj));
+}
+
+#[test]
+fn reference_function_fallback_scopes_to_reachable_slot_and_distinguishes_same_slot_refs() {
+    let (mut effect, pass, albedo, albedo_word) = setup_ref_effect();
+    effect.string_pool.push(Text::from("FUnusedSlot"));
+    let pool = ddon_client::shader::pool_bytes(&effect.string_pool);
+    let fl_offset = pool
+        .windows(b"FLighting\0".len())
+        .position(|w| w == b"FLighting\0")
+        .expect("fl offset");
+    let unused_offset = pool
+        .windows(b"FUnusedSlot\0".len())
+        .position(|w| w == b"FUnusedSlot\0")
+        .expect("unused offset");
+
+    effect.objects.push(Some(fn_object("FUnusedSlot", &[])));
+    push_ref_override(&mut effect, "FUnusedOverride", unused_offset);
+    push_ref_override(&mut effect, "FAltLightingOverride", fl_offset);
+
+    let layout = 0x1234_5000u32;
+    let draw = DrawState {
+        weights: 0,
+        inputlayout: layout,
+        placement: Placement::World,
+        scene_pass: 12,
+        lambert: Lambert::Full,
+        color: ColorSpace::Linear,
+        lighting: Lighting::Forward,
+        alpha_test: AlphaTest::Off,
+        fog: Fog::Default,
+        ambient_mask: AmbientMask::Off,
+        instancing: Instancing::Off,
+        dissolve: Dissolve::Own,
+        encode_targets: 3,
+    };
+
+    for expected_fn in [
+        "FBruteForceLightingNullLightTexture",
+        "FAltLightingOverride",
+    ] {
+        let mut states = States::defaults(&effect);
+        draw.apply(&effect, &mut states).expect("draw applies");
+        states
+            .set_function(
+                &effect,
+                object_id(b"FLighting") << HANDLE_ID_SHIFT,
+                object_id(expected_fn.as_bytes()) << HANDLE_ID_SHIFT,
+            )
+            .expect("ref fn");
+        states.set(albedo, albedo_word).expect("tex state");
+        let req_id = shader_id(
+            &request_words(
+                &effect,
+                &pass,
+                &states,
+                &RequestHead {
+                    layouts: [layout, 0, 0, 0],
+                    encode_targets: 3,
+                },
+            )
+            .expect("words"),
+        );
+
+        let package = build_package_with_id(req_id, layout);
+        let cipher = Cipher::pc().expect("cipher");
+        let source = build_reach_source(&effect, &package, &cipher);
+        let index = source.index(&cipher);
+        let report = reach_package(&effect, &package, &index, &source, &cipher).expect("reaches");
+        assert!(report.reached_requests.contains(&req_id));
+        assert_eq!(report.hits.len(), 1);
+        assert_eq!(
+            report.hits[0]
+                .function_slots
+                .get("FLighting")
+                .map(String::as_str),
+            Some(expected_fn)
+        );
+        assert!(!report.hits[0].function_slots.contains_key("FUnusedSlot"));
+    }
+}

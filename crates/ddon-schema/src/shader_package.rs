@@ -107,7 +107,9 @@ pub struct Package {
     /// word is the shader stage's constant, sampler or texture binding (`slot:6`, `index:10`
     /// and `size:16` in the PS4 layout); the load copies the list whole without reading one.
     pub params: Vec<u32>,
-    /// `resources`: object handles.
+    /// `resources`: object references for each shader's `resources..resources + resource_num`
+    /// slice. PC entries are direct `Effect::objects` indices (`raw >> 12 == 0`); entries with
+    /// non-zero top 20 bits are `SO_HANDLE`s resolved by object id.
     pub resources: Vec<u32>,
     /// `ia_list`.
     pub inputs: Vec<ShaderInput>,

@@ -12,9 +12,9 @@ pub const PASS_OVERLAP: u32 = 15;
 /// `PASS_TRANSPARENT`: the scene pass a material draws in the G-buffer's transparent pass.
 pub const PASS_TRANSPARENT: u32 = 17;
 
-/// The solid scene passes `nDraw::MaterialStd::setDeferredLightingState` (0x116b650) lights
-/// with the deferred lights: the bits of `0xB000`.
-const DEFERRED_PASSES: [u32; 3] = [12, 13, 15];
+/// The scene passes `nDraw::MaterialStd::setDeferredLightingState` lights with the deferred
+/// lights: the solid passes and the transparent pass.
+const DEFERRED_PASSES: [u32; 4] = [12, 13, 15, PASS_TRANSPARENT];
 /// The scene passes `nDraw::Material::setDrawState` (0x1168a30) enables the ambient mask on:
 /// `(pass & ~1) == 12`.
 const AMBIENT_MASK_PASSES: [u32; 2] = [12, 13];
@@ -376,6 +376,9 @@ impl DrawState {
             if self.lighting == Lighting::Deferred(DeferredLight::SeparateSpecular) {
                 targets.push("tLightAccumulationTexture1");
             }
+            if self.scene_pass == PASS_TRANSPARENT {
+                targets.push("tDSFBuffer");
+            }
         }
         targets
     }
@@ -404,10 +407,15 @@ impl DrawState {
             }
         }
         for target in self.targets(deferred) {
-            let at = effect.object_index_by_handle(handle(target))?;
-            // inferred: a render target's format has no decode mode, so its getCRC is 0; the
-            // noise texture's getCRC 0 is what reaches the package's requests (SHADER-SLOTS-5).
-            states.set(at, handle(target) & ID_BITS)?;
+            match effect.object_index_by_handle(handle(target)) {
+                Ok(at) => {
+                    // inferred: a render target's format has no decode mode, so its getCRC is 0; the
+                    // noise texture's getCRC 0 is what reaches the package's requests (SHADER-SLOTS-5).
+                    states.set(at, handle(target) & ID_BITS)?;
+                }
+                Err(_) if target == "tDSFBuffer" => {}
+                Err(err) => return Err(err),
+            }
         }
         Ok(())
     }

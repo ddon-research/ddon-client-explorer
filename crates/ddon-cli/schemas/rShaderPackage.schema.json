@@ -326,7 +326,7 @@
           "type": "array"
         },
         "resources": {
-          "description": "`resources`: object handles.",
+          "description": "`resources`: object references for each shader's `resources..resources + resource_num`\nslice. PC entries are direct `Effect::objects` indices (`raw >> 12 == 0`); entries with\nnon-zero top 20 bits are `SO_HANDLE`s resolved by object id.",
           "items": {
             "format": "uint32",
             "minimum": 0,

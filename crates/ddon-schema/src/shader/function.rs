@@ -506,6 +506,74 @@ impl Effect {
         }
         bodies
     }
+
+    /// Each `(target_slot, reference_fn)` pair in the object table where `reference_fn`'s
+    /// return variable carries a `"ReferenceFunction"` annotation naming `target_slot`.
+    pub fn reference_functions(&self) -> Vec<(usize, usize)> {
+        let by_name: BTreeMap<&[u8], usize> = self
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, obj)| {
+                let obj = obj.as_ref().filter(|o| o.kind == FUNCTION)?;
+                let name = obj.name.as_ref()?;
+                Some((name.as_bytes(), idx))
+            })
+            .collect();
+        let bytes = pool::bytes(&self.string_pool);
+        let pool = Pool::new(&bytes);
+        let index = pool.index();
+        let mut refs = Vec::new();
+        for (fn_idx, object) in self.objects.iter().enumerate() {
+            let Some(object) = object.as_ref().filter(|o| o.kind == FUNCTION) else {
+                continue;
+            };
+            let kept_anns;
+            let ret_annotations = match &object.body {
+                ObjectBody::Function(function) => &function.body.ret.annotations,
+                ObjectBody::Kept(kept) => {
+                    let place = Place {
+                        ctx: ReadContext::of_layout(kept.layout),
+                        pool: &pool,
+                        index: &index,
+                        fill: self.fill,
+                    };
+                    let Ok(body) = function_body(kept, place) else {
+                        continue;
+                    };
+                    kept_anns = body.ret.annotations;
+                    &kept_anns
+                }
+                _ => continue,
+            };
+            for ann in ret_annotations {
+                if ann
+                    .name
+                    .as_ref()
+                    .is_none_or(|name| name.as_bytes() != b"ReferenceFunction")
+                {
+                    continue;
+                }
+                let Some(&offset) = ann.initial_values.as_ref().and_then(|vals| vals.first())
+                else {
+                    continue;
+                };
+                let Ok(start) = usize::try_from(offset) else {
+                    continue;
+                };
+                let Some(rest) = bytes.get(start..) else {
+                    continue;
+                };
+                let Some(len) = rest.iter().position(|&b| b == 0) else {
+                    continue;
+                };
+                if let Some(&target_slot) = by_name.get(&rest[..len]) {
+                    refs.push((target_slot, fn_idx));
+                }
+            }
+        }
+        refs
+    }
 }
 
 impl Effect {

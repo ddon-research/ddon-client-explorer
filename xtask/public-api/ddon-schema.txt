@@ -1663,6 +1663,7 @@ impl ddon_schema::document::TextForm
 pub const fn ddon_schema::document::TextForm::extension(self) -> &'static str
 pub fn ddon_schema::document::TextForm::of_extension(&str) -> core::option::Option<Self>
 pub struct ddon_schema::document::Enriched<N, U>
+pub ddon_schema::document::Enriched::file: alloc::vec::Vec<ddon_schema::document::FileValue<N>>
 pub ddon_schema::document::Enriched::named: alloc::collections::btree::map::BTreeMap<alloc::string::String, N>
 pub ddon_schema::document::Enriched::unnamed: alloc::vec::Vec<U>
 pub struct ddon_schema::document::Exported<U>
@@ -1670,6 +1671,10 @@ pub ddon_schema::document::Exported::document: alloc::vec::Vec<u8>
 pub ddon_schema::document::Exported::named: usize
 pub ddon_schema::document::Exported::pixels: core::option::Option<alloc::vec::Vec<u8>>
 pub ddon_schema::document::Exported::unnamed: alloc::vec::Vec<U>
+pub struct ddon_schema::document::FileValue<N>
+pub ddon_schema::document::FileValue::key: &'static str
+pub ddon_schema::document::FileValue::name: core::option::Option<N>
+pub ddon_schema::document::FileValue::value: i64
 pub struct ddon_schema::document::Imported
 pub ddon_schema::document::Imported::bytes: alloc::vec::Vec<u8>
 pub ddon_schema::document::Imported::class: &'static str
@@ -10998,6 +11003,9 @@ pub ddon_schema::shader::BlendEquation::op: ddon_schema::shader::BlendOp
 pub ddon_schema::shader::BlendEquation::src: ddon_schema::shader::BlendFactor
 impl ddon_schema::shader::BlendEquation
 pub const fn ddon_schema::shader::BlendEquation::of(u8, u8, u8) -> Self
+pub struct ddon_schema::shader::BridgeRequest<'a>
+pub ddon_schema::shader::BridgeRequest::head: &'a ddon_schema::shader_package::key::RequestHead
+pub ddon_schema::shader::BridgeRequest::paired_entry: core::option::Option<usize>
 pub struct ddon_schema::shader::ConstantBuffer
 pub ddon_schema::shader::ConstantBuffer::id: u32
 pub ddon_schema::shader::ConstantBuffer::initial_values: alloc::vec::Vec<u32>
@@ -11032,6 +11040,7 @@ pub fn ddon_schema::shader::Effect::function_source(&self, usize, &ddon_schema::
 pub fn ddon_schema::shader::Effect::function_sources(&self, ddon_schema::shader::Dialect) -> alloc::collections::btree::map::BTreeMap<usize, core::result::Result<ddon_schema::shader::FunctionSource, ddon_schema_api::Error>>
 impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::function_bodies(&self) -> alloc::collections::btree::map::BTreeMap<usize, core::result::Result<ddon_schema::shader::FunctionBody, ddon_schema_api::Error>>
+pub fn ddon_schema::shader::Effect::reference_functions(&self) -> alloc::vec::Vec<(usize, usize)>
 impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::input_layouts(&self) -> impl core::iter::traits::iterator::Iterator<Item = (&ddon_schema::shader::Object, &ddon_schema::shader::InputLayout)>
 pub fn ddon_schema::shader::Effect::kinds(&self) -> alloc::collections::btree::map::BTreeMap<&'static str, usize>
@@ -11158,6 +11167,8 @@ pub ddon_schema::shader::ProgramSource::unresolved: alloc::vec::Vec<alloc::strin
 pub struct ddon_schema::shader::ProgramWriter<'e>
 impl ddon_schema::shader::ProgramWriter<'_>
 pub fn ddon_schema::shader::ProgramWriter<'_>::program(&self, usize, &ddon_schema::shader_package::key::States) -> core::result::Result<ddon_schema::shader::ProgramSource, ddon_schema_api::Error>
+pub fn ddon_schema::shader::ProgramWriter<'_>::program_for_request(&self, usize, ddon_schema::shader::Stage, &ddon_schema::shader_package::key::States, core::option::Option<&ddon_schema::shader::BridgeRequest<'_>>) -> core::result::Result<ddon_schema::shader::ProgramSource, ddon_schema_api::Error>
+pub fn ddon_schema::shader::ProgramWriter<'_>::program_for_stage(&self, usize, ddon_schema::shader::Stage, &ddon_schema::shader_package::key::States) -> core::result::Result<ddon_schema::shader::ProgramSource, ddon_schema_api::Error>
 pub struct ddon_schema::shader::Rasterizer
 pub ddon_schema::shader::Rasterizer::annotations: alloc::vec::Vec<ddon_schema::shader::Variable>
 pub ddon_schema::shader::Rasterizer::cull_mode: u8
@@ -11286,6 +11297,7 @@ pub ddon_schema::shader_package::hlsl::HlslError::Unsupported::at: usize
 pub ddon_schema::shader_package::hlsl::HlslError::Unsupported::what: alloc::string::String
 pub fn ddon_schema::shader_package::hlsl::compare(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::Comparison, ddon_schema::shader_package::program::ProgramError>
 pub fn ddon_schema::shader_package::hlsl::decompile(&[u8]) -> core::result::Result<alloc::string::String, ddon_schema::shader_package::hlsl::HlslError>
+pub fn ddon_schema::shader_package::hlsl::decompile_with_effect(&[u8], &ddon_schema::shader::Effect, &[&ddon_schema::shader::InputLayout]) -> core::result::Result<alloc::string::String, ddon_schema::shader_package::hlsl::HlslError>
 pub mod ddon_schema::shader_package::key
 pub enum ddon_schema::shader_package::key::AlphaTest
 pub ddon_schema::shader_package::key::AlphaTest::Compare(u8)
@@ -11444,6 +11456,52 @@ impl core::fmt::Display for ddon_schema::shader_package::program::Version
 pub fn ddon_schema::shader_package::program::Version::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub fn ddon_schema::shader_package::program::read_token_stream(&[u8]) -> core::result::Result<ddon_schema::shader_package::program::TokenStream, ddon_schema::shader_package::program::ProgramError>
 pub mod ddon_schema::shader_package::sm3
+pub mod ddon_schema::shader_package::sm3::canonical
+pub enum ddon_schema::shader_package::sm3::canonical::CanonicalVerdict
+pub ddon_schema::shader_package::sm3::canonical::CanonicalVerdict::AbiDiff
+pub ddon_schema::shader_package::sm3::canonical::CanonicalVerdict::BodyDiffers
+pub ddon_schema::shader_package::sm3::canonical::CanonicalVerdict::ByteIdentical
+pub ddon_schema::shader_package::sm3::canonical::CanonicalVerdict::CanonicalEquivalent
+pub ddon_schema::shader_package::sm3::canonical::CanonicalVerdict::DefLayoutOnly
+pub ddon_schema::shader_package::sm3::canonical::CanonicalVerdict::InstructionIdentical
+pub struct ddon_schema::shader_package::sm3::canonical::CanonicalReport
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::abi_diffs: alloc::vec::Vec<alloc::string::String>
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::body_buckets: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::body_diff_count: usize
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::compiled_body_len: usize
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::def_diff: bool
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::first_body_diffs: alloc::vec::Vec<alloc::string::String>
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::instr_delta: isize
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::original_body_len: usize
+pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::verdict: ddon_schema::shader_package::sm3::canonical::CanonicalVerdict
+pub fn ddon_schema::shader_package::sm3::canonical::compare_canonical(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::canonical::CanonicalReport, ddon_schema::shader_package::program::ProgramError>
+pub mod ddon_schema::shader_package::sm3::eval
+pub enum ddon_schema::shader_package::sm3::eval::EvalError
+pub ddon_schema::shader_package::sm3::eval::EvalError::Malformed
+pub ddon_schema::shader_package::sm3::eval::EvalError::Malformed::at: usize
+pub ddon_schema::shader_package::sm3::eval::EvalError::Malformed::why: &'static str
+pub ddon_schema::shader_package::sm3::eval::EvalError::StepLimitExceeded
+pub ddon_schema::shader_package::sm3::eval::EvalError::Stream(ddon_schema::shader_package::program::ProgramError)
+pub ddon_schema::shader_package::sm3::eval::EvalError::UnsupportedOpcode
+pub ddon_schema::shader_package::sm3::eval::EvalError::UnsupportedOpcode::at: usize
+pub ddon_schema::shader_package::sm3::eval::EvalError::UnsupportedOpcode::opcode: alloc::string::String
+pub enum ddon_schema::shader_package::sm3::eval::SemanticResult
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::abs_err: f32
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::case_idx: usize
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::compiled: f32
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::component: usize
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::lane: usize
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::original: f32
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::reason: alloc::string::String
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::register: alloc::string::String
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Diverged::ulp: u32
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Equivalent
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Equivalent::cases_run: usize
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Equivalent::max_abs_err: f32
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Equivalent::max_rel_err: f32
+pub ddon_schema::shader_package::sm3::eval::SemanticResult::Equivalent::max_ulp: u32
+pub fn ddon_schema::shader_package::sm3::eval::verify_equivalence(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::eval::SemanticResult, ddon_schema::shader_package::sm3::eval::EvalError>
 pub mod ddon_schema::shader_package::sm3::opcode
 pub const ddon_schema::shader_package::sm3::opcode::ABS: u16
 pub const ddon_schema::shader_package::sm3::opcode::ADD: u16

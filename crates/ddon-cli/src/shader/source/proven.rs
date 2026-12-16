@@ -606,7 +606,7 @@ fn collect_material_stage_hits(
             package,
             &meta,
             fn_choices,
-            Vec::new(),
+            hit.tex_choices.clone(),
             pass_entries,
             out,
             refusals,

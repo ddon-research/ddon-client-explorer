@@ -433,6 +433,7 @@ fn draw_effect() -> Effect {
     for (index, name) in [
         (872, "tLightAccumulationTexture0"),
         (873, "tLightAccumulationTexture1"),
+        (875, "tDSFBuffer"),
         (902, "tNoise"),
         (923, "tAmbientMaskMap"),
     ] {
@@ -587,7 +588,15 @@ const OTHER_BRDF: u32 = 1024;
         ..draw(0, SKIN_8, PASS_TRANSPARENT, Lambert::Full)
     },
     BRDF,
-    &[(1372, 1372), (872, 0)]
+    &[(1372, 0x3dcf_8562), (872, 0x225b_6000), (875, 0xf006_1000)]
+)]
+#[case::deferred_on_a_non_deferred_pass(
+    DrawState {
+        lighting: Lighting::Deferred(DeferredLight::Monochrome),
+        ..draw(0, SKIN_8, 14, Lambert::Full)
+    },
+    BRDF,
+    &[(1372, 1372), (872, 0), (875, 0)]
 )]
 #[case::the_tangent_pass(
     DrawState { lighting: Lighting::Tangent, ..solid() },

@@ -14,14 +14,15 @@ use crate::dti::extension_of;
 use crate::index::{ArchiveIndex, ByteSource, Holder, SourceName, parallel};
 use crate::shader::{Effect, HANDLE_ID_SHIFT, Shader, object_id};
 use crate::shader_package::key::{
-    AmbientMask, DeferredLight, Dissolve, DrawState, Lighting, RequestHead, States, request_words,
-    shader_id,
+    AmbientMask, DeferredLight, Dissolve, DrawState, Lighting, PASS_TRANSPARENT, RequestHead,
+    States, request_words, shader_id,
 };
 use crate::shader_package::{Package, Shader as PackageShader, ShaderPackage};
 use crate::{Error, Layout};
 use collect::{
-    MaterialDrawInfo, MaterialSet, MaterialTally, collect_materials, collect_textures,
-    enumerate_draws,
+    DrawWrites, MaterialDrawInfo, MaterialSet, MaterialTally, MissedSource, RefOverride,
+    build_fallback_suffixes, build_material_hit, collect_materials, collect_reference_overrides,
+    collect_textures, enumerate_draws,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -111,6 +112,8 @@ pub struct MaterialHit {
     pub encode_targets: u32,
     /// Material function slots set to a function other than their default (`slot -> function`).
     pub function_slots: BTreeMap<String, String>,
+    /// Active texture-slot assignments `(texture_obj_idx, crc_word)`, sorted by object index.
+    pub tex_choices: Vec<(usize, u32)>,
 }
 
 /// Reachability counts and matched request hits for a shader package across a client's materials.
@@ -315,18 +318,56 @@ pub fn reach_package(
     let brdf = effect
         .object_index_by_handle(object_id(b"FBRDF") << HANDLE_ID_SHIFT)
         .map_err(|_| ReachError::MissingObject { name: "FBRDF" })?;
-    let brdf_ok: BTreeSet<usize> = ["FBRDF", "FBRDFHalfLambert"]
-        .iter()
-        .filter_map(|name| {
-            effect
-                .object_index_by_handle(object_id(name.as_bytes()) << HANDLE_ID_SHIFT)
-                .ok()
-        })
-        .collect();
+    let brdf_ok = collect_brdf_ok(effect);
     let writes = precompute_draw_writes(effect, brdf, &sets);
     let distinct = build_distinct_suffixes(effect, brdf, &brdf_ok, &sets, &writes);
-    let distinct_vec: Vec<(Vec<u32>, SuffixSource)> = distinct.into_iter().collect();
-    let found = match_requests(&distinct_vec, &heads, &valid_ids);
+    let mut distinct_vec: Vec<(Vec<u32>, SuffixSource)> = distinct.into_iter().collect();
+    let mut found = match_requests(&distinct_vec, &heads, &valid_ids);
+    let ref_overrides = collect_reference_overrides(effect);
+    if !ref_overrides.is_empty() {
+        let matched: BTreeSet<usize> = found.iter().map(|m| m.suffix_index).collect();
+        let missed: Vec<MissedSource> = distinct_vec
+            .iter()
+            .enumerate()
+            .filter(|(di, _)| !matched.contains(di))
+            .map(|(_, (_, src))| MissedSource {
+                set: src.set,
+                pass: src.pass,
+                draw: src.draw,
+            })
+            .collect();
+        let fallback_vec: Vec<(Vec<u32>, SuffixSource)> = build_fallback_suffixes(
+            effect,
+            brdf,
+            &brdf_ok,
+            &sets,
+            &writes,
+            &missed,
+            &ref_overrides,
+        )
+        .into_iter()
+        .map(|fs| {
+            (
+                fs.words,
+                SuffixSource {
+                    set: fs.set,
+                    pass: fs.pass,
+                    draw: fs.draw,
+                    applied_refs: fs.applied_refs,
+                },
+            )
+        })
+        .collect();
+        if !fallback_vec.is_empty() {
+            let offset = distinct_vec.len();
+            let mut fallback_found = match_requests(&fallback_vec, &heads, &valid_ids);
+            for item in &mut fallback_found {
+                item.suffix_index += offset;
+            }
+            distinct_vec.extend(fallback_vec);
+            found.extend(fallback_found);
+        }
+    }
     Ok(assemble_report(
         effect,
         package,
@@ -336,16 +377,31 @@ pub fn reach_package(
         textures_read,
         mrl_tally,
         &sets,
+        &writes,
+        brdf,
+        &brdf_ok,
         &distinct_vec,
         &found,
     ))
 }
 
-#[derive(Clone, Copy)]
+fn collect_brdf_ok(effect: &Effect) -> BTreeSet<usize> {
+    ["FBRDF", "FBRDFHalfLambert"]
+        .iter()
+        .filter_map(|name| {
+            effect
+                .object_index_by_handle(object_id(name.as_bytes()) << HANDLE_ID_SHIFT)
+                .ok()
+        })
+        .collect()
+}
+
+#[derive(Clone)]
 struct SuffixSource {
     set: usize,
     pass: usize,
     draw: DrawState,
+    applied_refs: Vec<RefOverride>,
 }
 
 struct RequestMatch {
@@ -425,20 +481,23 @@ fn apply_draw_indexed(
             set_fn(states, choice.slot, choice.function)?;
         }
     }
+    let mut targets_set = |name: &str| -> Option<()> {
+        let (h, at) = resolve(name)?;
+        states.set(at, h & ID_BITS).ok()
+    };
     if draw.dissolve == Dissolve::Texture {
-        let (h, at) = resolve("tNoise")?;
-        states.set(at, h & ID_BITS).ok()?;
+        targets_set("tNoise")?;
     }
     if draw.ambient_mask == AmbientMask::On && (draw.scene_pass == 12 || draw.scene_pass == 13) {
-        let (h, at) = resolve("tAmbientMaskMap")?;
-        states.set(at, h & ID_BITS).ok()?;
+        targets_set("tAmbientMaskMap")?;
     }
     if deferred {
-        let (h0, at0) = resolve("tLightAccumulationTexture0")?;
-        states.set(at0, h0 & ID_BITS).ok()?;
+        targets_set("tLightAccumulationTexture0")?;
         if draw.lighting == Lighting::Deferred(DeferredLight::SeparateSpecular) {
-            let (h1, at1) = resolve("tLightAccumulationTexture1")?;
-            states.set(at1, h1 & ID_BITS).ok()?;
+            targets_set("tLightAccumulationTexture1")?;
+        }
+        if draw.scene_pass == PASS_TRANSPARENT {
+            let _ = targets_set("tDSFBuffer");
         }
     }
     Some(())
@@ -448,7 +507,7 @@ fn precompute_draw_writes(
     effect: &Effect,
     brdf: usize,
     sets: &[MaterialSet],
-) -> BTreeMap<MaterialDrawInfo, Vec<(DrawState, SlotWrites, SlotWrites)>> {
+) -> BTreeMap<MaterialDrawInfo, Vec<DrawWrites>> {
     let infos: Vec<MaterialDrawInfo> = sets
         .iter()
         .map(|s| s.info)
@@ -505,7 +564,11 @@ fn precompute_draw_writes(
                 .into_iter()
                 .filter_map(|draw| {
                     let (ok, not_ok) = by_draw_key.get(&format!("{draw:?}"))?;
-                    Some((draw, ok.clone(), not_ok.clone()))
+                    Some(DrawWrites {
+                        draw,
+                        ok: ok.clone(),
+                        not_ok: not_ok.clone(),
+                    })
                 })
                 .collect();
             (info, resolved)
@@ -518,7 +581,7 @@ fn build_distinct_suffixes(
     brdf: usize,
     brdf_ok: &BTreeSet<usize>,
     sets: &[MaterialSet],
-    writes: &BTreeMap<MaterialDrawInfo, Vec<(DrawState, SlotWrites, SlotWrites)>>,
+    writes: &BTreeMap<MaterialDrawInfo, Vec<DrawWrites>>,
 ) -> BTreeMap<Vec<u32>, SuffixSource> {
     let empty = RequestHead {
         layouts: [0; 4],
@@ -548,9 +611,9 @@ fn build_distinct_suffixes(
             return out;
         };
         for (pi, pass) in passes.iter().enumerate() {
-            for (draw, ok, not_ok) in draw_list {
+            for entry in draw_list {
                 let mut states = base.clone();
-                for &(i, c) in if allowed { ok } else { not_ok } {
+                for &(i, c) in if allowed { &entry.ok } else { &entry.not_ok } {
                     let _ = states.set(i, c);
                 }
                 let Ok(words) = request_words(effect, pass, &states, &empty) else {
@@ -560,7 +623,8 @@ fn build_distinct_suffixes(
                     out.entry(suffix.to_vec()).or_insert(SuffixSource {
                         set: si,
                         pass: pi,
-                        draw: *draw,
+                        draw: entry.draw,
+                        applied_refs: Vec::new(),
                     });
                 }
             }
@@ -636,6 +700,9 @@ fn assemble_report(
     textures_read: usize,
     mrl_tally: MaterialTally,
     sets: &[MaterialSet],
+    writes: &BTreeMap<MaterialDrawInfo, Vec<DrawWrites>>,
+    brdf: usize,
+    brdf_ok: &BTreeSet<usize>,
     distinct: &[(Vec<u32>, SuffixSource)],
     found: &[RequestMatch],
 ) -> ReachReport {
@@ -648,7 +715,7 @@ fn assemble_report(
     for hit in found {
         reached_requests.insert(hit.id);
         reached_shaders.insert(hit.shader_index);
-        let source = distinct[hit.suffix_index].1;
+        let source = &distinct[hit.suffix_index].1;
         let set = &sets[source.set];
         let technique = effect.name_of(set.technique);
         by_tech_ids
@@ -658,17 +725,21 @@ fn assemble_report(
         hits_map
             .entry((hit.id, hit.shader_index))
             .or_insert_with(|| {
-                let function_slots = non_default_functions(effect, &defaults, &set.crcs);
-                MaterialHit {
-                    request_id: hit.id,
-                    shader_index: hit.shader_index,
-                    technique,
-                    pass: source.pass,
-                    draw: source.draw,
-                    layouts: hit.layouts,
-                    encode_targets: hit.encode_targets,
-                    function_slots,
-                }
+                build_material_hit(
+                    effect,
+                    &defaults,
+                    hit.id,
+                    hit.shader_index,
+                    hit.layouts,
+                    hit.encode_targets,
+                    set,
+                    source.pass,
+                    source.draw,
+                    &source.applied_refs,
+                    writes,
+                    brdf,
+                    brdf_ok,
+                )
             });
     }
 
@@ -711,25 +782,4 @@ fn assemble_report(
         by_technique,
         hits: hits_map.into_values().collect(),
     }
-}
-
-fn non_default_functions(
-    effect: &Effect,
-    defaults: &States,
-    crcs: &[u32],
-) -> BTreeMap<String, String> {
-    let mut out = BTreeMap::new();
-    for (slot_index, &crc) in crcs.iter().enumerate() {
-        let Ok(default_crc) = defaults.crc(slot_index) else {
-            continue;
-        };
-        if default_crc == 0 || crc == default_crc {
-            continue;
-        }
-        let target_index = usize::try_from(crc & 0xfff).unwrap_or(usize::MAX);
-        if target_index < effect.objects.len() {
-            out.insert(effect.name_of(slot_index), effect.name_of(target_index));
-        }
-    }
-    out
 }

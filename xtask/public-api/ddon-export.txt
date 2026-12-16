@@ -1427,6 +1427,7 @@ pub fn ddon_export::model::resolved::Lookups<'_>::references(&self) -> alloc::ve
 pub fn ddon_export::model::resolved::Lookups<'_>::texture(&self, &str) -> ddon_client::resolve::Lookup
 pub fn ddon_export::model::resolved::Lookups<'_>::tree(&self, &ddon_export::model::Sidecar) -> core::option::Option<ddon_client::resolve::node::Node>
 pub fn ddon_export::model::resolved::export(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::Applied<'_, '_>, ddon_export::model::Container, &str, ddon_export::model::resolved::Dependencies) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
+pub fn ddon_export::model::resolved::export_cached(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::Applied<'_, '_>, ddon_export::model::Container, &str, ddon_export::model::resolved::Dependencies, &ddon_export::model::TextureCache) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
 pub fn ddon_export::model::resolved::export_viewer(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::Applied<'_, '_>, ddon_export::model::Container, &str, core::option::Option<u32>) -> core::result::Result<ddon_export::model::ViewerExported, ddon_export::model::ExportError>
 pub fn ddon_export::model::resolved::export_with_options(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::ExportOptions<'_, '_>, ddon_export::model::Container, &str, ddon_export::model::resolved::Dependencies) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
 pub fn ddon_export::model::resolved::texture(&ddon_client::resolve::Resolver<'_>, &str) -> ddon_client::resolve::Lookup
@@ -1648,6 +1649,9 @@ pub ddon_export::model::Source::texture: &'a dyn core::ops::function::Fn(&str) -
 pub struct ddon_export::model::StoredBytes
 pub ddon_export::model::StoredBytes::indices: alloc::vec::Vec<u8>
 pub ddon_export::model::StoredBytes::vertices: alloc::vec::Vec<u8>
+pub struct ddon_export::model::TextureCache
+impl ddon_export::model::TextureCache
+pub fn ddon_export::model::TextureCache::new() -> Self
 pub struct ddon_export::model::TextureMap
 pub ddon_export::model::TextureMap::file: core::option::Option<alloc::string::String>
 pub ddon_export::model::TextureMap::missing: core::option::Option<alloc::string::String>
@@ -2006,6 +2010,17 @@ pub fn ddon_export::scene::assemble_in(&[ddon_export::scene::Part<'_>], ddon_exp
 pub type ddon_export::scene::Pose<'a> = &'a dyn core::ops::function::Fn(&[ddon_schema::character_edit::pose::SkeletonJoint]) -> alloc::vec::Vec<glam::f32::sse2::mat4::Mat4>
 pub mod ddon_export::shader
 pub use ddon_export::shader::naga
+pub enum ddon_export::shader::ResolveSpkgError
+pub ddon_export::shader::ResolveSpkgError::NoPasses(alloc::string::String)
+pub ddon_export::shader::ResolveSpkgError::ProgramOutOfBounds
+pub ddon_export::shader::ResolveSpkgError::ProgramOutOfBounds::index: u64
+pub ddon_export::shader::ResolveSpkgError::ProgramOutOfBounds::stage: &'static str
+pub ddon_export::shader::ResolveSpkgError::Schema(ddon_schema_api::Error)
+pub ddon_export::shader::ResolveSpkgError::ShaderNotFound
+pub ddon_export::shader::ResolveSpkgError::ShaderNotFound::shader_id: u64
+pub ddon_export::shader::ResolveSpkgError::ShaderNotFound::technique: alloc::string::String
+pub ddon_export::shader::ResolveSpkgError::UnknownTechnique(alloc::string::String)
+pub ddon_export::shader::ResolveSpkgError::UnsupportedPackageVersion
 pub enum ddon_export::shader::ShaderError
 pub ddon_export::shader::ShaderError::Invalid
 pub ddon_export::shader::ShaderError::Invalid::at: core::option::Option<usize>
@@ -2020,13 +2035,68 @@ pub ddon_export::shader::ShaderError::Version(alloc::string::String)
 pub ddon_export::shader::ShaderError::Wgsl(alloc::string::String)
 impl ddon_export::shader::ShaderError
 pub fn ddon_export::shader::ShaderError::cause(&self) -> alloc::string::String
+pub enum ddon_export::shader::SpkgTextureDimension
+pub ddon_export::shader::SpkgTextureDimension::Cube
+pub ddon_export::shader::SpkgTextureDimension::D1
+pub ddon_export::shader::SpkgTextureDimension::D2
+pub ddon_export::shader::SpkgTextureDimension::D3
+pub enum ddon_export::shader::SpkgVertexAttrKind
+pub ddon_export::shader::SpkgVertexAttrKind::Color
+pub ddon_export::shader::SpkgVertexAttrKind::Normal
+pub ddon_export::shader::SpkgVertexAttrKind::Position
+pub ddon_export::shader::SpkgVertexAttrKind::Tangent
+pub ddon_export::shader::SpkgVertexAttrKind::Uv0
+pub ddon_export::shader::SpkgVertexAttrKind::Uv1
+pub enum ddon_export::shader::TechniqueSelector<'a>
+pub ddon_export::shader::TechniqueSelector::Hash(u32)
+pub ddon_export::shader::TechniqueSelector::Name(&'a str)
+pub struct ddon_export::shader::ResolvedSpkgBinding
+pub ddon_export::shader::ResolvedSpkgBinding::bool_constants: alloc::vec::Vec<(u8, u32)>
+pub ddon_export::shader::ResolvedSpkgBinding::draw_pass: u8
+pub ddon_export::shader::ResolvedSpkgBinding::fallback_reason: core::option::Option<alloc::string::String>
+pub ddon_export::shader::ResolvedSpkgBinding::float_constants: alloc::vec::Vec<(u16, [f32; 4])>
+pub ddon_export::shader::ResolvedSpkgBinding::forward_compatible: bool
+pub ddon_export::shader::ResolvedSpkgBinding::int_constants: alloc::vec::Vec<(u8, [i32; 4])>
+pub ddon_export::shader::ResolvedSpkgBinding::matrix_slots: ddon_export::shader::SpkgMatrixSlots
+pub ddon_export::shader::ResolvedSpkgBinding::ps_index: u32
+pub ddon_export::shader::ResolvedSpkgBinding::ps_wgsl: alloc::rcs::arc::Arc<str>
+pub ddon_export::shader::ResolvedSpkgBinding::samplers: alloc::vec::Vec<ddon_export::shader::SpkgSamplerBinding>
+pub ddon_export::shader::ResolvedSpkgBinding::shader_id: u64
+pub ddon_export::shader::ResolvedSpkgBinding::technique_name: alloc::string::String
+pub ddon_export::shader::ResolvedSpkgBinding::vertex_streams: alloc::vec::Vec<ddon_export::shader::SpkgVertexAttr>
+pub ddon_export::shader::ResolvedSpkgBinding::vs_index: u32
+pub ddon_export::shader::ResolvedSpkgBinding::vs_wgsl: alloc::rcs::arc::Arc<str>
+pub struct ddon_export::shader::SpkgMatrixSlots
+pub ddon_export::shader::SpkgMatrixSlots::proj: core::option::Option<u16>
+pub ddon_export::shader::SpkgMatrixSlots::view: core::option::Option<u16>
+pub ddon_export::shader::SpkgMatrixSlots::view_proj: core::option::Option<u16>
+pub ddon_export::shader::SpkgMatrixSlots::world: core::option::Option<u16>
+pub ddon_export::shader::SpkgMatrixSlots::world_inverse_transpose: core::option::Option<u16>
+pub ddon_export::shader::SpkgMatrixSlots::world_rows: u8
+pub ddon_export::shader::SpkgMatrixSlots::world_view_proj: core::option::Option<u16>
+pub struct ddon_export::shader::SpkgSamplerBinding
+pub ddon_export::shader::SpkgSamplerBinding::dimension: ddon_export::shader::SpkgTextureDimension
+pub ddon_export::shader::SpkgSamplerBinding::sampler_index: u8
+pub ddon_export::shader::SpkgSamplerBinding::sampler_name: alloc::string::String
+pub ddon_export::shader::SpkgSamplerBinding::texture_ref: core::option::Option<ddon_schema::material::named::TextureRef>
+pub ddon_export::shader::SpkgSamplerBinding::texture_slot: core::option::Option<alloc::string::String>
+pub struct ddon_export::shader::SpkgTextureFormat
+pub ddon_export::shader::SpkgTextureFormat::format: u8
+pub ddon_export::shader::SpkgTextureFormat::usage: ddon_schema::shader_package::key::TextureUsage
+pub struct ddon_export::shader::SpkgVertexAttr
+pub ddon_export::shader::SpkgVertexAttr::kind: ddon_export::shader::SpkgVertexAttrKind
+pub ddon_export::shader::SpkgVertexAttr::location: u32
 pub struct ddon_export::shader::Translation
 pub ddon_export::shader::Translation::info: naga::valid::ModuleInfo
 pub ddon_export::shader::Translation::module: naga::ir::Module
 pub ddon_export::shader::Translation::stage: ddon_schema::shader_package::program::Stage
 impl ddon_export::shader::Translation
 pub fn ddon_export::shader::Translation::wgsl(&self) -> core::result::Result<alloc::string::String, ddon_export::shader::ShaderError>
+pub const fn ddon_export::shader::draw_state_for_material_info(&ddon_schema::material::MaterialInfo, u32, u32) -> ddon_schema::shader_package::key::draw::DrawState
 pub const fn ddon_export::shader::location(u32, u32) -> core::option::Option<u32>
+pub fn ddon_export::shader::resolve_program_pair(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, u64, &ddon_schema::shader_package::shader::Shader, &ddon_schema::material::named::NamedMaterial, &str, u8) -> core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::ResolveSpkgError>
+pub fn ddon_export::shader::resolve_spkg_binding(&ddon_schema::shader::Effect, &ddon_schema::shader_package::ShaderPackage, ddon_export::shader::TechniqueSelector<'_>, &ddon_schema::material::named::NamedMaterial, &ddon_schema::shader_package::key::draw::DrawState) -> core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::ResolveSpkgError>
+pub fn ddon_export::shader::resolve_spkg_binding_with_textures(&ddon_schema::shader::Effect, &ddon_schema::shader_package::ShaderPackage, ddon_export::shader::TechniqueSelector<'_>, &ddon_schema::material::named::NamedMaterial, &ddon_schema::shader_package::key::draw::DrawState, &alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_export::shader::SpkgTextureFormat>) -> core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::ResolveSpkgError>
 pub fn ddon_export::shader::translate(&[u8]) -> core::result::Result<ddon_export::shader::Translation, ddon_export::shader::ShaderError>
 pub mod ddon_export::sink
 pub enum ddon_export::sink::Part

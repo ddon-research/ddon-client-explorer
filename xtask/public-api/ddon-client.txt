@@ -1363,6 +1363,7 @@ pub ddon_client::shader_reach::MaterialHit::pass: usize
 pub ddon_client::shader_reach::MaterialHit::request_id: u64
 pub ddon_client::shader_reach::MaterialHit::shader_index: usize
 pub ddon_client::shader_reach::MaterialHit::technique: alloc::string::String
+pub ddon_client::shader_reach::MaterialHit::tex_choices: alloc::vec::Vec<(usize, u32)>
 pub struct ddon_client::shader_reach::ReachReport
 pub ddon_client::shader_reach::ReachReport::by_technique: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
 pub ddon_client::shader_reach::ReachReport::distinct_sets: usize
@@ -1394,6 +1395,69 @@ pub fn ddon_client::shader_reach::find_root_package(&ddon_client::index::Archive
 pub fn ddon_client::shader_reach::package_shader_refs(&ddon_schema::shader_package::Package) -> alloc::collections::btree::map::BTreeMap<usize, alloc::vec::Vec<ddon_client::shader_reach::ShaderRecordRef>>
 pub fn ddon_client::shader_reach::reach_package(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, &ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::Cipher) -> core::result::Result<ddon_client::shader_reach::ReachReport, ddon_client::shader_reach::ReachError>
 pub fn ddon_client::shader_reach::read_effect(&dyn ddon_client_api::ByteSource) -> core::result::Result<ddon_schema::shader::Effect, ddon_client::shader_reach::ReachError>
+pub mod ddon_client::shader_reverse
+pub struct ddon_client::shader_reverse::CandidateMatch
+pub ddon_client::shader_reverse::CandidateMatch::ctab_overlap: usize
+pub ddon_client::shader_reverse::CandidateMatch::desc_score: f64
+pub ddon_client::shader_reverse::CandidateMatch::inferred_slots: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub ddon_client::shader_reverse::CandidateMatch::pass: usize
+pub ddon_client::shader_reverse::CandidateMatch::playout_score: f64
+pub ddon_client::shader_reverse::CandidateMatch::resource_overlap: usize
+pub ddon_client::shader_reverse::CandidateMatch::score: f64
+pub ddon_client::shader_reverse::CandidateMatch::strict_compatible: bool
+pub ddon_client::shader_reverse::CandidateMatch::technique: alloc::string::String
+pub struct ddon_client::shader_reverse::ProgramReverseEntry
+pub ddon_client::shader_reverse::ProgramReverseEntry::candidates: alloc::vec::Vec<ddon_client::shader_reverse::CandidateMatch>
+pub ddon_client::shader_reverse::ProgramReverseEntry::ctab_parsed: bool
+pub ddon_client::shader_reverse::ProgramReverseEntry::ctab_symbols: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::shader_reverse::ProgramReverseEntry::encode_target_hints: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::shader_reverse::ProgramReverseEntry::program_index: usize
+pub ddon_client::shader_reverse::ProgramReverseEntry::shader_indices: alloc::vec::Vec<usize>
+pub ddon_client::shader_reverse::ProgramReverseEntry::stage: &'static str
+pub struct ddon_client::shader_reverse::ResolvedResource
+pub ddon_client::shader_reverse::ResolvedResource::kind: core::option::Option<alloc::string::String>
+pub ddon_client::shader_reverse::ResolvedResource::name: core::option::Option<alloc::string::String>
+pub ddon_client::shader_reverse::ResolvedResource::object_index: core::option::Option<usize>
+pub ddon_client::shader_reverse::ResolvedResource::raw: u32
+pub struct ddon_client::shader_reverse::ReverseReport
+pub ddon_client::shader_reverse::ReverseReport::programs: alloc::vec::Vec<ddon_client::shader_reverse::ProgramReverseEntry>
+pub ddon_client::shader_reverse::ReverseReport::shaders: alloc::vec::Vec<ddon_client::shader_reverse::ShaderReverseEntry>
+pub ddon_client::shader_reverse::ReverseReport::summary: ddon_client::shader_reverse::ReverseSummary
+pub ddon_client::shader_reverse::ReverseReport::validation: core::option::Option<ddon_client::shader_reverse::ReverseValidation>
+pub struct ddon_client::shader_reverse::ReverseSummary
+pub ddon_client::shader_reverse::ReverseSummary::ctab_parsed: usize
+pub ddon_client::shader_reverse::ReverseSummary::programs_top1_mapped: usize
+pub ddon_client::shader_reverse::ReverseSummary::programs_unmatched: usize
+pub ddon_client::shader_reverse::ReverseSummary::resources_resolved: usize
+pub ddon_client::shader_reverse::ReverseSummary::resources_total: usize
+pub ddon_client::shader_reverse::ReverseSummary::top1_mapped: usize
+pub ddon_client::shader_reverse::ReverseSummary::total_programs: usize
+pub ddon_client::shader_reverse::ReverseSummary::total_shaders: usize
+pub ddon_client::shader_reverse::ReverseSummary::unmatched: usize
+pub struct ddon_client::shader_reverse::ReverseValidation
+pub ddon_client::shader_reverse::ReverseValidation::ground_truth_hits: usize
+pub ddon_client::shader_reverse::ReverseValidation::mrr: f64
+pub ddon_client::shader_reverse::ReverseValidation::top1_hits: usize
+pub ddon_client::shader_reverse::ReverseValidation::top1_rate: f64
+pub ddon_client::shader_reverse::ReverseValidation::top3_hits: usize
+pub ddon_client::shader_reverse::ReverseValidation::top3_rate: f64
+pub struct ddon_client::shader_reverse::ShaderDescInfo
+pub ddon_client::shader_reverse::ShaderDescInfo::color_outs: u8
+pub ddon_client::shader_reverse::ShaderDescInfo::depth_out: bool
+pub ddon_client::shader_reverse::ShaderDescInfo::discard: bool
+pub struct ddon_client::shader_reverse::ShaderReverseEntry
+pub ddon_client::shader_reverse::ShaderReverseEntry::candidates: alloc::vec::Vec<ddon_client::shader_reverse::CandidateMatch>
+pub ddon_client::shader_reverse::ShaderReverseEntry::ctab_symbols: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::shader_reverse::ShaderReverseEntry::desc: ddon_client::shader_reverse::ShaderDescInfo
+pub ddon_client::shader_reverse::ShaderReverseEntry::encode_target_hints: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::shader_reverse::ShaderReverseEntry::playout: core::option::Option<usize>
+pub ddon_client::shader_reverse::ShaderReverseEntry::playout_semantics: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::shader_reverse::ShaderReverseEntry::pps: core::option::Option<usize>
+pub ddon_client::shader_reverse::ShaderReverseEntry::pvs: core::option::Option<usize>
+pub ddon_client::shader_reverse::ShaderReverseEntry::resources: alloc::vec::Vec<ddon_client::shader_reverse::ResolvedResource>
+pub ddon_client::shader_reverse::ShaderReverseEntry::shader_index: usize
+pub fn ddon_client::shader_reverse::reverse_map(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, usize) -> ddon_client::shader_reverse::ReverseReport
+pub fn ddon_client::shader_reverse::reverse_map_validated(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, usize, &[(usize, alloc::string::String, usize)]) -> ddon_client::shader_reverse::ReverseReport
 pub mod ddon_client::source
 pub struct ddon_client::source::MemorySource
 impl ddon_client::source::MemorySource

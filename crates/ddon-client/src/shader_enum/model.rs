@@ -68,7 +68,7 @@ impl EffectModel {
             })
             .collect();
         let (fdeps, odeps, slots) = collect_deps(effect, &is_fn);
-        let fn_domain = build_fn_domains(n, &is_fn, &names, &idbits, &slots);
+        let fn_domain = build_fn_domains(effect, n, &is_fn, &names, &idbits, &slots);
         let defaults = (0..n)
             .map(|i| {
                 if is_fn[i] {
@@ -154,12 +154,19 @@ fn collect_deps(
 }
 
 fn build_fn_domains(
+    effect: &Effect,
     n: usize,
     is_fn: &[bool],
     names: &[String],
     idbits: &[u32],
     slots: &BTreeSet<usize>,
 ) -> Vec<Vec<u32>> {
+    let mut ref_by_slot: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (target_slot, ref_fn) in effect.reference_functions() {
+        if is_fn.get(ref_fn).copied().unwrap_or(false) {
+            ref_by_slot.entry(target_slot).or_default().push(ref_fn);
+        }
+    }
     let mut fn_domain = vec![Vec::new(); n];
     for &i in slots {
         let mut candidates = vec![i];
@@ -167,6 +174,13 @@ fn build_fn_domains(
         while j < n && is_fn[j] && !slots.contains(&j) && names[j].starts_with(&names[i]) {
             candidates.push(j);
             j += 1;
+        }
+        if let Some(refs) = ref_by_slot.get(&i) {
+            for &ref_fn in refs {
+                if !candidates.contains(&ref_fn) {
+                    candidates.push(ref_fn);
+                }
+            }
         }
         if candidates.len() > 1 {
             fn_domain[i] = candidates

@@ -12,6 +12,7 @@
 mod disasm;
 mod hlsl;
 mod naga;
+mod reverse;
 mod source;
 
 use crate::inputs;
@@ -70,6 +71,10 @@ enum ShaderCommand {
     /// listing each pass stage's file, entry, target, technique and pass; then print the
     /// counts and each program refused.
     Programs(source::ProgramsArgs),
+    /// Reverse-map a shader package's `SHADER` records and programs back to `.mfx`
+    /// `(technique, pass)` candidates using `SHADER::resources`, `CTAB`, `playout`, and
+    /// `SHADER::desc`.
+    Reverse(reverse::ReverseArgs),
 }
 
 /// The arguments of `shader extract`.
@@ -366,6 +371,7 @@ pub(crate) fn run(
         ShaderCommand::Naga(args) => naga::run(args, out),
         ShaderCommand::Source(args) => source::run(args, out),
         ShaderCommand::Programs(args) => source::run_programs(args, context, out),
+        ShaderCommand::Reverse(args) => reverse::run(args, context, out),
     }
 }
 
