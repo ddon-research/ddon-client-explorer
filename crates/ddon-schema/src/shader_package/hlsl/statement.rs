@@ -37,14 +37,14 @@ pub(super) struct Target {
 }
 
 /// An instruction's parameters, read as HLSL through the program's registers.
-struct Operands<'p, 'a> {
-    program: &'p Program<'a>,
-    params: Vec<Param>,
-    at: usize,
+pub(super) struct Operands<'p, 'a> {
+    pub(super) program: &'p Program<'a>,
+    pub(super) params: Vec<Param>,
+    pub(super) at: usize,
 }
 
 impl Operands<'_, '_> {
-    fn param(&self, slot: usize) -> Result<Param, HlslError> {
+    pub(super) fn param(&self, slot: usize) -> Result<Param, HlslError> {
         self.params
             .get(slot)
             .copied()
@@ -154,14 +154,75 @@ impl Program<'_> {
         at: usize,
     ) -> Result<String, HlslError> {
         let target = self.target(destination, at)?;
-        let k = target.mask.as_slice();
+        Self::assign_mask(&target, destination, &target.mask, expression, depth, at)
+    }
+
+    pub(super) fn assign_mask(
+        target: &Target,
+        destination: Param,
+        k: &[usize],
+        expression: String,
+        depth: usize,
+        at: usize,
+    ) -> Result<String, HlslError> {
         let expression = saturated(destination, expression, at)?;
-        let mut text = target.name;
+        let mut text = target.name.clone();
         if !(k.len() == target.width && k.iter().copied().eq(0..k.len())) {
             text.push('.');
             text.push_str(&letters(k));
         }
         Ok(format!("{}{text} = {expression};", indent(depth)))
+    }
+
+    /// Emits a single non-flow instruction restricted to the given component subset `k`.
+    pub(super) fn statement_masked(
+        &self,
+        instruction: &Instruction,
+        k: &[usize],
+        depth: usize,
+    ) -> Result<Vec<String>, HlslError> {
+        let at = instruction.at;
+        let operands = Operands {
+            program: self,
+            params: instruction.params(),
+            at,
+        };
+        let destination = operands.param(0)?;
+        let target = self.target(destination, at)?;
+        if instruction.opcode == 37 {
+            if k.contains(&0) && k.contains(&1) && destination.result_modifier() == 0 {
+                let value = operands.scalar(1)?;
+                return Ok(vec![format!(
+                    "{}sincos({value}, {}.y, {}.x);",
+                    indent(depth),
+                    target.name,
+                    target.name
+                )]);
+            }
+            let value = operands.scalar(1)?;
+            let mut lines = Vec::new();
+            for (component, function) in [(0, "cos"), (1, "sin")] {
+                if k.contains(&component) {
+                    lines.push(format!(
+                        "{}{}.{} = {};",
+                        indent(depth),
+                        target.name,
+                        LETTERS[component],
+                        saturated(destination, format!("{function}({value})"), at)?
+                    ));
+                }
+            }
+            return Ok(lines);
+        }
+        let expression = self.expression(instruction, &operands, k)?;
+        Ok(vec![Self::assign_mask(
+            &target,
+            destination,
+            k,
+            expression,
+            depth,
+            at,
+        )?])
     }
 
     /// The statements of one instruction, at the nesting `state.depth`, which `if`, `else`,
@@ -305,7 +366,7 @@ impl Program<'_> {
     }
 
     /// The expression an arithmetic or texture instruction writes, for the components `k`.
-    fn expression(
+    pub(super) fn expression(
         &self,
         instruction: &Instruction,
         operands: &Operands<'_, '_>,
@@ -316,7 +377,8 @@ impl Program<'_> {
         let scalar = |slot: usize| operands.scalar(slot);
         let n = super::vector(k.len());
         Ok(match instruction.opcode {
-            1 | 46 => source(1, k)?,
+            1 => source(1, k)?,
+            46 => format!("round({})", source(1, k)?),
             2 => self.add_expression(operands, k)?,
             3 => format!("{} - {}", source(1, k)?, source(2, k)?),
             4 => self.mad_expression(operands, k)?,

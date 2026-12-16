@@ -52,6 +52,7 @@ mod render;
 mod resolve;
 mod run;
 mod savedata;
+mod shader_hlsl_effect;
 mod shader_programs;
 mod shader_reach;
 mod shader_source;

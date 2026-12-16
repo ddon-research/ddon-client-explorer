@@ -1,7 +1,8 @@
 //! Liveness analysis across structured control flow and dependency-preserving statement
 //! scheduling to match SM3 `def` constant allocation order.
 
-use super::super::sm3::{Instruction, Param, Register, opcode};
+use super::super::sm3::{Instruction, Register, opcode};
+use super::dag::{mask_bits, read_components_mask};
 use super::kind;
 use std::collections::BTreeSet;
 
@@ -186,6 +187,143 @@ pub(super) fn temps_dead_after(
     temps_dead_after_set(instructions, start, after_idx, watched)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScopeKind {
+    If,
+    Rep,
+}
+
+#[derive(Clone, Copy)]
+struct ScopeBits {
+    kind: ScopeKind,
+    killed: u128,
+    escaped: u128,
+}
+
+impl ScopeBits {
+    const fn new(kind: ScopeKind) -> Self {
+        Self {
+            kind,
+            killed: 0,
+            escaped: 0,
+        }
+    }
+}
+
+struct ScopeSet {
+    kind: ScopeKind,
+    killed: BTreeSet<(Register, usize)>,
+    escaped: BTreeSet<(Register, usize)>,
+}
+
+impl ScopeSet {
+    const fn new(kind: ScopeKind) -> Self {
+        Self {
+            kind,
+            killed: BTreeSet::new(),
+            escaped: BTreeSet::new(),
+        }
+    }
+}
+
+fn is_liveness_bail(inst: &Instruction) -> bool {
+    inst.predicated
+        || matches!(
+            inst.opcode,
+            opcode::CALL | opcode::CALLNZ | opcode::LOOP | opcode::ENDLOOP
+        )
+}
+
+fn active_killed_set(scopes: &[ScopeSet]) -> Option<BTreeSet<(Register, usize)>> {
+    (!scopes.is_empty()).then(|| {
+        scopes
+            .iter()
+            .flat_map(|s| s.killed.iter().copied())
+            .collect()
+    })
+}
+
+enum FlowStep {
+    Jump(usize),
+    Fallthrough,
+    Bail,
+}
+
+fn step_flow_bits(
+    instructions: &[Instruction],
+    start: usize,
+    idx: usize,
+    keys: &[(Register, usize)],
+    remaining: &mut u128,
+    outer_escaped: &mut u128,
+    scopes: &mut Vec<ScopeBits>,
+) -> FlowStep {
+    let inst = &instructions[idx];
+    match inst.opcode {
+        opcode::IF | opcode::IFC => scopes.push(ScopeBits::new(ScopeKind::If)),
+        opcode::REP => scopes.push(ScopeBits::new(ScopeKind::Rep)),
+        opcode::ELSE => {
+            let Some(top) = scopes.last_mut() else {
+                return matching_endif(instructions, idx + 1)
+                    .map_or(FlowStep::Bail, |e| FlowStep::Jump(e + 1));
+            };
+            if top.kind != ScopeKind::If {
+                return FlowStep::Bail;
+            }
+            top.killed = 0;
+        }
+        opcode::ENDIF => {
+            if let Some(top) = scopes.last() {
+                if top.kind != ScopeKind::If {
+                    return FlowStep::Bail;
+                }
+                scopes.pop();
+            }
+        }
+        opcode::ENDREP => {
+            if let Some(top) = scopes.last() {
+                if top.kind != ScopeKind::Rep {
+                    return FlowStep::Bail;
+                }
+                if let Some(frame) = scopes.pop() {
+                    *remaining |= frame.escaped;
+                }
+                return FlowStep::Jump(idx + 1);
+            }
+            let Some(rep_idx) = matching_rep_before(instructions, idx) else {
+                return FlowStep::Bail;
+            };
+            if rep_idx >= start
+                || (*remaining != 0
+                    && !prefix_overwrites_all_bits(
+                        &instructions[rep_idx + 1..start],
+                        keys,
+                        *remaining,
+                    ))
+            {
+                return FlowStep::Bail;
+            }
+            *remaining |= *outer_escaped;
+            *outer_escaped = 0;
+        }
+        opcode::BREAK | opcode::BREAKC | opcode::BREAKP => {
+            let active =
+                (!scopes.is_empty()).then(|| scopes.iter().fold(0u128, |a, s| a | s.killed));
+            if step_liveness_bits(inst, keys, remaining, active) == StepOutcome::Read {
+                return FlowStep::Bail;
+            }
+            let escaping = *remaining & !active.unwrap_or(0);
+            if let Some(rep) = scopes.iter_mut().rev().find(|s| s.kind == ScopeKind::Rep) {
+                rep.escaped |= escaping;
+            } else {
+                *outer_escaped |= escaping;
+            }
+        }
+        _ => return FlowStep::Fallthrough,
+    }
+    FlowStep::Jump(idx + 1)
+}
+
 fn temps_dead_after_bits(
     instructions: &[Instruction],
     start: usize,
@@ -204,71 +342,39 @@ fn temps_dead_after_bits(
     } else {
         (1u128 << n) - 1
     };
-    let mut killed_in_scope: Vec<u128> = Vec::new();
+    let mut outer_escaped: u128 = 0;
+    let mut scopes: Vec<ScopeBits> = Vec::new();
     let mut idx = after_idx;
     while idx < instructions.len() {
-        if remaining == 0 {
+        if remaining == 0 && outer_escaped == 0 {
             return true;
         }
         let inst = &instructions[idx];
-        if inst.predicated
-            || matches!(
-                inst.opcode,
-                opcode::CALL
-                    | opcode::CALLNZ
-                    | opcode::LOOP
-                    | opcode::ENDLOOP
-                    | opcode::BREAK
-                    | opcode::BREAKC
-                    | opcode::BREAKP
-            )
-        {
+        if is_liveness_bail(inst) {
             return false;
         }
-        match inst.opcode {
-            opcode::IF | opcode::IFC | opcode::REP => {
-                killed_in_scope.push(0);
-                idx += 1;
+        match step_flow_bits(
+            instructions,
+            start,
+            idx,
+            keys,
+            &mut remaining,
+            &mut outer_escaped,
+            &mut scopes,
+        ) {
+            FlowStep::Jump(next) => {
+                idx = next;
                 continue;
             }
-            opcode::ELSE => {
-                if let Some(top) = killed_in_scope.last_mut() {
-                    *top = 0;
-                    idx += 1;
-                } else {
-                    let Some(endif_idx) = matching_endif(instructions, idx + 1) else {
-                        return false;
-                    };
-                    idx = endif_idx + 1;
-                }
-                continue;
-            }
-            opcode::ENDIF => {
-                killed_in_scope.pop();
-                idx += 1;
-                continue;
-            }
-            opcode::ENDREP => {
-                if killed_in_scope.pop().is_some() {
-                    idx += 1;
-                    continue;
-                }
-                let Some(rep_idx) = matching_rep_before(instructions, start) else {
-                    return false;
-                };
-                if !prefix_overwrites_all_bits(&instructions[rep_idx + 1..start], keys, remaining) {
-                    return false;
-                }
-                idx += 1;
-                continue;
-            }
-            _ => {}
+            FlowStep::Bail => return false,
+            FlowStep::Fallthrough => {}
         }
-        let active_killed = killed_in_scope.last().copied();
+        let active_killed =
+            (!scopes.is_empty()).then(|| scopes.iter().fold(0u128, |acc, s| acc | s.killed));
         if step_liveness_bits(inst, keys, &mut remaining, active_killed) == StepOutcome::Read {
             return false;
         }
-        record_scope_kill_bits(inst, keys, killed_in_scope.last_mut());
+        record_scope_kill_bits(inst, keys, scopes.last_mut().map(|s| &mut s.killed));
         idx += 1;
     }
     true
@@ -379,18 +485,7 @@ fn prefix_overwrites_all_bits(
         if remaining == 0 {
             return true;
         }
-        if inst.predicated
-            || matches!(
-                inst.opcode,
-                opcode::CALL
-                    | opcode::CALLNZ
-                    | opcode::LOOP
-                    | opcode::ENDLOOP
-                    | opcode::BREAK
-                    | opcode::BREAKC
-                    | opcode::BREAKP
-            )
-        {
+        if is_liveness_bail(inst) {
             return false;
         }
         match inst.opcode {
@@ -398,12 +493,24 @@ fn prefix_overwrites_all_bits(
                 depth += 1;
                 continue;
             }
-            opcode::ELSE => continue,
+            opcode::ELSE => {
+                if depth == 0 {
+                    return false;
+                }
+                continue;
+            }
             opcode::ENDIF | opcode::ENDREP => {
                 if depth == 0 {
                     return false;
                 }
                 depth -= 1;
+                continue;
+            }
+            opcode::BREAK | opcode::BREAKC | opcode::BREAKP => {
+                let scope = (depth > 0).then_some(0u128);
+                if step_liveness_bits(inst, keys, &mut remaining, scope) == StepOutcome::Read {
+                    return false;
+                }
                 continue;
             }
             _ => {}
@@ -416,6 +523,79 @@ fn prefix_overwrites_all_bits(
     remaining == 0
 }
 
+fn step_flow_set(
+    instructions: &[Instruction],
+    start: usize,
+    idx: usize,
+    remaining: &mut BTreeSet<(Register, usize)>,
+    outer_escaped: &mut BTreeSet<(Register, usize)>,
+    scopes: &mut Vec<ScopeSet>,
+) -> FlowStep {
+    let inst = &instructions[idx];
+    match inst.opcode {
+        opcode::IF | opcode::IFC => scopes.push(ScopeSet::new(ScopeKind::If)),
+        opcode::REP => scopes.push(ScopeSet::new(ScopeKind::Rep)),
+        opcode::ELSE => {
+            let Some(top) = scopes.last_mut() else {
+                return matching_endif(instructions, idx + 1)
+                    .map_or(FlowStep::Bail, |e| FlowStep::Jump(e + 1));
+            };
+            if top.kind != ScopeKind::If {
+                return FlowStep::Bail;
+            }
+            top.killed.clear();
+        }
+        opcode::ENDIF => {
+            if let Some(top) = scopes.last() {
+                if top.kind != ScopeKind::If {
+                    return FlowStep::Bail;
+                }
+                scopes.pop();
+            }
+        }
+        opcode::ENDREP => {
+            if let Some(top) = scopes.last() {
+                if top.kind != ScopeKind::Rep {
+                    return FlowStep::Bail;
+                }
+                if let Some(frame) = scopes.pop() {
+                    remaining.extend(frame.escaped);
+                }
+                return FlowStep::Jump(idx + 1);
+            }
+            let Some(rep_idx) = matching_rep_before(instructions, idx) else {
+                return FlowStep::Bail;
+            };
+            if rep_idx >= start
+                || (!remaining.is_empty()
+                    && !prefix_overwrites_all(&instructions[rep_idx + 1..start], remaining))
+            {
+                return FlowStep::Bail;
+            }
+            remaining.extend(outer_escaped.iter().copied());
+            outer_escaped.clear();
+        }
+        opcode::BREAK | opcode::BREAKC | opcode::BREAKP => {
+            let active_killed = active_killed_set(scopes);
+            if step_liveness(inst, remaining, active_killed.as_ref()) == StepOutcome::Read {
+                return FlowStep::Bail;
+            }
+            let escaping: Vec<_> = remaining
+                .iter()
+                .copied()
+                .filter(|key| !active_killed.as_ref().is_some_and(|k| k.contains(key)))
+                .collect();
+            if let Some(rep) = scopes.iter_mut().rev().find(|s| s.kind == ScopeKind::Rep) {
+                rep.escaped.extend(escaping);
+            } else {
+                outer_escaped.extend(escaping);
+            }
+        }
+        _ => return FlowStep::Fallthrough,
+    }
+    FlowStep::Jump(idx + 1)
+}
+
 fn temps_dead_after_set(
     instructions: &[Instruction],
     start: usize,
@@ -423,71 +603,37 @@ fn temps_dead_after_set(
     watched: &BTreeSet<(Register, usize)>,
 ) -> bool {
     let mut remaining = watched.clone();
-    let mut killed_in_scope: Vec<BTreeSet<(Register, usize)>> = Vec::new();
+    let mut outer_escaped: BTreeSet<(Register, usize)> = BTreeSet::new();
+    let mut scopes: Vec<ScopeSet> = Vec::new();
     let mut idx = after_idx;
     while idx < instructions.len() {
-        if remaining.is_empty() {
+        if remaining.is_empty() && outer_escaped.is_empty() {
             return true;
         }
         let inst = &instructions[idx];
-        if inst.predicated
-            || matches!(
-                inst.opcode,
-                opcode::CALL
-                    | opcode::CALLNZ
-                    | opcode::LOOP
-                    | opcode::ENDLOOP
-                    | opcode::BREAK
-                    | opcode::BREAKC
-                    | opcode::BREAKP
-            )
-        {
+        if is_liveness_bail(inst) {
             return false;
         }
-        match inst.opcode {
-            opcode::IF | opcode::IFC | opcode::REP => {
-                killed_in_scope.push(BTreeSet::new());
-                idx += 1;
+        match step_flow_set(
+            instructions,
+            start,
+            idx,
+            &mut remaining,
+            &mut outer_escaped,
+            &mut scopes,
+        ) {
+            FlowStep::Jump(next) => {
+                idx = next;
                 continue;
             }
-            opcode::ELSE => {
-                if let Some(top) = killed_in_scope.last_mut() {
-                    top.clear();
-                    idx += 1;
-                } else {
-                    let Some(endif_idx) = matching_endif(instructions, idx + 1) else {
-                        return false;
-                    };
-                    idx = endif_idx + 1;
-                }
-                continue;
-            }
-            opcode::ENDIF => {
-                killed_in_scope.pop();
-                idx += 1;
-                continue;
-            }
-            opcode::ENDREP => {
-                if killed_in_scope.pop().is_some() {
-                    idx += 1;
-                    continue;
-                }
-                let Some(rep_idx) = matching_rep_before(instructions, start) else {
-                    return false;
-                };
-                if !prefix_overwrites_all(&instructions[rep_idx + 1..start], &remaining) {
-                    return false;
-                }
-                idx += 1;
-                continue;
-            }
-            _ => {}
+            FlowStep::Bail => return false,
+            FlowStep::Fallthrough => {}
         }
-        let active_killed = killed_in_scope.last();
-        if step_liveness(inst, &mut remaining, active_killed) == StepOutcome::Read {
+        let active_killed = active_killed_set(&scopes);
+        if step_liveness(inst, &mut remaining, active_killed.as_ref()) == StepOutcome::Read {
             return false;
         }
-        record_scope_kill(inst, killed_in_scope.last_mut());
+        record_scope_kill(inst, scopes.last_mut().map(|s| &mut s.killed));
         idx += 1;
     }
     true
@@ -552,7 +698,7 @@ fn record_scope_kill(inst: &Instruction, scope_killed: Option<&mut BTreeSet<(Reg
     }
 }
 
-fn matching_endif(instructions: &[Instruction], from: usize) -> Option<usize> {
+pub(super) fn matching_endif(instructions: &[Instruction], from: usize) -> Option<usize> {
     let mut nest = 0usize;
     for (offset, inst) in instructions[from..].iter().enumerate() {
         match inst.opcode {
@@ -569,7 +715,7 @@ fn matching_endif(instructions: &[Instruction], from: usize) -> Option<usize> {
     None
 }
 
-fn matching_rep_before(instructions: &[Instruction], before: usize) -> Option<usize> {
+pub(super) fn matching_rep_before(instructions: &[Instruction], before: usize) -> Option<usize> {
     let mut nest = 0usize;
     for idx in (0..before).rev() {
         match instructions[idx].opcode {
@@ -593,18 +739,7 @@ fn prefix_overwrites_all(prefix: &[Instruction], watched: &BTreeSet<(Register, u
         if remaining.is_empty() {
             return true;
         }
-        if inst.predicated
-            || matches!(
-                inst.opcode,
-                opcode::CALL
-                    | opcode::CALLNZ
-                    | opcode::LOOP
-                    | opcode::ENDLOOP
-                    | opcode::BREAK
-                    | opcode::BREAKC
-                    | opcode::BREAKP
-            )
-        {
+        if is_liveness_bail(inst) {
             return false;
         }
         match inst.opcode {
@@ -612,12 +747,25 @@ fn prefix_overwrites_all(prefix: &[Instruction], watched: &BTreeSet<(Register, u
                 depth += 1;
                 continue;
             }
-            opcode::ELSE => continue,
+            opcode::ELSE => {
+                if depth == 0 {
+                    return false;
+                }
+                continue;
+            }
             opcode::ENDIF | opcode::ENDREP => {
                 if depth == 0 {
                     return false;
                 }
                 depth -= 1;
+                continue;
+            }
+            opcode::BREAK | opcode::BREAKC | opcode::BREAKP => {
+                let empty = BTreeSet::new();
+                let scope = (depth > 0).then_some(&empty);
+                if step_liveness(inst, &mut remaining, scope) == StepOutcome::Read {
+                    return false;
+                }
                 continue;
             }
             _ => {}
@@ -629,44 +777,4 @@ fn prefix_overwrites_all(prefix: &[Instruction], watched: &BTreeSet<(Register, u
         }
     }
     remaining.is_empty()
-}
-
-fn mask_bits(param: Param) -> u8 {
-    param
-        .mask()
-        .into_iter()
-        .fold(0u8, |bits, comp| bits | (1 << comp))
-}
-
-/// Which components of source `param` at operand `slot` `inst` reads, as a 4-bit mask.
-fn read_components_mask(inst: &Instruction, slot: usize, param: Param, dst_mask: u8) -> u8 {
-    let swizzle = param.swizzle();
-    match inst.opcode {
-        opcode::IF | opcode::REP | opcode::IFC | opcode::BREAKC => 1 << swizzle[0],
-        opcode::RCP | opcode::RSQ | opcode::EXP | opcode::LOG | opcode::SINCOS | opcode::POW => {
-            1 << swizzle[3]
-        }
-        opcode::DP3 | opcode::CRS | opcode::NRM => {
-            (1 << swizzle[0]) | (1 << swizzle[1]) | (1 << swizzle[2])
-        }
-        opcode::DP4 | opcode::TEXLD | opcode::TEXLDL | opcode::TEXLDD | opcode::TEXKILL => {
-            (1 << swizzle[0]) | (1 << swizzle[1]) | (1 << swizzle[2]) | (1 << swizzle[3])
-        }
-        opcode::DP2ADD => {
-            if slot == 3 {
-                1 << swizzle[3]
-            } else {
-                (1 << swizzle[0]) | (1 << swizzle[1])
-            }
-        }
-        _ => {
-            let mut bits = 0u8;
-            for (comp, &swiz) in swizzle.iter().enumerate() {
-                if (dst_mask & (1 << comp)) != 0 {
-                    bits |= 1 << swiz;
-                }
-            }
-            bits
-        }
-    }
 }

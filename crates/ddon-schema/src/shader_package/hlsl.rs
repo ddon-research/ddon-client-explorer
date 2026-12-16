@@ -4,16 +4,21 @@
 //! statement on the registers it reads and writes. An instruction, register or modifier the
 //! decompiler does not write is refused by name, never guessed.
 
+mod annot;
+mod dag;
+mod dag_emit;
 mod idiom;
+mod induction;
 mod rounding;
 mod schedule;
 mod statement;
 
 use super::program::{
-    Constant, ProgramError, RegisterSet, StructMember, TypeInfo, read_token_stream,
+    Constant, ProgramError, RegisterSet, Stage, StructMember, TypeInfo, read_token_stream,
 };
 use super::sm3::{self, Instruction, Param, Register};
 pub use super::sm3::{Comparison, compare};
+pub use annot::decompile_with_effect;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use thiserror::Error;
@@ -63,6 +68,7 @@ enum Value {
 
 /// A program being decompiled: what its declarations and `dcl`s say of each register.
 struct Program<'a> {
+    stage: Stage,
     constants: &'a [Constant],
     literals: BTreeMap<Register, Vec<String>>,
     literal_bits: BTreeMap<Register, Vec<u32>>,
@@ -73,6 +79,8 @@ struct Program<'a> {
     temps: std::collections::BTreeSet<u32>,
     /// Whether an instruction writes the address register `a0`.
     address: bool,
+    /// Loop-counter aliases (`iN`) substituting `a0.<c>` within induced loops.
+    addr_aliases: [Option<String>; 4],
 }
 
 /// Decompiles `code`, a shader model 3 token stream, to HLSL with an entry point `main`.
@@ -90,6 +98,7 @@ pub fn decompile(code: &[u8]) -> Result<String, HlslError> {
         .map_or(&[][..], |table| &table.constants);
     let instructions = sm3::instructions(code)?;
     let mut program = Program {
+        stage: stream.version.stage,
         constants,
         literals: BTreeMap::new(),
         literal_bits: BTreeMap::new(),
@@ -98,6 +107,7 @@ pub fn decompile(code: &[u8]) -> Result<String, HlslError> {
         samplers: BTreeMap::new(),
         temps: std::collections::BTreeSet::new(),
         address: false,
+        addr_aliases: [None, None, None, None],
     };
     for instruction in &instructions {
         program.declare(instruction)?;
@@ -327,24 +337,47 @@ impl Program<'_> {
                 constant.register_set == RegisterSet::Float4
                     && constant.index <= number
                     && number < constant.index.saturating_add(constant.count)
-                    && constant.type_info.class != 2
                     && constant.type_info.elements > 1
             })
             .ok_or_else(|| {
                 unsupported(format!(
-                    "a relative read of c{number}, which no array of vectors in the constant table holds"
+                    "a relative read of c{number}, which no array in the constant table holds"
                 ))
             })?;
         let component = address.swizzle()[0];
         let letter = ['x', 'y', 'z', 'w'][component];
-        let offset = number - constant.index;
-        let name = if offset == 0 {
-            format!("{}[a{}.{letter}]", constant.name, address.register.number)
+        let alias = (address.register.number == 0)
+            .then(|| self.addr_aliases.get(component).and_then(Option::as_ref))
+            .flatten();
+        let addr_expr = alias.map_or_else(
+            || format!("a{}.{letter}", address.register.number),
+            Clone::clone,
+        );
+        let offset = usize::from(number - constant.index);
+        let name = if constant.type_info.class == 2 {
+            let rows = usize::from(constant.type_info.rows.max(1));
+            let int_addr = if alias.is_some() {
+                addr_expr
+            } else {
+                format!("(int){addr_expr}")
+            };
+            let combined = if offset == 0 {
+                int_addr
+            } else {
+                format!("({int_addr} + {offset})")
+            };
+            if rows == 1 {
+                format!("{}[{combined}][0]", constant.name)
+            } else {
+                format!(
+                    "{}[{combined} / {rows}][{combined} % {rows}]",
+                    constant.name
+                )
+            }
+        } else if offset == 0 {
+            format!("{}[{addr_expr}]", constant.name)
         } else {
-            format!(
-                "{}[a{}.{letter} + {offset}]",
-                constant.name, address.register.number
-            )
+            format!("{}[{addr_expr} + {offset}]", constant.name)
         };
         let width = match constant.type_info.class {
             0 => 1,

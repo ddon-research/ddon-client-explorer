@@ -381,6 +381,19 @@ pub(super) fn write_struct(
     text
 }
 
+/// Canonical Direct3D 9 vertex-input semantic (`BASE<index>`) for an input-element semantic
+/// name and index, matching standard shader model 3 semantics and vertex-input aliases.
+pub(crate) fn vertex_input_semantic(name: &str, sindex: u8) -> String {
+    let upper = name.to_ascii_uppercase();
+    if Base::parse_std(&upper).is_some() {
+        return format!("{upper}{sindex}");
+    }
+    if let Some((base, idx)) = alias_for(SemanticRole::VertexInput, &upper, u16::from(sindex)) {
+        return format!("{}{idx}", base.as_str());
+    }
+    format!("{upper}{sindex}")
+}
+
 fn alias_for(role: SemanticRole, upper: &str, idx: u16) -> Option<(Base, u16)> {
     match upper {
         "UV_PRIMARY" | "UV_BASEMAP" if idx == 0 => Some((Base::TexCoord, 0)),

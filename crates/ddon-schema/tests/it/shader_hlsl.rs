@@ -7,19 +7,19 @@
 
 use ddon_schema::shader_package::hlsl;
 
-const END: u32 = 0x0000_ffff;
+pub(super) const END: u32 = 0x0000_ffff;
 const PS_3_0: u32 = 0xffff_0300;
-const XYZW: u32 = 0xe4;
-const TEMP: u32 = 0;
-const INPUT: u32 = 1;
-const CONST: u32 = 2;
-const OUTPUT: u32 = 6;
-const CONSTINT: u32 = 7;
-const COLOROUT: u32 = 8;
+pub(super) const XYZW: u32 = 0xe4;
+pub(super) const TEMP: u32 = 0;
+pub(super) const INPUT: u32 = 1;
+pub(super) const CONST: u32 = 2;
+pub(super) const OUTPUT: u32 = 6;
+pub(super) const CONSTINT: u32 = 7;
+pub(super) const COLOROUT: u32 = 8;
 const CONSTBOOL: u32 = 14;
 const MISCTYPE: u32 = 17;
 
-fn bytes(words: &[u32]) -> Vec<u8> {
+pub(super) fn bytes(words: &[u32]) -> Vec<u8> {
     words.iter().flat_map(|word| word.to_le_bytes()).collect()
 }
 
@@ -27,11 +27,11 @@ fn register(kind: u32, number: u32) -> u32 {
     0x8000_0000 | ((kind & 7) << 28) | ((kind & 0x18) << 8) | number
 }
 
-fn dst(kind: u32, number: u32, mask: u32) -> u32 {
+pub(super) fn dst(kind: u32, number: u32, mask: u32) -> u32 {
     register(kind, number) | (mask << 16)
 }
 
-fn src(kind: u32, number: u32, swizzle: u32, modifier: u32) -> u32 {
+pub(super) fn src(kind: u32, number: u32, swizzle: u32, modifier: u32) -> u32 {
     register(kind, number) | (swizzle << 16) | (modifier << 24)
 }
 
@@ -39,18 +39,18 @@ fn swz(x: u32, y: u32, z: u32, w: u32) -> u32 {
     x | (y << 2) | (z << 4) | (w << 6)
 }
 
-fn scalar_src(kind: u32, number: u32, comp: u32, modifier: u32) -> u32 {
+pub(super) fn scalar_src(kind: u32, number: u32, comp: u32, modifier: u32) -> u32 {
     src(kind, number, swz(comp, comp, comp, comp), modifier)
 }
 
-fn op(opcode: u32, operands: &[u32]) -> Vec<u32> {
+pub(super) fn op(opcode: u32, operands: &[u32]) -> Vec<u32> {
     let length = u32::try_from(operands.len()).expect("short");
     let mut words = vec![opcode | (length << 24)];
     words.extend(operands);
     words
 }
 
-fn pixel(body: &[Vec<u32>]) -> Vec<u8> {
+pub(super) fn pixel(body: &[Vec<u32>]) -> Vec<u8> {
     let mut words = vec![PS_3_0];
     words.extend(op(31, &[0x8000_0005, dst(INPUT, 0, 0xf)]));
     for instruction in body {
@@ -60,7 +60,7 @@ fn pixel(body: &[Vec<u32>]) -> Vec<u8> {
     bytes(&words)
 }
 
-fn statements(code: &[u8]) -> Vec<String> {
+pub(super) fn statements(code: &[u8]) -> Vec<String> {
     let text = hlsl::decompile(code).expect("decompiles");
     text.lines()
         .skip_while(|line| !line.starts_with('{'))

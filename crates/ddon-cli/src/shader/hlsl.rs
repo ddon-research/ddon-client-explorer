@@ -7,8 +7,11 @@ use crate::Failure;
 use crate::inputs;
 use clap::Args;
 use ddon_client::Layout;
+use ddon_client::core::Resource;
+use ddon_client::shader::{Effect, InputLayout, ObjectBody, Shader};
+use ddon_client::shader_package::Package;
 use ddon_client::shader_package::hlsl::{self, Comparison};
-use ddon_client::shader_package::program::{self, Listed};
+use ddon_client::shader_package::program::{self, Listed, Stage};
 use ddon_client::shader_package::sm3::canonical::{CanonicalVerdict, compare_canonical};
 use ddon_client::shader_package::sm3::eval::{SemanticResult, verify_equivalence};
 use rayon::prelude::*;
@@ -37,6 +40,10 @@ pub(super) struct HlslArgs {
     /// The layout the package is in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
+    /// Effect file (`.mfx`) used to annotate packed constants, samplers, and vertex inputs
+    /// as comments.
+    #[arg(long)]
+    effect: Option<PathBuf>,
 }
 
 /// One program in `hlsl.json`.
@@ -187,7 +194,26 @@ pub(super) fn run(args: &HlslArgs, out: &mut impl Write) -> Result<(), Failure> 
         super::disasm::prepare_log_dir(dir).map_err(Failure::Output)?;
     }
     let package = read_package(&args.package, args.layout)?;
-    let listed: Vec<Listed<'_>> = programs_of(&package)?
+    let pkg = programs_of(&package)?;
+    let effect_file = args
+        .effect
+        .as_deref()
+        .map(|path| read_effect_file(path, args.layout))
+        .transpose()?;
+    let effect = effect_file
+        .as_ref()
+        .zip(args.effect.as_deref())
+        .map(|(shader, path)| {
+            shader.effect().ok_or_else(|| {
+                Failure::Refused(format!(
+                    "{}: an effect file of this version is kept as bytes",
+                    path.display()
+                ))
+            })
+        })
+        .transpose()?;
+    let layouts_by_vs = effect.map_or_default(|effect| vertex_input_layouts(pkg, effect));
+    let listed: Vec<Listed<'_>> = pkg
         .listed()
         .into_iter()
         .filter(|listed| args.program.is_none_or(|index| index == listed.index))
@@ -202,7 +228,21 @@ pub(super) fn run(args: &HlslArgs, out: &mut impl Write) -> Result<(), Failure> 
     let fxc = Disassembler::find(args.fxc.as_deref());
     let entries: Vec<HlslEntry> = listed
         .par_iter()
-        .map(|listed| program_entry(listed, &args.out, &fxc, args.log.as_deref()))
+        .map(|listed| {
+            let layouts: &[&InputLayout] = if listed.stage == Stage::Vertex {
+                layouts_by_vs.get(&listed.index).map_or(&[], Vec::as_slice)
+            } else {
+                &[]
+            };
+            program_entry(
+                listed,
+                &args.out,
+                &fxc,
+                args.log.as_deref(),
+                effect,
+                layouts,
+            )
+        })
         .collect::<Result<_, _>>()?;
     let json =
         serde_json::to_vec_pretty(&entries).map_err(|error| Failure::Output(error.into()))?;
@@ -282,12 +322,70 @@ fn write_layered_summary(out: &mut impl Write, entries: &[HlslEntry]) -> Result<
     Ok(())
 }
 
+fn read_effect_file(path: &Path, layout: Layout) -> Result<Shader, Failure> {
+    let bytes = std::fs::read(path).map_err(Failure::Input)?;
+    Shader::read(&bytes, layout)
+        .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
+}
+
+fn vertex_input_layouts<'e>(
+    package: &Package,
+    effect: &'e Effect,
+) -> BTreeMap<usize, Vec<&'e InputLayout>> {
+    let mut resolved: BTreeMap<u32, Option<(usize, &'e InputLayout)>> = BTreeMap::new();
+    let mut by_vs: BTreeMap<usize, Vec<(usize, &'e InputLayout)>> = BTreeMap::new();
+    for shader in &package.shaders {
+        let Ok(vs_idx) = usize::try_from(shader.pvs.0) else {
+            continue;
+        };
+        if vs_idx >= package.vertex.len() {
+            continue;
+        }
+        let Ok(playout_idx) = usize::try_from(shader.playout.0) else {
+            continue;
+        };
+        let Some(shader_input) = package.inputs.get(playout_idx) else {
+            continue;
+        };
+        for handle in shader_input.layouts {
+            if handle == 0 {
+                continue;
+            }
+            let entry = resolved.entry(handle).or_insert_with(|| {
+                let obj_idx = effect.object_index_by_handle(handle).ok()?;
+                let obj = effect.object_by_handle(handle).ok()?;
+                match &obj.body {
+                    ObjectBody::InputLayout(layout) => Some((obj_idx, layout)),
+                    _ => None,
+                }
+            });
+            if let Some((obj_idx, layout)) = *entry {
+                let list = by_vs.entry(vs_idx).or_default();
+                if !list.iter().any(|(existing, _)| *existing == obj_idx) {
+                    list.push((obj_idx, layout));
+                }
+            }
+        }
+    }
+    by_vs
+        .into_iter()
+        .map(|(vs_idx, layouts)| {
+            (
+                vs_idx,
+                layouts.into_iter().map(|(_, layout)| layout).collect(),
+            )
+        })
+        .collect()
+}
+
 /// One program decompiled, written, compiled back and compared.
 fn program_entry(
     listed: &Listed<'_>,
     out: &Path,
     fxc: &Disassembler,
     log_dir: Option<&Path>,
+    effect: Option<&Effect>,
+    input_layouts: &[&InputLayout],
 ) -> Result<HlslEntry, Failure> {
     let code = &listed.program.code;
     let stream = program::read_token_stream(code);
@@ -307,7 +405,11 @@ fn program_entry(
         semantic: None,
         canonical: None,
     };
-    let text = match hlsl::decompile(code) {
+    let text = match effect {
+        Some(effect) => hlsl::decompile_with_effect(code, effect, input_layouts),
+        None => hlsl::decompile(code),
+    };
+    let text = match text {
         Ok(text) => text,
         Err(why) => return Ok(refused(why.to_string())),
     };

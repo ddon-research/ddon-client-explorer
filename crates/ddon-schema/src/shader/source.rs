@@ -6,7 +6,7 @@
 //! reads a texture's system value or a default argument is written as an identifier that says
 //! so ([`FunctionSource::unresolved`]), so the text shows where the tree stops.
 
-mod direct3d9;
+pub(crate) mod direct3d9;
 mod expression;
 mod program;
 mod signature;
@@ -322,7 +322,7 @@ impl Effect {
     }
 
     /// A variable's type: its value type, its structure's name or its object's kind.
-    fn variable_type(&self, variable: &Variable) -> String {
+    pub(crate) fn variable_type(&self, variable: &Variable) -> String {
         let info = variable.type_info;
         let nibble = |from: u32| u8::try_from((info >> from) & 0xf).unwrap_or_default();
         match variable.ctype {

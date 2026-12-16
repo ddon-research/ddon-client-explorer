@@ -101,3 +101,30 @@ After Wave 2a fixes (`rep` + leading `breakc` compound loop headers, `x != -x ->
 - **L1 (Compile & ABI):** **`3,104 / 3,104` (`100.0%`)** (`0` failures, `0` ABI diffs).
 - **L2 (Semantic Equivalence):** **`3,104 / 3,104` (`100.0%`)** (`0` diverged, `0` errors — all `79` dead wind-loop `break_ne -c0.y, -c0.y` and all `5` `/Od` `VFACE` `cmp` miscompilations resolved).
 - **L3 (Canonical):** `277` `instruction-identical`, `26` `def-layout-only`, `39` `canonical-equivalent`, `2,762` `body-differs`, `total-instr-delta = +6,167` (note: Wave 2b `mova` rounding / `a0` & def-use DAG will target the `extra frc`/`add`/`mad` truncation overhead and `total-instr-delta`).
+
+---
+
+## 7. Wave 2b Scorecard — Per-Block Def-Use DAG, Loop Induction & `--effect` Enrichment (`3,140 / 3,140`, `fxc` `10.0.26100.0`)
+
+After Wave 2b (`hlsl/dag.rs` + `dag_emit.rs` + `induction.rs` + `annot.rs`, `temps_dead_after` across `REP`/`BREAKC`/`ENDREP`, `class == 2` matrix indexing, `mova` `round()`, interleaved idiom recovery, and all 6 adversarial review fixes verified):
+
+### `launcher.spkg` (`36` programs)
+- **L1 (Compile & ABI):** **`36 / 36` (`100.0%`)** (`0` failures, `0` ABI diffs).
+- **L2 (Semantic Equivalence):** **`36 / 36` (`100.0%`)** (`0` diverged, `0` errors).
+- **L3 (Canonical):** `23` `instruction-identical`, `1` `canonical-equivalent`, `12` `body-differs`, **`total-instr-delta = +2`** (`unchanged`).
+- **L4 (Informational Raw Parity):** `23 / 36` `instruction-identical` (`63.9%`).
+
+### `root.spkg` (`3,104` programs)
+- **L1 (Compile & ABI):** **`3,104 / 3,104` (`100.0%`)** (`0` failures, `0` ABI diffs).
+- **L2 (Semantic Equivalence):** **`3,104 / 3,104` (`100.0%`)** (`0` diverged, `0` errors).
+- **L3 (Canonical):**
+  - `instruction-identical`: `277 -> 329` (`+52`)
+  - `def-layout-only`: `26 -> 75` (`+49`)
+  - `canonical-equivalent`: `39 -> 469` (`+430`, `12.0x`)
+  - `body-differs`: `2,762 -> 2,231` (`-531`)
+  - **`total-instr-delta`: `+6,167 -> +1,165` (`-5,002` instructions, `-81.1%` bloat reduction)**
+- **L4 (Informational Raw Parity):** `329 / 3,104` `instruction-identical` (`10.6%`), `873 / 3,104` (`28.1%`) structurally/canonically matched (`instruction-identical + def-layout-only + canonical-equivalent`, up from `342 / 3,104` = `11.0%`).
+- **Top `l3-body` buckets (`root.spkg`):** `the operands of mul` (`14,694`), `the operands of mad` (`13,235`), `the operands of mov` (`6,661`), `the operands of add` (`6,315`), `the operands of cmp` (`4,427`), `the operands of dp3` (`4,008`), `mad where the original has mul` (`2,464`), `mul where the original has mad` (`2,041`), `the operands of rcp` (`1,842`), `the operands of dp4` (`1,710`), `missing mov` (`1,688`), `mul where the original has add` (`1,620`). `extra frc` (`2,322`), `extra add` (`2,058`), and `extra mad` (`1,987`) are completely eliminated from the top buckets.
+
+### `--effect <DDOShaderPackage.mfx>` Comment Enrichment (`B2957`)
+- Verified across all `3,104` `root.spkg` programs (`--program 4`, `--program 2856` with `fxc`: `hlsl.json` byte-for-byte identical with and without `--effect`; enriches `CB*__packedN` lanes, `SS*__t*` sampler/texture pairs, and `playout` `vN` input layouts with ASCII control-char sanitization).

@@ -57,7 +57,7 @@ mod function;
 mod object;
 mod pool;
 mod records;
-mod source;
+pub(crate) mod source;
 mod statement;
 mod statement_codec;
 mod states;
