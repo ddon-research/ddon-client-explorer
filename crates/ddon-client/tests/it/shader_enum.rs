@@ -548,3 +548,60 @@ fn unknown_technique_and_dependency_cycle_return_typed_errors() {
     let cycle = enumerate_package(&cyclic_effect, &pkg, &EnumConfig::default());
     assert!(matches!(cycle, Err(EnumError::DependencyCycle)));
 }
+
+#[rstest]
+#[case::default_no_tex([0x1111_1000, 0, 0, 0], 0, false, None, None)]
+#[case::alt_fn_both_tex([0x1111_1000, 0x2222_2000, 0, 0], 17, true, Some(47), Some(35))]
+fn hit_build_states_and_request_head_reproduce_request_id(
+    #[case] layouts: [u32; 4],
+    #[case] encode_targets: u32,
+    #[case] use_alt_mode: bool,
+    #[case] tex_a_fmt: Option<u8>,
+    #[case] tex_b_fmt: Option<u8>,
+) {
+    let effect = build_synthetic_effect();
+    let head = RequestHead {
+        layouts,
+        encode_targets,
+    };
+    let words = make_request(
+        &effect,
+        "TMaterialVelocity",
+        use_alt_mode,
+        tex_a_fmt,
+        tex_b_fmt,
+        head,
+    );
+    let expected_id = shader_id(&words);
+    let package = build_package_from_ids(vec![layouts], vec![(expected_id, 0)]);
+    let report = enumerate_package(
+        &effect,
+        &package,
+        &EnumConfig {
+            mode: FilterMode::PlayoutBloom,
+            tier: Some(Tier::Tier1),
+            techniques: vec!["TMaterialVelocity".to_owned()],
+            passes: None,
+        },
+    )
+    .expect("enumerate");
+
+    assert_eq!(report.hits.len(), 1);
+    let hit = &report.hits[0];
+    assert!(hit.fn_choices.windows(2).all(|w| w[0].0 < w[1].0));
+    assert!(hit.tex_choices.windows(2).all(|w| w[0].0 < w[1].0));
+
+    let states = hit.build_states(&effect).expect("build_states");
+    let rebuilt_head = hit.request_head();
+    assert_eq!(rebuilt_head, head);
+
+    let pass = effect
+        .object_by_handle(object_id(hit.technique.as_bytes()) << HANDLE_ID_SHIFT)
+        .expect("tech")
+        .passes()
+        .expect("passes")[hit.pass];
+    let rebuilt_words =
+        request_words(&effect, &pass, &states, &rebuilt_head).expect("request_words");
+    assert_eq!(rebuilt_words, words);
+    assert_eq!(shader_id(&rebuilt_words), hit.request_id);
+}

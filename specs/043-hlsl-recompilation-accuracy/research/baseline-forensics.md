@@ -128,3 +128,32 @@ After Wave 2b (`hlsl/dag.rs` + `dag_emit.rs` + `induction.rs` + `annot.rs`, `tem
 
 ### `--effect <DDOShaderPackage.mfx>` Comment Enrichment (`B2957`)
 - Verified across all `3,104` `root.spkg` programs (`--program 4`, `--program 2856` with `fxc`: `hlsl.json` byte-for-byte identical with and without `--effect`; enriches `CB*__packedN` lanes, `SS*__t*` sampler/texture pairs, and `playout` `vN` input layouts with ASCII control-char sanitization).
+
+---
+
+## 8. Wave 3a Table-Proven `.mfx` -> `root.spkg` Baseline & Official HLSL Reference Notes (`B2958`, `B2963`)
+
+### Official HLSL / DX9 Reference Corpus (`B2963`, `D:\research\hlsl-docs\`)
+- Converted to searchable markdown via `pypdfium2`: `hlsl.md` (`60` pages, `2,599` lines), `windows-win32-direct3dhlsl.md` (`2,780` pages, `63,223` lines), `cpp-build-msvc-170.md` (`1,891` pages, `50,425` lines).
+- Cloned/fetched `--depth 1`: `HLSLChanges.rst` (`253` lines), `hlsl-specs/`, and `DirectX-Specs/`.
+- Distilled DX9/SM3/FXC rules in `research/hlsl-spec-notes.md`: D3D9 integer pixel-center `VPOS` vs D3D10+ `0.5` offset, `ps_3_0` unclamped `COLOR` semantics + component-grouping/no-`COLOR`-mixing signature rules, `pow(|src0|, src1)` vs HLSL `NaN` warnings, `mova` `RoundToNearest` vs `(int)` truncate-toward-zero, `[branch]`/`[loop]` gradient rules, and `//` trailing-`\` line-splice lexer behavior.
+
+### Table-Proven Harness Baseline (`shader programs --proven`, `fxc` `10.0.26100.0`)
+
+1. **`--proven --tier small` (`DDOShaderPackage.mfx` + `root.spkg`):**
+   - `329 / 7,859` requests (`370` hits) -> `298` unique `(stage, program_index, hlsl_hash)` targets (`52` VS, `246` PS; `0` refused, `0` invalid program refs).
+   - **VS (`52` targets):** `0` compile failed, `51` `abi-diff`, `1` `body-differs`, `0` L2 `semantic-equivalent`, `52` L2 `semantic-diverged`, `total_instr_delta = +8`.
+   - **PS (`246` targets):** `0` compile failed, `224` `abi-diff`, `20` `body-differs`, `2` `instruction-identical`, `15` L2 `semantic-equivalent`, `231` L2 `semantic-diverged`, `total_instr_delta = -1,816`.
+   - **Direct Transform Isolation:**
+     - `abi-diff` (`275/298` targets): `missing dcl TEXCOORD0/1` (`222`/`200`), `extra dcl COLOR0` (`97`/`73`) -> confirms Transform #6 (VS->PS interpolator packer).
+     - `by-encode-targets 0x5` (`250` targets: `41` VS, `209` PS, `630` stage hits) accounts for `missing rsq` (`613`) + `missing rcp` (`465`) -> confirms Transform #4 (`encode_targets` RT `sqrt` encoding).
+
+2. **`--proven --tier tier1`:**
+   - `21 / 7,859` requests (`21` hits) -> `19` unique targets (`16` VS, `3` PS; `0` refused).
+   - **VS (`16` targets):** `16` `abi-diff`, `16` `semantic-diverged`, `total_instr_delta = -15`.
+   - **PS (`3` targets):** `1` `instruction-identical`, `1` `abi-diff`, `1` `body-differs`, `1` L2 `semantic-equivalent`, `2` `semantic-diverged`, `total_instr_delta = +11`.
+
+3. **`--proven --tier small --client D:\DDON_02030004\nativePC`:**
+   - Adds `177` material-reached requests -> `398` unique targets (`117` VS, `281` PS; `547` VS + `547` PS = `1,094` stage hits; `100` reached by materials, `298` enumeration-only; `0` refused, `0` invalid program refs).
+   - **VS (`117` targets):** `116` `abi-diff`, `1` `body-differs`, `117` `semantic-diverged`, `total_instr_delta = +716`.
+   - **PS (`281` targets):** `2` `instruction-identical`, `255` `abi-diff`, `24` `body-differs`, `15` L2 `semantic-equivalent`, `266` `semantic-diverged`, `total_instr_delta = -2,174`.

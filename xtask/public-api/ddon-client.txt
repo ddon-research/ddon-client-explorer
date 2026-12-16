@@ -349,11 +349,18 @@ pub fn ddon_client::deps::record_references(&ddon_client::deps::ResourceKey, i64
 pub fn ddon_client::deps::references(&ddon_client::deps::Named<'_>, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::deps::Reference>, ddon_client::deps::ReferenceError>
 pub fn ddon_client::deps::scheduler_unit_draw_modes(&[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::collections::btree::map::BTreeMap<alloc::string::String, u32>, ddon_client::deps::ReferenceError>
 pub mod ddon_client::enrich
+pub enum ddon_client::enrich::DerivedValue
+pub ddon_client::enrich::DerivedValue::Bool(bool)
+pub ddon_client::enrich::DerivedValue::Int(u64)
+pub ddon_client::enrich::DerivedValue::Text(alloc::string::String)
 pub enum ddon_client::enrich::NameKind
 pub ddon_client::enrich::NameKind::Area
+pub ddon_client::enrich::NameKind::Command
+pub ddon_client::enrich::NameKind::Derived
 pub ddon_client::enrich::NameKind::Enemy
 pub ddon_client::enrich::NameKind::EnemyGroup
 pub ddon_client::enrich::NameKind::Enum
+pub ddon_client::enrich::NameKind::Event
 pub ddon_client::enrich::NameKind::FieldArea
 pub ddon_client::enrich::NameKind::Flags
 pub ddon_client::enrich::NameKind::Item
@@ -362,11 +369,15 @@ pub ddon_client::enrich::NameKind::Land
 pub ddon_client::enrich::NameKind::Message
 pub ddon_client::enrich::NameKind::NamedEnemy
 pub ddon_client::enrich::NameKind::Npc
+pub ddon_client::enrich::NameKind::Parameter
 pub ddon_client::enrich::NameKind::Quest
 pub ddon_client::enrich::NameKind::Resource
+pub ddon_client::enrich::NameKind::Skill
 pub ddon_client::enrich::NameKind::Spot
 pub ddon_client::enrich::NameKind::Stage
 pub ddon_client::enrich::NameKind::StageArea
+pub ddon_client::enrich::NameKind::StageId
+pub ddon_client::enrich::NameKind::Translation
 impl ddon_client::enrich::NameKind
 pub const fn ddon_client::enrich::NameKind::name(self) -> &'static str
 pub enum ddon_client::enrich::TranslationError
@@ -384,14 +395,27 @@ pub fn ddon_client::enrich::Enricher<R>::message_in(&self, &str, u32) -> core::o
 pub fn ddon_client::enrich::Enricher<R>::new(R, core::option::Option<ddon_client::enrich::Translation>) -> Self
 pub const fn ddon_client::enrich::Enricher<R>::with_placement(self, ddon_schema::document::Placement) -> Self
 pub fn ddon_client::enrich::Enricher<R>::with_resources(self, ddon_client::enrich::Resources) -> Self
+impl<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync> ddon_client::enrich::Enricher<R>
+pub fn ddon_client::enrich::Enricher<R>::event_name(&self, &str) -> core::option::Option<ddon_client::enrich::Message>
+pub fn ddon_client::enrich::Enricher<R>::message_by_key(&self, &str, &str) -> core::option::Option<ddon_client::enrich::Message>
+pub fn ddon_client::enrich::Enricher<R>::message_key(&self, &str, u32) -> core::option::Option<ddon_schema_api::Text>
+pub fn ddon_client::enrich::Enricher<R>::msg_group(&self, &str, u32) -> core::option::Option<alloc::vec::Vec<ddon_client::enrich::Message>>
+pub fn ddon_client::enrich::Enricher<R>::msg_serial(&self, &str, u32) -> core::option::Option<ddon_client::enrich::Message>
+pub fn ddon_client::enrich::Enricher<R>::parameter_name(&self, u32) -> core::option::Option<ddon_client::enrich::Message>
+pub fn ddon_client::enrich::Enricher<R>::skill_name(&self, u32, u32) -> core::option::Option<ddon_client::enrich::Message>
 impl<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync> ddon_schema::document::Enrich for ddon_client::enrich::Enricher<R>
 pub type ddon_client::enrich::Enricher<R>::Named = ddon_client::enrich::Named
 pub type ddon_client::enrich::Enricher<R>::Unnamed = ddon_client::enrich::Unnamed
 pub fn ddon_client::enrich::Enricher<R>::enrich<T: serde_core::ser::Serialize + ?core::marker::Sized>(&self, &str, core::option::Option<&str>, &T, &str) -> ddon_schema::document::Enriched<ddon_client::enrich::Named, ddon_client::enrich::Unnamed>
 pub fn ddon_client::enrich::Enricher<R>::placement(&self) -> ddon_schema::document::Placement
 pub struct ddon_client::enrich::Enrichment
+pub ddon_client::enrich::Enrichment::file: alloc::vec::Vec<ddon_client::enrich::FileNamed>
 pub ddon_client::enrich::Enrichment::named: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_client::enrich::Named>
 pub ddon_client::enrich::Enrichment::unnamed: alloc::vec::Vec<ddon_client::enrich::Unnamed>
+pub struct ddon_client::enrich::FileNamed
+pub ddon_client::enrich::FileNamed::key: &'static str
+pub ddon_client::enrich::FileNamed::name: core::option::Option<ddon_client::enrich::Named>
+pub ddon_client::enrich::FileNamed::value: i64
 pub struct ddon_client::enrich::Message
 pub ddon_client::enrich::Message::gmd: alloc::string::String
 pub ddon_client::enrich::Message::index: u32
@@ -399,7 +423,10 @@ pub ddon_client::enrich::Message::key: core::option::Option<ddon_schema_api::Tex
 pub ddon_client::enrich::Message::text: ddon_schema_api::Text
 pub struct ddon_client::enrich::Named
 pub ddon_client::enrich::Named::class: core::option::Option<alloc::string::String>
+pub ddon_client::enrich::Named::derived: core::option::Option<ddon_client::enrich::DerivedValue>
 pub ddon_client::enrich::Named::description: core::option::Option<ddon_schema_api::Text>
+pub ddon_client::enrich::Named::description_english: core::option::Option<alloc::string::String>
+pub ddon_client::enrich::Named::description_japanese: core::option::Option<alloc::string::String>
 pub ddon_client::enrich::Named::document: core::option::Option<alloc::string::String>
 pub ddon_client::enrich::Named::english: core::option::Option<alloc::string::String>
 pub ddon_client::enrich::Named::enumeration: core::option::Option<alloc::string::String>
@@ -430,16 +457,20 @@ pub ddon_client::enrich::Unnamed::path: alloc::string::String
 pub ddon_client::enrich::Unnamed::value: i128
 pub const ddon_client::enrich::ABILITY_INFO: &str
 pub const ddon_client::enrich::ABILITY_NAMES: &str
+pub const ddon_client::enrich::ACHIEVEMENT_CATEGORIES: &str
 pub const ddon_client::enrich::ACHIEVEMENT_INFO: &str
 pub const ddon_client::enrich::ACHIEVEMENT_NAMES: &str
 pub const ddon_client::enrich::AREA_NAMES: &str
 pub const ddon_client::enrich::AREA_STAGES: &str
+pub const ddon_client::enrich::CLAN_FURNITURE_LAYOUT_NAME: &str
 pub const ddon_client::enrich::ENEMY_GROUPS: &str
 pub const ddon_client::enrich::ENEMY_NAMES: &str
+pub const ddon_client::enrich::EVENT_NAME: &str
 pub const ddon_client::enrich::FIELD_AREA_LIST: &str
 pub const ddon_client::enrich::FIELD_AREA_NAMES: &str
 pub const ddon_client::enrich::FURNITURE_GROUP_NAMES: &str
 pub const ddon_client::enrich::FURNITURE_LAYOUT_NAMES: &str
+pub const ddon_client::enrich::INSTITUTION_NAMES: &str
 pub const ddon_client::enrich::ITEM_INFO: &str
 pub const ddon_client::enrich::ITEM_LIST: &str
 pub const ddon_client::enrich::ITEM_NAMES: &str
@@ -449,12 +480,16 @@ pub const ddon_client::enrich::NAMED_PARAMS: &str
 pub const ddon_client::enrich::NPC_CLASS_NAMES: &str
 pub const ddon_client::enrich::NPC_LEDGER: &str
 pub const ddon_client::enrich::NPC_NAMES: &str
+pub const ddon_client::enrich::PARAMETER: &str
+pub const ddon_client::enrich::PARAMETER_GUI_CMN: &str
 pub const ddon_client::enrich::SPOT_CATEGORY: &str
 pub const ddon_client::enrich::SPOT_NAMES: &str
 pub const ddon_client::enrich::STAGE_LIST: &str
 pub const ddon_client::enrich::STAGE_NAMES: &str
 pub const ddon_client::enrich::TUTORIAL_GUIDE: &str
 pub const ddon_client::enrich::TUTORIAL_GUIDE_CATEGORY: &str
+pub fn ddon_client::enrich::custom_skill_names_for_job(u32) -> alloc::string::String
+pub fn ddon_client::enrich::normal_skill_names_for_job(u32) -> alloc::string::String
 pub fn ddon_client::enrich::quest_names(u32) -> alloc::string::String
 pub type ddon_client::enrich::Resources = alloc::boxed::Box<(dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::option::Option<ddon_client::enrich::ResourceFile> + core::marker::Send + core::marker::Sync)>
 pub mod ddon_client::event
@@ -1052,6 +1087,151 @@ pub fn ddon_client::resolve::Resolver<'_>::read_content(&self, &ddon_client::dep
 pub fn ddon_client::resolve::Resolver<'_>::references(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::resolve::Referenced>, alloc::string::String>
 pub fn ddon_client::resolve::Resolver<'_>::tree(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
 pub fn ddon_client::resolve::Resolver<'_>::tree_with(&self, &ddon_client::deps::ResourceKey, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
+pub mod ddon_client::savedata
+pub enum ddon_client::savedata::FieldValue
+pub ddon_client::savedata::FieldValue::Float(f32)
+pub ddon_client::savedata::FieldValue::List(alloc::vec::Vec<u64>)
+pub ddon_client::savedata::FieldValue::Signed(i64)
+pub ddon_client::savedata::FieldValue::Text(alloc::string::String)
+pub ddon_client::savedata::FieldValue::Unsigned(u64)
+pub enum ddon_client::savedata::SaveDataType
+pub ddon_client::savedata::SaveDataType::Edit
+pub ddon_client::savedata::SaveDataType::Main
+pub enum ddon_client::savedata::SaveError
+pub ddon_client::savedata::SaveError::Inconsistent
+pub ddon_client::savedata::SaveError::Inconsistent::index: usize
+pub ddon_client::savedata::SaveError::Inconsistent::len: usize
+pub ddon_client::savedata::SaveError::Inconsistent::size: u32
+pub ddon_client::savedata::SaveError::Size
+pub ddon_client::savedata::SaveError::Size::value: u64
+pub ddon_client::savedata::SaveError::Size::what: &'static str
+pub ddon_client::savedata::SaveError::Truncated
+pub ddon_client::savedata::SaveError::Truncated::at: usize
+pub ddon_client::savedata::SaveError::Truncated::len: usize
+pub ddon_client::savedata::SaveError::Truncated::what: &'static str
+pub enum ddon_client::savedata::ValueType
+pub ddon_client::savedata::ValueType::Binary
+pub ddon_client::savedata::ValueType::Boolean
+pub ddon_client::savedata::ValueType::F32
+pub ddon_client::savedata::ValueType::F64
+pub ddon_client::savedata::ValueType::S16
+pub ddon_client::savedata::ValueType::S32
+pub ddon_client::savedata::ValueType::S64
+pub ddon_client::savedata::ValueType::S8
+pub ddon_client::savedata::ValueType::U16
+pub ddon_client::savedata::ValueType::U32
+pub ddon_client::savedata::ValueType::U64
+pub ddon_client::savedata::ValueType::U8
+pub ddon_client::savedata::ValueType::Undefined
+impl ddon_client::savedata::ValueType
+pub fn ddon_client::savedata::ValueType::name(self) -> &'static str
+pub fn ddon_client::savedata::ValueType::of(u32) -> core::option::Option<Self>
+pub struct ddon_client::savedata::Decoded
+pub ddon_client::savedata::Decoded::data_version: core::option::Option<u32>
+pub ddon_client::savedata::Decoded::detail: core::option::Option<alloc::string::String>
+pub ddon_client::savedata::Decoded::edit: core::option::Option<ddon_client::savedata::EditBody>
+pub ddon_client::savedata::Decoded::entries: alloc::vec::Vec<ddon_client::savedata::EntryName>
+pub ddon_client::savedata::Decoded::launcher_body_zero: core::option::Option<bool>
+pub ddon_client::savedata::Decoded::launcher_version: core::option::Option<u32>
+pub ddon_client::savedata::Decoded::problems: alloc::vec::Vec<alloc::string::String>
+pub ddon_client::savedata::Decoded::save_type: core::option::Option<ddon_client::savedata::SaveDataType>
+pub ddon_client::savedata::Decoded::storage_data: core::option::Option<ddon_client::savedata::StorageData>
+pub ddon_client::savedata::Decoded::sub_title: core::option::Option<alloc::string::String>
+pub ddon_client::savedata::Decoded::user_header: core::option::Option<ddon_client::savedata::EditUserHeader>
+pub struct ddon_client::savedata::EditBody
+pub ddon_client::savedata::EditBody::fields: ddon_client::savedata::Fields
+pub ddon_client::savedata::EditBody::unread: usize
+pub ddon_client::savedata::EditBody::unread_nonzero: usize
+pub struct ddon_client::savedata::EditUserHeader
+pub ddon_client::savedata::EditUserHeader::body_type: u8
+pub ddon_client::savedata::EditUserHeader::comment: alloc::string::String
+pub ddon_client::savedata::EditUserHeader::create_time: i64
+pub ddon_client::savedata::EditUserHeader::player_name: alloc::string::String
+pub ddon_client::savedata::EditUserHeader::version: u32
+pub struct ddon_client::savedata::Entry
+pub ddon_client::savedata::Entry::data: ddon_schema_api::core::payload::Payload
+pub ddon_client::savedata::Entry::hash: u32
+pub ddon_client::savedata::Entry::value: u64
+pub ddon_client::savedata::Entry::value_type: u32
+impl ddon_client::savedata::Entry
+pub fn ddon_client::savedata::Entry::is_binary(&self) -> bool
+pub fn ddon_client::savedata::Entry::low_word(&self) -> u32
+pub struct ddon_client::savedata::EntryName
+pub ddon_client::savedata::EntryName::key: core::option::Option<&'static str>
+pub ddon_client::savedata::EntryName::type_name: core::option::Option<&'static str>
+pub struct ddon_client::savedata::Fields(pub alloc::vec::Vec<(&'static str, ddon_client::savedata::FieldValue)>)
+impl ddon_client::savedata::Fields
+pub fn ddon_client::savedata::Fields::get(&self, &str) -> core::option::Option<&ddon_client::savedata::FieldValue>
+impl serde_core::ser::Serialize for ddon_client::savedata::Fields
+pub fn ddon_client::savedata::Fields::serialize<S: serde_core::ser::Serializer>(&self, S) -> core::result::Result<<S as serde_core::ser::Serializer>::Ok, <S as serde_core::ser::Serializer>::Error>
+pub struct ddon_client::savedata::Header
+pub ddon_client::savedata::Header::app_version: u32
+pub ddon_client::savedata::Header::data_size: u32
+pub ddon_client::savedata::Header::digest: [u32; 5]
+pub ddon_client::savedata::Header::label_size: u32
+pub ddon_client::savedata::Header::reserved: [u8; 24]
+pub ddon_client::savedata::Header::system_version: u32
+pub ddon_client::savedata::Header::user_header_written: u32
+pub struct ddon_client::savedata::InputKeyConfig
+pub ddon_client::savedata::InputKeyConfig::magic: alloc::string::String
+pub ddon_client::savedata::InputKeyConfig::padding: u16
+pub ddon_client::savedata::InputKeyConfig::setting_num: u16
+pub ddon_client::savedata::InputKeyConfig::settings: alloc::vec::Vec<ddon_client::savedata::KeyCustomManager>
+pub ddon_client::savedata::InputKeyConfig::version: u32
+pub struct ddon_client::savedata::KeyCustom
+pub ddon_client::savedata::KeyCustom::btn: u16
+pub ddon_client::savedata::KeyCustom::job_id: u8
+pub ddon_client::savedata::KeyCustom::kbc_index: u8
+pub ddon_client::savedata::KeyCustom::kbm_flag: u16
+pub ddon_client::savedata::KeyCustom::key: u16
+pub ddon_client::savedata::KeyCustom::pad: u32
+pub ddon_client::savedata::KeyCustom::pad2: u32
+pub ddon_client::savedata::KeyCustom::pad_flag: u16
+pub ddon_client::savedata::KeyCustom::padding: u16
+pub struct ddon_client::savedata::KeyCustomManager
+pub ddon_client::savedata::KeyCustomManager::keys: alloc::vec::Vec<ddon_client::savedata::KeyCustom>
+pub ddon_client::savedata::KeyCustomManager::lead: u8
+pub ddon_client::savedata::KeyCustomManager::user_name: alloc::string::String
+pub struct ddon_client::savedata::PadInfo
+pub ddon_client::savedata::PadInfo::texts: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_client::savedata::PadInfoList
+pub ddon_client::savedata::PadInfoList::magic: u32
+pub ddon_client::savedata::PadInfoList::pads: alloc::vec::Vec<ddon_client::savedata::PadInfo>
+pub struct ddon_client::savedata::SaveDocument
+pub ddon_client::savedata::SaveDocument::decoded: ddon_client::savedata::Decoded
+pub ddon_client::savedata::SaveDocument::digest_matches: core::option::Option<bool>
+pub ddon_client::savedata::SaveDocument::file: ddon_client::savedata::SaveFile
+impl ddon_client::savedata::SaveDocument
+pub fn ddon_client::savedata::SaveDocument::read(&[u8]) -> core::result::Result<Self, ddon_client::savedata::SaveError>
+pub struct ddon_client::savedata::SaveFile
+pub ddon_client::savedata::SaveFile::entries: alloc::vec::Vec<ddon_client::savedata::Entry>
+pub ddon_client::savedata::SaveFile::header: ddon_client::savedata::Header
+pub ddon_client::savedata::SaveFile::labels: alloc::vec::Vec<u32>
+pub ddon_client::savedata::SaveFile::tail: ddon_schema_api::core::payload::Payload
+pub ddon_client::savedata::SaveFile::user_header: core::option::Option<ddon_schema_api::core::payload::Payload>
+impl ddon_client::savedata::SaveFile
+pub fn ddon_client::savedata::SaveFile::entry(&self, &str) -> core::option::Option<&ddon_client::savedata::Entry>
+pub fn ddon_client::savedata::SaveFile::read(&[u8]) -> core::result::Result<Self, ddon_client::savedata::SaveError>
+pub fn ddon_client::savedata::SaveFile::write(&self) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client::savedata::SaveError>
+pub struct ddon_client::savedata::StorageData
+pub ddon_client::savedata::StorageData::data: ddon_client::savedata::Fields
+pub ddon_client::savedata::StorageData::finish_tutorial: alloc::vec::Vec<u32>
+pub ddon_client::savedata::StorageData::input_key_config: core::option::Option<ddon_client::savedata::InputKeyConfig>
+pub ddon_client::savedata::StorageData::is_first_talk_end: alloc::vec::Vec<u32>
+pub ddon_client::savedata::StorageData::key_job_links: alloc::vec::Vec<u8>
+pub ddon_client::savedata::StorageData::latest_tutorial: alloc::vec::Vec<u32>
+pub ddon_client::savedata::StorageData::option_sys: ddon_client::savedata::Fields
+pub ddon_client::savedata::StorageData::pad_info: core::option::Option<ddon_client::savedata::PadInfoList>
+pub ddon_client::savedata::StorageData::title: ddon_client::savedata::Fields
+pub ddon_client::savedata::StorageData::unread: usize
+pub ddon_client::savedata::StorageData::unread_nonzero: usize
+pub const ddon_client::savedata::HEADER_SIZE: usize
+pub const ddon_client::savedata::KEYS: [&str; 7]
+pub fn ddon_client::savedata::data_digest(&[u8], u32) -> core::option::Option<[u32; 5]>
+pub fn ddon_client::savedata::decode(&ddon_client::savedata::SaveFile) -> ddon_client::savedata::Decoded
+pub fn ddon_client::savedata::file_of_document(&[u8]) -> core::result::Result<ddon_client::savedata::SaveFile, serde_json::error::Error>
+pub fn ddon_client::savedata::key_hash(&str) -> u32
+pub fn ddon_client::savedata::key_name(u32) -> core::option::Option<&'static str>
 pub mod ddon_client::server_catalog
 pub enum ddon_client::server_catalog::CatalogError
 pub ddon_client::server_catalog::CatalogError::Build
@@ -1139,6 +1319,7 @@ pub ddon_client::shader_enum::EnumReport::reached_requests: alloc::collections::
 pub ddon_client::shader_enum::EnumReport::total_requests: usize
 pub struct ddon_client::shader_enum::EnumeratedHit
 pub ddon_client::shader_enum::EnumeratedHit::encode_targets: u32
+pub ddon_client::shader_enum::EnumeratedHit::fn_choices: alloc::vec::Vec<(usize, u32)>
 pub ddon_client::shader_enum::EnumeratedHit::head_words: alloc::vec::Vec<u32>
 pub ddon_client::shader_enum::EnumeratedHit::layouts: [u32; 4]
 pub ddon_client::shader_enum::EnumeratedHit::pass: usize
@@ -1146,6 +1327,10 @@ pub ddon_client::shader_enum::EnumeratedHit::request_id: u64
 pub ddon_client::shader_enum::EnumeratedHit::shader_index: usize
 pub ddon_client::shader_enum::EnumeratedHit::suffix_words: alloc::vec::Vec<u32>
 pub ddon_client::shader_enum::EnumeratedHit::technique: alloc::string::String
+pub ddon_client::shader_enum::EnumeratedHit::tex_choices: alloc::vec::Vec<(usize, u32)>
+impl ddon_client::shader_enum::EnumeratedHit
+pub fn ddon_client::shader_enum::EnumeratedHit::build_states(&self, &ddon_schema::shader::Effect) -> core::result::Result<ddon_schema::shader_package::key::States, ddon_client::shader_enum::EnumError>
+pub const fn ddon_client::shader_enum::EnumeratedHit::request_head(&self) -> ddon_schema::shader_package::key::RequestHead
 pub struct ddon_client::shader_enum::TechniqueSummary
 pub ddon_client::shader_enum::TechniqueSummary::dn_candidates: u64
 pub ddon_client::shader_enum::TechniqueSummary::passes_run: usize

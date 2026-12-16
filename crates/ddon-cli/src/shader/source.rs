@@ -6,16 +6,18 @@
 //! entry and row-major packing, and with a package matches each against the package's
 //! programs, on whole bytes and on instructions alone.
 
+mod proven;
 mod specialize;
 
 use super::disasm::{Compiled, Disassembler};
 use super::{programs_of, read_package};
-use crate::Failure;
 use crate::inputs;
+use crate::{Context, Failure};
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::shader::{Dialect, Effect, PassStage, ProgramWriter, Shader, Stage};
+use ddon_client::shader_enum::Tier;
 use ddon_client::shader_package::key::States;
 use ddon_client::shader_package::{Package, ShaderPackage};
 use rayon::prelude::*;
@@ -86,28 +88,73 @@ pub(super) fn run(args: &SourceArgs, out: &mut impl Write) -> Result<(), Failure
     Ok(())
 }
 
+/// `--tier`: technique tier selection for `shader programs --proven`.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub(super) enum TierArg {
+    /// Techniques whose union census space is at most `10^12`.
+    Small,
+    /// The seven tractable techniques above `10^12` with under `4e7` suffixes.
+    Tier1,
+    /// The five large-suffix tractable techniques.
+    Tier2,
+    /// `small`, `tier1`, `tier2`, and `TSoftBody` passes excluding pass 20.
+    AllTractable,
+}
+
+impl From<TierArg> for Tier {
+    fn from(tier: TierArg) -> Self {
+        match tier {
+            TierArg::Small => Self::Small,
+            TierArg::Tier1 => Self::Tier1,
+            TierArg::Tier2 => Self::Tier2,
+            TierArg::AllTractable => Self::AllTractable,
+        }
+    }
+}
+
 /// The arguments of `shader programs`.
 #[derive(Args, Debug)]
 pub(super) struct ProgramsArgs {
     /// The effect file (`.mfx`).
-    effect: PathBuf,
-    /// The folder the programs, `programs.tsv` and `compiled.tsv` go to.
+    pub(super) effect: PathBuf,
+    /// The folder the programs, `programs.tsv` and `compiled.tsv` (or `proven.json`) go to.
     #[arg(short = 'o', long)]
-    out: PathBuf,
+    pub(super) out: PathBuf,
     /// The layout the effect file and the package are in.
     #[arg(long, default_value = "pc")]
-    layout: Layout,
+    pub(super) layout: Layout,
     /// The `fxc` that compiles each program with row-major packing; with `--package` and
     /// without it, the one on PATH.
     #[arg(long)]
-    fxc: Option<PathBuf>,
+    pub(super) fxc: Option<PathBuf>,
     /// The shader package (`.spkg`) each compiled program is matched against, on its whole
     /// bytes and on its instructions alone.
     #[arg(long)]
-    package: Option<PathBuf>,
+    pub(super) package: Option<PathBuf>,
     /// The folder compiler error logs (`.hlsl.err`) go to.
     #[arg(long)]
-    log: Option<PathBuf>,
+    pub(super) log: Option<PathBuf>,
+    /// Enumerate table-proven requests from the effect against `--package`, compile and verify
+    /// each unique `(stage, program_index, hlsl_sha256)` target once, and write `proven.json`.
+    #[arg(long)]
+    pub(super) proven: bool,
+    /// Technique tier for `--proven` (defaults to `tier1` when `--techniques` is empty).
+    #[arg(long, value_enum)]
+    pub(super) tier: Option<TierArg>,
+    /// Explicit technique names for `--proven`, comma-separated.
+    #[arg(long, value_delimiter = ',')]
+    pub(super) techniques: Vec<String>,
+    /// Pass indices for `--proven`, comma-separated.
+    #[arg(long, value_delimiter = ',')]
+    pub(super) passes: Option<Vec<usize>>,
+    /// Client folder (`nativePC` or `rom`), or `DDON_CLIENT_DIR` with no value, to tag
+    /// `reached_by_materials` and include extra material-reached targets under `--proven`.
+    #[arg(long, num_args = 0..=1)]
+    #[expect(
+        clippy::option_option,
+        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
+    )]
+    pub(super) client: Option<Option<PathBuf>>,
 }
 
 /// A program written to its file, to compile.
@@ -148,7 +195,14 @@ impl Outcome {
     }
 }
 
-pub(super) fn run_programs(args: &ProgramsArgs, out: &mut impl Write) -> Result<(), Failure> {
+pub(super) fn run_programs(
+    args: &ProgramsArgs,
+    context: &Context,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    if args.proven {
+        return proven::run(args, context, out);
+    }
     if let Some(dir) = &args.log {
         super::disasm::prepare_log_dir(dir).map_err(Failure::Output)?;
     }
@@ -381,7 +435,7 @@ fn report(
 }
 
 /// An error line's cause: its text with each quoted name as `'…'`.
-fn cause_of(error: &str) -> String {
+pub(super) fn cause_of(error: &str) -> String {
     error
         .split('\'')
         .enumerate()

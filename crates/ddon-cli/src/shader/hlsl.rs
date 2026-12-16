@@ -67,7 +67,7 @@ struct HlslEntry {
 /// L2 differential semantic evaluation summary for one program.
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
-enum SemanticEntry {
+pub(super) enum SemanticEntry {
     Equivalent {
         cases_run: usize,
         max_abs_err: f32,
@@ -92,21 +92,21 @@ enum SemanticEntry {
 
 /// L3 canonicalized multi-diff summary for one program.
 #[derive(Debug, Serialize)]
-struct CanonicalEntry {
-    verdict: CanonicalKind,
-    original_body_len: usize,
-    compiled_body_len: usize,
-    instr_delta: isize,
-    abi_diffs: Vec<String>,
-    def_diff: bool,
-    body_diff_count: usize,
-    body_buckets: BTreeMap<String, usize>,
-    first_body_diffs: Vec<String>,
+pub(super) struct CanonicalEntry {
+    pub(super) verdict: CanonicalKind,
+    pub(super) original_body_len: usize,
+    pub(super) compiled_body_len: usize,
+    pub(super) instr_delta: isize,
+    pub(super) abi_diffs: Vec<String>,
+    pub(super) def_diff: bool,
+    pub(super) body_diff_count: usize,
+    pub(super) body_buckets: BTreeMap<String, usize>,
+    pub(super) first_body_diffs: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum CanonicalKind {
+pub(super) enum CanonicalKind {
     ByteIdentical,
     InstructionIdentical,
     AbiDiff,
@@ -116,7 +116,7 @@ enum CanonicalKind {
 }
 
 impl CanonicalKind {
-    const fn label(self) -> &'static str {
+    pub(super) const fn label(self) -> &'static str {
         match self {
             Self::ByteIdentical => "byte-identical",
             Self::InstructionIdentical => "instruction-identical",
@@ -144,7 +144,7 @@ impl From<CanonicalVerdict> for CanonicalKind {
 /// What became of one program.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
-enum Verdict {
+pub(super) enum Verdict {
     /// The decompiler refused it, and why.
     Refused(String),
     /// Decompiled, and not compiled back: why.
@@ -161,7 +161,7 @@ enum Verdict {
 
 impl Verdict {
     /// The verdict's count line and its class of difference.
-    fn class(&self) -> (&'static str, Option<String>) {
+    pub(super) fn class(&self) -> (&'static str, Option<String>) {
         match self {
             Self::Refused(why) => ("refused", Some(refusal_class(why))),
             Self::Unavailable(_) => ("decompiled", None),
@@ -425,36 +425,12 @@ fn program_entry(
     );
     let path = out.join(&file);
     inputs::write(&path, text.as_bytes()).map_err(Failure::Output)?;
-    let mut semantic = None;
-    let mut canonical = None;
-    let verdict = match fxc.compile(&path, &target, log_dir) {
-        Compiled::Unavailable(why) => Verdict::Unavailable(why),
-        Compiled::Failed(error) => Verdict::CompileFailed(error),
-        Compiled::Bytes(compiled) => {
-            semantic = Some(evaluate_semantic(code, &compiled));
-            canonical = compare_canonical(code, &compiled)
-                .ok()
-                .map(|rep| CanonicalEntry {
-                    verdict: rep.verdict.into(),
-                    original_body_len: rep.original_body_len,
-                    compiled_body_len: rep.compiled_body_len,
-                    instr_delta: rep.instr_delta,
-                    abi_diffs: rep.abi_diffs,
-                    def_diff: rep.def_diff,
-                    body_diff_count: rep.body_diff_count,
-                    body_buckets: rep.body_buckets,
-                    first_body_diffs: rep.first_body_diffs,
-                });
-            match hlsl::compare(code, &compiled) {
-                Ok(Comparison::ByteIdentical) => Verdict::ByteIdentical,
-                Ok(Comparison::InstructionIdentical) => Verdict::InstructionIdentical,
-                Ok(Comparison::Differs { instruction, class }) => {
-                    Verdict::Differs { instruction, class }
-                }
-                Err(why) => Verdict::CompileFailed(why.to_string()),
-            }
-        }
-    };
+    let compiled = fxc.compile(&path, &target, log_dir);
+    let Compared {
+        verdict,
+        semantic,
+        canonical,
+    } = evaluate_compiled(code, compiled);
     Ok(HlslEntry {
         index: listed.index,
         file: Some(file),
@@ -466,7 +442,63 @@ fn program_entry(
     })
 }
 
-fn evaluate_semantic(original: &[u8], compiled: &[u8]) -> SemanticEntry {
+/// Combined L1–L4 comparison result from a compilation outcome against an original SM3 program.
+pub(super) struct Compared {
+    pub(super) verdict: Verdict,
+    pub(super) semantic: Option<SemanticEntry>,
+    pub(super) canonical: Option<CanonicalEntry>,
+}
+
+/// Evaluates `compiled` against `original` across L1–L4 checks.
+pub(super) fn evaluate_compiled(original: &[u8], compiled: Compiled) -> Compared {
+    match compiled {
+        Compiled::Unavailable(why) => Compared {
+            verdict: Verdict::Unavailable(why),
+            semantic: None,
+            canonical: None,
+        },
+        Compiled::Failed(error) => Compared {
+            verdict: Verdict::CompileFailed(error),
+            semantic: None,
+            canonical: None,
+        },
+        Compiled::Bytes(bytes) => {
+            let semantic = Some(evaluate_semantic(original, &bytes));
+            let canonical = evaluate_canonical(original, &bytes);
+            let verdict = match hlsl::compare(original, &bytes) {
+                Ok(Comparison::ByteIdentical) => Verdict::ByteIdentical,
+                Ok(Comparison::InstructionIdentical) => Verdict::InstructionIdentical,
+                Ok(Comparison::Differs { instruction, class }) => {
+                    Verdict::Differs { instruction, class }
+                }
+                Err(why) => Verdict::CompileFailed(why.to_string()),
+            };
+            Compared {
+                verdict,
+                semantic,
+                canonical,
+            }
+        }
+    }
+}
+
+pub(super) fn evaluate_canonical(original: &[u8], compiled: &[u8]) -> Option<CanonicalEntry> {
+    compare_canonical(original, compiled)
+        .ok()
+        .map(|rep| CanonicalEntry {
+            verdict: rep.verdict.into(),
+            original_body_len: rep.original_body_len,
+            compiled_body_len: rep.compiled_body_len,
+            instr_delta: rep.instr_delta,
+            abi_diffs: rep.abi_diffs,
+            def_diff: rep.def_diff,
+            body_diff_count: rep.body_diff_count,
+            body_buckets: rep.body_buckets,
+            first_body_diffs: rep.first_body_diffs,
+        })
+}
+
+pub(super) fn evaluate_semantic(original: &[u8], compiled: &[u8]) -> SemanticEntry {
     match verify_equivalence(original, compiled) {
         Ok(SemanticResult::Equivalent {
             cases_run,

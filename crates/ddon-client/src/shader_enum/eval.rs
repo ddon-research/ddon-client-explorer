@@ -250,10 +250,9 @@ fn confirm_with_schema<M: LengthMatcher>(
     table_idx: usize,
     worker: &mut WorkerState,
 ) -> Result<(), EnumError> {
-    let mut states = States::defaults(ctx.shared.effect);
-    for &(slot, crc_val) in ctx.fn_choices {
-        states.set(slot, crc_val)?;
-    }
+    let mut fn_choices = ctx.fn_choices.to_vec();
+    fn_choices.sort_unstable_by_key(|&(slot, _)| slot);
+    let mut tex_choices = Vec::new();
     for (s, &dense_tex) in ctx.template.tex_dense.iter().enumerate() {
         if (ctx.mask >> s) & 1 != 0 {
             let tex_obj = ctx.shared.model.tex_objs[dense_tex];
@@ -261,8 +260,17 @@ fn confirm_with_schema<M: LengthMatcher>(
                 .shared
                 .model
                 .tex_state_word(dense_tex, usize::from(slot_vals[s]));
-            states.set(tex_obj, tex_word)?;
+            tex_choices.push((tex_obj, tex_word));
         }
+    }
+    tex_choices.sort_unstable_by_key(|&(tex_obj, _)| tex_obj);
+
+    let mut states = States::defaults(ctx.shared.effect);
+    for &(slot, crc_val) in &fn_choices {
+        states.set(slot, crc_val)?;
+    }
+    for &(tex_obj, tex_word) in &tex_choices {
+        states.set(tex_obj, tex_word)?;
     }
     let pass = &ctx.shared.passes[ctx.pass_idx];
     let head_info = &ctx.shared.pkg.heads[head_idx];
@@ -282,6 +290,8 @@ fn confirm_with_schema<M: LengthMatcher>(
         suffix_words,
         layouts: head_info.head.layouts,
         encode_targets: head_info.head.encode_targets,
+        fn_choices,
+        tex_choices,
     });
     Ok(())
 }

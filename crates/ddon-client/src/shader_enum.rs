@@ -17,6 +17,7 @@ mod walk;
 use crate::Error;
 use crate::shader::Effect;
 use crate::shader_package::Package;
+use crate::shader_package::key::{RequestHead, States};
 use crc_gf2::CrcGf2;
 use matcher::PackageIndex;
 use model::{EffectModel, select_passes};
@@ -138,6 +139,33 @@ pub struct EnumeratedHit {
     pub layouts: [u32; 4],
     /// `encode_targets` in the request head.
     pub encode_targets: u32,
+    /// Non-default and branched function-slot assignments `(object_index, state_crc)`, sorted
+    /// by object index.
+    pub fn_choices: Vec<(usize, u32)>,
+    /// Active texture-slot assignments `(object_index, state_word)`, sorted by object index.
+    pub tex_choices: Vec<(usize, u32)>,
+}
+
+impl EnumeratedHit {
+    /// Builds [`States`] from `effect`'s defaults with `fn_choices` and `tex_choices` applied.
+    pub fn build_states(&self, effect: &Effect) -> Result<States, EnumError> {
+        let mut states = States::defaults(effect);
+        for &(slot, crc_val) in &self.fn_choices {
+            states.set(slot, crc_val)?;
+        }
+        for &(tex_obj, tex_word) in &self.tex_choices {
+            states.set(tex_obj, tex_word)?;
+        }
+        Ok(states)
+    }
+
+    /// Returns the [`RequestHead`] (`layouts` and `encode_targets`) for this hit.
+    pub const fn request_head(&self) -> RequestHead {
+        RequestHead {
+            layouts: self.layouts,
+            encode_targets: self.encode_targets,
+        }
+    }
 }
 
 /// Per-technique enumeration counts and matched request IDs.

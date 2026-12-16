@@ -365,7 +365,7 @@ pub(crate) fn run(
         ShaderCommand::Hlsl(args) => hlsl::run(args, out),
         ShaderCommand::Naga(args) => naga::run(args, out),
         ShaderCommand::Source(args) => source::run(args, out),
-        ShaderCommand::Programs(args) => source::run_programs(args, out),
+        ShaderCommand::Programs(args) => source::run_programs(args, context, out),
     }
 }
 
@@ -405,20 +405,17 @@ fn file_name(listed: &Listed<'_>) -> String {
     )
 }
 
-fn material_hits_by_shader(
-    client: Option<&Option<PathBuf>>,
-    package: &Package,
+/// Resolves a client folder from `--client` / `DDON_CLIENT_DIR` and opens its archive index.
+pub(super) fn open_client_index(
+    client_arg: Option<&PathBuf>,
     context: &Context,
-) -> Result<BTreeMap<usize, Vec<MaterialHitEntry>>, Failure> {
-    let Some(client_arg) = client else {
-        return Ok(BTreeMap::new());
-    };
+) -> Result<(ClientFolder, Cipher, FsSource, ddon_client_fs::ArchiveIndex), Failure> {
     let folder = match client_arg {
         Some(dir) => ClientFolder::resolve(Some(dir.clone().into_os_string()), context.is_dir),
         None => context.client_from_env.clone(),
     };
     let dirs = match folder {
-        ClientFolder::Available(dirs) => dirs,
+        ClientFolder::Available(ref dirs) => dirs.clone(),
         ClientFolder::Unavailable(reason) => {
             return Err(Failure::Refused(format!("no client folder: {reason}")));
         }
@@ -439,6 +436,18 @@ fn material_hits_by_shader(
         &cipher,
         build,
     )?;
+    Ok((folder, cipher, source, index))
+}
+
+fn material_hits_by_shader(
+    client: Option<&Option<PathBuf>>,
+    package: &Package,
+    context: &Context,
+) -> Result<BTreeMap<usize, Vec<MaterialHitEntry>>, Failure> {
+    let Some(client_arg) = client else {
+        return Ok(BTreeMap::new());
+    };
+    let (_, cipher, source, index) = open_client_index(client_arg.as_ref(), context)?;
     let effect = read_effect(&source).map_err(|error| Failure::Refused(error.to_string()))?;
     let report = reach_package(&effect, package, &index, &source, &cipher)
         .map_err(|error| Failure::Refused(error.to_string()))?;
