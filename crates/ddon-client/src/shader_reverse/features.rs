@@ -1,14 +1,17 @@
-//! Effect-side feature extraction for `.mfx` `(technique, pass)` candidates, transitive
-//! resources, `CTAB` symbols, and slot variants.
+//! Effect-side feature extraction for `.mfx` `(technique, pass)` candidates, per-stage
+//! `CTAB` symbols, transitive resources, texture dimensions, and slot variants.
 
+use super::features_stage::{
+    PsInputFlags, PsSignature, TextureDims, collect_ps_signature, collect_vs_input_semantics,
+    extract_body_features, is_resource_kind, texture_dims_of,
+};
 use super::{ResolvedResource, ShaderDescInfo};
 use crate::shader::{
-    CBUFFER, Effect, FUNCTION, FunctionBody, HANDLE_ID_SHIFT, ObjectBody, SAMPLER, SAMPLERCMP,
-    Sequence, Statement, TECHNIQUE, TEXTURE, Variable, object_id,
+    CBUFFER, Effect, FUNCTION, FunctionBody, HANDLE_ID_SHIFT, ObjectBody, TECHNIQUE, TEXTURE,
+    Variable, object_id,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-const PACKED_ATTR: u32 = 0x8000;
 const MAX_DEPTH: usize = 64;
 
 #[derive(Clone, Default)]
@@ -24,6 +27,8 @@ pub(super) struct FnInfo {
 #[derive(Clone)]
 pub(super) struct SlotHint {
     pub(super) slot_name: String,
+    pub(super) in_vs: bool,
+    pub(super) in_ps: bool,
     pub(super) variants: Vec<SlotVariant>,
 }
 
@@ -32,6 +37,9 @@ pub(super) struct SlotVariant {
     pub(super) name: String,
     pub(super) resources: BTreeSet<usize>,
     pub(super) ctab: BTreeSet<String>,
+    pub(super) tex_dims: TextureDims,
+    pub(super) can_discard: bool,
+    pub(super) nested_slots: Vec<usize>,
 }
 
 pub(super) struct StagePresence {
@@ -45,12 +53,18 @@ pub(super) struct PassFeatures {
     pub(super) stages: StagePresence,
     pub(super) req_res: BTreeSet<usize>,
     pub(super) max_res: BTreeSet<usize>,
-    pub(super) req_ctab: BTreeSet<String>,
+    pub(super) req_vs_ctab: BTreeSet<String>,
+    pub(super) max_vs_ctab: BTreeSet<String>,
+    pub(super) req_ps_ctab: BTreeSet<String>,
+    pub(super) max_ps_ctab: BTreeSet<String>,
     pub(super) max_ctab: BTreeSet<String>,
     pub(super) vs_semantics: BTreeSet<String>,
-    pub(super) ps_color_outs: Option<u8>,
-    pub(super) ps_depth_out: bool,
+    pub(super) ps_sig: PsSignature,
+    pub(super) req_can_discard: bool,
     pub(super) ps_can_discard: bool,
+    pub(super) req_tex_dims: TextureDims,
+    pub(super) max_tex_dims: TextureDims,
+    pub(super) direct_slots: Vec<usize>,
     pub(super) slot_hints: Vec<SlotHint>,
 }
 
@@ -60,6 +74,15 @@ pub(super) struct EffectIndex {
     pub(super) passes: Vec<PassFeatures>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Sm3Flags {
+    pub(super) ps_inputs: PsInputFlags,
+    pub(super) ps_has_texkill: bool,
+    pub(super) ps_color_out_count: u8,
+    pub(super) ps_writes_depth: bool,
+    pub(super) sampler_dims: TextureDims,
+}
+
 pub(super) struct ProgramExtracted {
     pub(super) program_index: usize,
     pub(super) stage: &'static str,
@@ -67,6 +90,7 @@ pub(super) struct ProgramExtracted {
     pub(super) ctab_symbols: Vec<String>,
     pub(super) ctab_set: BTreeSet<String>,
     pub(super) encode_target_hints: Vec<String>,
+    pub(super) sm3: Sm3Flags,
 }
 
 pub(super) struct ShaderExtracted {
@@ -78,8 +102,11 @@ pub(super) struct ShaderExtracted {
     pub(super) playout_semantics: BTreeSet<String>,
     pub(super) resources: Vec<ResolvedResource>,
     pub(super) res_set: BTreeSet<usize>,
+    pub(super) vs_ctab_set: BTreeSet<String>,
+    pub(super) ps_ctab_set: BTreeSet<String>,
     pub(super) ctab_set: BTreeSet<String>,
     pub(super) encode_target_hints: Vec<String>,
+    pub(super) sm3: Sm3Flags,
 }
 
 pub(super) struct PackageExtracted {
@@ -91,10 +118,19 @@ pub(super) struct PackageExtracted {
     pub(super) ctab_parsed: usize,
 }
 
+#[derive(Clone)]
+struct VariantClosure {
+    res: BTreeSet<usize>,
+    ctab: BTreeSet<String>,
+    can_discard: bool,
+    nested_slots: Vec<usize>,
+}
+
 pub(super) fn build_effect_index(effect: &Effect) -> EffectIndex {
     let n = effect.objects.len();
     let mut by_id = HashMap::with_capacity(n);
     let mut injected_cbuffers = BTreeSet::new();
+    let mut tex_ttypes = BTreeMap::new();
     for (idx, obj_opt) in effect.objects.iter().enumerate() {
         if let Some(obj) = obj_opt.as_ref() {
             if let Some(name) = obj.name.as_ref() {
@@ -102,6 +138,11 @@ pub(super) fn build_effect_index(effect: &Effect) -> EffectIndex {
             }
             if obj.kind == CBUFFER && is_injected_cbuffer(&effect.name_of(idx)) {
                 injected_cbuffers.insert(idx);
+            }
+            if obj.kind == TEXTURE
+                && let ObjectBody::Texture(tex) = &obj.body
+            {
+                tex_ttypes.insert(idx, tex.ttype);
             }
         }
     }
@@ -129,8 +170,7 @@ pub(super) fn build_effect_index(effect: &Effect) -> EffectIndex {
         };
         if let Ok(func) = obj.function() {
             for dep in func.depends {
-                let d = usize::from(dep);
-                record_dep(effect, d, &mut info, &mut slots);
+                record_dep(effect, usize::from(dep), &mut info, &mut slots);
             }
             for obj_ref in func.objects {
                 let d = usize::from(obj_ref);
@@ -146,8 +186,7 @@ pub(super) fn build_effect_index(effect: &Effect) -> EffectIndex {
     }
 
     let domains = build_domains(effect, &fns, &slots);
-    let mut closure_cache: HashMap<usize, (BTreeSet<usize>, BTreeSet<String>, bool)> =
-        HashMap::new();
+    let mut closure_cache: HashMap<usize, VariantClosure> = HashMap::new();
     let passes = collect_passes(
         effect,
         &by_id,
@@ -155,6 +194,7 @@ pub(super) fn build_effect_index(effect: &Effect) -> EffectIndex {
         &domains,
         &bodies,
         &structs,
+        &tex_ttypes,
         &mut closure_cache,
     );
     EffectIndex {
@@ -181,10 +221,6 @@ fn record_dep(effect: &Effect, d: usize, info: &mut FnInfo, slots: &mut BTreeSet
     } else if is_resource_kind(obj.kind) {
         info.direct_res.insert(d);
     }
-}
-
-fn is_resource_kind(kind: u8) -> bool {
-    matches!(kind, CBUFFER | TEXTURE | SAMPLER | SAMPLERCMP)
 }
 
 fn build_domains(effect: &Effect, fns: &[FnInfo], slots: &BTreeSet<usize>) -> Vec<Vec<usize>> {
@@ -218,238 +254,19 @@ fn build_domains(effect: &Effect, fns: &[FnInfo], slots: &BTreeSet<usize>) -> Ve
     domains
 }
 
-fn extract_body_features(effect: &Effect, body: &FunctionBody, info: &mut FnInfo) {
-    let Some(root) = &body.statement else {
-        return;
-    };
-    let mut stack = vec![root];
-    while let Some(stmt) = stack.pop() {
-        match stmt {
-            Statement::Block { statements, .. } => stack.extend(statements.iter()),
-            Statement::Declaration { initializer, .. } => {
-                if let Some(expr) = initializer {
-                    scan_expression(effect, &expr.sequences, info);
-                }
-            }
-            Statement::Expression(expr) | Statement::Return(Some(expr)) => {
-                scan_expression(effect, &expr.sequences, info);
-            }
-            Statement::If {
-                condition,
-                then,
-                otherwise,
-                ..
-            } => {
-                scan_expression(effect, &condition.sequences, info);
-                stack.push(then);
-                if let Some(els) = otherwise {
-                    stack.push(els);
-                }
-            }
-            Statement::While {
-                condition, body, ..
-            }
-            | Statement::Do {
-                condition, body, ..
-            } => {
-                scan_expression(effect, &condition.sequences, info);
-                stack.push(body);
-            }
-            Statement::For {
-                initializers,
-                condition,
-                iterators,
-                body,
-                ..
-            } => {
-                stack.extend(initializers.iter());
-                if let Some(cond) = condition {
-                    scan_expression(effect, &cond.sequences, info);
-                }
-                stack.extend(iterators.iter());
-                stack.push(body);
-            }
-            Statement::Switch { selector, body, .. } => {
-                scan_expression(effect, &selector.sequences, info);
-                stack.push(body);
-            }
-            Statement::Discard => info.can_discard = true,
-            Statement::Case(_)
-            | Statement::Break
-            | Statement::Return(None)
-            | Statement::Continue
-            | Statement::Empty => {}
-        }
-    }
-}
-
-fn scan_expression(effect: &Effect, seqs: &[Sequence], info: &mut FnInfo) {
-    let mut obj_stack: Vec<Option<u16>> = Vec::new();
-    for &seq in seqs {
-        match seq {
-            Sequence::Variable { cbuffer, variable } => {
-                obj_stack.push(record_var_seq(effect, cbuffer, variable, info));
-            }
-            Sequence::System { kind, object, .. } => {
-                obj_stack.push(record_system_seq(effect, kind, object, info));
-            }
-            Sequence::Method {
-                arguments,
-                function,
-            } => {
-                let pop_n = usize::from(arguments) + 1;
-                let base = obj_stack.len().saturating_sub(pop_n);
-                let args: Vec<Option<u16>> = obj_stack.drain(base..).collect();
-                record_method_call(effect, function, arguments, &args, info);
-                obj_stack.push(None);
-            }
-            Sequence::Intrinsic {
-                arguments,
-                intrinsic,
-            } => {
-                if intrinsic == 13 {
-                    info.can_discard = true;
-                }
-                truncate_push(&mut obj_stack, usize::from(arguments));
-            }
-            Sequence::Operator {
-                arguments,
-                operator,
-            } => {
-                let arity = operator_arity(operator, arguments);
-                truncate_push(&mut obj_stack, arity);
-            }
-            Sequence::Function { arguments, .. } | Sequence::Construct { arguments, .. } => {
-                truncate_push(&mut obj_stack, usize::from(arguments));
-            }
-            Sequence::ImmediateConstruct { arguments, .. } => {
-                truncate_push(&mut obj_stack, usize::from(arguments));
-            }
-            Sequence::Subscript { .. }
-            | Sequence::Cast(_)
-            | Sequence::StructCast { .. }
-            | Sequence::Member { .. } => {
-                if let Some(last) = obj_stack.last_mut() {
-                    *last = None;
-                }
-            }
-            Sequence::Immediate { .. } | Sequence::DefaultArgument { .. } => {
-                obj_stack.push(None);
-            }
-        }
-    }
-}
-
-fn truncate_push(stack: &mut Vec<Option<u16>>, pop_n: usize) {
-    let base = stack.len().saturating_sub(pop_n);
-    stack.truncate(base);
-    stack.push(None);
-}
-
-const fn operator_arity(operator: u16, arguments: u16) -> usize {
-    if arguments != 0 {
-        arguments as usize
-    } else if matches!(operator, 143 | 142 | 145 | 144 | 126 | 33 | 151 | 152) {
-        1
-    } else {
-        2
-    }
-}
-
-fn record_var_seq(effect: &Effect, cbuffer: u16, variable: u16, info: &mut FnInfo) -> Option<u16> {
-    if cbuffer == 0 {
-        return None;
-    }
-    let obj = effect.object(usize::from(cbuffer))?;
-    if is_resource_kind(obj.kind) {
-        info.direct_res.insert(usize::from(cbuffer));
-    }
-    if obj.kind == CBUFFER
-        && let Some(cb) = obj.constant_buffer()
-        && let Some(var) = cb.variables.get(usize::from(variable))
-    {
-        record_cbuffer_ctab(effect, cbuffer, var, &mut info.direct_ctab);
-    }
-    matches!(obj.kind, TEXTURE | SAMPLER | SAMPLERCMP).then_some(cbuffer)
-}
-
-fn record_system_seq(effect: &Effect, kind: u8, object: u16, info: &mut FnInfo) -> Option<u16> {
-    if kind != 1 || object == 0 {
-        return None;
-    }
-    if effect
-        .object(usize::from(object))
-        .is_some_and(|o| is_resource_kind(o.kind))
-    {
-        info.direct_res.insert(usize::from(object));
-    }
-    Some(object)
-}
-
-fn record_method_call(
-    effect: &Effect,
-    function: u16,
-    arguments: u16,
-    args: &[Option<u16>],
-    info: &mut FnInfo,
-) {
-    let Some(Some(tex_idx)) = args.first().copied() else {
-        return;
-    };
-    let Some(tex_obj) = effect
-        .object(usize::from(tex_idx))
-        .filter(|o| o.kind == TEXTURE)
-    else {
-        return;
-    };
-    let Some(tex_name) = tex_obj.name.as_ref() else {
-        return;
-    };
-    let tex_str = String::from_utf8_lossy(tex_name.as_bytes());
-    if function == 102 {
-        info.direct_ctab.insert(format!("__load__{tex_str}"));
-        info.direct_ctab.insert(format!("__{tex_str}__invsize"));
-    } else if let Some(Some(samp_idx)) = args.get(1).copied()
-        && let Some(samp_obj) = effect
-            .object(usize::from(samp_idx))
-            .filter(|o| matches!(o.kind, SAMPLER | SAMPLERCMP))
-        && let Some(samp_name) = samp_obj.name.as_ref()
-    {
-        let samp_str = String::from_utf8_lossy(samp_name.as_bytes());
-        info.direct_ctab.insert(format!("{samp_str}__{tex_str}"));
-        if function == 96 && arguments >= 3 {
-            info.direct_ctab.insert(format!("__{tex_str}__invsize"));
-        }
-    }
-}
-
-fn record_cbuffer_ctab(
-    effect: &Effect,
-    cbuffer: u16,
-    var: &crate::shader::Variable,
-    out: &mut BTreeSet<String>,
-) {
-    let elements = var.type_info >> 20;
-    if var.attr & PACKED_ATTR != 0 && matches!(var.ctype, 2 | 3) && elements <= 1 {
-        let cb_name = effect.name_of(usize::from(cbuffer));
-        let prefix = cb_name.trim_start_matches('$');
-        out.insert(format!("{prefix}__packed{}", var.offset / 4));
-    } else if let Some(name) = var.name.as_ref() {
-        out.insert(String::from_utf8_lossy(name.as_bytes()).into_owned());
-    }
-}
-
-fn default_closure(
+fn variant_closure(
     fn_idx: usize,
     fns: &[FnInfo],
-    cache: &mut HashMap<usize, (BTreeSet<usize>, BTreeSet<String>, bool)>,
-) -> (BTreeSet<usize>, BTreeSet<String>, bool) {
+    domains: &[Vec<usize>],
+    cache: &mut HashMap<usize, VariantClosure>,
+) -> VariantClosure {
     if let Some(cached) = cache.get(&fn_idx) {
         return cached.clone();
     }
     let mut res = BTreeSet::new();
     let mut ctab = BTreeSet::new();
-    let mut discard = false;
+    let mut can_discard = false;
+    let mut nested = BTreeSet::new();
     let mut seen = BTreeSet::new();
     let mut stack = vec![(fn_idx, 0usize)];
     while let Some((cur, depth)) = stack.pop() {
@@ -461,24 +278,38 @@ fn default_closure(
         };
         res.extend(&info.direct_res);
         ctab.extend(info.direct_ctab.iter().cloned());
-        discard |= info.can_discard;
+        can_discard |= info.can_discard;
         for &dep in &info.fdeps {
-            stack.push((dep, depth + 1));
+            if domains[dep].is_empty() {
+                stack.push((dep, depth + 1));
+            } else {
+                nested.insert(dep);
+            }
         }
     }
-    let val = (res, ctab, discard);
+    let val = VariantClosure {
+        res,
+        ctab,
+        can_discard,
+        nested_slots: nested.into_iter().collect(),
+    };
     cache.insert(fn_idx, val.clone());
     val
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "builds PassFeatures across all techniques using precomputed stage bodies and domains"
+)]
 fn collect_passes(
     effect: &Effect,
     by_id: &HashMap<u32, usize>,
     fns: &[FnInfo],
     domains: &[Vec<usize>],
     bodies: &BTreeMap<usize, Result<FunctionBody, crate::Error>>,
-    structs: &BTreeMap<usize, Vec<crate::shader::Variable>>,
-    closure_cache: &mut HashMap<usize, (BTreeSet<usize>, BTreeSet<String>, bool)>,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    tex_ttypes: &BTreeMap<usize, u8>,
+    closure_cache: &mut HashMap<usize, VariantClosure>,
 ) -> Vec<PassFeatures> {
     let mut out = Vec::new();
     for (ti, obj_opt) in effect.objects.iter().enumerate() {
@@ -490,83 +321,237 @@ fn collect_passes(
         };
         let tech_name = effect.name_of(ti);
         for (pi, pass) in passes.iter().enumerate() {
-            let resolve = |h: u32| -> Option<usize> {
-                (h != 0)
-                    .then(|| by_id.get(&(h >> HANDLE_ID_SHIFT)).copied())
-                    .flatten()
-            };
-            let vs_entry = resolve(pass.vs_handle);
-            let ps_entry = resolve(pass.ps_handle);
-            let roots: Vec<usize> = pass.stages().into_iter().filter_map(resolve).collect();
-            if roots.is_empty() {
-                continue;
+            if let Some(features) = build_pass_features(
+                &tech_name,
+                pi,
+                pass,
+                by_id,
+                fns,
+                domains,
+                bodies,
+                structs,
+                tex_ttypes,
+                closure_cache,
+            ) {
+                out.push(features);
             }
-            let closures = gather_pass_closures(&roots, fns, domains);
-            let vs_semantics = vs_entry
-                .and_then(|vs| bodies.get(&vs)?.as_ref().ok())
-                .map_or_else(BTreeSet::new, |body| {
-                    collect_vs_input_semantics(body, structs)
-                });
-            let (ps_color_outs, ps_depth_out) = ps_entry
-                .and_then(|ps| bodies.get(&ps)?.as_ref().ok())
-                .map_or((None, false), |body| collect_ps_outputs(body, structs));
-            let mut slot_hints = Vec::new();
-            for slot in closures.reachable_slots {
-                let variants = domains[slot]
-                    .iter()
-                    .map(|&v| {
-                        let (v_res, v_ctab, _) = default_closure(v, fns, closure_cache);
-                        SlotVariant {
-                            name: fns[v].name.clone(),
-                            resources: v_res,
-                            ctab: v_ctab,
-                        }
-                    })
-                    .collect();
-                slot_hints.push(SlotHint {
-                    slot_name: fns[slot].name.clone(),
-                    variants,
-                });
-            }
-            out.push(PassFeatures {
-                technique: tech_name.clone(),
-                pass: pi,
-                stages: StagePresence {
-                    has_vs: vs_entry.is_some(),
-                    has_ps: ps_entry.is_some(),
-                },
-                req_res: closures.req_res,
-                max_res: closures.max_res,
-                req_ctab: closures.req_ctab,
-                max_ctab: closures.max_ctab,
-                vs_semantics,
-                ps_color_outs,
-                ps_depth_out,
-                ps_can_discard: closures.can_discard,
-                slot_hints,
-            });
         }
     }
     out
 }
 
-struct PassClosures {
+#[expect(
+    clippy::too_many_arguments,
+    reason = "extracts one PassFeatures record from stage closures, signatures, and slot domains"
+)]
+fn build_pass_features(
+    tech_name: &str,
+    pi: usize,
+    pass: &crate::shader::Pass,
+    by_id: &HashMap<u32, usize>,
+    fns: &[FnInfo],
+    domains: &[Vec<usize>],
+    bodies: &BTreeMap<usize, Result<FunctionBody, crate::Error>>,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    tex_ttypes: &BTreeMap<usize, u8>,
+    closure_cache: &mut HashMap<usize, VariantClosure>,
+) -> Option<PassFeatures> {
+    let resolve = |h: u32| -> Option<usize> {
+        (h != 0)
+            .then(|| by_id.get(&(h >> HANDLE_ID_SHIFT)).copied())
+            .flatten()
+    };
+    let vs_entry = resolve(pass.vs_handle);
+    let ps_entry = resolve(pass.ps_handle);
+    let other_roots: Vec<usize> = [
+        pass.hs_handle,
+        pass.ds_handle,
+        pass.gs_handle,
+        pass.cs_handle,
+    ]
+    .into_iter()
+    .filter_map(resolve)
+    .collect();
+    if vs_entry.is_none() && ps_entry.is_none() && other_roots.is_empty() {
+        return None;
+    }
+
+    let vs_cl = vs_entry.map(|vs| gather_stage_closures(&[vs], fns, domains));
+    let ps_cl = ps_entry.map(|ps| gather_stage_closures(&[ps], fns, domains));
+    let other_cl =
+        (!other_roots.is_empty()).then(|| gather_stage_closures(&other_roots, fns, domains));
+
+    let (req_res, max_res) = merge_res_sets(vs_cl.as_ref(), ps_cl.as_ref(), other_cl.as_ref());
+    let (req_vs_ctab, max_vs_ctab) = vs_cl.as_ref().map_or_else(Default::default, |c| {
+        (c.req_ctab.clone(), c.max_ctab.clone())
+    });
+    let (req_ps_ctab, max_ps_ctab) = ps_cl.as_ref().map_or_else(Default::default, |c| {
+        (c.req_ctab.clone(), c.max_ctab.clone())
+    });
+    let max_ctab = merge_max_ctab(&max_vs_ctab, &max_ps_ctab, other_cl.as_ref());
+
+    let vs_semantics = vs_entry
+        .and_then(|vs| bodies.get(&vs)?.as_ref().ok())
+        .map_or_else(BTreeSet::new, |body| {
+            collect_vs_input_semantics(body, structs)
+        });
+    let ps_sig = ps_entry
+        .and_then(|ps| bodies.get(&ps)?.as_ref().ok())
+        .map_or_else(PsSignature::default, |body| {
+            collect_ps_signature(body, structs)
+        });
+
+    let req_can_discard = ps_cl.as_ref().is_some_and(|c| c.req_can_discard)
+        || other_cl.as_ref().is_some_and(|c| c.req_can_discard);
+    let ps_can_discard = ps_cl.as_ref().is_some_and(|c| c.max_can_discard)
+        || other_cl.as_ref().is_some_and(|c| c.max_can_discard);
+
+    let (direct_slots, slot_hints) = build_slot_hints(
+        vs_cl.as_ref(),
+        ps_cl.as_ref(),
+        other_cl.as_ref(),
+        fns,
+        domains,
+        tex_ttypes,
+        closure_cache,
+    );
+
+    let req_tex_dims = texture_dims_of(&req_res, tex_ttypes);
+    let max_tex_dims = texture_dims_of(&max_res, tex_ttypes);
+
+    Some(PassFeatures {
+        technique: tech_name.to_owned(),
+        pass: pi,
+        stages: StagePresence {
+            has_vs: vs_entry.is_some(),
+            has_ps: ps_entry.is_some(),
+        },
+        req_res,
+        max_res,
+        req_vs_ctab,
+        max_vs_ctab,
+        req_ps_ctab,
+        max_ps_ctab,
+        max_ctab,
+        vs_semantics,
+        ps_sig,
+        req_can_discard,
+        ps_can_discard,
+        req_tex_dims,
+        max_tex_dims,
+        direct_slots,
+        slot_hints,
+    })
+}
+
+fn merge_res_sets(
+    vs_cl: Option<&StageClosures>,
+    ps_cl: Option<&StageClosures>,
+    other_cl: Option<&StageClosures>,
+) -> (BTreeSet<usize>, BTreeSet<usize>) {
+    let mut req = BTreeSet::new();
+    let mut max = BTreeSet::new();
+    for cl in [vs_cl, ps_cl, other_cl].into_iter().flatten() {
+        req.extend(&cl.req_res);
+        max.extend(&cl.max_res);
+    }
+    (req, max)
+}
+
+fn merge_max_ctab(
+    max_vs: &BTreeSet<String>,
+    max_ps: &BTreeSet<String>,
+    other_cl: Option<&StageClosures>,
+) -> BTreeSet<String> {
+    let mut out: BTreeSet<String> = max_vs.iter().chain(max_ps.iter()).cloned().collect();
+    if let Some(cl) = other_cl {
+        out.extend(cl.max_ctab.iter().cloned());
+    }
+    out
+}
+
+fn build_slot_hints(
+    vs_cl: Option<&StageClosures>,
+    ps_cl: Option<&StageClosures>,
+    other_cl: Option<&StageClosures>,
+    fns: &[FnInfo],
+    domains: &[Vec<usize>],
+    tex_ttypes: &BTreeMap<usize, u8>,
+    closure_cache: &mut HashMap<usize, VariantClosure>,
+) -> (Vec<usize>, Vec<SlotHint>) {
+    let mut all_slots = BTreeSet::new();
+    let mut direct_fn_slots = BTreeSet::new();
+    for cl in [vs_cl, ps_cl, other_cl].into_iter().flatten() {
+        all_slots.extend(&cl.reachable_slots);
+        direct_fn_slots.extend(&cl.direct_slots);
+    }
+    let ordered: Vec<usize> = all_slots.into_iter().collect();
+    let pos_of: HashMap<usize, usize> = ordered
+        .iter()
+        .enumerate()
+        .map(|(pos, &slot)| (slot, pos))
+        .collect();
+
+    let hints = ordered
+        .iter()
+        .map(|&slot| {
+            let in_vs = vs_cl.is_some_and(|c| c.reachable_slots.contains(&slot));
+            let in_ps = ps_cl.is_some_and(|c| c.reachable_slots.contains(&slot));
+            let variants = domains[slot]
+                .iter()
+                .map(|&v| {
+                    let vc = variant_closure(v, fns, domains, closure_cache);
+                    let tex_dims = texture_dims_of(&vc.res, tex_ttypes);
+                    let nested_slots = vc
+                        .nested_slots
+                        .iter()
+                        .filter_map(|ns| pos_of.get(ns).copied())
+                        .collect();
+                    SlotVariant {
+                        name: fns[v].name.clone(),
+                        resources: vc.res,
+                        ctab: vc.ctab,
+                        tex_dims,
+                        can_discard: vc.can_discard,
+                        nested_slots,
+                    }
+                })
+                .collect();
+            SlotHint {
+                slot_name: fns[slot].name.clone(),
+                in_vs,
+                in_ps,
+                variants,
+            }
+        })
+        .collect();
+    let direct_slots = direct_fn_slots
+        .iter()
+        .filter_map(|s| pos_of.get(s).copied())
+        .collect();
+    (direct_slots, hints)
+}
+
+struct StageClosures {
     req_res: BTreeSet<usize>,
     max_res: BTreeSet<usize>,
     req_ctab: BTreeSet<String>,
     max_ctab: BTreeSet<String>,
-    can_discard: bool,
-    reachable_slots: Vec<usize>,
+    req_can_discard: bool,
+    max_can_discard: bool,
+    direct_slots: BTreeSet<usize>,
+    reachable_slots: BTreeSet<usize>,
 }
 
-fn gather_pass_closures(roots: &[usize], fns: &[FnInfo], domains: &[Vec<usize>]) -> PassClosures {
+fn gather_stage_closures(roots: &[usize], fns: &[FnInfo], domains: &[Vec<usize>]) -> StageClosures {
     let mut req_res = BTreeSet::new();
     let mut req_ctab = BTreeSet::new();
     let mut max_res = BTreeSet::new();
     let mut max_ctab = BTreeSet::new();
-    let mut can_discard = false;
+    let mut req_can_discard = false;
+    let mut max_can_discard = false;
+    let mut direct_slots = BTreeSet::new();
 
-    // Required: default path traversal without expanding branched slots.
     let mut seen_req = BTreeSet::new();
     let mut stack: Vec<(usize, usize)> = roots.iter().map(|&r| (r, 0)).collect();
     while let Some((cur, depth)) = stack.pop() {
@@ -578,17 +563,18 @@ fn gather_pass_closures(roots: &[usize], fns: &[FnInfo], domains: &[Vec<usize>])
         };
         req_res.extend(&info.direct_res);
         req_ctab.extend(info.direct_ctab.iter().cloned());
-        can_discard |= info.can_discard;
+        req_can_discard |= info.can_discard;
         for &d in &info.fdeps {
             if domains[d].is_empty() {
                 stack.push((d, depth + 1));
+            } else {
+                direct_slots.insert(d);
             }
         }
     }
 
-    // Maximal (req U opt): expand all variants of every reachable branched slot.
     let mut seen_max = BTreeSet::new();
-    let mut branched_slots = BTreeSet::new();
+    let mut reachable_slots = BTreeSet::new();
     let mut max_stack: Vec<(usize, usize)> = roots.iter().map(|&r| (r, 0)).collect();
     while let Some((cur, depth)) = max_stack.pop() {
         if depth > MAX_DEPTH || !seen_max.insert(cur) {
@@ -599,12 +585,12 @@ fn gather_pass_closures(roots: &[usize], fns: &[FnInfo], domains: &[Vec<usize>])
         };
         max_res.extend(&info.direct_res);
         max_ctab.extend(info.direct_ctab.iter().cloned());
-        can_discard |= info.can_discard;
+        max_can_discard |= info.can_discard;
         for &d in &info.fdeps {
             if domains[d].is_empty() {
                 max_stack.push((d, depth + 1));
             } else {
-                branched_slots.insert(d);
+                reachable_slots.insert(d);
                 for &variant in &domains[d] {
                     max_stack.push((variant, depth + 1));
                 }
@@ -612,86 +598,14 @@ fn gather_pass_closures(roots: &[usize], fns: &[FnInfo], domains: &[Vec<usize>])
         }
     }
 
-    PassClosures {
+    StageClosures {
         req_res,
         max_res,
         req_ctab,
         max_ctab,
-        can_discard,
-        reachable_slots: branched_slots.into_iter().collect(),
+        req_can_discard,
+        max_can_discard,
+        direct_slots,
+        reachable_slots,
     }
-}
-
-pub(super) fn canonical_vs_semantic(name: &str, sindex: u8) -> String {
-    let upper = name.to_ascii_uppercase();
-    match upper.as_str() {
-        "UV_PRIMARY" | "UV_BASEMAP" if sindex == 0 => "TEXCOORD0".to_owned(),
-        "UV_SECONDARY" | "UV_NORMALMAP" if sindex == 0 => "TEXCOORD1".to_owned(),
-        "UV_UNIQUE" if sindex == 0 => "TEXCOORD2".to_owned(),
-        "UV_EXTEND" | "UV_ALPHAMAP" if sindex == 0 => "TEXCOORD3".to_owned(),
-        "VERTEXCOLOR" => format!("COLOR{sindex}"),
-        "VERTEXALPHA" if sindex == 0 => "COLOR1".to_owned(),
-        "WEIGHT" => format!("BLENDWEIGHT{sindex}"),
-        "JOINT" => format!("BLENDINDICES{sindex}"),
-        "OS_POSITION" | "VTXPOSITION" => format!("POSITION{sindex}"),
-        _ => format!("{upper}{sindex}"),
-    }
-}
-
-fn collect_vs_input_semantics(
-    body: &FunctionBody,
-    structs: &BTreeMap<usize, Vec<crate::shader::Variable>>,
-) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for arg in body.locals.iter().take(usize::from(body.arguments)) {
-        let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
-        if is_out {
-            continue;
-        }
-        if arg.ctype == 5 {
-            let slot = usize::try_from(arg.type_info & 0xfff).unwrap_or(usize::MAX);
-            if let Some(members) = structs.get(&slot) {
-                for m in members {
-                    if let Some(sname) = m.sname.as_ref() {
-                        let s = String::from_utf8_lossy(sname.as_bytes());
-                        out.insert(canonical_vs_semantic(&s, m.sindex));
-                    }
-                }
-            }
-        } else if let Some(sname) = arg.sname.as_ref() {
-            let s = String::from_utf8_lossy(sname.as_bytes());
-            out.insert(canonical_vs_semantic(&s, arg.sindex));
-        }
-    }
-    out
-}
-
-fn collect_ps_outputs(
-    body: &FunctionBody,
-    structs: &BTreeMap<usize, Vec<crate::shader::Variable>>,
-) -> (Option<u8>, bool) {
-    let mut colors = 0u8;
-    let mut depth = false;
-    let mut check_var = |v: &crate::shader::Variable| {
-        let Some(sname) = v.sname.as_ref() else {
-            return;
-        };
-        let upper = String::from_utf8_lossy(sname.as_bytes()).to_ascii_uppercase();
-        if upper == "SV_TARGET" || upper == "COLOR" {
-            colors = colors.saturating_add(1);
-        } else if upper == "SV_DEPTH" || upper == "DEPTH" {
-            depth = true;
-        }
-    };
-    if body.ret.ctype == 5 {
-        let slot = usize::try_from(body.ret.type_info & 0xfff).unwrap_or(usize::MAX);
-        if let Some(members) = structs.get(&slot) {
-            for m in members {
-                check_var(m);
-            }
-        }
-    } else {
-        check_var(&body.ret);
-    }
-    ((colors > 0).then_some(colors), depth)
 }

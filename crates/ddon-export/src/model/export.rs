@@ -92,6 +92,7 @@ struct PrimitiveExtras<'a> {
     sort: bool,
     bridge: bool,
     binormal_flip: bool,
+    weight_num: u8,
     envelope: u8,
     connect_id: u16,
 }
@@ -568,23 +569,7 @@ fn mesh(
     }
     let mesh = builder.root.push(Mesh {
         extensions: None,
-        extras: extras(&PrimitiveExtras {
-            primitive: index,
-            inputlayout: primitive.inputlayout,
-            input_layout: map.input_layout.as_deref(),
-            lod: primitive.lod,
-            parts_no: primitive.parts_no,
-            material_no: primitive.material_no,
-            draw_mode: primitive.draw_mode,
-            alphapri: primitive.alphapri,
-            disp: primitive.disp,
-            shape: primitive.shape,
-            sort: primitive.sort,
-            bridge: primitive.bridge,
-            binormal_flip: primitive.binormal_flip,
-            envelope: primitive.envelope,
-            connect_id: primitive.connect_id,
-        }),
+        extras: primitive_extras(index, primitive, map),
         name: model
             .materials
             .get(material.map_or(usize::MAX, |material| material.value()))
@@ -601,6 +586,31 @@ fn mesh(
         weights: None,
     });
     Ok((mesh, skinned))
+}
+
+fn primitive_extras(
+    index: usize,
+    primitive: &Primitive,
+    map: &PrimitiveMap,
+) -> Option<Box<gltf::json::extras::RawValue>> {
+    extras(&PrimitiveExtras {
+        primitive: index,
+        inputlayout: primitive.inputlayout,
+        input_layout: map.input_layout.as_deref(),
+        lod: primitive.lod,
+        parts_no: primitive.parts_no,
+        material_no: primitive.material_no,
+        draw_mode: primitive.draw_mode,
+        alphapri: primitive.alphapri,
+        disp: primitive.disp,
+        shape: primitive.shape,
+        sort: primitive.sort,
+        bridge: primitive.bridge,
+        binormal_flip: primitive.binormal_flip,
+        weight_num: primitive.weight_num,
+        envelope: primitive.envelope,
+        connect_id: primitive.connect_id,
+    })
 }
 
 /// An accessor over a primitive's indices, as shorts where every one lies below the

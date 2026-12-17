@@ -361,7 +361,12 @@ enum MaterialEditAction {
 }
 
 /// Draws the material inspector pane for `rMaterial`.
-pub fn tab(state: &mut State, mat_state: &mut MaterialState, ui: &mut Ui) {
+pub fn tab(
+    state: &mut State,
+    mat_state: &mut MaterialState,
+    shader_state: &mut super::shader::ShaderState,
+    ui: &mut Ui,
+) {
     let (Some(selected), Some(records)) = (state.selected.clone(), state.records.clone()) else {
         ui.label("No record selected");
         return;
@@ -424,7 +429,12 @@ pub fn tab(state: &mut State, mat_state: &mut MaterialState, ui: &mut Ui) {
                 draw_material_entry(ui, mat, &choices, &mut jump, &mut edit_action);
                 ui.separator();
                 super::shader_diag::draw_mrl_material_diag(
-                    state, &selected, &records, diag_idx, ui,
+                    state,
+                    shader_state,
+                    &selected,
+                    &records,
+                    diag_idx,
+                    ui,
                 );
             });
     }

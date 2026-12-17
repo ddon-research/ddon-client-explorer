@@ -42,6 +42,8 @@ pub struct MatrixRegisterSlots {
     pub world_inverse_transpose: Option<u16>,
     /// Number of `vec4<f32>` rows allocated for `world` (`0` or `4` writes 4 rows; `3` writes 3).
     pub world_rows: u8,
+    /// Optional `fScreenHalfPixelOffset` register (`c#`) forced to zero during constant packing.
+    pub half_pixel_offset: Option<u16>,
 }
 
 impl MatrixRegisterSlots {
@@ -251,6 +253,11 @@ impl NativeShaderBinding {
             matrices.world_inverse_transpose,
             world_rows,
         );
+        if let Some(reg) = self.matrix_slots.half_pixel_offset.map(usize::from)
+            && let Some(dst) = regs.get_mut(reg)
+        {
+            *dst = [0.0; 4];
+        }
         let mut bytes = [0u8; SPKG_FLOAT_UNIFORM_BYTES];
         for (dst, value) in bytes
             .as_chunks_mut::<4>()

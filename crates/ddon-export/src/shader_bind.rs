@@ -56,6 +56,8 @@ pub struct SpkgMatrixSlots {
     pub world_inverse_transpose: Option<u16>,
     /// Number of `vec4<f32>` registers allocated for `world` (`3` or `4`).
     pub world_rows: u8,
+    /// Optional `fScreenHalfPixelOffset` register (`c#`) zeroed during packing.
+    pub half_pixel_offset: Option<u16>,
 }
 
 /// Texture dimension declared for a DX9 sampler `s#`.

@@ -3,7 +3,9 @@
 //! vertex semantics, and `SHADER::desc`.
 
 mod features;
+mod features_stage;
 mod match_pass;
+mod match_score;
 mod package;
 
 use crate::shader::Effect;

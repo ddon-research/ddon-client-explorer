@@ -4,8 +4,14 @@
 //! render-state browser.
 
 use super::SelectionKey;
+use super::shader_diag::ShaderDiagCache;
+use super::shader_mfx::draw_mfx;
+pub use super::shader_mfx::{MfxInspect, MfxPassInfo, MfxTechniqueInfo, parse_mfx};
 use super::shader_replace::{self, ShaderReplaceState};
-use crate::content::Selected;
+use super::shader_reverse::{
+    ShaderReverseState, decompile_program_hlsl, draw_ctab, draw_reverse_panel, draw_spkg_source,
+};
+use crate::content::{Records, Selected};
 use crate::edit::IoNotice;
 use crate::export_io::{self, ExportPayload};
 use crate::state::State;
@@ -13,11 +19,12 @@ use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::shader::{self as mfx, Effect, ObjectBody, PASS_TYPES, Shader};
+use ddon_client::shader::Effect;
 use ddon_client::shader_package::program::{self, ConstantTable, Stage};
-use ddon_client::shader_package::{ShaderPackage, hlsl};
+use ddon_client::shader_package::{Package, PackageData, ShaderPackage, hlsl};
 use eframe::egui::{self, ScrollArea, TextEdit, Ui};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Active code tab inside the `.spkg` program inspector.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -63,53 +70,8 @@ pub struct SpkgInspect {
     pub input_count: usize,
     /// All programs listed in vertex -> pixel -> geometry order.
     pub programs: Vec<SpkgProgramRow>,
-}
-
-/// Decoded pass inside an `.mfx` technique.
-#[derive(Debug, Clone)]
-pub struct MfxPassInfo {
-    /// Pass index within the technique.
-    pub index: usize,
-    /// Pass name, when present.
-    pub name: String,
-    /// Resolved vertex, hull, domain, geometry, pixel, compute function names.
-    pub stages: [Option<String>; 6],
-    /// Resolved blend state name (or index).
-    pub blend: String,
-    /// Resolved rasterizer state name (or index).
-    pub rasterizer: String,
-    /// Resolved depth-stencil state name (or index).
-    pub depth_stencil: String,
-    /// Pass type name from `PASS_TYPES`, when in range.
-    pub pass_type: String,
-}
-
-/// Decoded technique inside an `.mfx` effect file.
-#[derive(Debug, Clone)]
-pub struct MfxTechniqueInfo {
-    /// Object index in `Effect::objects`.
-    pub object_index: usize,
-    /// Technique name.
-    pub name: String,
-    /// Whether `segmentation` bit is set.
-    pub segmentation: bool,
-    /// Technique passes.
-    pub passes: Vec<MfxPassInfo>,
-}
-
-/// Parsed `.mfx` inspector model.
-#[derive(Debug, Clone)]
-pub struct MfxInspect {
-    /// Shader version word.
-    pub shader_version: u32,
-    /// Object kind histogram.
-    pub kinds: BTreeMap<String, usize>,
-    /// All techniques with their passes.
-    pub techniques: Vec<MfxTechniqueInfo>,
-    /// Constant buffer summaries `(name, word_count, variable_names)`.
-    pub cbuffers: Vec<(String, usize, Vec<String>)>,
-    /// Total non-null objects in the effect table.
-    pub object_count: usize,
+    /// Underlying v36 shader package used for `.mfx` input-layout enrichment and reverse-mapping.
+    pub package: Arc<Package>,
 }
 
 /// Parsed shader inspector payload.
@@ -128,7 +90,8 @@ pub enum ShaderInspect {
 /// Returns an explanation if the file does not read or is an unsupported version.
 pub fn parse_spkg(bytes: &[u8]) -> Result<SpkgInspect, String> {
     let package = ShaderPackage::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
-    let Some(v36) = package.package() else {
+    let shader_version = package.shader_version;
+    let PackageData::V36(v36) = package.data else {
         return Err("shader package version has no layout here".to_owned());
     };
     let mut programs = Vec::new();
@@ -151,10 +114,11 @@ pub fn parse_spkg(bytes: &[u8]) -> Result<SpkgInspect, String> {
         });
     }
     Ok(SpkgInspect {
-        shader_version: package.shader_version,
+        shader_version,
         shader_count: v36.shaders.len(),
         input_count: v36.inputs.len(),
         programs,
+        package: Arc::new(v36),
     })
 }
 
@@ -178,150 +142,6 @@ pub fn translate_wgsl(code: &[u8]) -> Result<String, String> {
     translated.wgsl().map_err(|error| error.to_string())
 }
 
-/// Parses an `rShader2` (`.mfx`) effect file into [`MfxInspect`].
-///
-/// # Errors
-///
-/// Returns an explanation if the file does not read or is an unsupported version.
-pub fn parse_mfx(bytes: &[u8]) -> Result<MfxInspect, String> {
-    let shader = Shader::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
-    let Some(effect) = shader.effect() else {
-        return Err("effect file version has no layout here".to_owned());
-    };
-    Ok(inspect_effect(effect))
-}
-
-fn inspect_effect(effect: &Effect) -> MfxInspect {
-    let kinds: BTreeMap<String, usize> = effect
-        .kinds()
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v))
-        .collect();
-    let mut techniques = Vec::new();
-    let mut cbuffers = Vec::new();
-    let mut object_count = 0;
-    for (idx, slot) in effect.objects.iter().enumerate() {
-        let Some(obj) = slot.as_ref() else {
-            continue;
-        };
-        object_count += 1;
-        let name = obj.name.as_ref().map_or_else(
-            || format!("object_{idx}"),
-            |t| String::from_utf8_lossy(t.as_bytes()).into_owned(),
-        );
-        match &obj.body {
-            ObjectBody::Technique(tech) => {
-                let passes = tech
-                    .passes
-                    .iter()
-                    .enumerate()
-                    .map(|(p_idx, tp)| decode_pass(effect, p_idx, tp))
-                    .collect();
-                techniques.push(MfxTechniqueInfo {
-                    object_index: idx,
-                    name,
-                    segmentation: tech.segmentation,
-                    passes,
-                });
-            }
-            ObjectBody::ConstantBuffer(cb) => {
-                let vars = cb
-                    .variables
-                    .iter()
-                    .map(|v| {
-                        v.name.as_ref().map_or_else(
-                            || "<unnamed>".to_owned(),
-                            |t| String::from_utf8_lossy(t.as_bytes()).into_owned(),
-                        )
-                    })
-                    .collect();
-                cbuffers.push((name, cb.initial_values.len(), vars));
-            }
-            _ if obj.kind == mfx::TECHNIQUE => {
-                if let Ok(raw_passes) = obj.passes() {
-                    let passes = raw_passes
-                        .into_iter()
-                        .enumerate()
-                        .map(|(p_idx, pass)| decode_raw_pass(effect, p_idx, &pass, None))
-                        .collect();
-                    techniques.push(MfxTechniqueInfo {
-                        object_index: idx,
-                        name,
-                        segmentation: false,
-                        passes,
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
-    MfxInspect {
-        shader_version: effect.shader_version,
-        kinds,
-        techniques,
-        cbuffers,
-        object_count,
-    }
-}
-
-fn decode_pass(effect: &Effect, index: usize, tp: &mfx::TechniquePass) -> MfxPassInfo {
-    let name = tp
-        .name
-        .as_ref()
-        .map(|t| String::from_utf8_lossy(t.as_bytes()).into_owned());
-    decode_raw_pass(effect, index, &tp.pass, name)
-}
-
-fn decode_raw_pass(
-    effect: &Effect,
-    index: usize,
-    pass: &mfx::Pass,
-    name: Option<String>,
-) -> MfxPassInfo {
-    let stage_names = pass.stages().map(|handle| {
-        if handle == 0 {
-            None
-        } else {
-            Some(resolve_handle_name(effect, handle))
-        }
-    });
-    let blend_idx = (pass.states & 0x3ff) as usize;
-    let rast_idx = ((pass.states >> 10) & 0x3ff) as usize;
-    let ds_idx = ((pass.states >> 20) & 0xfff) as usize;
-    let name_or = |slot: usize, label: &str| {
-        effect
-            .object(slot)
-            .and_then(|o| o.name.as_ref())
-            .map_or_else(
-                || format!("{label} #{slot}"),
-                |t| String::from_utf8_lossy(t.as_bytes()).into_owned(),
-            )
-    };
-    let pass_type = PASS_TYPES
-        .get(usize::from(pass.technique))
-        .map_or_else(|| format!("pass {}", pass.technique), |s| (*s).to_owned());
-    MfxPassInfo {
-        index,
-        name: name.unwrap_or_else(|| format!("Pass {index}")),
-        stages: stage_names,
-        blend: name_or(blend_idx, "blend"),
-        rasterizer: name_or(rast_idx, "rasterizer"),
-        depth_stencil: name_or(ds_idx, "depth_stencil"),
-        pass_type,
-    }
-}
-
-fn resolve_handle_name(effect: &Effect, handle: u32) -> String {
-    let obj = effect
-        .object_by_handle(handle)
-        .ok()
-        .or_else(|| effect.object((handle & 0xfff) as usize));
-    obj.and_then(|o| o.name.as_ref()).map_or_else(
-        || format!("0x{handle:08x}"),
-        |t| String::from_utf8_lossy(t.as_bytes()).into_owned(),
-    )
-}
-
 /// Interactive state for the shader inspector.
 #[derive(Default)]
 pub struct ShaderState {
@@ -334,28 +154,80 @@ pub struct ShaderState {
     pub stage_filter: Option<Stage>,
     /// Selected `.spkg` program index.
     pub selected_program: usize,
+    pending_program: Option<PendingProgramTarget>,
     /// Active code view (`HLSL` or `WGSL`).
     pub code_tab: CodeTab,
     /// Cached HLSL/WGSL translation for the selected `.spkg` program.
     cached_code: Option<CachedShaderCode>,
+    /// Cached `.mfx` reverse-mapping report.
+    pub reverse: ShaderReverseState,
+    /// Cached `rMaterial` shader diagnostics.
+    pub mrl_diag_cache: ShaderDiagCache,
     /// Interactive HLSL compile & replacement preview state.
     pub replace: ShaderReplaceState,
     /// Selected `.mfx` technique index.
     pub selected_technique: usize,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct PendingProgramTarget {
+    archive: String,
+    path: String,
+    program_index: usize,
+}
+
 #[derive(Debug, Clone)]
 struct CachedShaderCode {
+    key: Option<SelectionKey>,
     index: usize,
+    effect_gen: Option<u64>,
     hlsl: Result<String, String>,
     wgsl: Result<String, String>,
 }
 
 impl ShaderState {
+    /// Selects `program_index` in the `.spkg` Inspector, clearing active filters and scoping
+    /// any deferred jump to `target` `(archive, path)` so switching packages cancels it.
+    pub fn open_program_in_spkg(&mut self, target: Option<(String, String)>, program_index: usize) {
+        self.filter.clear();
+        self.stage_filter = None;
+        if let Some((archive, path)) = target {
+            self.selected_program = program_index;
+            self.pending_program = Some(PendingProgramTarget {
+                archive,
+                path,
+                program_index,
+            });
+        } else {
+            self.selected_program = program_index;
+            self.pending_program = None;
+        }
+    }
+
+    /// Drops any pending `.spkg` program jump when a different record finishes loading.
+    pub fn sync_pending_program(&mut self, selected: Option<&Selected>) {
+        let Some(selected) = selected else {
+            return;
+        };
+        if let Some(pending) = &self.pending_program
+            && (pending.archive != selected.archive || pending.path != selected.entry.path)
+        {
+            self.pending_program = None;
+        }
+    }
+
     /// Ensures the cached shader model matches `selected`.
     pub fn ensure(&mut self, selected: &Selected) {
         let key = SelectionKey::of(selected);
+        let matched_pending = self
+            .pending_program
+            .take()
+            .filter(|p| p.archive == selected.archive && p.path == selected.entry.path)
+            .map(|p| p.program_index);
         if self.key.as_ref() == Some(&key) && self.parsed.is_some() {
+            if let Some(program_index) = matched_pending {
+                self.selected_program = program_index;
+            }
             return;
         }
         let parsed = match &selected.bytes {
@@ -368,25 +240,37 @@ impl ShaderState {
         };
         self.key = Some(key);
         self.parsed = Some(parsed);
-        self.selected_program = 0;
+        self.selected_program = if selected.entry.class == "rShaderPackage" {
+            matched_pending.unwrap_or(0)
+        } else {
+            0
+        };
         self.selected_technique = 0;
         self.cached_code = None;
+        self.reverse.clear();
         self.replace.clear_for_selection();
     }
 
-    fn code_for<'a>(
+    pub(super) fn code_for<'a>(
         &'a mut self,
         row: &SpkgProgramRow,
+        package: &Package,
+        effect: Option<&Effect>,
+        effect_gen: Option<u64>,
     ) -> (&'a Result<String, String>, &'a Result<String, String>) {
-        let needs_build = self
-            .cached_code
-            .as_ref()
-            .is_none_or(|cached| cached.index != row.index);
+        let current_key = self.key.as_ref();
+        let needs_build = self.cached_code.as_ref().is_none_or(|cached| {
+            cached.key.as_ref() != current_key
+                || cached.index != row.index
+                || cached.effect_gen != effect_gen
+        });
         if needs_build {
-            let hlsl = decompile_hlsl(&row.code);
+            let hlsl = decompile_program_hlsl(&row.code, row.index, row.stage, package, effect);
             let wgsl = translate_wgsl(&row.code);
             self.cached_code = Some(CachedShaderCode {
+                key: self.key.clone(),
                 index: row.index,
+                effect_gen,
                 hlsl,
                 wgsl,
             });
@@ -427,19 +311,19 @@ pub fn tab(
         }
         Some(Ok(parsed)) => parsed.clone(),
     };
+    let records = state.records.clone();
+    let effect_arc = records.as_ref().and_then(Records::effect_arc);
+    let effect_gen = records.as_ref().and_then(Records::effect_id);
     match parsed {
-        ShaderInspect::Package(spkg) => draw_spkg(ui, state, request, &spkg, shader_state),
+        ShaderInspect::Package(spkg) => {
+            let fx = effect_arc.as_ref().zip(effect_gen);
+            draw_spkg(ui, state, request, &spkg, fx, shader_state);
+        }
         ShaderInspect::Effect(mfx) => draw_mfx(ui, &mfx, shader_state),
     }
 }
 
-fn draw_spkg(
-    ui: &mut Ui,
-    state: &mut State,
-    request: &mut Option<Request>,
-    spkg: &SpkgInspect,
-    shader_state: &mut ShaderState,
-) {
+fn draw_spkg_toolbar(ui: &mut Ui, spkg: &SpkgInspect, shader_state: &mut ShaderState) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(format!(
             "rShaderPackage (version {:#x}): {} programs, {} shaders, {} input layouts",
@@ -457,6 +341,19 @@ fn draw_spkg(
         ui.add(TextEdit::singleline(&mut shader_state.filter).desired_width(140.0))
             .accessible_name("Shader filter");
     });
+}
+
+fn draw_spkg(
+    ui: &mut Ui,
+    state: &mut State,
+    request: &mut Option<Request>,
+    spkg: &SpkgInspect,
+    effect: Option<(&Arc<Effect>, u64)>,
+    shader_state: &mut ShaderState,
+) {
+    let effect_ref = effect.map(|(fx, _)| fx.as_ref());
+    let effect_gen = effect.map(|(_, gen_id)| gen_id);
+    draw_spkg_toolbar(ui, spkg, shader_state);
     let active_idx = spkg
         .programs
         .iter()
@@ -484,6 +381,8 @@ fn draw_spkg(
         state,
         shader_state.selected_program,
         current_row,
+        &spkg.package,
+        effect_ref,
         &mut shader_state.replace,
         request,
     );
@@ -506,14 +405,36 @@ fn draw_spkg(
         ui.weak("No D3DXSHADER_CONSTANTTABLE comment in this program");
     }
     ui.separator();
-    draw_spkg_source(ui, active_row, shader_state);
+    draw_reverse_panel(
+        ui,
+        shader_state.key.as_ref(),
+        active_row.index,
+        &spkg.package,
+        effect,
+        &mut shader_state.reverse,
+    );
+    ui.separator();
+    draw_spkg_source(
+        ui,
+        active_row,
+        &spkg.package,
+        effect_ref,
+        effect_gen,
+        shader_state,
+    );
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "package action toolbar reads active row, package, effect, and mutable UI state"
+)]
 fn spkg_package_actions(
     ui: &mut Ui,
     state: &mut State,
     selected_program: usize,
     active_row: Option<&SpkgProgramRow>,
+    package: &Package,
+    effect: Option<&Effect>,
     replace: &mut ShaderReplaceState,
     request: &mut Option<Request>,
 ) {
@@ -542,14 +463,16 @@ fn spkg_package_actions(
             && let Some(row) = active_row
         {
             export = Some(
-                decompile_hlsl(&row.code).map(|source| ExportPayload::SingleFile {
-                    title: "Save Program HLSL".to_owned(),
-                    default_name: format!("{:04}_{}.hlsl", row.index, row.stage.short()),
-                    filter_name: "HLSL Shader (*.hlsl)".to_owned(),
-                    extensions: vec!["hlsl".to_owned()],
-                    bytes: source.into_bytes(),
-                    sidecars: BTreeMap::new(),
-                }),
+                decompile_program_hlsl(&row.code, row.index, row.stage, package, effect).map(
+                    |source| ExportPayload::SingleFile {
+                        title: "Save Program HLSL".to_owned(),
+                        default_name: format!("{:04}_{}.hlsl", row.index, row.stage.short()),
+                        filter_name: "HLSL Shader (*.hlsl)".to_owned(),
+                        extensions: vec!["hlsl".to_owned()],
+                        bytes: source.into_bytes(),
+                        sidecars: BTreeMap::new(),
+                    },
+                ),
             );
         }
         if ui.button("Pack Folder...").clicked() {
@@ -612,184 +535,4 @@ fn draw_spkg_program_table(ui: &mut Ui, filtered: &[&SpkgProgramRow], selected: 
                     }
                 });
         });
-}
-
-fn draw_spkg_source(ui: &mut Ui, active_row: &SpkgProgramRow, shader_state: &mut ShaderState) {
-    let active_tab = &mut shader_state.code_tab;
-    ui.horizontal(|ui| {
-        ui.selectable_value(active_tab, CodeTab::Hlsl, "HLSL");
-        ui.selectable_value(active_tab, CodeTab::Wgsl, "WGSL");
-    });
-    let chosen_tab = shader_state.code_tab;
-    let (hlsl_res, wgsl_res) = shader_state.code_for(active_row);
-    let shown = match chosen_tab {
-        CodeTab::Hlsl => hlsl_res,
-        CodeTab::Wgsl => wgsl_res,
-    };
-    match shown {
-        Ok(source) => {
-            let mut copy = source.clone();
-            if ui.button("Copy shader source").clicked() {
-                ui.ctx().copy_text(copy.clone());
-            }
-            ScrollArea::both().id_salt("spkg_source").show(ui, |ui| {
-                ui.add(
-                    TextEdit::multiline(&mut copy)
-                        .code_editor()
-                        .desired_width(f32::INFINITY)
-                        .interactive(false),
-                );
-            });
-        }
-        Err(why) => {
-            ErrorBanner::show(
-                ui,
-                Severity::Warning,
-                &format!("Translation refused: {why}"),
-            );
-        }
-    }
-}
-
-fn draw_ctab(ui: &mut Ui, ctab: &ConstantTable) {
-    ui.collapsing(
-        format!(
-            "D3DXSHADER_CONSTANTTABLE ({} constants, target {}, creator {})",
-            ctab.constants.len(),
-            ctab.target,
-            ctab.creator
-        ),
-        |ui| {
-            ui.monospace(format!("Flags: {:#x}", ctab.flags));
-            ScrollArea::vertical()
-                .id_salt("spkg_ctab_scroll")
-                .max_height(150.0)
-                .show(ui, |ui| {
-                    egui::Grid::new("spkg_ctab_grid")
-                        .striped(true)
-                        .spacing([10.0, 3.0])
-                        .show(ui, |ui| {
-                            for head in ["Name", "RegSet", "Index", "Count", "Type", "Shape"] {
-                                ui.strong(head);
-                            }
-                            ui.end_row();
-                            for c in &ctab.constants {
-                                ui.monospace(&c.name);
-                                ui.monospace(format!("{:?}", c.register_set));
-                                ui.monospace(c.index.to_string());
-                                ui.monospace(c.count.to_string());
-                                ui.monospace(format!(
-                                    "{:?}/{:?}",
-                                    c.type_info.class, c.type_info.kind
-                                ));
-                                ui.monospace(format!(
-                                    "{}x{} [{}]",
-                                    c.type_info.rows, c.type_info.columns, c.type_info.elements
-                                ));
-                                ui.end_row();
-                            }
-                        });
-                });
-        },
-    );
-}
-
-fn draw_mfx(ui: &mut Ui, mfx: &MfxInspect, shader_state: &mut ShaderState) {
-    ui.horizontal_wrapped(|ui| {
-        ui.strong(format!(
-            "rShader2 (version {:#x}): {} objects, {} techniques, {} cbuffers",
-            mfx.shader_version,
-            mfx.object_count,
-            mfx.techniques.len(),
-            mfx.cbuffers.len()
-        ));
-        ui.separator();
-        ui.label("Filter");
-        ui.add(TextEdit::singleline(&mut shader_state.filter).desired_width(180.0))
-            .accessible_name("Technique filter");
-    });
-    ui.horizontal_wrapped(|ui| {
-        for (kind, count) in &mfx.kinds {
-            ui.weak(format!("{kind}: {count}"));
-        }
-    });
-    ui.separator();
-    let q = shader_state.filter.trim().to_lowercase();
-    let matching: Vec<(usize, &MfxTechniqueInfo)> = mfx
-        .techniques
-        .iter()
-        .enumerate()
-        .filter(|(_, tech)| q.is_empty() || tech.name.to_lowercase().contains(&q))
-        .collect();
-    ScrollArea::vertical()
-        .id_salt("mfx_techniques")
-        .max_height(180.0)
-        .show(ui, |ui| {
-            for &(idx, tech) in &matching {
-                let label = format!(
-                    "{} ({} passes{})",
-                    tech.name,
-                    tech.passes.len(),
-                    if tech.segmentation { ", segmented" } else { "" }
-                );
-                if ui
-                    .selectable_label(shader_state.selected_technique == idx, label)
-                    .clicked()
-                {
-                    shader_state.selected_technique = idx;
-                }
-            }
-        });
-    ui.separator();
-    if let Some(tech) = mfx
-        .techniques
-        .get(shader_state.selected_technique)
-        .or_else(|| matching.first().map(|(_, t)| *t))
-    {
-        draw_mfx_technique_passes(ui, tech);
-    }
-    if !mfx.cbuffers.is_empty() {
-        ui.separator();
-        ui.collapsing(format!("Constant Buffers ({})", mfx.cbuffers.len()), |ui| {
-            for (name, words, vars) in &mfx.cbuffers {
-                ui.label(format!("{name} ({words} words): {}", vars.join(", ")));
-            }
-        });
-    }
-}
-
-fn draw_mfx_technique_passes(ui: &mut Ui, tech: &MfxTechniqueInfo) {
-    ui.strong(format!(
-        "Technique: {} (object #{})",
-        tech.name, tech.object_index
-    ));
-    ScrollArea::both().id_salt("mfx_passes").show(ui, |ui| {
-        egui::Grid::new("mfx_pass_grid")
-            .striped(true)
-            .spacing([10.0, 4.0])
-            .show(ui, |ui| {
-                for head in [
-                    "Pass",
-                    "Type",
-                    "VS",
-                    "PS",
-                    "Blend",
-                    "Rasterizer",
-                    "DepthStencil",
-                ] {
-                    ui.strong(head);
-                }
-                ui.end_row();
-                for pass in &tech.passes {
-                    ui.monospace(&pass.name);
-                    ui.monospace(&pass.pass_type);
-                    ui.monospace(pass.stages[0].as_deref().unwrap_or("-"));
-                    ui.monospace(pass.stages[4].as_deref().unwrap_or("-"));
-                    ui.monospace(&pass.blend);
-                    ui.monospace(&pass.rasterizer);
-                    ui.monospace(&pass.depth_stencil);
-                    ui.end_row();
-                }
-            });
-    });
 }

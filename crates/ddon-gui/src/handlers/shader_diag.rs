@@ -1,32 +1,27 @@
 //! Native `.spkg` shader binding attachment for 3D glTF/GLB scenes and Inspector shader
 //! diagnostics across 3D models, stage/NPC/enemy/equipment previews, and `rMaterial` records.
 
+use super::shader::ShaderState;
+pub use super::shader_attach::attach_native_shaders;
+use super::shader_attach::{
+    collect_material_texture_formats, resolve_with_lambert_fallback, unresolved_fallback_binding,
+};
 use crate::content::{Records, Selected};
 use crate::model3d;
-use crate::state::{Asked, State};
+use crate::state::{Asked, InspectorFocus, State};
+use crate::tree::Tree;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::material::{
-    EffectNames, Material as ClientMaterial, MaterialClass, NamedMaterial,
-};
-use ddon_client::shader::{Effect, PASS_TYPES};
-use ddon_client::shader_package::ShaderPackage;
-use ddon_client::shader_package::key::{
-    AlphaTest, AmbientMask, ColorSpace, Dissolve, DrawState, Fog, Instancing, Lambert, Lighting,
-    Placement,
-};
-use ddon_export::shader::{
-    ResolveSpkgError, TechniqueSelector, draw_state_for_material_info, resolve_spkg_binding,
-};
+use ddon_client::index::Held;
+use ddon_client::material::{EffectNames, Material as ClientMaterial, MaterialClass};
+use ddon_client::shader::PASS_TYPES;
+use ddon_export::shader::draw_state_for_material_info;
 use ddon_render::plan::{CullMode, PipelineKey, TechniqueShaderKind};
 use ddon_render::{
-    BlendMode, Look, Material, MatrixRegisterSlots, NativeShaderBinding, NativeShaderStatus, Scene,
-    ShadingTier, TechniqueFamily, TechniqueKind,
+    BlendMode, Look, Material, NativeShaderStatus, ShadingTier, TechniqueFamily, TechniqueKind,
 };
 use eframe::egui::{self, ScrollArea, Ui};
-use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::collections::BTreeMap;
 
 /// Pure diagnostic readout for one 3D scene material under the active [`Look`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -147,300 +142,8 @@ pub fn diagnose_scene_material(
     }
 }
 
-/// Resolves and attaches [`NativeShaderBinding`] entries onto `scene.materials` from `gltf_bytes`
-/// (`extras.ddon.states` + `extras.draw` + `extras.alphatest`) using cached `records.effect()` and
-/// `records.shader_package()`.
-pub fn attach_native_shaders(scene: &mut Scene, gltf_bytes: &[u8], records: &Records) {
-    if scene.materials.is_empty() {
-        return;
-    }
-    let Some(effect) = records.effect() else {
-        return;
-    };
-    let Ok(package) = records.shader_package() else {
-        return;
-    };
-    let Some(gltf_json) = extract_gltf_json(gltf_bytes) else {
-        return;
-    };
-    let Some(gltf_materials) = gltf_json.get("materials").and_then(Value::as_array) else {
-        return;
-    };
-    let ordered = collect_ordered_materials(&gltf_json, gltf_materials.len());
-    for (mat_idx, scene_mat) in scene.materials.iter_mut().enumerate() {
-        let Some((gltf_idx, inputlayout)) = ordered
-            .get(mat_idx)
-            .copied()
-            .or_else(|| find_by_name(gltf_materials, scene_mat.name.as_deref()))
-        else {
-            continue;
-        };
-        let Some(gltf_mat) = gltf_materials.get(gltf_idx) else {
-            continue;
-        };
-        attach_one_material(scene_mat, gltf_mat, inputlayout, effect, package);
-    }
-}
-
-fn attach_one_material(
-    scene_mat: &mut Material,
-    gltf_mat: &Value,
-    inputlayout: u32,
-    effect: &Effect,
-    package: &ShaderPackage,
-) {
-    let Some(extras) = gltf_mat.get("extras") else {
-        return;
-    };
-    let draw_pass = extras
-        .pointer("/draw/draw_pass")
-        .and_then(Value::as_u64)
-        .and_then(|v| u8::try_from(v).ok())
-        .unwrap_or(0);
-    let Some(states_val) = extras.pointer("/ddon/states") else {
-        return;
-    };
-    let Ok(named) = serde_json::from_value::<NamedMaterial>(states_val.clone()) else {
-        return;
-    };
-    let technique = scene_mat.technique.clone().or_else(|| match &named.class {
-        MaterialClass::Named(c) => Some(c.technique.clone()),
-        MaterialClass::Unnamed(_) => None,
-    });
-    let Some(tech_name) = technique.as_deref() else {
-        return;
-    };
-    let alpha_test = match extras
-        .pointer("/alphatest/alphatest_func")
-        .and_then(Value::as_u64)
-        .and_then(|v| u8::try_from(v).ok())
-    {
-        Some(func) => AlphaTest::Compare(func),
-        None => AlphaTest::Off,
-    };
-    let mut draw_state = DrawState {
-        weights: 0,
-        inputlayout,
-        placement: Placement::World,
-        scene_pass: u32::from(draw_pass),
-        lambert: Lambert::Full,
-        color: ColorSpace::Srgb,
-        lighting: Lighting::Forward,
-        alpha_test,
-        fog: Fog::Default,
-        ambient_mask: AmbientMask::Off,
-        instancing: Instancing::Off,
-        dissolve: Dissolve::Own,
-        encode_targets: 0,
-    };
-    let slot_images = collect_slot_images(scene_mat);
-    let resolved =
-        resolve_with_lambert_fallback(effect, package, tech_name, &named, &mut draw_state);
-    scene_mat.native_shader = Some(match resolved {
-        Ok(res) => model3d::to_native_shader_binding(&res, &slot_images),
-        Err(err) => unresolved_fallback_binding(tech_name, draw_pass, err.to_string()),
-    });
-}
-
-fn resolve_with_lambert_fallback(
-    effect: &Effect,
-    package: &ShaderPackage,
-    tech_name: &str,
-    named: &NamedMaterial,
-    draw_state: &mut DrawState,
-) -> Result<ddon_export::shader::ResolvedSpkgBinding, ResolveSpkgError> {
-    let orig_layout = draw_state.inputlayout;
-    let attempts: &[(u32, Lambert)] = if orig_layout == 0 {
-        &[(0, Lambert::Full), (0, Lambert::Half)]
-    } else {
-        &[
-            (orig_layout, Lambert::Full),
-            (0, Lambert::Full),
-            (orig_layout, Lambert::Half),
-            (0, Lambert::Half),
-        ]
-    };
-    let mut last_err = None;
-    for &(layout, lambert) in attempts {
-        draw_state.inputlayout = layout;
-        draw_state.lambert = lambert;
-        match resolve_spkg_binding(
-            effect,
-            package,
-            TechniqueSelector::Name(tech_name),
-            named,
-            draw_state,
-        ) {
-            Ok(res) => return Ok(res),
-            Err(err @ ResolveSpkgError::ShaderNotFound { .. }) => {
-                if last_err.is_none() {
-                    last_err = Some(err);
-                }
-            }
-            Err(err) if lambert == Lambert::Half => {
-                if last_err.is_none() {
-                    last_err = Some(err);
-                }
-            }
-            Err(err) => return Err(err),
-        }
-    }
-    Err(last_err.unwrap_or_else(|| ResolveSpkgError::UnknownTechnique(tech_name.to_owned())))
-}
-
-fn unresolved_fallback_binding(
-    tech_name: &str,
-    draw_pass: u8,
-    reason: String,
-) -> NativeShaderBinding {
-    NativeShaderBinding {
-        shader_id: 0,
-        vs_index: 0,
-        ps_index: 0,
-        technique_name: Some(tech_name.to_owned()),
-        draw_pass: Some(draw_pass),
-        vs_wgsl: Arc::from(""),
-        ps_wgsl: Arc::from(""),
-        float_constants: Vec::new(),
-        int_constants: Vec::new(),
-        bool_constants: Vec::new(),
-        matrix_slots: MatrixRegisterSlots::default(),
-        sampler_slots: BTreeMap::new(),
-        vertex_streams: Vec::new(),
-        forward_compatible: false,
-        fallback_reason: Some(reason),
-    }
-}
-
-fn collect_slot_images(mat: &Material) -> BTreeMap<String, usize> {
-    let mut slots = BTreeMap::new();
-    let mut insert_if = |name: &str, tex: Option<ddon_render::Texture>| {
-        if let Some(tex) = tex {
-            slots.insert(name.to_owned(), tex.image);
-        }
-    };
-    insert_if("tAlbedoMap", mat.texture);
-    insert_if("tNormalMap", mat.normal_texture);
-    insert_if("tSpecularMap", mat.specular_texture);
-    insert_if("tEmissionMap", mat.emissive_texture);
-    insert_if("tDDMaterialAlbedoMapEx", mat.extended.albedo_ex_texture);
-    insert_if("tAlbedoMap2", mat.extended.albedo_ex_texture);
-    insert_if("tDDMaterialNormalMapEx", mat.extended.normal_ex_texture);
-    insert_if("tNormalMap2", mat.extended.normal_ex_texture);
-    insert_if("tAlbedoBlendMap", mat.extended.albedo_blend_texture);
-    insert_if("tLightMap", mat.extended.lightmap_texture);
-    slots
-}
-
-fn extract_gltf_json(doc_bytes: &[u8]) -> Option<Value> {
-    let json_slice = if doc_bytes.starts_with(b"glTF") && doc_bytes.len() >= 20 {
-        let len_bytes: [u8; 4] = doc_bytes.get(12..16)?.try_into().ok()?;
-        let chunk_len = usize::try_from(u32::from_le_bytes(len_bytes)).ok()?;
-        if doc_bytes.get(16..20)? != b"JSON" {
-            return None;
-        }
-        doc_bytes.get(20..20usize.checked_add(chunk_len)?)?
-    } else {
-        doc_bytes
-    };
-    serde_json::from_slice(json_slice).ok()
-}
-
-fn collect_ordered_materials(gltf_json: &Value, mat_count: usize) -> Vec<(usize, u32)> {
-    let mut seen = BTreeSet::new();
-    let mut ordered = Vec::new();
-    let scenes = gltf_json.get("scenes").and_then(Value::as_array);
-    let default_scene = gltf_json
-        .get("scene")
-        .and_then(Value::as_u64)
-        .and_then(|v| usize::try_from(v).ok())
-        .unwrap_or(0);
-    let nodes = gltf_json.get("nodes").and_then(Value::as_array);
-    let meshes = gltf_json.get("meshes").and_then(Value::as_array);
-    if let (Some(scenes), Some(nodes), Some(meshes)) = (scenes, nodes, meshes)
-        && let Some(scene) = scenes.get(default_scene).or_else(|| scenes.first())
-        && let Some(roots) = scene.get("nodes").and_then(Value::as_array)
-    {
-        for root in roots {
-            if let Some(node_idx) = root.as_u64().and_then(|v| usize::try_from(v).ok()) {
-                visit_gltf_node(node_idx, nodes, meshes, mat_count, &mut seen, &mut ordered);
-            }
-        }
-    }
-    ordered
-}
-
-fn visit_gltf_node(
-    node_idx: usize,
-    nodes: &[Value],
-    meshes: &[Value],
-    mat_count: usize,
-    seen: &mut BTreeSet<usize>,
-    ordered: &mut Vec<(usize, u32)>,
-) {
-    let Some(node) = nodes.get(node_idx) else {
-        return;
-    };
-    if let Some(mesh_idx) = node
-        .get("mesh")
-        .and_then(Value::as_u64)
-        .and_then(|v| usize::try_from(v).ok())
-        && let Some(mesh) = meshes.get(mesh_idx)
-    {
-        let inputlayout = mesh
-            .pointer("/extras/inputlayout")
-            .and_then(Value::as_u64)
-            .and_then(|v| u32::try_from(v).ok())
-            .unwrap_or(0);
-        if let Some(primitives) = mesh.get("primitives").and_then(Value::as_array) {
-            for prim in primitives {
-                if let Some(mat_idx) = prim
-                    .get("material")
-                    .and_then(Value::as_u64)
-                    .and_then(|v| usize::try_from(v).ok())
-                    && mat_idx < mat_count
-                    && seen.insert(mat_idx)
-                {
-                    ordered.push((mat_idx, inputlayout));
-                }
-                if let Some(mappings) = prim
-                    .pointer("/extensions/KHR_materials_variants/mappings")
-                    .and_then(Value::as_array)
-                {
-                    for mapping in mappings {
-                        if let Some(mat_idx) = mapping
-                            .get("material")
-                            .and_then(Value::as_u64)
-                            .and_then(|v| usize::try_from(v).ok())
-                            && mat_idx < mat_count
-                            && seen.insert(mat_idx)
-                        {
-                            ordered.push((mat_idx, inputlayout));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if let Some(children) = node.get("children").and_then(Value::as_array) {
-        for child in children {
-            if let Some(idx) = child.as_u64().and_then(|v| usize::try_from(v).ok()) {
-                visit_gltf_node(idx, nodes, meshes, mat_count, seen, ordered);
-            }
-        }
-    }
-}
-
-fn find_by_name(gltf_materials: &[Value], name: Option<&str>) -> Option<(usize, u32)> {
-    let target = name?;
-    gltf_materials
-        .iter()
-        .position(|m| m.get("name").and_then(Value::as_str) == Some(target))
-        .map(|idx| (idx, 0))
-}
-
 /// Renders the 3D/model/stage/NPC/enemy/equipment Shader Diagnostics Inspector pane.
-pub fn draw_scene_inspector(state: &State, ui: &mut Ui) {
+pub fn draw_scene_inspector(state: &mut State, shader_state: &mut ShaderState, ui: &mut Ui) {
     let package_error = match state.records.as_ref() {
         None => Some("no client folder open".to_owned()),
         Some(records) => records.shader_package().err().map(str::to_owned),
@@ -458,8 +161,15 @@ pub fn draw_scene_inspector(state: &State, ui: &mut Ui) {
     });
     ui.separator();
 
-    let materials: Vec<(String, &Material)> = collect_active_materials(state);
-    if materials.is_empty() {
+    let diags: Vec<(String, MaterialShaderDiag)> = collect_active_materials(state)
+        .into_iter()
+        .enumerate()
+        .map(|(idx, (source_label, mat))| {
+            let diag = diagnose_scene_material(idx, mat, state.look, package_error.as_deref());
+            (source_label, diag)
+        })
+        .collect();
+    if diags.is_empty() {
         ui.label("No 3D materials loaded for this view yet (open the 3D tab or wait for build).");
         return;
     }
@@ -467,14 +177,15 @@ pub fn draw_scene_inspector(state: &State, ui: &mut Ui) {
     ScrollArea::vertical()
         .id_salt("scene_shader_diag")
         .show(ui, |ui| {
-            for (idx, (source_label, mat)) in materials.iter().enumerate() {
-                let diag = diagnose_scene_material(idx, mat, state.look, package_error.as_deref());
+            for (idx, (source_label, diag)) in diags.iter().enumerate() {
                 let header = if source_label.is_empty() {
                     format!("#{idx} {}", diag.name)
                 } else {
                     format!("#{idx} {} ({source_label})", diag.name)
                 };
-                ui.collapsing(header, |ui| draw_diag_grid(ui, idx, &diag));
+                ui.collapsing(header, |ui| {
+                    draw_diag_grid(state, shader_state, ui, idx, diag);
+                });
             }
         });
 }
@@ -516,23 +227,86 @@ fn collect_active_materials(state: &State) -> Vec<(String, &Material)> {
     Vec::new()
 }
 
+/// Cached `rMaterial` shader diagnostics scoped by `(SelectionKey, spkg_id, effect_gen)`
+/// and keyed per `(mat_idx, shading_tier, double_sided_override)`.
+#[derive(Default)]
+pub struct ShaderDiagCache {
+    scope: Option<(super::SelectionKey, Option<u64>, Option<u64>)>,
+    entries: BTreeMap<(usize, &'static str, bool), MaterialShaderDiag>,
+}
+
+impl ShaderDiagCache {
+    /// Clears any cached material diagnostics.
+    pub fn clear(&mut self) {
+        self.scope = None;
+        self.entries.clear();
+    }
+
+    /// Number of cached material diagnostics for the active selection/records scope.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether no material diagnostics are currently cached.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
 /// Resolves and renders `.spkg` & technique diagnostics inside the `rMaterial` Inspector.
 pub fn draw_mrl_material_diag(
-    state: &State,
+    state: &mut State,
+    shader_state: &mut ShaderState,
     selected: &Selected,
     records: &Records,
     mat_idx: usize,
     ui: &mut Ui,
 ) {
+    let scope = (
+        super::SelectionKey::of(selected),
+        records.spkg_id(),
+        records.effect_id(),
+    );
+    if shader_state.mrl_diag_cache.scope.as_ref() != Some(&scope) {
+        shader_state.mrl_diag_cache.scope = Some(scope);
+        shader_state.mrl_diag_cache.entries.clear();
+    }
+    let entry_key = (
+        mat_idx,
+        shading_tier_label(state.look.shading_tier),
+        state.look.double_sided_override,
+    );
+    let diag = if let Some(cached) = shader_state.mrl_diag_cache.entries.get(&entry_key) {
+        cached.clone()
+    } else {
+        let Some(computed) = build_mrl_material_diag(state.look, selected, records, mat_idx) else {
+            return;
+        };
+        shader_state
+            .mrl_diag_cache
+            .entries
+            .insert(entry_key, computed.clone());
+        computed
+    };
+    ui.strong("Shader Diagnostics");
+    draw_diag_grid(state, shader_state, ui, mat_idx, &diag);
+}
+
+fn build_mrl_material_diag(
+    look: Look,
+    selected: &Selected,
+    records: &Records,
+    mat_idx: usize,
+) -> Option<MaterialShaderDiag> {
     let Ok(bytes) = &selected.bytes else {
-        return;
+        return None;
     };
     let Ok(ClientMaterial::V34(mats)) = ClientMaterial::read(bytes, Layout::Pc) else {
-        return;
+        return None;
     };
-    let Some(info) = mats.materials.get(mat_idx) else {
-        return;
-    };
+    let info = mats.materials.get(mat_idx)?;
     let effect = records.effect();
     let names = effect.map(EffectNames::new);
     let named = names.as_ref().and_then(|n| mats.named(mat_idx, n).ok());
@@ -559,13 +333,21 @@ pub fn draw_mrl_material_diag(
         named.as_ref(),
         technique.as_deref(),
     ) {
-        let draw_state = draw_state_for_material_info(info, 0, 0);
-        match resolve_spkg_binding(
+        let mut tex_cache = BTreeMap::new();
+        let texture_formats = collect_material_texture_formats(
+            records,
+            selected.own_archive(),
+            named_mat,
+            &mut tex_cache,
+        );
+        let mut draw_state = draw_state_for_material_info(info, 0, 0);
+        match resolve_with_lambert_fallback(
             fx,
             pkg,
-            TechniqueSelector::Name(tech),
+            tech,
             named_mat,
-            &draw_state,
+            &mut draw_state,
+            &texture_formats,
         ) {
             Ok(resolved) => {
                 render_mat.native_shader = Some(model3d::to_native_shader_binding(
@@ -582,12 +364,73 @@ pub fn draw_mrl_material_diag(
             }
         }
     }
-    let diag = diagnose_scene_material(mat_idx, &render_mat, state.look, package_error.as_deref());
-    ui.strong("Shader Diagnostics");
-    draw_diag_grid(ui, mat_idx, &diag);
+    Some(diagnose_scene_material(
+        mat_idx,
+        &render_mat,
+        look,
+        package_error.as_deref(),
+    ))
 }
 
-fn draw_diag_grid(ui: &mut Ui, id_salt: usize, diag: &MaterialShaderDiag) {
+fn find_root_spkg_entry(tree: &Tree) -> Option<usize> {
+    let is_spkg = |e: &crate::tree::Entry| e.class == "rShaderPackage";
+    let is_root_loose = |e: &crate::tree::Entry, suffix: &str| matches!(&e.held, Held::Loose(name) if name.replace('\\', "/").eq_ignore_ascii_case(suffix));
+    tree.entries
+        .iter()
+        .position(|e| {
+            is_spkg(e)
+                && (is_root_loose(e, "sa/dx9/root/sc/dx9/root.spkg")
+                    || is_root_loose(e, "sc/dx9/root.spkg")
+                    || e.path
+                        .replace('\\', "/")
+                        .eq_ignore_ascii_case("sc/dx9/root"))
+        })
+        .or_else(|| {
+            tree.entries
+                .iter()
+                .position(|e| is_spkg(e) && e.path.to_ascii_lowercase().contains("root"))
+        })
+        .or_else(|| tree.entries.iter().position(is_spkg))
+}
+
+fn spkg_vertex_count(state: &State) -> usize {
+    state
+        .records
+        .as_ref()
+        .and_then(|r| r.shader_package().ok())
+        .and_then(|p| p.package())
+        .map_or(0, |p| p.vertex.len())
+}
+
+fn jump_to_spkg_program(
+    state: &mut State,
+    shader_state: &mut ShaderState,
+    spkg_entry: usize,
+    program_index: usize,
+) {
+    let target = state.tree.entry(spkg_entry).map(|entry| {
+        let archive = entry.archive.map_or_else(
+            || crate::state::LOOSE.to_owned(),
+            |idx| state.tree.archives.get(idx).cloned().unwrap_or_default(),
+        );
+        (archive, entry.path.clone())
+    });
+    shader_state.open_program_in_spkg(target, program_index);
+    state.game.open_inspector = InspectorFocus::Activate;
+    state.reveal(spkg_entry);
+    state.select(spkg_entry);
+}
+
+fn draw_diag_grid(
+    state: &mut State,
+    shader_state: &mut ShaderState,
+    ui: &mut Ui,
+    id_salt: usize,
+    diag: &MaterialShaderDiag,
+) {
+    let spkg_entry = find_root_spkg_entry(&state.tree);
+    let vs_count = spkg_vertex_count(state);
+    let mut jump_program = None;
     egui::Grid::new(("shader_diag_grid", id_salt))
         .striped(true)
         .spacing([12.0, 4.0])
@@ -628,13 +471,36 @@ fn draw_diag_grid(ui: &mut Ui, id_salt: usize, diag: &MaterialShaderDiag) {
             ui.end_row();
 
             ui.strong(".spkg Shader");
-            let spkg_text = match (diag.shader_id, diag.vs_index, diag.ps_index) {
+            match (diag.shader_id, diag.vs_index, diag.ps_index) {
                 (Some(id), Some(vs), Some(ps)) => {
-                    format!("{} — id={id:#018x} VS #{vs} / PS #{ps}", diag.status_label)
+                    ui.horizontal_wrapped(|ui| {
+                        ui.monospace(format!("{} — id={id:#018x}", diag.status_label));
+                        if spkg_entry.is_some() {
+                            if ui
+                                .button(format!("VS #{vs}"))
+                                .on_hover_text("Open vertex program in Shader Inspector")
+                                .clicked()
+                                && let Ok(vs_idx) = usize::try_from(vs)
+                            {
+                                jump_program = Some(vs_idx);
+                            }
+                            if ui
+                                .button(format!("PS #{ps}"))
+                                .on_hover_text("Open pixel program in Shader Inspector")
+                                .clicked()
+                                && let Ok(ps_idx) = usize::try_from(ps)
+                            {
+                                jump_program = Some(vs_count.saturating_add(ps_idx));
+                            }
+                        } else {
+                            ui.monospace(format!("VS #{vs} / PS #{ps}"));
+                        }
+                    });
                 }
-                _ => format!("{} — unresolved", diag.status_label),
-            };
-            ui.monospace(spkg_text);
+                _ => {
+                    ui.monospace(format!("{} — unresolved", diag.status_label));
+                }
+            }
             ui.end_row();
 
             if let Some(reason) = &diag.fallback_reason {
@@ -643,6 +509,9 @@ fn draw_diag_grid(ui: &mut Ui, id_salt: usize, diag: &MaterialShaderDiag) {
                 ui.end_row();
             }
         });
+    if let (Some(entry), Some(program_index)) = (spkg_entry, jump_program) {
+        jump_to_spkg_program(state, shader_state, entry, program_index);
+    }
 }
 
 /// Display label for [`ShadingTier`].

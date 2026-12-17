@@ -45,6 +45,7 @@ mod picture;
 mod reads;
 mod shader_replace;
 mod shader_tiers;
+mod shader_wiring;
 mod sound;
 mod sound_multichannel;
 mod stage_drawn;

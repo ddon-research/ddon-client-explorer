@@ -35,9 +35,9 @@ description: "Task list for Spec 044: MFX DX9 Parity Closure, HLSL Replacement &
 
 ## Phase 4 (Wave 4): `shader_reverse` Phase 2 & GUI 3D Viewer / Inspector Integration (`US3`)
 
-- [ ] T011 [US3] Upgrade `crates/ddon-client/src/shader_reverse/` scoring (`req_res ∪ best_variant`, separate VS/PS `CTAB`, `encode_target_hints`, SM3 semantic/opcode flags) and verify Top-1/Top-3/MRR gain (`B2972`)
-- [ ] T012 [US3] Wire `decompile_with_effect` (enriched HLSL when `.mfx` is loaded) and `shader_reverse` candidate techniques/passes/slots into `ddon-gui` `.spkg` Inspector (`B2973`)
-- [ ] T013 [US3] Upgrade 3D Viewer `NativeSpkg` resolution & diagnostics in `crates/ddon-gui/src/handlers/shader_diag.rs` and `crates/ddon-render/` (`resolve_spkg_binding_with_textures`, real skinning weights, `fScreenHalfPixelOffset` zeroing, jump-to-program links) + adversarial review (`B2973`)
+- [x] T011 [US3] Upgrade `crates/ddon-client/src/shader_reverse/` scoring (`req_res ∪ best_variant`, separate VS/PS `CTAB`, `encode_target_hints`, SM3 semantic/opcode flags) and verify Top-1/Top-3/MRR gain (`B2972`)
+- [x] T012 [US3] Wire `decompile_with_effect` (enriched HLSL when `.mfx` is loaded) and `shader_reverse` candidate techniques/passes/slots into `ddon-gui` `.spkg` Inspector (`B2973`)
+- [x] T013 [US3] Upgrade 3D Viewer `NativeSpkg` resolution & diagnostics in `crates/ddon-gui/src/handlers/shader_diag.rs` and `crates/ddon-render/` (`resolve_spkg_binding_with_textures`, real skinning weights, `fScreenHalfPixelOffset` zeroing, jump-to-program links) + adversarial review (`B2973`)
 
 ---
 
@@ -59,7 +59,7 @@ description: "Task list for Spec 044: MFX DX9 Parity Closure, HLSL Replacement &
 - [x] B2969 [medium] SM3-EVAL-CTAB (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T007): CTAB-name-aligned `sm3::eval` mode + Wave 2 scorecard.
 - [x] B2970 [high] HLSL-REPLACE-1 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us2,tasks.md#phase-3}` Wave 3, T008–T009): `shader replace --hlsl` CLI + GUI HLSL compile/verify/patch workflow.
 - [x] B2971 [medium] SPKG-POLISH-1 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us2,tasks.md#phase-3}` Wave 3, T010): `annot.rs` trailing-`\` hardening + `mul(v, M)` idiom recovery at `100%` L1+L2.
-- [ ] B2972 [high] REVERSE-PHASE2 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us3,tasks.md#phase-4}` Wave 4, T011): `req_res ∪ best_variant` + per-stage CTAB + `encode_targets`/SM3 scoring.
-- [ ] B2973 [high] GUI-SHADER-WIRE (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us3,tasks.md#phase-4}` Wave 4, T012–T013): `decompile_with_effect` + `shader_reverse` in Inspector; `resolve_spkg_binding_with_textures` + skinning weights + `fScreenHalfPixelOffset` + program jump in 3D viewer.
+- [x] B2972 [high] REVERSE-PHASE2 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us3,tasks.md#phase-4}` Wave 4, T011): `req_res ∪ best_variant` + per-stage CTAB + `encode_targets`/SM3 scoring.
+- [x] B2973 [high] GUI-SHADER-WIRE (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us3,tasks.md#phase-4}` Wave 4, T012–T013): `decompile_with_effect` + `shader_reverse` in Inspector; `resolve_spkg_binding_with_textures` + skinning weights + `fScreenHalfPixelOffset` + program jump in 3D viewer.
 - [ ] B2974 [medium] GATES-DOCS-044 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us4,tasks.md#phase-5}` Wave 5, T014–T015): file splits, fast conformance rows, manual doc sync + `zensical --strict`.
 - [ ] B2975 [medium] RETRO-044 (`specs/044-mfx-parity-and-shader-workflows/tasks.md#phase-5` Wave 5, T015–T016): write `research/retrospective.md` and revalidate, check, and improve docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) before closing Spec `044`.

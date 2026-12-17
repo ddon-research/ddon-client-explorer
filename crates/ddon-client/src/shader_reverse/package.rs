@@ -1,14 +1,13 @@
 //! Package-side feature extraction for `SHADER` records, `Package::resources`,
-//! `playout` semantics, `CTAB` symbols, and `encode_targets` hints.
+//! `playout` semantics, per-stage `CTAB` symbols, SM3 bytecode flags, and `encode_targets` hints.
 
 use super::ResolvedResource;
 use super::ShaderDescInfo;
-use super::features::{
-    EffectIndex, PackageExtracted, ProgramExtracted, ShaderExtracted, canonical_vs_semantic,
-};
+use super::features::{EffectIndex, PackageExtracted, ProgramExtracted, ShaderExtracted, Sm3Flags};
+use super::features_stage::canonical_vs_semantic;
 use crate::shader::{Effect, HANDLE_ID_SHIFT, Object, ObjectBody};
 use crate::shader_package::program::{self, Stage};
-use crate::shader_package::sm3::{self, opcode};
+use crate::shader_package::sm3::{self, opcode, register_type};
 use crate::shader_package::{Package, Program};
 use std::collections::BTreeSet;
 
@@ -110,16 +109,37 @@ fn extract_shader(
     *resources_total += resources.len();
     *resources_resolved += resolved;
 
+    let mut vs_ctab_set = BTreeSet::new();
+    let mut ps_ctab_set = BTreeSet::new();
     let mut ctab_set = BTreeSet::new();
     let mut hints = BTreeSet::new();
+    let mut sm3 = Sm3Flags::default();
+
     if let Some(vs_i) = pvs {
-        ctab_set.extend(programs[vs_i].ctab_set.iter().cloned());
-        hints.extend(programs[vs_i].encode_target_hints.iter().cloned());
+        let p = &programs[vs_i];
+        vs_ctab_set.clone_from(&p.ctab_set);
+        ctab_set.extend(p.ctab_set.iter().cloned());
+        hints.extend(p.encode_target_hints.iter().cloned());
+        sm3.sampler_dims.merge(p.sm3.sampler_dims);
     }
     if let Some(ps_i) = pps {
         let p = &programs[vs_count + ps_i];
+        ps_ctab_set.clone_from(&p.ctab_set);
         ctab_set.extend(p.ctab_set.iter().cloned());
-        hints.extend(p.encode_target_hints.iter().cloned());
+        sm3.ps_inputs = p.sm3.ps_inputs;
+        sm3.ps_has_texkill = p.sm3.ps_has_texkill;
+        sm3.ps_color_out_count = p.sm3.ps_color_out_count;
+        sm3.ps_writes_depth = p.sm3.ps_writes_depth;
+        sm3.sampler_dims.merge(p.sm3.sampler_dims);
+        for hint in &p.encode_target_hints {
+            if hint.starts_with("0x5") && desc.depth_out {
+                continue;
+            }
+            if hint.starts_with("0xa") && desc.color_outs == 0 {
+                continue;
+            }
+            hints.insert(hint.clone());
+        }
     }
     if desc.color_outs == 3 {
         hints.insert("MRT (color_outs == 3)".to_owned());
@@ -137,8 +157,11 @@ fn extract_shader(
         playout_semantics,
         resources,
         res_set,
+        vs_ctab_set,
+        ps_ctab_set,
         ctab_set,
         encode_target_hints: hints.into_iter().collect(),
+        sm3,
     }
 }
 
@@ -195,6 +218,7 @@ fn extract_program(program_index: usize, stage: Stage, prog: &Program) -> Progra
     let mut ctab_set = BTreeSet::new();
     let mut ctab_parsed = false;
     let mut hints = BTreeSet::new();
+    let mut sm3_flags = Sm3Flags::default();
 
     if let Ok(ts) = program::read_token_stream(&prog.code)
         && let Some(ctab) = ts.constants
@@ -208,29 +232,36 @@ fn extract_program(program_index: usize, stage: Stage, prog: &Program) -> Progra
     if ctab_set.contains("fHDRCompressEncode") {
         hints.insert("0x6 (fHDRCompressEncode)".to_owned());
     }
-    if ctab_set.contains("fStencilRef") {
-        hints.insert("0xa (fStencilRef+COLOR0)".to_owned());
-    }
-    if stage == Stage::Pixel
-        && let Ok(insts) = sm3::instructions(&prog.code)
-    {
-        let has_rsq = insts.iter().any(|i| i.opcode == opcode::RSQ);
-        let has_rcp = insts.iter().any(|i| i.opcode == opcode::RCP);
-        if has_rsq && has_rcp && !ctab_set.contains("fHDRCompressEncode") {
-            hints.insert("0x5 (sqrt)".to_owned());
-        }
-        let has_variance_def = insts
-            .iter()
-            .any(|i| i.opcode == opcode::DEF && i.tokens.len() == 5);
-        let writes_c0 = insts.iter().any(|i| {
-            i.opcode == opcode::MOV
-                && i.tokens.first().is_some_and(|&tok| {
-                    let reg_type = ((tok >> 28) & 0x7) | (((tok >> 11) & 0x3) << 3);
-                    reg_type == sm3::register_type::COLOROUT && tok.trailing_zeros() >= 11
-                })
-        });
-        if has_variance_def && writes_c0 && ctab_set.iter().any(|n| n.contains("Variance")) {
-            hints.insert("0xc (Variance)".to_owned());
+
+    if let Ok(insts) = sm3::instructions(&prog.code) {
+        sm3_flags = extract_sm3_flags(stage, &insts);
+        if stage == Stage::Pixel {
+            if ctab_set.contains("fStencilRef") && sm3_flags.ps_color_out_count >= 1 {
+                hints.insert("0xa (fStencilRef+COLOR0)".to_owned());
+            }
+            let has_rsq = insts.iter().any(|i| i.opcode == opcode::RSQ);
+            let has_rcp = insts.iter().any(|i| i.opcode == opcode::RCP);
+            if has_rsq
+                && has_rcp
+                && !ctab_set.contains("fHDRCompressEncode")
+                && !sm3_flags.ps_writes_depth
+                && sm3_flags.ps_color_out_count >= 1
+            {
+                hints.insert("0x5 (sqrt)".to_owned());
+            }
+            let has_variance_def = insts
+                .iter()
+                .any(|i| i.opcode == opcode::DEF && i.tokens.len() == 5);
+            let writes_c0 = insts.iter().any(|i| {
+                i.opcode == opcode::MOV
+                    && i.tokens.first().is_some_and(|&tok| {
+                        let reg = sm3::register_of(tok);
+                        reg.kind == register_type::COLOROUT && reg.number == 0
+                    })
+            });
+            if has_variance_def && writes_c0 && ctab_set.iter().any(|n| n.contains("Variance")) {
+                hints.insert("0xc (Variance)".to_owned());
+            }
         }
     }
 
@@ -242,7 +273,68 @@ fn extract_program(program_index: usize, stage: Stage, prog: &Program) -> Progra
         ctab_symbols,
         ctab_set,
         encode_target_hints: hints.into_iter().collect(),
+        sm3: sm3_flags,
     }
+}
+
+fn extract_sm3_flags(stage: Stage, insts: &[sm3::Instruction]) -> Sm3Flags {
+    let mut flags = Sm3Flags::default();
+    let mut color_out_mask = 0u8;
+
+    for inst in insts {
+        if inst.opcode == opcode::DCL {
+            let usage = inst.tokens.first().copied().unwrap_or_default();
+            if let Some(&target_tok) = inst.tokens.get(1) {
+                let reg = sm3::register_of(target_tok);
+                match reg.kind {
+                    register_type::SAMPLER => match (usage >> 27) & 0xf {
+                        1 => flags.sampler_dims.set_1d(),
+                        2 => flags.sampler_dims.set_2d(),
+                        3 => flags.sampler_dims.set_cube(),
+                        4 => flags.sampler_dims.set_volume(),
+                        _ => {}
+                    },
+                    register_type::MISCTYPE if stage == Stage::Pixel => match reg.number {
+                        0 => flags.ps_inputs.set_vpos(),
+                        1 => flags.ps_inputs.set_vface(),
+                        _ => {}
+                    },
+                    register_type::INPUT if stage == Stage::Pixel => {
+                        let usage_id = usage & 0x1f;
+                        let usage_idx = (usage >> 16) & 0xf;
+                        if usage_id == 10 && usage_idx == 0 {
+                            flags.ps_inputs.set_color0();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        if stage != Stage::Pixel {
+            continue;
+        }
+        if inst.opcode == opcode::TEXKILL {
+            flags.ps_has_texkill = true;
+        }
+        if !matches!(inst.opcode, opcode::DEF | opcode::DEFI | opcode::DEFB)
+            && let Some(&tok) = inst.tokens.first()
+            && tok & 0x8000_0000 != 0
+        {
+            let reg = sm3::register_of(tok);
+            match reg.kind {
+                register_type::COLOROUT => {
+                    let bit = 1u8.checked_shl(reg.number).unwrap_or(0);
+                    color_out_mask |= bit;
+                }
+                register_type::DEPTHOUT => flags.ps_writes_depth = true,
+                _ => {}
+            }
+        }
+    }
+
+    flags.ps_color_out_count = u8::try_from(color_out_mask.count_ones()).unwrap_or(0);
+    flags
 }
 
 fn extract_playout_semantics(

@@ -18,16 +18,30 @@ use ddon_client::shader_package::{hlsl, program};
 use ddon_export::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use std::fmt::Write as _;
 use std::io::Read;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
 /// The bytes one hex page shows.
 pub const PAGE: usize = 4096;
 
-#[derive(Default)]
+static NEXT_RECORDS_GENERATION: AtomicU64 = AtomicU64::new(1);
+
 struct ReadingCache {
-    effect: OnceLock<Option<ddon_client::shader::Effect>>,
+    generation: u64,
+    effect: OnceLock<Option<Arc<ddon_client::shader::Effect>>>,
     objects: OnceLock<Option<ddon_client::om_param::Table>>,
     shader_package: OnceLock<Result<ShaderPackage, String>>,
+}
+
+impl Default for ReadingCache {
+    fn default() -> Self {
+        Self {
+            generation: NEXT_RECORDS_GENERATION.fetch_add(1, Ordering::Relaxed),
+            effect: OnceLock::new(),
+            objects: OnceLock::new(),
+            shader_package: OnceLock::new(),
+        }
+    }
 }
 
 /// What a reader of the client's records needs: its index, its files and the cipher.
@@ -122,22 +136,51 @@ impl Records {
         self.resolver_for(None)
     }
 
+    /// Monotonic generation identifier for this [`Records`] instance and its cache.
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.cache.generation
+    }
+
+    /// Generation token for the cached effect file when available.
+    #[must_use]
+    pub fn effect_id(&self) -> Option<u64> {
+        self.effect().map(|_| self.cache.generation)
+    }
+
+    /// Generation token for the cached PC root shader package when available.
+    #[must_use]
+    pub fn spkg_id(&self) -> Option<u64> {
+        self.shader_package().ok().map(|_| self.cache.generation)
+    }
+
     /// The client's cached effect file, read once on demand.
     pub fn effect(&self) -> Option<&ddon_client::shader::Effect> {
         self.cache
             .effect
-            .get_or_init(|| {
-                let bytes = self.file(ddon_client::deps::EFFECT_FILE).or_else(|| {
-                    self.source
-                        .read(&SourceName::Loose(
-                            ddon_client::deps::EFFECT_FILE.to_owned(),
-                        ))
-                        .ok()
-                })?;
-                let shader = ddon_client::shader::Shader::read(&bytes, Layout::Pc).ok()?;
-                shader.effect().cloned()
-            })
+            .get_or_init(|| self.load_effect_arc())
+            .as_deref()
+    }
+
+    /// Shared handle to the client's cached effect file, read once on demand.
+    pub fn effect_arc(&self) -> Option<Arc<ddon_client::shader::Effect>> {
+        self.cache
+            .effect
+            .get_or_init(|| self.load_effect_arc())
             .as_ref()
+            .map(Arc::clone)
+    }
+
+    fn load_effect_arc(&self) -> Option<Arc<ddon_client::shader::Effect>> {
+        let bytes = self.file(ddon_client::deps::EFFECT_FILE).or_else(|| {
+            self.source
+                .read(&SourceName::Loose(
+                    ddon_client::deps::EFFECT_FILE.to_owned(),
+                ))
+                .ok()
+        })?;
+        let shader = ddon_client::shader::Shader::read(&bytes, Layout::Pc).ok()?;
+        shader.effect().cloned().map(Arc::new)
     }
 
     /// The client's cached object parameter table (`rOmParamTable`), read once on demand.

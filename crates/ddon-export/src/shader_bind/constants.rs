@@ -181,6 +181,16 @@ fn apply_float_constant(
     } else {
         apply_unpacked_cbuffer(constant, cbufs, material, floats);
     }
+    let leaf = constant.name.rsplit('.').next().unwrap_or(&constant.name);
+    if leaf == "fScreenHalfPixelOffset" {
+        for offset in 0..constant.count {
+            if let Ok(reg) =
+                u16::try_from(usize::from(constant.index).saturating_add(usize::from(offset)))
+            {
+                floats.insert(reg, [0.0; 4]);
+            }
+        }
+    }
 }
 
 fn apply_packed_cbuffer(
@@ -199,8 +209,15 @@ fn apply_packed_cbuffer(
             let var_reg = var.offset / 4;
             if var_reg >= packed_reg
                 && var_reg < packed_reg.saturating_add(constant.count)
-                && let Some(values) = resolve_var_floats(cb, var, material)
+                && let Some(mut values) = resolve_var_floats(cb, var, material)
             {
+                if var
+                    .name
+                    .as_ref()
+                    .is_some_and(|n| text_of(n) == "fScreenHalfPixelOffset")
+                {
+                    values.fill(0.0);
+                }
                 let target_reg = constant.index.saturating_add(var_reg - packed_reg);
                 let comp_start = usize::from(var.offset % 4);
                 let entry = floats.entry(target_reg).or_insert([0.0; 4]);
@@ -284,6 +301,7 @@ fn record_matrix_slot(name: &str, index: u16, count: u16, slots: &mut SpkgMatrix
         "fView" | "g_mView" => slots.view = Some(index),
         "fProj" | "fProjection" | "g_mProj" => slots.proj = Some(index),
         "fWorldInverseTranspose" | "fWorldIT" => slots.world_inverse_transpose = Some(index),
+        "fScreenHalfPixelOffset" => slots.half_pixel_offset = Some(index),
         _ => {}
     }
 }

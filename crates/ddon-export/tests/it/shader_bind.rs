@@ -621,3 +621,79 @@ fn detects_mrt_deferred_technique_and_unsupported_version_fallback_reasons() {
     .expect_err("unknown technique refused");
     assert!(matches!(err, ResolveSpkgError::UnknownTechnique(_)));
 }
+
+#[test]
+fn zeros_screen_half_pixel_offset_in_vs_ctab() {
+    let mut effect = build_test_effect("TMaterialStd");
+    let screen_cb = Object {
+        name: Some(Text::from("CBScreen")),
+        sname: None,
+        kind: CBUFFER,
+        attr: 0,
+        sindex: 0,
+        index: u16::try_from(effect.objects.len()).expect("small"),
+        hash: 2,
+        body: ObjectBody::ConstantBuffer(ConstantBuffer {
+            id: 3,
+            variables: vec![make_variable("fScreenHalfPixelOffset", 0, 2, false)],
+            initial_values: vec![
+                (0.5_f32 / 1280.0).to_bits(),
+                (0.5_f32 / 720.0).to_bits(),
+                0,
+                0,
+            ],
+        }),
+    };
+    effect.objects.push(Some(screen_cb));
+
+    let ctab = ctab_comment(
+        0xfffe_0300,
+        "vs_3_0",
+        &[
+            CtabEntry {
+                name: "fWorldViewProj",
+                register_set: 2,
+                index: 0,
+                count: 4,
+                default: None,
+            },
+            CtabEntry {
+                name: "fScreenHalfPixelOffset",
+                register_set: 2,
+                index: 12,
+                count: 1,
+                default: Some([0.000390625, 0.000694444, 0.0, 0.0]),
+            },
+        ],
+    );
+    let vs = assemble(
+        0xfffe_0300,
+        Some(ctab),
+        &[
+            dcl(0, 0, INPUT, 0),
+            dcl(0, 0, OUTPUT, 0),
+            op(20, 0, &[dst(OUTPUT, 0, 0xf), src(INPUT, 0), src(CONST, 0)]),
+        ],
+    );
+    let draw = forward_draw_state();
+    let id = compute_id(&effect, &draw);
+    let package = package_with_shader(id, vs, sample_ps_code(false));
+
+    let resolved = resolve_spkg_binding(
+        &effect,
+        &package,
+        TechniqueSelector::Name("TMaterialStd"),
+        &named_material("TMaterialStd"),
+        &draw,
+    )
+    .expect("resolves");
+
+    assert_eq!(resolved.matrix_slots.half_pixel_offset, Some(12));
+    let c12 = resolved
+        .float_constants
+        .iter()
+        .find(|(reg, _)| *reg == 12)
+        .map(|(_, val)| *val)
+        .expect("c12");
+    assert_eq!(c12, [0.0, 0.0, 0.0, 0.0]);
+}

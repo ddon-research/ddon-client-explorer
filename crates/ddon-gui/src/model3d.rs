@@ -330,6 +330,7 @@ pub fn to_native_shader_binding(
             proj: resolved.matrix_slots.proj,
             world_inverse_transpose: resolved.matrix_slots.world_inverse_transpose,
             world_rows: resolved.matrix_slots.world_rows,
+            half_pixel_offset: resolved.matrix_slots.half_pixel_offset,
         },
         sampler_slots,
         vertex_streams,

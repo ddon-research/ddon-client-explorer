@@ -19,9 +19,12 @@ mod material_states;
 pub mod motion3d;
 pub(crate) mod motion3d_ui;
 pub mod shader;
+mod shader_attach;
 pub mod shader_diag;
+mod shader_mfx;
 pub mod shader_replace;
 mod shader_replace_fxc;
+pub mod shader_reverse;
 pub mod table;
 pub(crate) mod table_enrich;
 mod table_extract;
@@ -448,13 +451,16 @@ pub fn inspector_tab(
 ) {
     if state.game.stage_shown().is_some() {
         handlers.shader.replace.clear_for_selection();
-        shader_diag::draw_scene_inspector(state, ui);
+        shader_diag::draw_scene_inspector(state, &mut handlers.shader, ui);
         return;
     }
     handlers
         .shader
         .replace
         .sync_selection(state.selected.as_ref());
+    handlers
+        .shader
+        .sync_pending_program(state.selected.as_ref());
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;
@@ -462,7 +468,7 @@ pub fn inspector_tab(
     let class = selected.entry.class;
     match class {
         "rShaderPackage" | "rShader2" => shader::tab(state, &mut handlers.shader, request, ui),
-        "rMaterial" => material::tab(state, &mut handlers.material, ui),
+        "rMaterial" => material::tab(state, &mut handlers.material, &mut handlers.shader, ui),
         "rEffectList" | "rEffectProvider" | "rEffectAnim" | "rEffect2D" | "rEffectStrip" => {
             effects::tab(state, &mut handlers.effects, ui);
         }
@@ -472,7 +478,7 @@ pub fn inspector_tab(
         "rAIFSM" | "rScenario" | "rPawnQuestTalk" => {
             convo_graph_ui::tab(state, &mut handlers.convo_graph, ui);
         }
-        "rModel" => shader_diag::draw_scene_inspector(state, ui),
+        "rModel" => shader_diag::draw_scene_inspector(state, &mut handlers.shader, ui),
         _ => {
             ui.label(format!(
                 "No specialized inspector for {class}: it inspects {}",

@@ -37,6 +37,7 @@ fn sample_binding(forward_compatible: bool) -> NativeShaderBinding {
             proj: Some(18),
             world_inverse_transpose: Some(22),
             world_rows: 3,
+            half_pixel_offset: None,
         },
         sampler_slots: BTreeMap::from([(0, 0)]),
         vertex_streams: vec![NativeVertexAttr {
@@ -193,6 +194,29 @@ fn float_int_bool_uniform_packing_injects_matrices_and_respects_world_rows() {
         ]),
         0
     );
+}
+
+#[test]
+fn pack_float_constants_zeros_half_pixel_offset_register() {
+    let mut binding = sample_binding(true);
+    binding.float_constants.push((9, [0.5, -0.5, 0.25, 1.0]));
+    binding.matrix_slots.half_pixel_offset = Some(9);
+
+    let camera = Camera {
+        eye: Vec3::new(0.0, 2.0, 5.0),
+        target: Vec3::ZERO,
+        up: Vec3::Y,
+        fov_y: std::f32::consts::FRAC_PI_4,
+        aspect: 1.0,
+        near: 0.1,
+        far: 100.0,
+        projection: Projection::Perspective,
+    };
+    let matrices = NativeFrameMatrices::from_camera(&camera, Mat4::IDENTITY);
+    let c_bytes = binding.pack_float_constants(&matrices);
+
+    assert_eq!(read_f32_reg(&c_bytes, 8), [0.25, 0.5, 0.75, 1.0]);
+    assert_eq!(read_f32_reg(&c_bytes, 9), [0.0, 0.0, 0.0, 0.0]);
 }
 
 #[test]

@@ -1,144 +1,23 @@
-//! IDF-weighted Jaccard + `playout`/`desc` scoring, slot inference, program aggregation,
-//! and Top-1/Top-3/MRR validation.
+//! Candidate ranking (`req_res ∪ best_variant`, per-stage VS/PS `CTAB`, `playout`/`desc`/SM3),
+//! program aggregation, and Top-1/Top-3/MRR validation.
 
-use super::features::{EffectIndex, PackageExtracted, PassFeatures, ShaderExtracted};
+use super::features::{EffectIndex, PackageExtracted, ProgramExtracted};
+use super::match_score::{
+    IdfTables, count_f64, desc_compatibility, is_sorted_subset, materialize_inferred_slots,
+    playout_compatibility, select_best_variants, weighted_jaccard, weighted_jaccard_parts,
+};
 use super::{CandidateMatch, ProgramReverseEntry, ReverseValidation, ShaderReverseEntry};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-struct IndexedPass {
-    res: Vec<u32>,
-    ctab: Vec<u32>,
-}
-
-struct IndexedShader {
-    res: Vec<u32>,
-    non_injected_res: Vec<u32>,
-    ctab: Vec<u32>,
-}
-
-fn count_f64(count: usize) -> f64 {
-    f64::from(u32::try_from(count).unwrap_or(u32::MAX))
-}
-
-struct IdfTables {
-    res_weights: Vec<f64>,
-    ctab_weights: Vec<f64>,
-    passes: Vec<IndexedPass>,
-    shaders: Vec<IndexedShader>,
-}
-
-impl IdfTables {
-    fn build(eff: &EffectIndex, pkg: &PackageExtracted) -> Self {
-        let mut res_id: HashMap<usize, u32> = HashMap::new();
-        let mut res_list: Vec<usize> = Vec::new();
-        let mut ctab_id: HashMap<String, u32> = HashMap::new();
-
-        let intern_res = |r: usize, map: &mut HashMap<usize, u32>, list: &mut Vec<usize>| -> u32 {
-            if let Some(&id) = map.get(&r) {
-                return id;
-            }
-            let id = u32::try_from(list.len()).unwrap_or(u32::MAX);
-            map.insert(r, id);
-            list.push(r);
-            id
-        };
-        let intern_ctab = |s: &str, map: &mut HashMap<String, u32>| -> u32 {
-            if let Some(&id) = map.get(s) {
-                return id;
-            }
-            let id = u32::try_from(map.len()).unwrap_or(u32::MAX);
-            map.insert(s.to_owned(), id);
-            id
-        };
-
-        let mut passes = Vec::with_capacity(eff.passes.len());
-        for p in &eff.passes {
-            let mut res: Vec<u32> = p
-                .max_res
-                .iter()
-                .map(|&r| intern_res(r, &mut res_id, &mut res_list))
-                .collect();
-            res.sort_unstable();
-            let mut ctab: Vec<u32> = p
-                .max_ctab
-                .iter()
-                .map(|s| intern_ctab(s, &mut ctab_id))
-                .collect();
-            ctab.sort_unstable();
-            passes.push(IndexedPass { res, ctab });
-        }
-
-        let mut shaders = Vec::with_capacity(pkg.shaders.len());
-        for s in &pkg.shaders {
-            let mut res: Vec<u32> = s
-                .res_set
-                .iter()
-                .map(|&r| intern_res(r, &mut res_id, &mut res_list))
-                .collect();
-            res.sort_unstable();
-            let mut non_injected_res: Vec<u32> = s
-                .res_set
-                .iter()
-                .filter(|r| !eff.injected_cbuffers.contains(r))
-                .map(|&r| intern_res(r, &mut res_id, &mut res_list))
-                .collect();
-            non_injected_res.sort_unstable();
-            let mut ctab: Vec<u32> = s
-                .ctab_set
-                .iter()
-                .map(|sym| intern_ctab(sym, &mut ctab_id))
-                .collect();
-            ctab.sort_unstable();
-            shaders.push(IndexedShader {
-                res,
-                non_injected_res,
-                ctab,
-            });
-        }
-
-        let (res_weights, ctab_weights) = compute_idf_weights(
-            &passes,
-            res_list.len(),
-            ctab_id.len(),
-            eff.passes.len().max(1),
-        );
-
-        Self {
-            res_weights,
-            ctab_weights,
-            passes,
-            shaders,
-        }
-    }
-}
-
-fn compute_idf_weights(
-    passes: &[IndexedPass],
-    res_len: usize,
-    ctab_len: usize,
-    total_passes: usize,
-) -> (Vec<f64>, Vec<f64>) {
-    let mut res_df = vec![0usize; res_len];
-    let mut ctab_df = vec![0usize; ctab_len];
-    for p in passes {
-        for &r in &p.res {
-            if let Some(slot) = res_df.get_mut(usize::try_from(r).unwrap_or(usize::MAX)) {
-                *slot += 1;
-            }
-        }
-        for &c in &p.ctab {
-            if let Some(slot) = ctab_df.get_mut(usize::try_from(c).unwrap_or(usize::MAX)) {
-                *slot += 1;
-            }
-        }
-    }
-    let n_passes = count_f64(total_passes);
-    let to_weights = |df: Vec<usize>| -> Vec<f64> {
-        df.into_iter()
-            .map(|d| ((n_passes + 1.0) / (count_f64(d) + 1.0)).ln() + 1.0)
-            .collect()
-    };
-    (to_weights(res_df), to_weights(ctab_df))
+struct RankedRow {
+    pass_idx: usize,
+    score: f64,
+    strict_compatible: bool,
+    res_overlap: usize,
+    ctab_overlap: usize,
+    playout_score: f64,
+    desc_score: f64,
+    chosen_slots: Vec<(usize, usize, bool)>,
 }
 
 pub(super) fn score_shaders(
@@ -168,9 +47,65 @@ pub(super) fn score_shaders(
         .collect()
 }
 
+fn score_candidate_row(
+    pi: usize,
+    pass: &super::features::PassFeatures,
+    idx_pass: &super::match_score::IndexedPass,
+    sh: &super::features::ShaderExtracted,
+    idx_sh: &super::match_score::IndexedShader,
+    idf: &IdfTables,
+) -> RankedRow {
+    let eff_match = select_best_variants(idx_sh, pass, idx_pass, idf);
+    let (eff_res_jacc, res_overlap) =
+        weighted_jaccard(&idx_sh.res, &eff_match.res, &idf.res_weights);
+    let (max_res_jacc, _) = weighted_jaccard(&idx_sh.res, &idx_pass.max_res, &idf.res_weights);
+    let res_jacc = 0.20 * eff_res_jacc + 0.80 * max_res_jacc;
+    let res_contained = is_sorted_subset(&idx_sh.non_injected_res, &idx_pass.max_res);
+
+    let (vs_inter, vs_union, vs_overlap) =
+        weighted_jaccard_parts(&idx_sh.vs_ctab, &eff_match.vs_ctab, &idf.vs_ctab_weights);
+    let (ps_inter, ps_union, ps_overlap) =
+        weighted_jaccard_parts(&idx_sh.ps_ctab, &eff_match.ps_ctab, &idf.ps_ctab_weights);
+    let ctab_overlap = vs_overlap + ps_overlap;
+    let ctab_union = vs_union + ps_union;
+    let eff_ctab_jacc = if ctab_union > 0.0 {
+        (vs_inter + ps_inter) / ctab_union
+    } else {
+        0.0
+    };
+    let (mvs_i, mvs_u, _) =
+        weighted_jaccard_parts(&idx_sh.vs_ctab, &idx_pass.max_vs_ctab, &idf.vs_ctab_weights);
+    let (mps_i, mps_u, _) =
+        weighted_jaccard_parts(&idx_sh.ps_ctab, &idx_pass.max_ps_ctab, &idf.ps_ctab_weights);
+    let max_ctab_jacc = if mvs_u + mps_u > 0.0 {
+        (mvs_i + mps_i) / (mvs_u + mps_u)
+    } else {
+        0.0
+    };
+    let ctab_jacc = 0.20 * eff_ctab_jacc + 0.80 * max_ctab_jacc;
+
+    let playout_score = playout_compatibility(sh, pass);
+    let desc_score = desc_compatibility(sh, pass, eff_match.tex_dims, eff_match.can_discard);
+    let stage_ok = sh.pvs.is_some() == pass.stages.has_vs && sh.pps.is_some() == pass.stages.has_ps;
+
+    // Weighted blend: per-variant resources + stage-split CTAB + playout + desc/SM3.
+    let score = 0.42 * res_jacc + 0.33 * ctab_jacc + 0.10 * playout_score + 0.15 * desc_score;
+    let strict_compatible = res_contained && stage_ok;
+    RankedRow {
+        pass_idx: pi,
+        score,
+        strict_compatible,
+        res_overlap,
+        ctab_overlap,
+        playout_score,
+        desc_score,
+        chosen_slots: eff_match.chosen_slots,
+    }
+}
+
 fn rank_shader_candidates(
-    sh: &ShaderExtracted,
-    idx_sh: &IndexedShader,
+    sh: &super::features::ShaderExtracted,
+    idx_sh: &super::match_score::IndexedShader,
     eff: &EffectIndex,
     idf: &IdfTables,
     top_k: usize,
@@ -182,29 +117,8 @@ fn rank_shader_candidates(
     let mut soft = Vec::new();
 
     for (pi, (pass, idx_pass)) in eff.passes.iter().zip(&idf.passes).enumerate() {
-        let (res_jacc, res_overlap, _) =
-            weighted_jaccard(&idx_sh.res, &idx_pass.res, &idf.res_weights);
-        let res_contained = is_sorted_subset(&idx_sh.non_injected_res, &idx_pass.res);
-        let (ctab_jacc, ctab_overlap, _) =
-            weighted_jaccard(&idx_sh.ctab, &idx_pass.ctab, &idf.ctab_weights);
-        let playout_score = playout_compatibility(sh, pass);
-        let desc_score = desc_compatibility(sh, pass);
-        let stage_ok =
-            sh.pvs.is_some() == pass.stages.has_vs && sh.pps.is_some() == pass.stages.has_ps;
-
-        // Weighted blend emphasizing resources + CTAB + stage/playout/desc compatibility.
-        let score = 0.45 * res_jacc + 0.35 * ctab_jacc + 0.10 * playout_score + 0.10 * desc_score;
-        let strict_compatible = res_contained && stage_ok;
-        let row = (
-            pi,
-            score,
-            strict_compatible,
-            res_overlap,
-            ctab_overlap,
-            playout_score,
-            desc_score,
-        );
-        if strict_compatible {
+        let row = score_candidate_row(pi, pass, idx_pass, sh, idx_sh, idf);
+        if row.strict_compatible {
             strict.push(row);
         } else {
             soft.push(row);
@@ -213,210 +127,49 @@ fn rank_shader_candidates(
 
     let mut chosen = if strict.is_empty() { soft } else { strict };
     chosen.sort_by(|a, b| {
-        b.1.total_cmp(&a.1)
-            .then_with(|| eff.passes[a.0].technique.cmp(&eff.passes[b.0].technique))
-            .then_with(|| eff.passes[a.0].pass.cmp(&eff.passes[b.0].pass))
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| {
+                eff.passes[a.pass_idx]
+                    .technique
+                    .cmp(&eff.passes[b.pass_idx].technique)
+            })
+            .then_with(|| {
+                eff.passes[a.pass_idx]
+                    .pass
+                    .cmp(&eff.passes[b.pass_idx].pass)
+            })
     });
     chosen.truncate(top_k);
 
     chosen
         .into_iter()
-        .map(
-            |(
-                pi,
-                score,
-                strict_compatible,
-                res_overlap,
-                ctab_overlap,
-                playout_score,
-                desc_score,
-            )| {
-                let pass = &eff.passes[pi];
-                let inferred_slots = infer_pass_slots(sh, pass);
-                CandidateMatch {
-                    technique: pass.technique.clone(),
-                    pass: pass.pass,
-                    score,
-                    strict_compatible,
-                    resource_overlap: res_overlap,
-                    ctab_overlap,
-                    playout_score,
-                    desc_score,
-                    inferred_slots,
-                }
-            },
-        )
+        .map(|row| {
+            let pass = &eff.passes[row.pass_idx];
+            let inferred_slots = materialize_inferred_slots(pass, &row.chosen_slots);
+            CandidateMatch {
+                technique: pass.technique.clone(),
+                pass: pass.pass,
+                score: row.score,
+                strict_compatible: row.strict_compatible,
+                resource_overlap: row.res_overlap,
+                ctab_overlap: row.ctab_overlap,
+                playout_score: row.playout_score,
+                desc_score: row.desc_score,
+                inferred_slots,
+            }
+        })
         .collect()
 }
 
-fn weighted_jaccard(lhs: &[u32], rhs: &[u32], weights: &[f64]) -> (f64, usize, bool) {
-    if lhs.is_empty() && rhs.is_empty() {
-        return (0.0, 0, true);
-    }
-    let mut idx_l = 0usize;
-    let mut idx_r = 0usize;
-    let mut inter_w = 0.0f64;
-    let mut union_w = 0.0f64;
-    let mut inter_count = 0usize;
-    let mut lhs_missing = false;
-
-    let weight_of = |id: u32| -> f64 {
-        usize::try_from(id)
-            .ok()
-            .and_then(|idx| weights.get(idx).copied())
-            .unwrap_or(1.0)
-    };
-
-    while idx_l < lhs.len() && idx_r < rhs.len() {
-        match lhs[idx_l].cmp(&rhs[idx_r]) {
-            std::cmp::Ordering::Equal => {
-                let weight = weight_of(lhs[idx_l]);
-                inter_w += weight;
-                union_w += weight;
-                inter_count += 1;
-                idx_l += 1;
-                idx_r += 1;
-            }
-            std::cmp::Ordering::Less => {
-                union_w += weight_of(lhs[idx_l]);
-                lhs_missing = true;
-                idx_l += 1;
-            }
-            std::cmp::Ordering::Greater => {
-                union_w += weight_of(rhs[idx_r]);
-                idx_r += 1;
-            }
-        }
-    }
-    while idx_l < lhs.len() {
-        union_w += weight_of(lhs[idx_l]);
-        lhs_missing = true;
-        idx_l += 1;
-    }
-    while idx_r < rhs.len() {
-        union_w += weight_of(rhs[idx_r]);
-        idx_r += 1;
-    }
-    let jacc = if union_w > 0.0 {
-        inter_w / union_w
-    } else {
-        0.0
-    };
-    (jacc, inter_count, !lhs_missing)
+struct ProgramCtabIndex {
+    ctab_id: HashMap<String, u32>,
+    pass_vs_ctabs: Vec<Vec<u32>>,
+    pass_ps_ctabs: Vec<Vec<u32>>,
+    weights: Vec<f64>,
 }
 
-fn is_sorted_subset(needle: &[u32], haystack: &[u32]) -> bool {
-    let mut i = 0usize;
-    let mut j = 0usize;
-    while i < needle.len() && j < haystack.len() {
-        match needle[i].cmp(&haystack[j]) {
-            std::cmp::Ordering::Less => return false,
-            std::cmp::Ordering::Equal => {
-                i += 1;
-                j += 1;
-            }
-            std::cmp::Ordering::Greater => {
-                j += 1;
-            }
-        }
-    }
-    i == needle.len()
-}
-
-fn playout_compatibility(sh: &ShaderExtracted, pass: &PassFeatures) -> f64 {
-    if pass.vs_semantics.is_empty() && sh.playout_semantics.is_empty() {
-        return 1.0;
-    }
-    if pass.vs_semantics.is_empty() || sh.playout_semantics.is_empty() {
-        return 0.5;
-    }
-    let covered = pass
-        .vs_semantics
-        .iter()
-        .filter(|sem| sh.playout_semantics.contains(*sem))
-        .count();
-    count_f64(covered) / count_f64(pass.vs_semantics.len())
-}
-
-fn desc_compatibility(sh: &ShaderExtracted, pass: &PassFeatures) -> f64 {
-    let mut pts = 0.0f64;
-    let mut total = 0.0f64;
-
-    total += 1.0;
-    if (sh.pvs.is_some() == pass.stages.has_vs) && (sh.pps.is_some() == pass.stages.has_ps) {
-        pts += 1.0;
-    }
-
-    total += 1.0;
-    if sh.desc.depth_out == pass.ps_depth_out {
-        pts += 1.0;
-    }
-
-    if sh.desc.discard {
-        total += 1.0;
-        if pass.ps_can_discard {
-            pts += 1.0;
-        }
-    }
-
-    if let Some(expected_colors) = pass.ps_color_outs {
-        total += 1.0;
-        if sh.desc.color_outs >= expected_colors {
-            if (sh.desc.color_outs > 1) == (expected_colors > 1) {
-                pts += 1.0;
-            } else if sh.desc.color_outs > 1 && expected_colors == 1 {
-                pts += 0.3;
-            }
-        }
-    }
-
-    if total > 0.0 { pts / total } else { 1.0 }
-}
-
-fn infer_pass_slots(sh: &ShaderExtracted, pass: &PassFeatures) -> BTreeMap<String, String> {
-    let mut inferred = BTreeMap::new();
-    for hint in &pass.slot_hints {
-        let Some(default_var) = hint.variants.first() else {
-            continue;
-        };
-        let mut best_idx = 0usize;
-        let mut best_score = 0usize;
-        let mut tie = false;
-
-        for (vi, var) in hint.variants.iter().enumerate() {
-            let res_hits = var
-                .resources
-                .iter()
-                .filter(|r| !pass.req_res.contains(*r) && sh.res_set.contains(*r))
-                .count();
-            let ctab_hits = var
-                .ctab
-                .iter()
-                .filter(|c| !pass.req_ctab.contains(*c) && sh.ctab_set.contains(*c))
-                .count();
-            let score = res_hits * 2 + ctab_hits;
-            if score > best_score {
-                best_score = score;
-                best_idx = vi;
-                tie = false;
-            } else if score == best_score && score > 0 {
-                tie = true;
-            }
-        }
-
-        if best_score > 0 && !tie && hint.variants[best_idx].name != default_var.name {
-            inferred.insert(hint.slot_name.clone(), hint.variants[best_idx].name.clone());
-        }
-    }
-    inferred
-}
-
-pub(super) fn score_programs(
-    eff: &EffectIndex,
-    pkg: &PackageExtracted,
-    shaders: &[ShaderReverseEntry],
-    top_k: usize,
-) -> Vec<ProgramReverseEntry> {
+fn build_program_ctab_index(eff: &EffectIndex) -> ProgramCtabIndex {
     let mut ctab_id: HashMap<String, u32> = HashMap::new();
     let intern = |s: &str, map: &mut HashMap<String, u32>| -> u32 {
         if let Some(&id) = map.get(s) {
@@ -426,16 +179,30 @@ pub(super) fn score_programs(
         map.insert(s.to_owned(), id);
         id
     };
-    let mut pass_ctabs: Vec<Vec<u32>> = Vec::with_capacity(eff.passes.len());
+    let mut pass_vs_ctabs: Vec<Vec<u32>> = Vec::with_capacity(eff.passes.len());
+    let mut pass_ps_ctabs: Vec<Vec<u32>> = Vec::with_capacity(eff.passes.len());
     for p in &eff.passes {
-        let mut v: Vec<u32> = p.max_ctab.iter().map(|s| intern(s, &mut ctab_id)).collect();
-        v.sort_unstable();
-        pass_ctabs.push(v);
+        let mut vs: Vec<u32> = p
+            .max_vs_ctab
+            .iter()
+            .map(|s| intern(s, &mut ctab_id))
+            .collect();
+        vs.sort_unstable();
+        pass_vs_ctabs.push(vs);
+        let mut ps: Vec<u32> = p
+            .max_ps_ctab
+            .iter()
+            .map(|s| intern(s, &mut ctab_id))
+            .collect();
+        ps.sort_unstable();
+        pass_ps_ctabs.push(ps);
     }
     let mut df = vec![0usize; ctab_id.len()];
-    for v in &pass_ctabs {
-        for &id in v {
-            if let Some(slot) = df.get_mut(usize::try_from(id).unwrap_or(usize::MAX)) {
+    for p in &eff.passes {
+        for s in &p.max_ctab {
+            if let Some(&id) = ctab_id.get(s)
+                && let Some(slot) = df.get_mut(usize::try_from(id).unwrap_or(usize::MAX))
+            {
                 *slot += 1;
             }
         }
@@ -445,6 +212,21 @@ pub(super) fn score_programs(
         .into_iter()
         .map(|d| ((n_passes + 1.0) / (count_f64(d) + 1.0)).ln() + 1.0)
         .collect();
+    ProgramCtabIndex {
+        ctab_id,
+        pass_vs_ctabs,
+        pass_ps_ctabs,
+        weights,
+    }
+}
+
+pub(super) fn score_programs(
+    eff: &EffectIndex,
+    pkg: &PackageExtracted,
+    shaders: &[ShaderReverseEntry],
+    top_k: usize,
+) -> Vec<ProgramReverseEntry> {
+    let idx = build_program_ctab_index(eff);
 
     pkg.programs
         .iter()
@@ -471,8 +253,19 @@ pub(super) fn score_programs(
             }
             let mut candidates: Vec<CandidateMatch> = aggregated.into_values().collect();
             if candidates.is_empty() && !prog.ctab_set.is_empty() && top_k > 0 {
-                candidates =
-                    fallback_program_candidates(prog, eff, &ctab_id, &pass_ctabs, &weights, top_k);
+                let stage_ctabs = if prog.stage == "vs" {
+                    &idx.pass_vs_ctabs
+                } else {
+                    &idx.pass_ps_ctabs
+                };
+                candidates = fallback_program_candidates(
+                    prog,
+                    eff,
+                    &idx.ctab_id,
+                    stage_ctabs,
+                    &idx.weights,
+                    top_k,
+                );
             } else {
                 candidates.sort_by(|lhs, rhs| {
                     rhs.score
@@ -497,7 +290,7 @@ pub(super) fn score_programs(
 }
 
 fn fallback_program_candidates(
-    prog: &super::features::ProgramExtracted,
+    prog: &ProgramExtracted,
     eff: &EffectIndex,
     ctab_id: &HashMap<String, u32>,
     pass_ctabs: &[Vec<u32>],
@@ -518,7 +311,7 @@ fn fallback_program_candidates(
             (prog.stage == "vs" && p.stages.has_vs) || (prog.stage == "ps" && p.stages.has_ps)
         })
         .map(|(idx, _)| {
-            let (jacc, overlap, _) = weighted_jaccard(&prog_vec, &pass_ctabs[idx], weights);
+            let (jacc, overlap) = weighted_jaccard(&prog_vec, &pass_ctabs[idx], weights);
             (idx, jacc, overlap)
         })
         .filter(|(_, jacc, _)| *jacc > 0.0)
