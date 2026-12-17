@@ -635,3 +635,119 @@ fn proven_vs_hlsl_key_distinguishes_encode_targets() {
     assert!(!text_06.contains("__svpos_zw"), "{text_06}");
     assert!(text_0a.contains("float2 __svpos_zw : COLOR0;"), "{text_0a}");
 }
+
+fn vs_with_ctab_c(reg_index: u16, name: &str) -> Vec<u8> {
+    let mut table = vec![0u8; 28 + 20];
+    table[0..4].copy_from_slice(&28u32.to_le_bytes());
+    table[8..12].copy_from_slice(&0xfffe_0300u32.to_le_bytes());
+    table[12..16].copy_from_slice(&1u32.to_le_bytes());
+    table[16..20].copy_from_slice(&28u32.to_le_bytes());
+
+    let creator_off = u32::try_from(table.len()).expect("off");
+    table.extend_from_slice(b"mock\0");
+    table[4..8].copy_from_slice(&creator_off.to_le_bytes());
+
+    let target_off = u32::try_from(table.len()).expect("off");
+    table.extend_from_slice(b"vs_3_0\0");
+    table[24..28].copy_from_slice(&target_off.to_le_bytes());
+
+    let name_off = u32::try_from(table.len()).expect("off");
+    table.extend_from_slice(name.as_bytes());
+    table.push(0);
+    while !table.len().is_multiple_of(4) {
+        table.push(0);
+    }
+    let type_off = u32::try_from(table.len()).expect("off");
+    table.extend_from_slice(&1u16.to_le_bytes());
+    table.extend_from_slice(&3u16.to_le_bytes());
+    table.extend_from_slice(&1u16.to_le_bytes());
+    table.extend_from_slice(&4u16.to_le_bytes());
+    table.extend_from_slice(&1u16.to_le_bytes());
+    table.extend_from_slice(&0u16.to_le_bytes());
+
+    table[28..32].copy_from_slice(&name_off.to_le_bytes());
+    table[32..34].copy_from_slice(&2u16.to_le_bytes());
+    table[34..36].copy_from_slice(&reg_index.to_le_bytes());
+    table[36..38].copy_from_slice(&1u16.to_le_bytes());
+    table[40..44].copy_from_slice(&type_off.to_le_bytes());
+
+    let body_dwords = 1 + table.len() / 4;
+    let mut words = Vec::with_capacity(1 + body_dwords + 5);
+    words.push(0xfffe_0300);
+    words.push(0xfffe | (u32::try_from(body_dwords).expect("dwords") << 16));
+    words.push(u32::from_le_bytes(*b"CTAB"));
+    for chunk in table.as_chunks::<4>().0 {
+        words.push(u32::from_le_bytes(*chunk));
+    }
+    // mov o0, c[reg_index]
+    words.extend_from_slice(&[
+        0x0200_0001,
+        0xe00f_0000,
+        0xa0e4_0000 | u32::from(reg_index),
+        0x0000_ffff,
+    ]);
+    words.into_iter().flat_map(u32::to_le_bytes).collect()
+}
+
+#[rstest]
+#[case::strict_default(false, "diverged")]
+#[case::ctab_align(true, "equivalent")]
+fn proven_ctab_align_flag_controls_semantic_binding_mode(
+    #[case] ctab_align: bool,
+    #[case] expected_status: &str,
+) {
+    let folder = TempDir::new().expect("tempdir");
+    let (mfx, spkg, _) = synthetic_effect_and_package(folder.path());
+
+    // Replace vertex program 0 in pkg.spkg with a shader reading c1 ("g_Color"), while the mock
+    // fxc returns the equivalent shader reading c0 ("g_Color").
+    let mut pkg =
+        ShaderPackage::read(&std::fs::read(&spkg).expect("read"), Layout::Pc).expect("pkg");
+    assert!(matches!(pkg.data, PackageData::V36(_)));
+    if let PackageData::V36(ref mut inner) = pkg.data {
+        inner.vertex[0].code = vs_with_ctab_c(1, "g_Color");
+    }
+    std::fs::write(&spkg, pkg.write(Layout::Pc).expect("write")).expect("save");
+
+    let compiled_vs = folder.path().join("compiled_c0.vso");
+    std::fs::write(&compiled_vs, vs_with_ctab_c(0, "g_Color")).expect("write compiled");
+    let fxc_path = write_mock_fxc(folder.path(), "mock_fxc", Some(&compiled_vs));
+
+    let out = folder.path().join("out");
+    let mut argv = vec![
+        "shader",
+        "programs",
+        mfx.to_str().expect("utf8"),
+        "--package",
+        spkg.to_str().expect("utf8"),
+        "--out",
+        out.to_str().expect("utf8"),
+        "--fxc",
+        fxc_path.to_str().expect("utf8"),
+        "--proven",
+        "--tier",
+        "tier1",
+    ];
+    if ctab_align {
+        argv.push("--ctab-align");
+    }
+    let (result, stdout) = run_args(&argv);
+    assert!(result.is_ok(), "{result:?}\n{stdout}");
+
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(out.join("proven.json")).expect("proven.json"))
+            .expect("json");
+    let vs_target = report["targets"]
+        .as_array()
+        .expect("targets")
+        .iter()
+        .find(|t| t["stage"] == "vs")
+        .expect("vs target");
+    assert_eq!(vs_target["semantic"]["status"], expected_status);
+    if ctab_align {
+        assert_eq!(report["binding_mode"], "ctab_name");
+        assert!(stdout.contains("binding-mode\tctab_name"), "{stdout}");
+    } else {
+        assert!(report["binding_mode"].is_null());
+    }
+}

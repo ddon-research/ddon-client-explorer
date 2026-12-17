@@ -5,6 +5,8 @@ mod shader_bridge;
 mod shader_bridge_encode;
 mod shader_bridge_parity;
 mod shader_bridge_regressions;
+mod shader_bridge_wave2;
+mod shader_bridge_wave2_pack;
 mod shader_d3d9_lowering;
 mod shader_hlsl;
 mod shader_hlsl_annot;

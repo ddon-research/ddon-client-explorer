@@ -372,7 +372,7 @@ fn clip_intrinsic_14_keeps_ps_input_member_live_and_vface_lowers_to_float_lt_zer
         }),
     );
 
-    assert!(src.text.contains("I.uv = __in_I.__tc0;"), "{}", src.text);
+    assert!(src.text.contains("I.uv = __in_I.__tc0.xy;"), "{}", src.text);
     assert!(!src.text.contains("I.unused = __in_I."), "{}", src.text);
     assert!(
         src.text.contains("float __vface_isfrontface : VFACE"),

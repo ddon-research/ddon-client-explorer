@@ -63,6 +63,7 @@ enum DecodeKind {
     U16Bias,
     S8Bias,
     U8nlCurve,
+    ShortNToInt,
 }
 
 impl DecodeKind {
@@ -83,6 +84,7 @@ impl DecodeKind {
             Self::U16Bias => format!("({expr} + 32768.0)"),
             Self::S8Bias => format!("({expr} - 128.0)"),
             Self::U8nlCurve => format!("({expr} / (1.001 - {expr}))"),
+            Self::ShortNToInt => format!("floor({expr} * 32768.0)"),
         }
     }
 }
@@ -162,11 +164,19 @@ impl PackedVertexInputs {
 
                 let slices =
                     if let Some(&(slot, lane_start, lane_count)) = offset_map.get(&elem.offset) {
+                        let alias_decode = if kind == HwKind::Short
+                            && decode == DecodeKind::Identity
+                            && slots.get(slot).is_some_and(|s| s.kind == HwKind::ShortN)
+                        {
+                            DecodeKind::ShortNToInt
+                        } else {
+                            decode
+                        };
                         vec![ElementSlice {
                             slot,
                             lane_start,
                             lane_count: lane_count.min(total_values),
-                            decode,
+                            decode: alias_decode,
                         }]
                     } else {
                         let allocated = allocate_slices(
@@ -428,16 +438,24 @@ fn allocate_slices(
     let bytes_per_val = byte_size.checked_div(total_values).unwrap_or(4);
 
     while remaining > 0 {
-        let can_merge = if let Some(last) = slots.last() {
+        let merge_short_joint = slots.last().is_some_and(|last| {
             last.stream == stream
-                && kind.can_copack()
-                && last.kind == kind
+                && last.kind == HwKind::ShortN
+                && kind == HwKind::Short
+                && decode == DecodeKind::Identity
                 && last.end_offset == cur_offset
                 && last.used_lanes < 4
-                && (kind == HwKind::Float32 || last.used_lanes + remaining <= 4)
-        } else {
-            false
-        };
+                && last.used_lanes + remaining <= 4
+        });
+        let can_merge = merge_short_joint
+            || slots.last().is_some_and(|last| {
+                last.stream == stream
+                    && kind.can_copack()
+                    && last.kind == kind
+                    && last.end_offset == cur_offset
+                    && last.used_lanes < 4
+                    && (kind == HwKind::Float32 || last.used_lanes + remaining <= 4)
+            });
 
         let slot_idx_prev = slots.len().saturating_sub(1);
         if can_merge && let Some(last) = slots.last_mut() {
@@ -449,7 +467,11 @@ fn allocate_slices(
                 slot: slot_idx_prev,
                 lane_start,
                 lane_count: take,
-                decode,
+                decode: if merge_short_joint {
+                    DecodeKind::ShortNToInt
+                } else {
+                    decode
+                },
             });
             remaining -= take;
             cur_offset += take * bytes_per_val;
@@ -529,9 +551,10 @@ fn unbound_input_default(sname: &str, cols: u8) -> Option<&'static str> {
         "BINORMAL" => Some("float3(0.0, 0.0, 1.0)"),
         "OCCLUSION" | "VERTEXALPHA" => Some("1.0"),
         "VERTEXCOLOR" => Some(match cols {
-            4 => "float4(1.0, 1.0, 1.0, 1.0)",
-            _ => "float3(1.0, 1.0, 1.0)",
+            4 => "float4(0.0, 0.0, 0.0, 1.0)",
+            _ => "float3(0.0, 0.0, 0.0)",
         }),
+        "INSTANCE_COLOR" => Some("float4(1.0, 1.0, 1.0, 1.0)"),
         _ => None,
     }
 }

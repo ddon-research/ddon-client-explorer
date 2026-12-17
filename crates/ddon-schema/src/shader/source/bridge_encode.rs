@@ -205,6 +205,43 @@ pub(super) fn emit_encode_helper(
     Some(name)
 }
 
+pub(super) fn color_rt_index(var: &Variable) -> Option<u8> {
+    let sname = var.sname.as_ref()?;
+    let upper = text_of(sname).to_ascii_uppercase();
+    if matches!(upper.as_str(), "COLOR" | "SV_TARGET") {
+        return Some(var.sindex);
+    }
+    let suffix = upper
+        .strip_prefix("COLOR")
+        .or_else(|| upper.strip_prefix("SV_TARGET"))?;
+    suffix.parse::<u8>().ok()
+}
+
+pub(super) fn find_out_color_params(body: &crate::shader::FunctionBody) -> Vec<(u8, String)> {
+    let mut out = Vec::new();
+    for arg in body.locals.iter().take(usize::from(body.arguments)) {
+        let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
+        if is_out
+            && let Some(rt) = color_rt_index(arg)
+            && let Some(name) = arg.name.as_ref().map(text_of)
+        {
+            out.push((rt, name));
+        }
+    }
+    out
+}
+
+pub(super) fn find_color_members(members: &[Variable]) -> Vec<(u8, String)> {
+    members
+        .iter()
+        .filter_map(|m| {
+            let rt = color_rt_index(m)?;
+            let name = m.name.as_ref().map(text_of)?;
+            Some((rt, name))
+        })
+        .collect()
+}
+
 fn emit_color_encode(
     out: &mut String,
     effect: &Effect,

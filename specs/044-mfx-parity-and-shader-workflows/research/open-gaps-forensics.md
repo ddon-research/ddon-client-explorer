@@ -38,6 +38,39 @@ Summary of Wave 1 closures (`B2964`–`B2966`):
 
 ---
 
+## 1b. Wave 2 Scorecard (`T005`–`T007`, Verified After `WAVE2-REV-1` Fixes)
+
+Re-measured with `ddon-client-explorer shader programs DDOShaderPackage.mfx --package root.spkg --fxc "10.0.26100.0\x64\fxc.exe" --proven` (`DDON_CLIENT_DIR=D:\DDON_02030004\nativePC`, `0` HLSL refusals, `0` invalid program refs) after applying all 4 `WAVE2-REV-1` fixes (poisoning unmatched `CTAB` + tail slots in `BindingRemap`, `Construct.cols` guard for matrix constructors, `is_array` tracking on `ExprNode::Other`/`Member`/`Index`, and rejecting `Break`/`Continue` in `parse_counted_for`):
+
+### Strict (`BindingMode::ExactRegister`, Wave 1 -> Wave 2)
+
+| Proven Slice | Stage | Targets (W1 -> W2) | L4 Ident (W1 -> W2) | L2 Eq (W1 -> W2) | L1 `abi-diff` (W1 -> W2) | L3 `body-differs` (W1 -> W2) | L2 Diverged (W1 -> W2) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `--tier small` | VS | 54 -> 53 | 24 -> **39** (+15) | 27 -> **52** (+25) | 23 -> **1** (-22) | 7 -> 10 (+3, +3 `def-layout`) | 27 -> **1** (-26) |
+| `--tier small` | PS | 249 -> 249 | 138 -> **171** (+33) | 234 -> **243** (+9) | 41 -> **2** (-39) | 70 -> 76 (+6) | 15 -> **6** (-9) |
+| `--tier tier1` | VS | 20 -> 20 | 17 -> **19** (+2) | 17 -> **19** (+2) | 3 -> **0** (-3) | 0 -> 1 (+1) | 3 -> **1** (-2) |
+| `--tier tier1` | PS | 3 -> 3 | 3 -> **3** (0) | 3 -> **3** (0) | 0 -> **0** (0) | 0 -> **0** (0) | 0 -> **0** (0) |
+| `--tier small --client` (`reach`) | VS | 206 -> 162 | 26 -> **110** (+84) | 29 -> **157** (+128) | 105 -> **4** (-101) | 75 -> **45** (-30, +3 `def-layout`) | 177 -> **5** (-172) |
+| `--tier small --client` (`reach`) | PS | 284 -> 284 | 146 -> **180** (+34) | 252 -> **263** (+11) | 48 -> **6** (-42) | 90 -> 98 (+8) | 32 -> **21** (-11) |
+
+### `--ctab-align` (`BindingMode::ByCtabName`, Wave 2 Strict -> Wave 2 `--ctab-align`)
+
+| Proven Slice | Stage | Targets | L4 Ident | L2 Eq (Strict -> CTAB) | L1 `abi-diff` | L3 `body-differs` | L2 Diverged (Strict -> CTAB) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `--tier small` | VS | 53 | 39 | 52 -> **52** (0) | 1 | 10 (+3 `def-layout`) | 1 -> **1** (0) |
+| `--tier small` | PS | 249 | 171 | 243 -> **247** (+4) | 2 | 76 | 6 -> **2** (-4) |
+| `--tier tier1` | VS | 20 | 19 | 19 -> **20** (+1, **100%**) | 0 | 1 | 1 -> **0** (-1) |
+| `--tier tier1` | PS | 3 | 3 | 3 -> **3** (0, **100%**) | 0 | 0 | 0 -> **0** (0) |
+| `--tier small --client` (`reach`) | VS | 162 | 110 | 157 -> **161** (+4, **99.4%**) | 4 | 45 (+3 `def-layout`) | 5 -> **1** (-4) |
+| `--tier small --client` (`reach`) | PS | 284 | 180 | 263 -> **278** (+15, **97.9%**) | 6 | 98 | 21 -> **6** (-15) |
+
+Summary of Wave 2 closures (`B2967`–`B2969`):
+- **`T005` (`B2967`)**: Added `texcoord[N]` live-prefix compaction, pack-before-prune interpolator retention, `enc=0xa` dead PS return + `CBROPTest__packed0.z` bias, and `WAVE2-REV-1` liveness soundness fixes (`Construct.cols` matrix guard, `is_array` preservation across `Other`/`Member`/`Index`, `Break`/`Continue` fallback in `parse_counted_for`).
+- **`T006` (`B2968`)**: Fixed `playout` VS input defaults (`ISI.instance_color = float4(1,1,1,1)`, `VERTEXCOLOR = float3(0,0,0)`), `pl=36/69` `POSITION0.w` packed joint unpack, and multi-stream `v#` handling (`small --client` VS `abi-diff` `105 -> 4`, L2 Eq `29 -> 157`).
+- **`T007` (`B2969`)**: Added `BindingMode::ByCtabName` (`--ctab-align`) with `CTAB`-name + `vs_3_0` `dcl` alignment and fail-closed poisoning of unmatched/tail `CTAB` (`c#`/`i#`/`b#`/`s#`) and `v#` slots (`tier1` `23/23` `100%` L2 Eq; `small --client` VS `161/162`, PS `278/284`).
+
+---
+
 ## 2. Exhaustive VS Gap Taxonomy (`100%` Accounted For)
 
 ### Class A — `CTAB` Constant Ordering & Scalar Half-Pixel Tail (`100%` of VS `body-differs`: `15/15` `tier1`, `7/7` `small`)

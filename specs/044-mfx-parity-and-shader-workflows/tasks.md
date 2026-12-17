@@ -19,9 +19,9 @@ description: "Task list for Spec 044: MFX DX9 Parity Closure, HLSL Replacement &
 
 ## Phase 2 (Wave 2): Array Compaction, `playout` Instancing/Joints & CTAB-Aligned `sm3::eval` (`US1`)
 
-- [ ] T005 [US1] Implement `texcoord[N]` live-prefix compaction (`TRadialBlurFilter:0/1`), pack-before-prune interpolator retention (`TGUI:0`, `TImagePlaneFilter:0`, `1477_vs`/`1721_ps`), and `enc=0xa` dead PS return + `CBROPTest__packed0.z` bias (`B2967`)
-- [ ] T006 [US1] Fix `playout` VS input defaults (`ISI.instance_color = float4(1,1,1,1)`, `VERTEXCOLOR = float3(0,0,0)`), `pl=36/69` `POSITION0.w` packed joint (`floor(v0.w * 32768.0)`), and semantic-order multi-stream `v#` handling (`B2968`)
-- [ ] T007 [US1] Add optional `CTAB`-name-aligned binding mode (`BindingMode::ByCtabName`) to `crates/ddon-schema/src/shader_package/sm3/eval.rs` and `shader programs --proven`, run adversarial review, and record Wave 2 scorecard (`B2969`)
+- [x] T005 [US1] Implement `texcoord[N]` live-prefix compaction (`TRadialBlurFilter:0/1`), pack-before-prune interpolator retention (`TGUI:0`, `TImagePlaneFilter:0`, `1477_vs`/`1721_ps`), and `enc=0xa` dead PS return + `CBROPTest__packed0.z` bias (`B2967`)
+- [x] T006 [US1] Fix `playout` VS input defaults (`ISI.instance_color = float4(1,1,1,1)`, `VERTEXCOLOR = float3(0,0,0)`), `pl=36/69` `POSITION0.w` packed joint (`floor(v0.w * 32768.0)`), and semantic-order multi-stream `v#` handling (`B2968`)
+- [x] T007 [US1] Add optional `CTAB`-name-aligned binding mode (`BindingMode::ByCtabName`) to `crates/ddon-schema/src/shader_package/sm3/eval.rs` and `shader programs --proven`, run adversarial review, and record Wave 2 scorecard (`B2969`)
 
 ---
 
@@ -54,9 +54,9 @@ description: "Task list for Spec 044: MFX DX9 Parity Closure, HLSL Replacement &
 - [x] B2964 [medium] MFX-IDA-ENC (`specs/044-mfx-parity-and-shader-workflows/tasks.md#phase-1` Wave 1, T001): read-only `sub_12E4D50` audit for remaining 7 `FOutputEncode*` indices.
 - [x] B2965 [high] MFX-CTAB-ORD (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-1}` Wave 1, T002): object-ID global order, inline `__invsize`, preamble + scalar `fScreenHalfPixelOffset`.
 - [x] B2966 [high] MFX-PS-QUICK (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-1}` Wave 1, T003–T004): `INTRINSIC_CLIP = 14`, `float : VFACE`, `Texture::values`, `COLOR0` struct-first, `DEPTH24` `0x0a`, `float4` `TEXCOORD#`, remaining `encode_targets`.
-- [ ] B2967 [high] MFX-PACK-LIVENESS (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T005): `texcoord[N]` compaction, pack-before-prune, `enc=0xa` depth bias.
-- [ ] B2968 [high] MFX-PLAYOUT-INST (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T006): `ISI.instance_color`/`VERTEXCOLOR` defaults, `pl=36/69` `POSITION0.w` joint unpack, multi-stream `v#`.
-- [ ] B2969 [medium] SM3-EVAL-CTAB (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T007): CTAB-name-aligned `sm3::eval` mode + Wave 2 scorecard.
+- [x] B2967 [high] MFX-PACK-LIVENESS (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T005): `texcoord[N]` compaction, pack-before-prune, `enc=0xa` depth bias.
+- [x] B2968 [high] MFX-PLAYOUT-INST (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T006): `ISI.instance_color`/`VERTEXCOLOR` defaults, `pl=36/69` `POSITION0.w` joint unpack, multi-stream `v#`.
+- [x] B2969 [medium] SM3-EVAL-CTAB (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T007): CTAB-name-aligned `sm3::eval` mode + Wave 2 scorecard.
 - [ ] B2970 [high] HLSL-REPLACE-1 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us2,tasks.md#phase-3}` Wave 3, T008–T009): `shader replace --hlsl` CLI + GUI HLSL compile/verify/patch workflow.
 - [ ] B2971 [medium] SPKG-POLISH-1 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us2,tasks.md#phase-3}` Wave 3, T010): `annot.rs` trailing-`\` hardening + `mul(v, M)` idiom recovery at `100%` L1+L2.
 - [ ] B2972 [high] REVERSE-PHASE2 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us3,tasks.md#phase-4}` Wave 4, T011): `req_res ∪ best_variant` + per-stage CTAB + `encode_targets`/SM3 scoring.

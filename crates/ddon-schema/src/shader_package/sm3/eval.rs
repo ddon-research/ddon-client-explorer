@@ -2,7 +2,10 @@
 //! equivalence oracle.
 
 mod compare;
+mod ctab;
 mod ops;
+
+pub use ctab::BindingMode;
 
 use super::super::program::ProgramError;
 use super::{Instruction, Param, instructions, opcode, register_of, register_type};
@@ -91,6 +94,7 @@ struct QuadState {
     p0: [[bool; 4]; 4],
     discarded: [bool; 4],
     samplers: BTreeMap<u32, u32>,
+    sampler_ids: BTreeMap<u32, u32>,
 }
 
 impl QuadState {
@@ -117,6 +121,7 @@ impl QuadState {
             p0: [[false; 4]; 4],
             discarded: [false; 4],
             samplers: BTreeMap::new(),
+            sampler_ids: BTreeMap::new(),
         }
     }
 }
@@ -209,15 +214,33 @@ struct LoopFrame {
     if_depth: usize,
 }
 
-/// Evaluates `original` and `compiled` SM3 streams over 16 diverse 2×2 quads and checks output
-/// equivalence.
+/// Evaluates `original` and `compiled` SM3 streams over 16 diverse 2×2 quads using exact
+/// register matching and checks output equivalence.
 pub fn verify_equivalence(original: &[u8], compiled: &[u8]) -> Result<SemanticResult, EvalError> {
+    verify_equivalence_with_mode(original, compiled, BindingMode::ExactRegister)
+}
+
+/// Evaluates `original` and `compiled` SM3 streams over 16 diverse 2×2 quads under `mode` and
+/// checks output equivalence.
+pub fn verify_equivalence_with_mode(
+    original: &[u8],
+    compiled: &[u8],
+    mode: BindingMode,
+) -> Result<SemanticResult, EvalError> {
     let orig_insts = instructions(original)?;
     let comp_insts = instructions(compiled)?;
     let orig_meta = ProgramMeta::build(&orig_insts)?;
     let comp_meta = ProgramMeta::build(&comp_insts)?;
 
-    let active_bools = collect_active_bools(&orig_insts, &comp_insts);
+    let mut active_bools = collect_active_bools(&orig_insts, &comp_insts);
+    let remap = match mode {
+        BindingMode::ExactRegister => None,
+        BindingMode::ByCtabName => {
+            let built = ctab::BindingRemap::build(original, compiled, &orig_insts, &comp_insts)?;
+            built.extend_active_bools(&mut active_bools);
+            Some(built)
+        }
+    };
     let mut max_abs = 0.0f32;
     let mut max_rel = 0.0f32;
     let mut max_ulp = 0u32;
@@ -225,8 +248,12 @@ pub fn verify_equivalence(original: &[u8], compiled: &[u8]) -> Result<SemanticRe
 
     for case_idx in 0..cases {
         let base_state = seed_quad_case(case_idx, &active_bools);
-        let orig_out = execute_stream(&orig_insts, &orig_meta, base_state.clone())?;
-        let comp_out = execute_stream(&comp_insts, &comp_meta, base_state)?;
+        let comp_state = match &remap {
+            Some(r) => r.apply(&base_state, case_idx),
+            None => base_state.clone(),
+        };
+        let orig_out = execute_stream(&orig_insts, &orig_meta, base_state)?;
+        let comp_out = execute_stream(&comp_insts, &comp_meta, comp_state)?;
         if let Some(div) = compare::compare_quad_outputs(
             case_idx,
             &orig_out,

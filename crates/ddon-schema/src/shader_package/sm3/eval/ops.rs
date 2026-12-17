@@ -552,8 +552,13 @@ fn eval_texture(
     let coord_param = *srcs.first().ok_or_else(|| missing_src(inst.at))?;
     let samp_param = *srcs.get(1).ok_or_else(|| missing_src(inst.at))?;
     let coord = read_f32(state, lane, coord_param);
-    let samp_num = samp_param.register.number;
-    let dim = state.samplers.get(&samp_num).copied().unwrap_or(2);
+    let samp_reg = samp_param.register.number;
+    let dim = state.samplers.get(&samp_reg).copied().unwrap_or(2);
+    let samp_id = state
+        .sampler_ids
+        .get(&samp_reg)
+        .copied()
+        .unwrap_or(samp_reg);
     let (eff_coord, lod) = match (inst.opcode, inst.control) {
         (opcode::TEXLD, 1) => {
             let w = if coord[3].abs() < 1e-30 {
@@ -580,7 +585,7 @@ fn eval_texture(
         }
         _ => (coord, 0.0),
     };
-    let sampled = mock_sample(samp_num, dim, eff_coord, lod);
+    let sampled = mock_sample(samp_id, dim, eff_coord, lod);
     let swz = samp_param.swizzle();
     let modifier = samp_param.source_modifier();
     Ok([0, 1, 2, 3].map(|slot| apply_f32_modifier(sampled[swz[slot]], modifier)))

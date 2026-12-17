@@ -3,7 +3,8 @@
 //! `playout` vertex packing (`bridge_input`), and VS→PS interpolator packing (`bridge_pack`).
 
 use super::bridge_encode::{
-    emit_encode_helper, encode_mode, ensure_half_pixel_global, has_depth24,
+    color_rt_index, emit_encode_helper, encode_mode, ensure_half_pixel_global, find_color_members,
+    find_out_color_params, has_depth24, resolve_cbuffer_scalar,
 };
 use super::bridge_input::PackedVertexInputs;
 use super::bridge_liveness::{PixelInputUsage, analyze_pixel_inputs};
@@ -58,6 +59,7 @@ pub(super) fn emit_bridge_entry(
                 body,
                 bodies,
                 structs,
+                globals,
                 states,
                 bridge,
                 (&half_pixel.0, &half_pixel.1),
@@ -83,6 +85,7 @@ pub(super) fn emit_bridge_vertex_wrapper(
     body: &FunctionBody,
     bodies: &BTreeMap<usize, Result<FunctionBody, Error>>,
     structs: &BTreeMap<usize, Vec<Variable>>,
+    globals: &mut Vec<Global>,
     states: &States,
     bridge: &BridgeRequest<'_>,
     half_pixel: (&str, &str),
@@ -96,22 +99,31 @@ pub(super) fn emit_bridge_vertex_wrapper(
             collect_unpacked_vs_inputs(effect, body, structs, &mut in_pool)
         };
 
-    let ps_usage = bridge
-        .paired_entry
-        .map(|ps_idx| analyze_pixel_inputs(effect, ps_idx, bodies, structs, states));
-    let needs_color0 = has_depth24(bridge.head.encode_targets)
-        || ps_usage.as_ref().is_some_and(|u| u.reads_svpos_zw);
+    let ps_usage = bridge.paired_entry.map(|ps_idx| {
+        analyze_pixel_inputs(
+            effect,
+            ps_idx,
+            bodies,
+            structs,
+            states,
+            bridge.head.encode_targets,
+        )
+    });
+    let depth24 = has_depth24(bridge.head.encode_targets);
+    let needs_color0 = depth24 || ps_usage.as_ref().is_some_and(|u| u.reads_svpos_zw);
 
     let Some(ret_slot) = struct_slot(&body.ret) else {
         emit_nonstruct_vs_wrapper(
             out,
             effect,
             body,
+            globals,
             &fn_name,
             &params,
             &preamble,
             &call_args,
             needs_color0,
+            depth24,
             half_pixel,
         );
         return Ok(());
@@ -122,6 +134,7 @@ pub(super) fn emit_bridge_vertex_wrapper(
     emit_struct_vs_wrapper(
         out,
         effect,
+        globals,
         &fn_name,
         &params,
         &preamble,
@@ -133,6 +146,7 @@ pub(super) fn emit_bridge_vertex_wrapper(
         ps_usage.as_ref(),
         bridge.paired_entry,
         needs_color0,
+        depth24,
         half_pixel,
     )
 }
@@ -145,11 +159,13 @@ fn emit_nonstruct_vs_wrapper(
     out: &mut String,
     effect: &Effect,
     body: &FunctionBody,
+    globals: &mut Vec<Global>,
     fn_name: &str,
     params: &[String],
     preamble: &str,
     call_args: &[String],
     needs_color0: bool,
+    depth24: bool,
     half_pixel: (&str, &str),
 ) {
     let (hp_x, hp_y) = half_pixel;
@@ -176,6 +192,10 @@ fn emit_nonstruct_vs_wrapper(
         out.push_str("    __BRIDGE_VS_OUT __out = (__BRIDGE_VS_OUT)0;\n");
         let _ = writeln!(out, "    __out.__pos = {widened};");
         out.push_str("    __out.__svpos_zw = __out.__pos.zw;\n");
+        if depth24 {
+            let depth_bias = resolve_cbuffer_scalar(effect, "fDepthBias", globals);
+            let _ = writeln!(out, "    __out.__pos.z += {depth_bias};");
+        }
         emit_half_pixel_adjust(out, "__out.__pos", hp_x, hp_y);
         out.push_str("    return __out;\n}\n");
     } else {
@@ -208,6 +228,7 @@ fn emit_half_pixel_adjust(out: &mut String, pos: &str, hp_x: &str, hp_y: &str) {
 fn emit_struct_vs_wrapper(
     out: &mut String,
     effect: &Effect,
+    globals: &mut Vec<Global>,
     fn_name: &str,
     params: &[String],
     preamble: &str,
@@ -219,6 +240,7 @@ fn emit_struct_vs_wrapper(
     ps_usage: Option<&PixelInputUsage>,
     paired_entry: Option<usize>,
     needs_color0: bool,
+    depth24: bool,
     half_pixel: (&str, &str),
 ) -> Result<(), Error> {
     let (hp_x, hp_y) = half_pixel;
@@ -257,6 +279,10 @@ fn emit_struct_vs_wrapper(
         if needs_color0 {
             out.push_str("    __out.__svpos_zw = __out.__pos.zw;\n");
         }
+        if depth24 {
+            let depth_bias = resolve_cbuffer_scalar(effect, "fDepthBias", globals);
+            let _ = writeln!(out, "    __out.__pos.z += {depth_bias};");
+        }
         emit_half_pixel_adjust(out, "__out.__pos", hp_x, hp_y);
     }
     plan.emit_vs_writes(out, "__o.", "__out.");
@@ -282,7 +308,14 @@ pub(super) fn emit_bridge_pixel_wrapper(
     bridge: &BridgeRequest<'_>,
 ) -> Result<(), Error> {
     let fn_name = effect.name_of(entry);
-    let ps_usage = analyze_pixel_inputs(effect, entry, bodies, structs, states);
+    let ps_usage = analyze_pixel_inputs(
+        effect,
+        entry,
+        bodies,
+        structs,
+        states,
+        bridge.head.encode_targets,
+    );
     let needs_color0 = has_depth24(bridge.head.encode_targets) || ps_usage.reads_svpos_zw;
 
     let first_struct_idx = body
@@ -304,20 +337,13 @@ pub(super) fn emit_bridge_pixel_wrapper(
         &mut struct_defs,
         &mut params,
     )?;
-    let svpos_zw_expr = if let Some(s_idx) = first_struct_idx {
-        let arg_name = body.locals[s_idx]
-            .name
-            .as_ref()
-            .map_or_else(|| format!("__a{s_idx}"), text_of);
-        format!("__in_{arg_name}.__svpos_zw")
-    } else if bare_plan_opt.is_some() {
-        "__bares.__svpos_zw".to_owned()
-    } else {
-        if needs_color0 {
-            params.push("float2 __svpos_zw : COLOR0".to_owned());
-        }
-        "__svpos_zw".to_owned()
-    };
+    let svpos_zw_expr = resolve_svpos_zw_expr(
+        body,
+        first_struct_idx,
+        bare_plan_opt.is_some(),
+        needs_color0,
+        &mut params,
+    );
 
     let mut ps_params = PsParamAccum::default();
     for (idx, arg) in body
@@ -373,6 +399,29 @@ struct PsParamAccum {
     vpos: Vec<String>,
     vface: Vec<String>,
     out: Vec<String>,
+}
+
+fn resolve_svpos_zw_expr(
+    body: &FunctionBody,
+    first_struct_idx: Option<usize>,
+    has_bare_plan: bool,
+    needs_color0: bool,
+    params: &mut Vec<String>,
+) -> String {
+    if let Some(s_idx) = first_struct_idx {
+        let arg_name = body.locals[s_idx]
+            .name
+            .as_ref()
+            .map_or_else(|| format!("__a{s_idx}"), text_of);
+        format!("__in_{arg_name}.__svpos_zw")
+    } else if has_bare_plan {
+        "__bares.__svpos_zw".to_owned()
+    } else {
+        if needs_color0 {
+            params.push("float2 __svpos_zw : COLOR0".to_owned());
+        }
+        "__svpos_zw".to_owned()
+    }
 }
 
 #[expect(
@@ -447,7 +496,10 @@ fn collect_ps_arg(
         let ty = effect.variable_type(arg);
         let elements = usize::try_from(arg.type_info >> 20).unwrap_or(1).max(1);
         if elements > 1 {
-            let _ = writeln!(preamble, "    {ty} {arg_name}[{elements}];");
+            let _ = writeln!(
+                preamble,
+                "    {ty} {arg_name}[{elements}] = ({ty}[{elements}])0;"
+            );
         } else {
             let _ = writeln!(preamble, "    {ty} {arg_name} = ({ty})0;");
         }
@@ -727,41 +779,4 @@ pub(super) fn is_vface_param(arg: &Variable) -> bool {
         }
     }
     arg.ctype == 2 && (arg.type_info & 0xf) == 3 && arg.sname.is_none()
-}
-
-fn color_rt_index(var: &Variable) -> Option<u8> {
-    let sname = var.sname.as_ref()?;
-    let upper = text_of(sname).to_ascii_uppercase();
-    if matches!(upper.as_str(), "COLOR" | "SV_TARGET") {
-        return Some(var.sindex);
-    }
-    let suffix = upper
-        .strip_prefix("COLOR")
-        .or_else(|| upper.strip_prefix("SV_TARGET"))?;
-    suffix.parse::<u8>().ok()
-}
-
-fn find_out_color_params(body: &FunctionBody) -> Vec<(u8, String)> {
-    let mut out = Vec::new();
-    for arg in body.locals.iter().take(usize::from(body.arguments)) {
-        let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
-        if is_out
-            && let Some(rt) = color_rt_index(arg)
-            && let Some(name) = arg.name.as_ref().map(text_of)
-        {
-            out.push((rt, name));
-        }
-    }
-    out
-}
-
-fn find_color_members(members: &[Variable]) -> Vec<(u8, String)> {
-    members
-        .iter()
-        .filter_map(|m| {
-            let rt = color_rt_index(m)?;
-            let name = m.name.as_ref().map(text_of)?;
-            Some((rt, name))
-        })
-        .collect()
 }

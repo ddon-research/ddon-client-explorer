@@ -50,6 +50,8 @@ pub(super) struct ProvenTargetEntry {
 #[derive(Debug, Serialize)]
 pub(super) struct ProvenReport {
     pub(super) tier: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) binding_mode: Option<&'static str>,
     pub(super) total_requests: usize,
     pub(super) enumerated_requests: usize,
     pub(super) enumerated_hits: usize,
@@ -283,6 +285,9 @@ pub(super) fn write_summary(
     writeln!(out, "unique-hlsl\t{}", report.unique_hlsl_generated)?;
     writeln!(out, "hlsl-refused\t{}", report.hlsl_refused)?;
     writeln!(out, "invalid-program-refs\t{}", report.invalid_program_refs)?;
+    if let Some(mode) = report.binding_mode {
+        writeln!(out, "binding-mode\t{mode}")?;
+    }
     writeln!(out, "targets\t{}", report.targets.len())?;
 
     if let Disassembler::Unavailable(why) = fxc {

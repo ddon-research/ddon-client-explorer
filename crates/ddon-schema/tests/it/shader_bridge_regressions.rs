@@ -274,12 +274,12 @@ fn struct_vs_paired_with_bare_ps_matches_and_prunes_omitted_params() {
         )
         .expect("vs_both");
     assert!(
-        vs_both.text.contains("float4 __tc_arr0[8] : TEXCOORD;"),
+        vs_both.text.contains("float4 __tc_arr0[1] : TEXCOORD;"),
         "{}",
         vs_both.text
     );
     assert!(
-        vs_both.text.contains("float4 __tc8 : TEXCOORD8;"),
+        vs_both.text.contains("float4 __tc1 : TEXCOORD1;"),
         "{}",
         vs_both.text
     );
@@ -296,12 +296,17 @@ fn struct_vs_paired_with_bare_ps_matches_and_prunes_omitted_params() {
         )
         .expect("ps_both");
     assert!(
-        ps_both.text.contains("float4 __tc_arr0[8] : TEXCOORD;"),
+        ps_both.text.contains("float4 __tc_arr0[1] : TEXCOORD;"),
         "{}",
         ps_both.text
     );
     assert!(
-        ps_both.text.contains("float __tc8 : TEXCOORD8;"),
+        ps_both.text.contains("float __tc1 : TEXCOORD1;"),
+        "{}",
+        ps_both.text
+    );
+    assert!(
+        ps_both.text.contains("float4 texcoord[8] = (float4[8])0;"),
         "{}",
         ps_both.text
     );
@@ -318,11 +323,11 @@ fn struct_vs_paired_with_bare_ps_matches_and_prunes_omitted_params() {
         )
         .expect("vs_pruned");
     assert!(
-        vs_pruned.text.contains("float4 __tc_arr0[8] : TEXCOORD;"),
+        vs_pruned.text.contains("float4 __tc_arr0[1] : TEXCOORD;"),
         "{}",
         vs_pruned.text
     );
-    assert!(!vs_pruned.text.contains("__tc8"), "{}", vs_pruned.text);
+    assert!(!vs_pruned.text.contains("__tc1"), "{}", vs_pruned.text);
 }
 
 fn while_loop_ps_fn() -> Object {

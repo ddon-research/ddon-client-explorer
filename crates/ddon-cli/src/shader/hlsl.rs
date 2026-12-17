@@ -13,7 +13,9 @@ use ddon_client::shader_package::Package;
 use ddon_client::shader_package::hlsl::{self, Comparison};
 use ddon_client::shader_package::program::{self, Listed, Stage};
 use ddon_client::shader_package::sm3::canonical::{CanonicalVerdict, compare_canonical};
-use ddon_client::shader_package::sm3::eval::{SemanticResult, verify_equivalence};
+use ddon_client::shader_package::sm3::eval::{
+    BindingMode, SemanticResult, verify_equivalence_with_mode,
+};
 use rayon::prelude::*;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -449,8 +451,17 @@ pub(super) struct Compared {
     pub(super) canonical: Option<CanonicalEntry>,
 }
 
-/// Evaluates `compiled` against `original` across L1–L4 checks.
+/// Evaluates `compiled` against `original` across L1–L4 checks with exact register matching.
 pub(super) fn evaluate_compiled(original: &[u8], compiled: Compiled) -> Compared {
+    evaluate_compiled_with_mode(original, compiled, BindingMode::ExactRegister)
+}
+
+/// Evaluates `compiled` against `original` across L1–L4 checks under `mode`.
+pub(super) fn evaluate_compiled_with_mode(
+    original: &[u8],
+    compiled: Compiled,
+    mode: BindingMode,
+) -> Compared {
     match compiled {
         Compiled::Unavailable(why) => Compared {
             verdict: Verdict::Unavailable(why),
@@ -463,7 +474,7 @@ pub(super) fn evaluate_compiled(original: &[u8], compiled: Compiled) -> Compared
             canonical: None,
         },
         Compiled::Bytes(bytes) => {
-            let semantic = Some(evaluate_semantic(original, &bytes));
+            let semantic = Some(evaluate_semantic(original, &bytes, mode));
             let canonical = evaluate_canonical(original, &bytes);
             let verdict = match hlsl::compare(original, &bytes) {
                 Ok(Comparison::ByteIdentical) => Verdict::ByteIdentical,
@@ -498,8 +509,12 @@ pub(super) fn evaluate_canonical(original: &[u8], compiled: &[u8]) -> Option<Can
         })
 }
 
-pub(super) fn evaluate_semantic(original: &[u8], compiled: &[u8]) -> SemanticEntry {
-    match verify_equivalence(original, compiled) {
+pub(super) fn evaluate_semantic(
+    original: &[u8],
+    compiled: &[u8],
+    mode: BindingMode,
+) -> SemanticEntry {
+    match verify_equivalence_with_mode(original, compiled, mode) {
         Ok(SemanticResult::Equivalent {
             cases_run,
             max_abs_err,

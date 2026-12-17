@@ -155,6 +155,10 @@ pub(super) struct ProgramsArgs {
         reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
     )]
     pub(super) client: Option<Option<PathBuf>>,
+    /// Align constant, sampler, and vertex input bindings by CTAB name and usage semantic during
+    /// semantic evaluation under `--proven`.
+    #[arg(long)]
+    pub(super) ctab_align: bool,
 }
 
 /// A program written to its file, to compile.

@@ -3,7 +3,7 @@
 mod report;
 
 use super::super::disasm::{Compiled, Disassembler, prepare_log_dir};
-use super::super::hlsl::{Compared, evaluate_compiled};
+use super::super::hlsl::{Compared, evaluate_compiled_with_mode};
 use super::super::{open_client_index, programs_of, read_package};
 use super::ProgramsArgs;
 use crate::inputs;
@@ -15,6 +15,7 @@ use ddon_client::shader::{
 use ddon_client::shader_enum::{EnumConfig, FilterMode, Tier, enumerate_package};
 use ddon_client::shader_package::Package;
 use ddon_client::shader_package::key::{RequestHead, States};
+use ddon_client::shader_package::sm3::eval::BindingMode;
 use ddon_client::shader_reach::{MaterialHit, ReachReport, reach_package};
 use rayon::prelude::*;
 use report::{
@@ -269,6 +270,7 @@ pub(super) fn run(
 
     let report = ProvenReport {
         tier: tier_label,
+        binding_mode: args.ctab_align.then_some("ctab_name"),
         total_requests: enum_report.total_requests,
         enumerated_requests: enum_report.reached_requests.len(),
         enumerated_hits: enum_report.hits.len(),
@@ -456,6 +458,11 @@ fn compile_and_verify(
     targets: Vec<TargetAccum>,
 ) -> Vec<(ProvenTargetEntry, TargetSliceHits)> {
     let listed = package.listed();
+    let binding_mode = if args.ctab_align {
+        BindingMode::ByCtabName
+    } else {
+        BindingMode::ExactRegister
+    };
     targets
         .into_par_iter()
         .map(|target| {
@@ -469,7 +476,11 @@ fn compile_and_verify(
                     args.log.as_deref(),
                 ),
             };
-            let compared = evaluate_compiled(&listed[target.program_index].program.code, compiled);
+            let compared = evaluate_compiled_with_mode(
+                &listed[target.program_index].program.code,
+                compiled,
+                binding_mode,
+            );
             target.into_entry(compared)
         })
         .collect()
