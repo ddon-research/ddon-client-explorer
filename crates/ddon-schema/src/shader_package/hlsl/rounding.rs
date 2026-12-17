@@ -4,6 +4,7 @@
 use super::super::sm3::{Param, Register, opcode};
 use super::dag::{
     BlockDag, ChanRef, FloorArg, FoldedForm, NodeId, NodeOp, mask_bits, read_components_mask,
+    same_vec,
 };
 use super::dag_emit::{chan_reads_slot, form_reads_slot};
 use super::idiom::{HALF, INV_TWO_PI, NEG_PI, PI, TWO_PI};
@@ -151,8 +152,12 @@ impl BlockDag<'_> {
         {
             let dp = &self.nodes[dp_id];
             let dp_match = match &dp.op {
-                NodeOp::Dp3 { s0, deps0, .. } => Some((*s0, 3usize, deps0.as_slice())),
-                NodeOp::Dp4 { s0, deps0, .. } => Some((*s0, 4usize, deps0.as_slice())),
+                NodeOp::Dp3 { s0, s1, deps0, .. } if same_vec(*s0, *s1, 3) => {
+                    Some((*s0, 3usize, deps0.as_slice()))
+                }
+                NodeOp::Dp4 { s0, s1, deps0, .. } if same_vec(*s0, *s1, 4) => {
+                    Some((*s0, 4usize, deps0.as_slice()))
+                }
                 _ => None,
             };
             if let Some((vec_param, width, deps)) = dp_match
@@ -230,9 +235,12 @@ impl BlockDag<'_> {
             return;
         }
         let dp = &self.nodes[dp_id];
-        let NodeOp::Dp3 { s0, deps0, .. } = dp.op else {
+        let NodeOp::Dp3 { s0, s1, deps0, .. } = dp.op else {
             return;
         };
+        if !same_vec(s0, s1, 3) {
+            return;
+        }
         if s0.relative.is_some()
             || s0.source_modifier() != 0
             || dp.consumers != [rsq_id]
@@ -608,7 +616,7 @@ impl BlockDag<'_> {
 
     /// Rejects partial-instruction folds when splitting the instruction introduces a RAW hazard
     /// with any surviving sibling lane in the same instruction.
-    fn has_sibling_raw_hazard(&self, cids: &[NodeId], leaves: &[ChanRef]) -> bool {
+    pub(super) fn has_sibling_raw_hazard(&self, cids: &[NodeId], leaves: &[ChanRef]) -> bool {
         let mut by_step: BTreeMap<usize, Vec<NodeId>> = BTreeMap::new();
         for &cid in cids {
             by_step.entry(self.nodes[cid].step).or_default().push(cid);
@@ -640,7 +648,7 @@ impl BlockDag<'_> {
         false
     }
 
-    fn node_reads_slot(&self, nid: NodeId, reg: Register, comp: usize) -> bool {
+    pub(super) fn node_reads_slot(&self, nid: NodeId, reg: Register, comp: usize) -> bool {
         if let Some(form) = self.folded.get(&nid) {
             return form_reads_slot(form, reg, comp);
         }
@@ -660,8 +668,14 @@ impl BlockDag<'_> {
                     || chan_reads_slot(*b, reg, comp)
                     || chan_reads_slot(*c, reg, comp)
             }
-            NodeOp::Dp3 { deps0, .. } => deps0.iter().any(|d| chan_reads_slot(*d, reg, comp)),
-            NodeOp::Dp4 { deps0, .. } => deps0.iter().any(|d| chan_reads_slot(*d, reg, comp)),
+            NodeOp::Dp3 { deps0, deps1, .. } => deps0
+                .iter()
+                .chain(deps1.iter())
+                .any(|d| chan_reads_slot(*d, reg, comp)),
+            NodeOp::Dp4 { deps0, deps1, .. } => deps0
+                .iter()
+                .chain(deps1.iter())
+                .any(|d| chan_reads_slot(*d, reg, comp)),
             NodeOp::Opaque(_) => {
                 let node = &self.nodes[nid];
                 let inst = &self.instructions[node.inst_idx];

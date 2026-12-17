@@ -321,7 +321,15 @@ fn format_element(format: u8, count: u8) -> String {
 }
 
 fn sanitize_comment(text: &str) -> String {
-    text.chars()
+    let mut out: String = text
+        .chars()
         .map(|ch| if ch.is_ascii_control() { ' ' } else { ch })
-        .collect()
+        .collect();
+    // Neutralize any trailing backslash (even before trailing whitespace) so preprocessor line
+    // splicing cannot merge the following HLSL line into a single-line `//` comment.
+    while let Some(prefix) = out.trim_end().strip_suffix('\\') {
+        let idx = prefix.len();
+        out.replace_range(idx..=idx, " ");
+    }
+    out
 }

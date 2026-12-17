@@ -9,6 +9,7 @@ mod dag;
 mod dag_emit;
 mod idiom;
 mod induction;
+mod matrix;
 mod rounding;
 mod schedule;
 mod statement;
@@ -64,6 +65,16 @@ struct Signature {
 enum Value {
     Named { name: String, width: usize },
     Literal(Vec<String>),
+}
+
+/// A constant-table matrix row resolved from a float constant register.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct MatrixRow {
+    pub(super) base_reg: u16,
+    pub(super) expr: String,
+    pub(super) rows: usize,
+    pub(super) cols: usize,
+    pub(super) row: usize,
 }
 
 /// A program being decompiled: what its declarations and `dcl`s say of each register.
@@ -318,6 +329,27 @@ impl Program<'_> {
         )
     }
 
+    /// Resolves `register` to its enclosing row-major float matrix and row index, if any.
+    pub(super) fn matrix_row(&self, register: Register) -> Option<MatrixRow> {
+        if register.kind != kind::CONST || self.literals.contains_key(&register) {
+            return None;
+        }
+        let number = u16::try_from(register.number).ok()?;
+        let constant = self.constants.iter().find(|constant| {
+            constant.register_set == RegisterSet::Float4
+                && constant.index <= number
+                && number < constant.index.saturating_add(constant.count)
+        })?;
+        let offset = usize::from(number - constant.index);
+        access_matrix(
+            constant.index,
+            constant.name.clone(),
+            constant.type_info,
+            &constant.members,
+            offset,
+        )
+    }
+
     /// A constant read at `param`'s register plus the address register `relative` names:
     /// an element of the array of the constant table that holds the register.
     fn relative(&self, param: Param, relative: u32, at: usize) -> Result<Value, HlslError> {
@@ -525,6 +557,50 @@ fn access(
         _ => {}
     }
     Some(Value::Named { name, width })
+}
+
+fn access_matrix(
+    base_reg: u16,
+    mut name: String,
+    info: TypeInfo,
+    members: &[StructMember],
+    offset: usize,
+) -> Option<MatrixRow> {
+    let (per, _) = shape(info, members);
+    let elem = offset / per;
+    if info.elements > 1 {
+        let _ = write!(name, "[{elem}]");
+    }
+    let elem_reg = base_reg.checked_add(u16::try_from(elem * per).ok()?)?;
+    let mut within = offset % per;
+    match info.class {
+        2 if info.kind == 3 => Some(MatrixRow {
+            base_reg: elem_reg,
+            expr: name,
+            rows: usize::from(info.rows.max(1)),
+            cols: usize::from(info.columns.clamp(1, 4)),
+            row: within,
+        }),
+        5 => {
+            let mut member_reg = elem_reg;
+            for member in members {
+                let size = registers(member.type_info, &[]);
+                if within < size {
+                    return access_matrix(
+                        member_reg,
+                        format!("{name}.{}", member.name),
+                        member.type_info,
+                        &[],
+                        within,
+                    );
+                }
+                within -= size;
+                member_reg = member_reg.checked_add(u16::try_from(size).ok()?)?;
+            }
+            None
+        }
+        _ => None,
+    }
 }
 
 /// A type's HLSL spelling, but for a struct, which [`declaration`] declares.

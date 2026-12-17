@@ -12,6 +12,7 @@
 mod disasm;
 mod hlsl;
 mod naga;
+mod replace;
 mod reverse;
 mod source;
 
@@ -53,9 +54,13 @@ enum ShaderCommand {
     /// Write a shader package again with each program read from the file the folder's
     /// `programs.json` names.
     Pack(PackArgs),
-    /// Write a shader package with one program's bytes replaced by a file's. A file that is
-    /// not a Direct3D 9 token stream of the program's stage is refused.
-    Replace(ReplaceArgs),
+    /// Write a shader package with one program's bytes replaced by a file's (or compiled from
+    /// HLSL with `--hlsl`). A binary file that is not a Direct3D 9 token stream of the
+    /// program's stage is refused.
+    Replace(replace::ReplaceArgs),
+    /// Compile an HLSL source file against a shader package program's target and `CTAB` flags,
+    /// verify L1 ABI / L2 semantic / L3 canonical equivalence, and optionally write the bytecode.
+    Compile(replace::CompileArgs),
     /// Decompile each program of a shader package to HLSL, and with an `fxc` compile it back
     /// and compare it with the program; then print the counts and the classes of difference.
     Hlsl(hlsl::HlslArgs),
@@ -111,23 +116,6 @@ struct PackArgs {
     package: PathBuf,
     /// The folder `extract` wrote.
     folder: PathBuf,
-    /// The package to write.
-    #[arg(short = 'o', long)]
-    out: PathBuf,
-    /// The layout the package is in.
-    #[arg(long, default_value = "pc")]
-    layout: Layout,
-}
-
-/// The arguments of `shader replace`.
-#[derive(Args, Debug)]
-struct ReplaceArgs {
-    /// The `.spkg` file.
-    package: PathBuf,
-    /// The program's index, as `programs.json` lists it.
-    index: usize,
-    /// The program's new bytes.
-    file: PathBuf,
     /// The package to write.
     #[arg(short = 'o', long)]
     out: PathBuf,
@@ -366,7 +354,8 @@ pub(crate) fn run(
     match &args.command {
         ShaderCommand::Extract(args) => extract(args, context, out),
         ShaderCommand::Pack(args) => pack(args, out),
-        ShaderCommand::Replace(args) => replace(args, out),
+        ShaderCommand::Replace(args) => replace::run_replace(args, out),
+        ShaderCommand::Compile(args) => replace::run_compile(args, out),
         ShaderCommand::Hlsl(args) => hlsl::run(args, out),
         ShaderCommand::Naga(args) => naga::run(args, out),
         ShaderCommand::Source(args) => source::run(args, out),
@@ -629,17 +618,6 @@ pub(crate) fn verify_packed_folder(
         }
     }
     Ok((true, count))
-}
-
-fn replace(args: &ReplaceArgs, out: &mut impl Write) -> Result<(), Failure> {
-    let mut package = read_package(&args.package, args.layout)?;
-    let code = std::fs::read(&args.file).map_err(Failure::Input)?;
-    package
-        .package_mut()
-        .ok_or_else(|| Failure::Refused("the package's version is kept as bytes".into()))?
-        .replace(args.index, code)
-        .map_err(|error| Failure::Refused(format!("{}: {error}", args.file.display())))?;
-    write_package(&package, args.layout, &args.out, out)
 }
 
 /// Writes `package` to `path` and prints its programs' count.

@@ -235,7 +235,78 @@ impl BlockDag<'_> {
                     self.format_chan(*den, at)?
                 ))
             }
+            Some(form @ (FoldedForm::MatMulVec { .. } | FoldedForm::VecMulMat { .. })) => {
+                self.emit_matrix_mul(form, target, first.dst, depth, at)
+            }
             None => Ok(Vec::new()),
+        }
+    }
+
+    fn emit_matrix_mul(
+        &self,
+        form: &FoldedForm,
+        target: &super::statement::Target,
+        dst_param: Param,
+        depth: usize,
+        at: usize,
+    ) -> Result<Vec<String>, HlslError> {
+        match form {
+            FoldedForm::MatMulVec {
+                mat_expr,
+                mat_rows,
+                mat_cols,
+                vec,
+                width,
+                dst_mask,
+            } => {
+                let dims = &[0, 1, 2, 3][..*width];
+                let vec_expr = self.program.source(*vec, dims, at)?;
+                let mat_arg = if dst_mask.len() == *mat_rows && *width == *mat_cols {
+                    mat_expr.clone()
+                } else {
+                    format!("(float{}x{width}){mat_expr}", dst_mask.len())
+                };
+                Program::assign_mask(
+                    target,
+                    dst_param,
+                    dst_mask,
+                    format!("mul({mat_arg}, {vec_expr})"),
+                    depth,
+                    at,
+                )
+                .map(|line| vec![line])
+            }
+            FoldedForm::VecMulMat {
+                mat_expr,
+                mat_rows,
+                mat_cols,
+                rows,
+                cols,
+                args,
+                has_const_one_w,
+                dst_mask,
+            } => {
+                let v_expr = if *has_const_one_w {
+                    format!("float4({}, 1.0)", self.format_chan_vec(args, at)?)
+                } else {
+                    self.format_chan_vec(args, at)?
+                };
+                let mat_arg = if *rows == *mat_rows && *cols == *mat_cols {
+                    mat_expr.clone()
+                } else {
+                    format!("(float{rows}x{cols}){mat_expr}")
+                };
+                Program::assign_mask(
+                    target,
+                    dst_param,
+                    dst_mask,
+                    format!("mul({v_expr}, {mat_arg})"),
+                    depth,
+                    at,
+                )
+                .map(|line| vec![line])
+            }
+            _ => Ok(Vec::new()),
         }
     }
 
@@ -389,9 +460,12 @@ pub(super) fn form_reads_slot(form: &FoldedForm, reg: Register, comp: usize) -> 
         FoldedForm::Normalize { vec, .. } => {
             vec.register == reg && (vec.relative.is_some() || vec.swizzle()[..3].contains(&comp))
         }
-        FoldedForm::Length { vec, width } => {
+        FoldedForm::Length { vec, width } | FoldedForm::MatMulVec { vec, width, .. } => {
             vec.register == reg
                 && (vec.relative.is_some() || vec.swizzle()[..*width].contains(&comp))
+        }
+        FoldedForm::VecMulMat { args, .. } => {
+            args.iter().any(|arg| chan_reads_slot(*arg, reg, comp))
         }
     }
 }

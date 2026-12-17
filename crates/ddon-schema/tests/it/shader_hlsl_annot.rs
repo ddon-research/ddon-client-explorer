@@ -458,3 +458,93 @@ fn effect_annotations_sanitize_newlines_and_control_characters() {
     assert!(!enriched.contains("\nint INJECTED_TOKEN;"), "{enriched}");
     assert_eq!(strip_comments(&enriched), plain);
 }
+
+#[test]
+fn effect_annotations_neutralize_trailing_backslashes_against_line_splicing() {
+    for suffix in ["\\", "\\\\", "foo\\", "foo\\\\", "foo\\\r\n"] {
+        let mut words = vec![PS_3_0];
+        let tex_name = format!("tTex_{suffix}");
+        let sampler_const = format!("SSLinear__{tex_name}");
+        let bad_type_name = format!("Type_{suffix}");
+        let mut obj_var = packed_var("obj", 5, 1, 1);
+        obj_var.type_info = 1;
+        words.extend(ctab_comment(
+            PS_3_0,
+            &[
+                CtabConstant {
+                    name: "Globals__packed0",
+                    register_set: 2,
+                    index: 0,
+                    count: 1,
+                    class: 1,
+                    kind: 3,
+                    rows: 1,
+                    columns: 4,
+                },
+                CtabConstant {
+                    name: &sampler_const,
+                    register_set: 3,
+                    index: 0,
+                    count: 1,
+                    class: 4,
+                    kind: 12,
+                    rows: 1,
+                    columns: 1,
+                },
+            ],
+        ));
+        words.extend(op(31, &[0x8000_0005, dst(INPUT, 0, 0xf)]));
+        words.extend(op(31, &[0x9000_0000, dst(SAMPLER_REG, 0, 0xf)]));
+        words.extend(op(
+            66,
+            &[
+                dst(COLOROUT, 0, 0xf),
+                src(INPUT, 0, XYZW, 0),
+                src(SAMPLER_REG, 0, XYZW, 0),
+            ],
+        ));
+        words.push(END);
+        let code = bytes(&words);
+
+        let effect = Effect {
+            shader_version: 1,
+            objects: vec![
+                Some(cbuffer_object(
+                    "$Globals",
+                    0,
+                    vec![packed_var(&format!("v_{suffix}"), 2, 1, 0), obj_var],
+                )),
+                Some(Object {
+                    name: Some(Text::from(bad_type_name.as_str())),
+                    sname: None,
+                    kind: 0,
+                    attr: 0,
+                    sindex: 0,
+                    index: 1,
+                    hash: 2,
+                    body: ObjectBody::ConstantBuffer(ConstantBuffer {
+                        id: 2,
+                        variables: Vec::new(),
+                        initial_values: Vec::new(),
+                    }),
+                }),
+            ],
+            string_pool: Vec::new(),
+            fill: 0,
+        };
+
+        let plain = hlsl::decompile(&code).expect("base decompiles");
+        let enriched =
+            hlsl::decompile_with_effect(&code, &effect, &[]).expect("enriched decompiles");
+
+        for line in enriched.lines() {
+            if line.contains("//") {
+                assert!(
+                    !line.ends_with('\\') && !line.trim_end().ends_with('\\'),
+                    "comment line ends with trailing backslash for {suffix:?}: {line:?}\n{enriched}"
+                );
+            }
+        }
+        assert_eq!(strip_comments(&enriched), plain);
+    }
+}

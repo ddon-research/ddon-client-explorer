@@ -20,6 +20,8 @@ pub mod motion3d;
 pub(crate) mod motion3d_ui;
 pub mod shader;
 pub mod shader_diag;
+pub mod shader_replace;
+mod shader_replace_fxc;
 pub mod table;
 pub(crate) mod table_enrich;
 mod table_extract;
@@ -445,9 +447,14 @@ pub fn inspector_tab(
     ui: &mut Ui,
 ) {
     if state.game.stage_shown().is_some() {
+        handlers.shader.replace.clear_for_selection();
         shader_diag::draw_scene_inspector(state, ui);
         return;
     }
+    handlers
+        .shader
+        .replace
+        .sync_selection(state.selected.as_ref());
     let Some(selected) = &state.selected else {
         ui.label("No record selected");
         return;

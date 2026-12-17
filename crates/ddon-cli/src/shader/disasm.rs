@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 /// How long one compile may run before it is stopped and counted as failed.
@@ -43,6 +43,17 @@ impl Disassembler {
                 Ok(path) => Self::Fxc(path),
                 Err(_) => Self::Unavailable("no fxc on PATH; name one with --fxc".into()),
             },
+        }
+    }
+
+    /// The `fxc` at `named`, else `PATH`, `DDON_FXC`, or standard Windows SDK / DXSDK paths.
+    pub(super) fn find_for_compile(named: Option<&Path>) -> Self {
+        match named {
+            Some(path) if path.is_file() => {
+                Self::Fxc(std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()))
+            }
+            Some(path) => Self::Unavailable(format!("{} is not a file", path.display())),
+            None => find_discovered_fxc(),
         }
     }
 
@@ -117,6 +128,7 @@ impl Disassembler {
             scratch,
             target,
             entry,
+            &["/Zpr"],
             None,
         )
     }
@@ -128,6 +140,19 @@ impl Disassembler {
         source: &Path,
         target: &str,
         entry: &str,
+        log_dir: Option<&Path>,
+    ) -> Compiled {
+        self.compile_with_flags(source, target, entry, &["/Zpr"], log_dir)
+    }
+
+    /// Compiles the HLSL at `source` for `target`, `entry`, and explicit `flags`, writing any
+    /// failure log under `log_dir` when given.
+    pub(super) fn compile_with_flags(
+        &self,
+        source: &Path,
+        target: &str,
+        entry: &str,
+        flags: &[&str],
         log_dir: Option<&Path>,
     ) -> Compiled {
         let (Some(folder), Some(name)) = (source.parent(), source.file_name()) else {
@@ -148,10 +173,15 @@ impl Disassembler {
             scratch.path(),
             target,
             entry,
+            flags,
             log_dir,
         )
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal compile helper taking folder, file, scratch, target, entry, flags, log_dir"
+    )]
     fn compile_in(
         &self,
         folder: &Path,
@@ -159,6 +189,7 @@ impl Disassembler {
         scratch: &Path,
         target: &str,
         entry: &str,
+        flags: &[&str],
         log_dir: Option<&Path>,
     ) -> Compiled {
         let fxc = match self {
@@ -168,13 +199,17 @@ impl Disassembler {
         };
         let object = scratch.join("out.o");
         let errors = scratch.join("stderr.err");
+        let output = scratch.join("stdout.out");
         let ran = std::fs::File::create(&errors).and_then(|log| {
+            let out_log = std::fs::File::create(&output)?;
             Command::new(fxc)
                 .current_dir(folder)
-                .args(["/nologo", "/T", target, "/E", entry, "/Zpr", "/Fo"])
+                .args(["/nologo", "/T", target, "/E", entry])
+                .args(flags)
+                .arg("/Fo")
                 .arg(&object)
                 .arg(name)
-                .stdout(Stdio::null())
+                .stdout(out_log)
                 .stderr(log)
                 .spawn()
         });
@@ -211,22 +246,41 @@ impl Disassembler {
             },
             Ok(Some(_)) => {
                 let printed = std::fs::read(&errors).unwrap_or_default();
+                let out_bytes = std::fs::read(&output).unwrap_or_default();
                 if let Some(dir) = log_dir {
                     let log_path = dir.join(format!("{}.err", name.to_string_lossy()));
-                    if let Err(error) = std::fs::write(&log_path, &printed) {
+                    let log_bytes = if printed.is_empty() {
+                        &out_bytes
+                    } else {
+                        &printed
+                    };
+                    if let Err(error) = std::fs::write(&log_path, log_bytes) {
                         return Compiled::Failed(format!("{}: {error}", log_path.display()));
                     }
                 }
-                let printed = String::from_utf8_lossy(&printed);
-                let first = printed
-                    .lines()
-                    .find_map(|line| line.find("error X").map(|at| line[at..].to_owned()))
-                    .unwrap_or_else(|| "fxc failed with no error line".into());
-                Compiled::Failed(first)
+                Compiled::Failed(first_fxc_error(&printed, &out_bytes))
             }
             Err(error) => Compiled::Failed(format!("{} did not run: {error}", fxc.display())),
         }
     }
+}
+
+fn first_fxc_error(stderr: &[u8], stdout: &[u8]) -> String {
+    let err_text = String::from_utf8_lossy(stderr);
+    let out_text = String::from_utf8_lossy(stdout);
+    err_text
+        .lines()
+        .chain(out_text.lines())
+        .find_map(|line| line.find("error X").map(|at| line[at..].to_owned()))
+        .or_else(|| {
+            err_text
+                .lines()
+                .chain(out_text.lines())
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| "fxc failed with no error line".into())
 }
 
 /// Validates and creates the compiler error-log folder before compilation starts.
@@ -249,4 +303,58 @@ pub(super) enum Compiled {
     Failed(String),
     /// Why nothing was compiled.
     Unavailable(String),
+}
+
+fn find_discovered_fxc() -> Disassembler {
+    if let Ok(path) = which::which("fxc") {
+        return Disassembler::Fxc(path);
+    }
+    if let Some(path) = std::env::var_os("DDON_FXC")
+        .filter(|val| !val.is_empty())
+        .map(PathBuf::from)
+        .filter(|path| path.is_file())
+    {
+        return Disassembler::Fxc(path);
+    }
+    if let Some(path) = discover_windows_sdk_fxc() {
+        return Disassembler::Fxc(path);
+    }
+    Disassembler::Unavailable(
+        "no fxc on PATH, DDON_FXC, or Windows SDK; name one with --fxc".into(),
+    )
+}
+
+fn discover_windows_sdk_fxc() -> Option<PathBuf> {
+    let kits_bin = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
+    if let Ok(entries) = std::fs::read_dir(kits_bin) {
+        let mut versions: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with("10.0."))
+            })
+            .collect();
+        versions.sort();
+        versions.reverse();
+        for dir in versions {
+            for arch in ["x64", "x86"] {
+                let candidate = dir.join(arch).join("fxc.exe");
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    for arch in ["x64", "x86"] {
+        let dxsdk =
+            Path::new(r"C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)\Utilities\bin")
+                .join(arch)
+                .join("fxc.exe");
+        if dxsdk.is_file() {
+            return Some(dxsdk);
+        }
+    }
+    None
 }

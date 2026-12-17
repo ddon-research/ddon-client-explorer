@@ -57,6 +57,7 @@ mod shader_programs;
 mod shader_proven;
 mod shader_proven_fxc;
 mod shader_reach;
+mod shader_replace;
 mod shader_reverse;
 mod shader_source;
 mod shader_specialize;

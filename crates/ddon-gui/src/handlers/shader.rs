@@ -4,9 +4,10 @@
 //! render-state browser.
 
 use super::SelectionKey;
+use super::shader_replace::{self, ShaderReplaceState};
 use crate::content::Selected;
 use crate::edit::IoNotice;
-use crate::export_io;
+use crate::export_io::{self, ExportPayload};
 use crate::state::State;
 use crate::ui::Request;
 use crate::ux::{ErrorBanner, Severity};
@@ -337,6 +338,8 @@ pub struct ShaderState {
     pub code_tab: CodeTab,
     /// Cached HLSL/WGSL translation for the selected `.spkg` program.
     cached_code: Option<CachedShaderCode>,
+    /// Interactive HLSL compile & replacement preview state.
+    pub replace: ShaderReplaceState,
     /// Selected `.mfx` technique index.
     pub selected_technique: usize,
 }
@@ -368,6 +371,7 @@ impl ShaderState {
         self.selected_program = 0;
         self.selected_technique = 0;
         self.cached_code = None;
+        self.replace.clear_for_selection();
     }
 
     fn code_for<'a>(
@@ -453,8 +457,11 @@ fn draw_spkg(
         ui.add(TextEdit::singleline(&mut shader_state.filter).desired_width(140.0))
             .accessible_name("Shader filter");
     });
-    spkg_package_actions(ui, state, shader_state.selected_program, request);
-    ui.separator();
+    let active_idx = spkg
+        .programs
+        .iter()
+        .find(|row| row.index == shader_state.selected_program)
+        .map(|row| row.index);
     let q = shader_state.filter.trim().to_lowercase();
     let filtered: Vec<&SpkgProgramRow> = spkg
         .programs
@@ -469,6 +476,18 @@ fn draw_spkg(
                     || format!("{:#x}", row.crc).contains(&q))
         })
         .collect();
+    let current_row = active_idx
+        .and_then(|idx| spkg.programs.iter().find(|row| row.index == idx))
+        .or_else(|| filtered.first().copied());
+    spkg_package_actions(
+        ui,
+        state,
+        shader_state.selected_program,
+        current_row,
+        &mut shader_state.replace,
+        request,
+    );
+    ui.separator();
     draw_spkg_program_table(ui, &filtered, &mut shader_state.selected_program);
     ui.separator();
     let Some(active_row) = spkg
@@ -480,6 +499,7 @@ fn draw_spkg(
         ui.label("No matching shader program");
         return;
     };
+    shader_replace::draw_panel(ui, state, active_row, &mut shader_state.replace);
     if let Some(ctab) = &active_row.constants {
         draw_ctab(ui, ctab);
     } else {
@@ -493,6 +513,8 @@ fn spkg_package_actions(
     ui: &mut Ui,
     state: &mut State,
     selected_program: usize,
+    active_row: Option<&SpkgProgramRow>,
+    replace: &mut ShaderReplaceState,
     request: &mut Option<Request>,
 ) {
     let mut export = None;
@@ -503,6 +525,32 @@ fn spkg_package_actions(
         }
         if ui.button("Replace Program...").clicked() {
             import = Some(export_io::prepare_shader_replace(state, selected_program));
+        }
+        if ui
+            .add_enabled(
+                active_row.is_some(),
+                egui::Button::new("Replace with HLSL..."),
+            )
+            .clicked()
+            && let Some(row) = active_row
+        {
+            replace.open_for_row(row);
+        }
+        if ui
+            .add_enabled(active_row.is_some(), egui::Button::new("Save HLSL..."))
+            .clicked()
+            && let Some(row) = active_row
+        {
+            export = Some(
+                decompile_hlsl(&row.code).map(|source| ExportPayload::SingleFile {
+                    title: "Save Program HLSL".to_owned(),
+                    default_name: format!("{:04}_{}.hlsl", row.index, row.stage.short()),
+                    filter_name: "HLSL Shader (*.hlsl)".to_owned(),
+                    extensions: vec!["hlsl".to_owned()],
+                    bytes: source.into_bytes(),
+                    sidecars: BTreeMap::new(),
+                }),
+            );
         }
         if ui.button("Pack Folder...").clicked() {
             import = Some(export_io::prepare_shader_pack(state));

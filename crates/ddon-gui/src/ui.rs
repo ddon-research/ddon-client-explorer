@@ -180,6 +180,14 @@ impl Explorer {
     /// Draws one frame into `ui`.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.state.receive();
+        if self.state.game.stage_shown().is_some() {
+            self.handlers.shader.replace.clear_for_selection();
+        } else {
+            self.handlers
+                .shader
+                .replace
+                .sync_selection(self.state.selected.as_ref());
+        }
         self.apply_appearance(ui.ctx());
         self.poll_search_debounce(ui);
         self.shortcuts(ui);

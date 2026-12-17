@@ -16,6 +16,7 @@
 
 pub mod canonical;
 pub mod eval;
+pub mod replace;
 
 use super::program::ProgramError;
 

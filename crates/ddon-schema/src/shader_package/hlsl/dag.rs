@@ -37,13 +37,26 @@ pub(super) enum NodeOp {
     Mad(ChanRef, ChanRef, ChanRef),
     Rcp(ChanRef),
     Rsq(ChanRef),
-    Dp3 { s0: Param, deps0: [ChanRef; 3] },
-    Dp4 { s0: Param, deps0: [ChanRef; 4] },
+    Dp3 {
+        s0: Param,
+        s1: Param,
+        deps0: [ChanRef; 3],
+        deps1: [ChanRef; 3],
+    },
+    Dp4 {
+        s0: Param,
+        s1: Param,
+        deps0: [ChanRef; 4],
+        deps1: [ChanRef; 4],
+    },
     Frc(ChanRef),
     Slt(ChanRef, ChanRef),
     Exp2(ChanRef),
     Log2(ChanRef),
-    Sincos { arg: ChanRef, comp: usize },
+    Sincos {
+        arg: ChanRef,
+        comp: usize,
+    },
     Opaque(Vec<NodeId>),
 }
 
@@ -61,14 +74,52 @@ pub(super) struct Node {
 
 #[derive(Clone)]
 pub(super) enum FoldedForm {
-    Div { num: ChanRef, den: ChanRef },
-    Sqrt { arg: ChanRef },
-    Length { vec: Param, width: usize },
-    Normalize { vec: Param, rsq: NodeId },
-    Floor { arg: FloorArg },
-    Trunc { arg: FloorArg },
-    Pow { base: ChanRef, exp: ChanRef },
-    Sincos { angle: ChanRef },
+    Div {
+        num: ChanRef,
+        den: ChanRef,
+    },
+    Sqrt {
+        arg: ChanRef,
+    },
+    Length {
+        vec: Param,
+        width: usize,
+    },
+    Normalize {
+        vec: Param,
+        rsq: NodeId,
+    },
+    Floor {
+        arg: FloorArg,
+    },
+    Trunc {
+        arg: FloorArg,
+    },
+    Pow {
+        base: ChanRef,
+        exp: ChanRef,
+    },
+    Sincos {
+        angle: ChanRef,
+    },
+    MatMulVec {
+        mat_expr: String,
+        mat_rows: usize,
+        mat_cols: usize,
+        vec: Param,
+        width: usize,
+        dst_mask: Vec<usize>,
+    },
+    VecMulMat {
+        mat_expr: String,
+        mat_rows: usize,
+        mat_cols: usize,
+        rows: usize,
+        cols: usize,
+        args: Vec<ChanRef>,
+        has_const_one_w: bool,
+        dst_mask: Vec<usize>,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -278,12 +329,14 @@ impl<'a> BlockDag<'a> {
             opcode::RSQ => chan(1, 3).map_or_else(opaque, NodeOp::Rsq),
             opcode::DP3 => {
                 if let (Some(&s0), Some(&s1)) = (params.get(1), params.get(2))
-                    && same_vec(s0, s1, 3)
                     && let (Some(d0), Some(d1), Some(d2)) = (chan(1, 0), chan(1, 1), chan(1, 2))
+                    && let (Some(e0), Some(e1), Some(e2)) = (chan(2, 0), chan(2, 1), chan(2, 2))
                 {
                     NodeOp::Dp3 {
                         s0,
+                        s1,
                         deps0: [d0, d1, d2],
+                        deps1: [e0, e1, e2],
                     }
                 } else {
                     opaque()
@@ -291,13 +344,16 @@ impl<'a> BlockDag<'a> {
             }
             opcode::DP4 => {
                 if let (Some(&s0), Some(&s1)) = (params.get(1), params.get(2))
-                    && same_vec(s0, s1, 4)
                     && let (Some(d0), Some(d1), Some(d2), Some(d3)) =
                         (chan(1, 0), chan(1, 1), chan(1, 2), chan(1, 3))
+                    && let (Some(e0), Some(e1), Some(e2), Some(e3)) =
+                        (chan(2, 0), chan(2, 1), chan(2, 2), chan(2, 3))
                 {
                     NodeOp::Dp4 {
                         s0,
+                        s1,
                         deps0: [d0, d1, d2, d3],
+                        deps1: [e0, e1, e2, e3],
                     }
                 } else {
                     opaque()
@@ -395,6 +451,8 @@ impl<'a> BlockDag<'a> {
                 self.try_fold_multi_rcp(nid);
             }
         }
+        self.try_vec_mul_mat_pass();
+        self.try_mat_mul_vec_pass();
     }
 
     pub(super) fn record_fold(&mut self, root: NodeId, form: FoldedForm, elim: Vec<NodeId>) {
@@ -453,13 +511,13 @@ fn op_node_deps(op: &NodeOp) -> Vec<NodeId> {
             push(b);
             push(c);
         }
-        NodeOp::Dp3 { deps0, .. } => {
-            for d in deps0 {
+        NodeOp::Dp3 { deps0, deps1, .. } => {
+            for d in deps0.iter().chain(deps1.iter()) {
                 push(d);
             }
         }
-        NodeOp::Dp4 { deps0, .. } => {
-            for d in deps0 {
+        NodeOp::Dp4 { deps0, deps1, .. } => {
+            for d in deps0.iter().chain(deps1.iter()) {
                 push(d);
             }
         }
