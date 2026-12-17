@@ -4,6 +4,8 @@
 //! input-layout handles resolve through the effect file's layouts.
 //! The PS4 client's (`DDON_PS4_CLIENT_DIR`, its `nativePS4`) read through the PS4 layout.
 
+mod hlsl_verify;
+
 use crate::support::{run_cli, walked};
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::Layout;
@@ -21,8 +23,10 @@ use std::sync::OnceLock;
 /// Shared PC effect + `root.spkg` fixture for non-destructive conformance rows.
 pub(crate) struct PcShaderInputs {
     pub(crate) rom: PathBuf,
+    pub(super) effect_path: PathBuf,
     pub(crate) effect: Effect,
     pub(crate) package: ddon_client::shader_package::Package,
+    pub(super) root_spkg_bytes: Vec<u8>,
 }
 
 /// Reads and caches the PC client's `DDOShaderPackage.mfx` and `root.spkg` once per test binary.
@@ -36,22 +40,25 @@ pub(crate) fn pc_shader_inputs() -> Option<&'static PcShaderInputs> {
                 );
                 return None;
             };
-            let effect_bytes = std::fs::read(native.join(EFFECT)).ok()?;
+            let effect_path = native.join(EFFECT);
+            let effect_bytes = std::fs::read(&effect_path).ok()?;
             let shader = Shader::read(&effect_bytes, Layout::Pc).expect("the effect file reads");
             let effect = shader.effect().expect("version 33").clone();
-            let root = root_package(&native.join("sa/DX9/root.arc"), Layout::Pc);
+            let root = archive_package(&native.join("sa/DX9/root.arc"), "root", Layout::Pc);
             let package = root.package.package().expect("version 36").clone();
             Some(PcShaderInputs {
                 rom,
+                effect_path,
                 effect,
                 package,
+                root_spkg_bytes: root.bytes,
             })
         })
         .as_ref()
 }
 
-/// Reads and round-trips only the `root.spkg` entry from `path`.
-fn root_package(path: &Path, layout: Layout) -> PackageFile {
+/// Reads and round-trips only the package entry matching `needle` from `path`.
+pub(super) fn archive_package(path: &Path, needle: &str, layout: Layout) -> PackageFile {
     let bytes = std::fs::read(path).expect("the archive reads");
     let cipher = Cipher::pc().expect("the PC key");
     let archive = match Archive::read(&bytes, &cipher).expect("the archive opens") {
@@ -62,8 +69,8 @@ fn root_package(path: &Path, layout: Layout) -> PackageFile {
     let entry = archive
         .entries
         .iter()
-        .find(|entry| entry.info().path_text().to_ascii_lowercase().contains("root"))
-        .expect("root.spkg in root.arc");
+        .find(|entry| entry.info().path_text().to_ascii_lowercase().contains(needle))
+        .expect("matching .spkg in archive");
     let inflated = entry.inflate().expect("the entry inflates");
     let package = ShaderPackage::read(&inflated.data, layout).expect("the package reads");
     let written = package.write(layout).expect("and writes");
@@ -177,7 +184,7 @@ fn read_effect(bytes: &[u8], layout: Layout) -> Effect {
 /// A shader package of an archive: its entry's path, its bytes and its model.
 pub(crate) struct PackageFile {
     pub(crate) name: String,
-    bytes: Vec<u8>,
+    pub(super) bytes: Vec<u8>,
     pub(crate) package: ShaderPackage,
 }
 
@@ -766,7 +773,7 @@ fn shader_enumerate_tier1_subset_matches_root_package() {
     );
     assert_eq!(report.total_requests, 7859);
     assert_eq!(report.by_technique.len(), 2);
-    assert_eq!(total_suffixes, 1_431_612);
+    assert_eq!(total_suffixes, 1_431_820);
     assert_ne!(report.hits.len(), 0);
     for hit in &report.hits {
         assert!(

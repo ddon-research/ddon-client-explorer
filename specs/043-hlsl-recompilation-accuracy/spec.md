@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-16
 
-**Status**: Active
+**Status**: Closed (2026-12-17)
 
 **Input**: Strategic reset on HLSL compatibility and recompilation accuracy across `.spkg` SM3 decompilation, `.mfx` DX9 bridge lowering, 4-layer equivalence verification, reference decompiler evaluation (`AndresTraks/HlslDecompiler`), and newly recovered PC 2.3 IDA database inspection (`02030004.expanded.pe.i64`).
 
