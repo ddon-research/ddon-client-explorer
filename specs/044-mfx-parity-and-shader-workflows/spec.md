@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Active
+**Status**: Closed
 
 **Input**: Empirical closure of all remaining open HLSL/DX9 bridge gaps after Spec `043` ([open-gaps-forensics.md](research/open-gaps-forensics.md)), end-to-end HLSL shader compilation & safe `.spkg` replacement workflows, `shader_reverse` Phase-2 precision, and wiring Spec `043`/`044` capabilities into the GUI `.spkg` Inspector and 3D viewer.
 

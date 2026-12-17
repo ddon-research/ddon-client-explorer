@@ -2,7 +2,7 @@
 
 This guide extracts, decompiles, translates and packs the client's shader packages (`rShaderPackage`, `.spkg`) and effect files (`rShader2`, `.mfx`). What each [class](../../reference/glossary.md#class) holds is on the client data site's [resource classes](https://ddon-research.github.io/ddon-data-s2/reference/resource-classes/) page.
 
-You need the `.spkg` or `.mfx` file (either from `nativePC\usershader\DDOShaderPackage.mfx`, `sa\DX9\*.arc`, or extracted from `rom`).
+You need the `.spkg` or `.mfx` file (either from `nativePC\usershader\DDOShaderPackage.mfx`, `sa\DX9\*.arc`, or extracted from `rom` in your [client folder](../../reference/glossary.md#client-folder)).
 
 ## 1. Extract, decompile and translate a shader package
 
@@ -12,7 +12,7 @@ Extract every program of a `.spkg` file and its `programs.json` constant-table i
 ddon-client-explorer shader extract work\files\<archive>\<pkg>.spkg --client -o work\spkg
 ```
 
-`--client` matches the client's materials into `programs.json`, and `--disasm` (with `--fxc <path>` if `fxc.exe` is not on `PATH`) writes `.asm` listings beside each `.vso`/`.pso`/`.gso` token stream. To replace programs and pack a new `.spkg`, use `shader replace <spkg> <index> <file> -o <spkg>` or `shader pack <spkg> <dir> -o <spkg>`; you can also point `mod add --file` at an extracted shader directory containing `programs.json` so `mod build` packs it into the [mod's](../../reference/glossary.md#mod) archives.
+`--client` matches the client's materials into `programs.json`, and `--disasm` (with `--fxc <path>` if `fxc.exe` is not on `PATH`) writes `.asm` listings beside each `.vso`/`.pso`/`.gso` token stream. To verify an HLSL edit or replace a program from compiled bytecode or HLSL source and pack a new `.spkg`, use `shader compile <spkg> <index> <hlsl> [-o <file>] [--entry <name>] [--fxc <path>]`, `shader replace <spkg> <index> <file> [--hlsl] [--entry <name>] [--fxc <path>] [--force] -o <spkg>`, or `shader pack <spkg> <dir> -o <spkg>`; you can also point `mod add --file` at an extracted shader directory containing `programs.json` so `mod build` packs it into the [mod's](../../reference/glossary.md#mod) archives.
 
 Decompile programs to HLSL (keeping `-o` free of scratch files, writing optional `fxc.exe` diagnostics to `--log`, and optionally passing `--effect <mfx>` to add comment-only `CB*__packedN`, `SS*__t*` and `playout` `vN` annotations) or validate them as diagnostic WGSL with naga:
 
@@ -21,7 +21,7 @@ ddon-client-explorer shader hlsl work\files\<archive>\<pkg>.spkg --effect "$env:
 ddon-client-explorer shader naga work\files\<archive>\<pkg>.spkg -o work\wgsl
 ```
 
-When `fxc.exe` is available (on `PATH` or via `--fxc`), `shader hlsl` compiles each HLSL file back in a temporary workspace and records in `hlsl.json` its `CTAB` `creator`/`flags`, bytecode verdict (`byte_identical`, `instruction_identical`, `differs`, `compile_failed` or `refused`), pure-Rust quad semantic equivalence (`semantic`), and canonicalised ABI/body multi-diff (`canonical`); add `--log <dir>` to keep per-program compiler logs.
+When `fxc.exe` is available (on `PATH` or via `--fxc`), `shader hlsl` compiles each HLSL file back in a temporary workspace and records in `hlsl.json` its `CTAB` `creator` and `flags`, bytecode verdict (`byte_identical`, `instruction_identical`, `differs`, `compile_failed` or `refused`), quad semantic equivalence (`semantic`), and canonicalised ABI/body multi-diff (`canonical`); add `--log <dir>` to keep per-program compiler logs.
 
 ## 2. Inspect an effect file's source, proven targets and reverse mappings
 
@@ -31,10 +31,10 @@ Write every structure and function of an `.mfx` file as HLSL (`--dialect tree` a
 ddon-client-explorer shader source "$env:DDON_CLIENT_DIR\usershader\DDOShaderPackage.mfx" --dialect d3d9 -o work\effect.hlsl
 ```
 
-Or emit each pass stage's trimmed HLSL program and `programs.tsv` (matching against a `.spkg` with `--package`, or adding `--proven` with `--tier`, `--techniques`, `--passes` and `--client` to lower table-proven and material-reached states through the Direct3D 9 bridge rules and write layered verification results to `proven.json`):
+Or emit each pass stage's trimmed HLSL program and `programs.tsv` (matching against a `.spkg` with `--package`, or passing `--proven` with `--package` and optional `--tier`, `--techniques`, `--passes`, `--ctab-align`, and `--client` to lower table-proven and material-reached states through the Direct3D 9 bridge rules and write layered verification results to `proven.json`):
 
 ```powershell
-ddon-client-explorer shader programs "$env:DDON_CLIENT_DIR\usershader\DDOShaderPackage.mfx" --package work\files\sa\DX9\root.spkg --proven -o work\mfx_proven
+ddon-client-explorer shader programs "$env:DDON_CLIENT_DIR\usershader\DDOShaderPackage.mfx" --package work\files\sa\DX9\root.spkg --proven --ctab-align -o work\mfx_proven
 ```
 
 To map unhashed `.spkg` shaders and programs back to candidate `.mfx` techniques, passes and inferred slot branches (writing `reverse.json` and optional ground-truth recall via `--validate-tier` / `--client`), run:
@@ -43,4 +43,4 @@ To map unhashed `.spkg` shaders and programs back to candidate `.mfx` techniques
 ddon-client-explorer shader reverse work\files\sa\DX9\root.spkg --effect "$env:DDON_CLIENT_DIR\usershader\DDOShaderPackage.mfx" --validate-tier small --client -o work\reverse
 ```
 
-In [the window's Inspector pane](../reference/window.md#the-panes), `.spkg` files show program tables, constant tables, and **HLSL** / **WGSL** tabs (and offer **Extract Programs…**, **Replace Program…**, and **Pack Folder…**), while `.mfx` files browse techniques, passes and render states. [The commands](../reference/commands.md#2d-gui-and-audio) lists all options.
+In [the window's Inspector pane](../reference/window.md#the-panes), `.spkg` files show program tables, constant tables, **Reverse-Map Candidates (.mfx)**, `.mfx`-enriched **HLSL** and **WGSL** tabs, **Extract Programs…**, **Replace Program…**, **Replace with HLSL…**, **Save HLSL…**, and **Pack Folder…**. For `.mfx` files, **Inspector** browses techniques, passes and render states, while `rModel` and `rMaterial` **Shader Diagnostics** provide clickable **VS #N** / **PS #N** buttons that jump into `root.spkg`. [The commands](../reference/commands.md#2d-gui-and-audio) lists all options.

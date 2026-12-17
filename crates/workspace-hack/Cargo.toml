@@ -61,4 +61,6 @@ syn-f595c2ba2a3f28df = { package = "syn", version = "2.0.119", features = ["extr
 
 ### END HAKARI SECTION
 
-[lints]
+# `workspace-hack` unifies features across workspace builds via Cargo dependencies alone.
+[lints.cargo]
+unused_dependencies = "allow"

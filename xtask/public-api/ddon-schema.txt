@@ -11476,6 +11476,9 @@ pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::original_body_
 pub ddon_schema::shader_package::sm3::canonical::CanonicalReport::verdict: ddon_schema::shader_package::sm3::canonical::CanonicalVerdict
 pub fn ddon_schema::shader_package::sm3::canonical::compare_canonical(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::canonical::CanonicalReport, ddon_schema::shader_package::program::ProgramError>
 pub mod ddon_schema::shader_package::sm3::eval
+pub enum ddon_schema::shader_package::sm3::eval::BindingMode
+pub ddon_schema::shader_package::sm3::eval::BindingMode::ByCtabName
+pub ddon_schema::shader_package::sm3::eval::BindingMode::ExactRegister
 pub enum ddon_schema::shader_package::sm3::eval::EvalError
 pub ddon_schema::shader_package::sm3::eval::EvalError::Malformed
 pub ddon_schema::shader_package::sm3::eval::EvalError::Malformed::at: usize
@@ -11502,6 +11505,7 @@ pub ddon_schema::shader_package::sm3::eval::SemanticResult::Equivalent::max_abs_
 pub ddon_schema::shader_package::sm3::eval::SemanticResult::Equivalent::max_rel_err: f32
 pub ddon_schema::shader_package::sm3::eval::SemanticResult::Equivalent::max_ulp: u32
 pub fn ddon_schema::shader_package::sm3::eval::verify_equivalence(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::eval::SemanticResult, ddon_schema::shader_package::sm3::eval::EvalError>
+pub fn ddon_schema::shader_package::sm3::eval::verify_equivalence_with_mode(&[u8], &[u8], ddon_schema::shader_package::sm3::eval::BindingMode) -> core::result::Result<ddon_schema::shader_package::sm3::eval::SemanticResult, ddon_schema::shader_package::sm3::eval::EvalError>
 pub mod ddon_schema::shader_package::sm3::opcode
 pub const ddon_schema::shader_package::sm3::opcode::ABS: u16
 pub const ddon_schema::shader_package::sm3::opcode::ADD: u16
@@ -11583,6 +11587,22 @@ pub const ddon_schema::shader_package::sm3::register_type::PREDICATE: u32
 pub const ddon_schema::shader_package::sm3::register_type::RASTOUT: u32
 pub const ddon_schema::shader_package::sm3::register_type::SAMPLER: u32
 pub const ddon_schema::shader_package::sm3::register_type::TEMP: u32
+pub mod ddon_schema::shader_package::sm3::replace
+pub struct ddon_schema::shader_package::sm3::replace::CompileTarget
+pub ddon_schema::shader_package::sm3::replace::CompileTarget::ctab_flags: core::option::Option<u32>
+pub ddon_schema::shader_package::sm3::replace::CompileTarget::fxc_flags: alloc::vec::Vec<&'static str>
+pub ddon_schema::shader_package::sm3::replace::CompileTarget::stage: ddon_schema::shader_package::program::Stage
+pub ddon_schema::shader_package::sm3::replace::CompileTarget::target: alloc::string::String
+pub struct ddon_schema::shader_package::sm3::replace::ReplacementReport
+pub ddon_schema::shader_package::sm3::replace::ReplacementReport::abi_diffs: alloc::vec::Vec<alloc::string::String>
+pub ddon_schema::shader_package::sm3::replace::ReplacementReport::canonical: ddon_schema::shader_package::sm3::canonical::CanonicalReport
+pub ddon_schema::shader_package::sm3::replace::ReplacementReport::semantic: ddon_schema::shader_package::sm3::eval::SemanticResult
+pub ddon_schema::shader_package::sm3::replace::ReplacementReport::stage_match: bool
+impl ddon_schema::shader_package::sm3::replace::ReplacementReport
+pub const fn ddon_schema::shader_package::sm3::replace::ReplacementReport::l1_passed(&self) -> bool
+pub fn ddon_schema::shader_package::sm3::replace::compile_target_of(&[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::replace::CompileTarget, ddon_schema::shader_package::program::ProgramError>
+pub fn ddon_schema::shader_package::sm3::replace::fxc_flags_from_ctab(u32) -> alloc::vec::Vec<&'static str>
+pub fn ddon_schema::shader_package::sm3::replace::verify_replacement(&[u8], &[u8]) -> core::result::Result<ddon_schema::shader_package::sm3::replace::ReplacementReport, ddon_schema::shader_package::sm3::eval::EvalError>
 pub enum ddon_schema::shader_package::sm3::Comparison
 pub ddon_schema::shader_package::sm3::Comparison::ByteIdentical
 pub ddon_schema::shader_package::sm3::Comparison::Differs

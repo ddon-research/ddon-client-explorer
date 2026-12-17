@@ -2067,6 +2067,7 @@ pub ddon_export::shader::ResolvedSpkgBinding::vertex_streams: alloc::vec::Vec<dd
 pub ddon_export::shader::ResolvedSpkgBinding::vs_index: u32
 pub ddon_export::shader::ResolvedSpkgBinding::vs_wgsl: alloc::rcs::arc::Arc<str>
 pub struct ddon_export::shader::SpkgMatrixSlots
+pub ddon_export::shader::SpkgMatrixSlots::half_pixel_offset: core::option::Option<u16>
 pub ddon_export::shader::SpkgMatrixSlots::proj: core::option::Option<u16>
 pub ddon_export::shader::SpkgMatrixSlots::view: core::option::Option<u16>
 pub ddon_export::shader::SpkgMatrixSlots::view_proj: core::option::Option<u16>

@@ -15,7 +15,7 @@ const ROOT_SAMPLE: [usize; 24] = [
     2136, 2141, 2161, 2856, 3091,
 ];
 
-fn find_fxc() -> Option<PathBuf> {
+pub(super) fn find_fxc() -> Option<PathBuf> {
     std::env::var_os("DDON_FXC")
         .map(PathBuf::from)
         .filter(|path| path.is_file())

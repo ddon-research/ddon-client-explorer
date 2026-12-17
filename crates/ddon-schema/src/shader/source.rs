@@ -17,6 +17,7 @@ mod bridge_tex;
 pub(crate) mod direct3d9;
 mod expression;
 mod program;
+mod program_structs;
 mod signature;
 mod statements;
 mod switch;

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import time
@@ -17,6 +18,7 @@ ORCH_STATE_DIR = EXPLORER_ROOT / "target/orchestration"
 AGY_SESSIONS_PATH = ORCH_STATE_DIR / "agy-sessions.json"
 AGY_REMOTES_PATH = ORCH_STATE_DIR / "agy-remotes.json"
 AUTONOMOUS_STATE_PATH = ORCH_STATE_DIR / "autonomous-037.json"
+GENERIC_AUTONOMOUS_STATE_PATH = ORCH_STATE_DIR / "autonomous.json"
 
 PKG_ID_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)+)\b")
 SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
@@ -137,10 +139,17 @@ def _save_sessions(sessions: dict) -> None:
     os.replace(tmp, AGY_SESSIONS_PATH)
 
 
+def _autonomous_state_path() -> Path:
+    if GENERIC_AUTONOMOUS_STATE_PATH.exists():
+        return GENERIC_AUTONOMOUS_STATE_PATH
+    return AUTONOMOUS_STATE_PATH
+
+
 def _load_autonomous_state() -> dict:
     try:
-        if AUTONOMOUS_STATE_PATH.exists():
-            obj = json.loads(AUTONOMOUS_STATE_PATH.read_text(encoding="utf-8"))
+        path = _autonomous_state_path()
+        if path.exists():
+            obj = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(obj, dict):
                 return obj
     except Exception:
@@ -448,10 +457,15 @@ def _check_ida_path(path: str) -> str | None:
     if ".." in Path(norm).parts:
         return f"Blocked IDA open_database with parent traversal: {path}"
     allowed_root = "d:/ddon-client-explorer/target/ida/"
-    if not norm.startswith(allowed_root) or not norm.endswith("/ddoorbis.elf.i64"):
+    if not norm.startswith(allowed_root):
         return (
             f"Blocked IDA open_database on '{path}'. Use bash D:/ddon-client-explorer/.agents/tools/ida/private_copy.sh <name> "
-            "and open only D:/ddon-client-explorer/target/ida/<name>/DDOORBIS.elf.i64."
+            "and open only D:/ddon-client-explorer/target/ida/<name>/<db>.i64."
+        )
+    rel_parts = [p for p in norm[len(allowed_root) :].split("/") if p]
+    if len(rel_parts) != 2 or not rel_parts[1].endswith((".i64", ".idb")):
+        return (
+            f"Blocked IDA open_database on '{path}'. Open only D:/ddon-client-explorer/target/ida/<name>/<db>.i64."
         )
     return None
 
@@ -500,7 +514,8 @@ def handle_pre_call_mcp_tool(data: dict) -> None:
 
 
 _PIPE_BOUND_RE = re.compile(
-    r"\|\s*(?:Select-Object\b[^\n;|&]*-(?:First|Last)\b|(?:head|tail|wc)\b|Measure-Object\b)"
+    r"(?:2>&1\s*\|\s*Select-Object\b"
+    r"|\|\s*(?:Select-Object\b[^\n;|&]*-(?:First|Last|SkipLast|Index)\b|(?:head|tail|wc)\b|Measure-Object\b))"
     r"|(?:^|\s)[*12]?>+?\s*[^\s|&;]+",
     re.IGNORECASE,
 )
@@ -515,12 +530,141 @@ _CLEANUP_CMD_RE = re.compile(
 )
 
 
+def _split_shell_segments(text: str) -> list[str]:
+    segments: list[str] = []
+    buf: list[str] = []
+    quote: str | None = None
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if quote:
+            buf.append(ch)
+            if ch == "\\" and quote == '"' and i + 1 < n:
+                i += 1
+                buf.append(text[i])
+            elif ch == quote:
+                quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            buf.append(ch)
+            i += 1
+            continue
+        if text.startswith("&&", i) or text.startswith("||", i):
+            segments.append("".join(buf))
+            buf.clear()
+            i += 2
+            continue
+        if ch in ";|\n":
+            segments.append("".join(buf))
+            buf.clear()
+            i += 1
+            continue
+        buf.append(ch)
+        i += 1
+    if buf:
+        segments.append("".join(buf))
+    return [s.strip() for s in segments if s.strip()]
+
+
+def _git_commit_args(segment: str) -> list[str] | None:
+    try:
+        tokens = shlex.split(segment, posix=True)
+    except ValueError:
+        tokens = segment.split()
+    idx = 0
+    while idx < len(tokens) and "=" in tokens[idx] and not tokens[idx].startswith("-"):
+        idx += 1
+    if idx >= len(tokens):
+        return None
+    exe = Path(norm_path(tokens[idx])).name.lower()
+    if exe not in ("git", "git.exe"):
+        return None
+    idx += 1
+    git_value_opts = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--exec-path"}
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok in git_value_opts:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        if tok == "commit":
+            return tokens[idx + 1 :]
+        return None
+    return None
+
+
+def _check_git_commit(surface: str, cwd: str, cmd: str) -> str | None:
+    commit_value_opts = {
+        "-m",
+        "--message",
+        "-F",
+        "--file",
+        "-C",
+        "--reuse-message",
+        "-c",
+        "--reedit-message",
+        "--fixup",
+        "--squash",
+        "--author",
+        "--date",
+        "-t",
+        "--template",
+        "--trailer",
+        "--pathspec-from-file",
+        "-S",
+        "--gpg-sign",
+    }
+    saw_commit = False
+    for seg in _split_shell_segments(surface):
+        args = _git_commit_args(seg)
+        if args is None:
+            continue
+        saw_commit = True
+        has_gpg_sign = False
+        i = 0
+        while i < len(args):
+            tok = args[i]
+            if tok == "--":
+                break
+            if tok == "--no-verify" or (tok.startswith("-") and not tok.startswith("--") and "n" in tok[1:]):
+                return "Blocked `git commit --no-verify`."
+            if (
+                tok == "--gpg-sign"
+                or tok.startswith("--gpg-sign=")
+                or (tok.startswith("-") and not tok.startswith("--") and "S" in tok[1:])
+            ):
+                has_gpg_sign = True
+            if tok in commit_value_opts:
+                # `-S` only takes an optional attached keyid (`-S<keyid>`), not a separate token.
+                if tok in ("-S", "--gpg-sign"):
+                    i += 1
+                else:
+                    i += 2
+                continue
+            i += 1
+        if "co-authored-by:" in seg.lower():
+            return "Blocked `Co-Authored-By:` trailer in git commit (use user's signed identity only)."
+        if not has_gpg_sign:
+            return "Blocked unsigned commit: include `-S` on `git commit`."
+    if saw_commit and is_worktree(cwd):
+        cur = norm_path(cmd)
+        if re.search(r"\b(?:main|origin/main)\b", cur) and re.search(
+            r"\bgit(?:\.exe)?\b[^\n;|&]*\bcheckout\s+main\b", cur
+        ):
+            return "Implementer worktrees commit on their package branch, never directly on main."
+    return None
+
+
 def handle_pre_run_command(data: dict) -> None:
     args = (data.get("toolCall") or {}).get("args") or {}
     cmd = str(args.get("CommandLine") or "")
     cwd = str(data.get("cwd") or "")
     surface = _strip_embedded_scripts(cmd)
-    low = norm_path(surface).lower()
 
     if _targets_reconstructor(cwd) or _targets_reconstructor(cmd):
         deny(
@@ -533,21 +677,10 @@ def handle_pre_run_command(data: dict) -> None:
         deny("Blocked destructive or forced git push.")
         return
 
-    if re.search(r"\bgit(?:\.exe)?\b[^\n;|&]*\bcommit\b", surface):
-        if re.search(r"(?:--no-verify\b|-n\b)", surface):
-            deny("Blocked `git commit --no-verify`.")
-            return
-        if "co-authored-by:" in low:
-            deny("Blocked `Co-Authored-By:` trailer in git commit (use user's signed identity only).")
-            return
-        if not re.search(r"(?:^|\s)-(?:[A-Za-z]*S[A-Za-z]*|--gpg-sign)\b", surface):
-            deny("Blocked unsigned commit: include `-S` on `git commit`.")
-            return
-        if is_worktree(cwd):
-            cur = norm_path(cmd)
-            if re.search(r"\b(?:main|origin/main)\b", cur) and re.search(r"\bgit(?:\.exe)?\b[^\n;|&]*\bcheckout\s+main\b", cur):
-                deny("Implementer worktrees commit on their package branch, never directly on main.")
-                return
+    commit_err = _check_git_commit(surface, cwd, cmd)
+    if commit_err:
+        deny(commit_err)
+        return
 
     if re.search(r"\brm\s+-[A-Za-z]*r[A-Za-z]*f[A-Za-z]*\s+(?:/|~|\$|\*|\.\.)", surface):
         deny("Blocked dangerous recursive delete.")
@@ -783,12 +916,14 @@ def handle_stop(data: dict) -> None:
             if now - last_cont >= 30.0:
                 state.setdefault("last_stop_continue", {})[conv_id] = now
                 _save_hook_state(state_path, state)
+                spec_label = str(auto.get("spec") or "active")
+                state_file = _autonomous_state_path().as_posix()
                 emit(
                     {
                         "decision": "continue",
                         "reason": (
-                            "[autonomous-037] All background tasks are idle while Spec 037 workstreams remain "
-                            f"unfinished ({', '.join(unfinished)}). Read D:/ddon-client-explorer/target/orchestration/autonomous-037.json "
+                            f"[autonomous] All background tasks are idle while Spec {spec_label} workstreams remain "
+                            f"unfinished ({', '.join(unfinished)}). Read {state_file} "
                             "and launch or integrate the next wave autonomously."
                         ),
                     }
@@ -1029,10 +1164,12 @@ def handle_pre_invocation_context(data: dict) -> None:
                 auto = _load_autonomous_state()
                 coord_id = str(auto.get("coordinator_id") or "").strip()
                 if auto.get("enabled") is True and (not coord_id or conv_id == coord_id):
+                    spec_label = str(auto.get("spec") or "active")
+                    state_file = _autonomous_state_path().as_posix()
                     msgs.append(
-                        "[autonomous-037] Automatic compaction completed. Autonomous orchestration is still active: "
-                        "read D:/ddon-client-explorer/target/orchestration/autonomous-037.json "
-                        "and continue driving Spec 037 without waiting for user input."
+                        f"[autonomous] Automatic compaction completed. Autonomous orchestration is still active: "
+                        f"read {state_file} "
+                        f"and continue driving Spec {spec_label} without waiting for user input."
                     )
         else:
             bucket = None

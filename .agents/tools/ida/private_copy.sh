@@ -3,8 +3,8 @@
 # server (026 P30b): runs tools/ida/private_copy.py with the
 # ida-domain-scripting skill's venv Python (venv.sh), which checks the
 # copy's input SHA-256 through idalib.
-#   bash D:/ddon-client-explorer/.agents/tools/ida/private_copy.sh <name>
-# prints the copy's path, D:/ddon-client-explorer/target/ida/<name>/DDOORBIS.elf.i64.
+#   bash D:/ddon-client-explorer/.agents/tools/ida/private_copy.sh <name> [database|--database <path>]
+# prints the copy's path, e.g. D:/ddon-client-explorer/target/ida/<name>/DDOORBIS.elf.i64.
 set -euo pipefail
 here=$(dirname "$0")
 . "$here/venv.sh"

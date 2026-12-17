@@ -43,9 +43,9 @@ description: "Task list for Spec 044: MFX DX9 Parity Closure, HLSL Replacement &
 
 ## Phase 5 (Wave 5): Conformance Gates, Manual Docs, Cleanups & 5-Pillar Closure (`US4`)
 
-- [ ] T014 [P] [US4] Split `conformance/shader/mod.rs` (`795/800`) and `shader_reach.rs` (`785/800`); add fast conformance rows for proven `.mfx` parity, `shader replace --hlsl` round-trip, and `NativeSpkg` texture resolution (`B2974`)
-- [ ] T015 [P] [US4] Update manual docs (`shaders.md`, `commands.md`, `inspect-and-translate-shaders.md`, `window.md` as needed), polish via `ddon-editor`, build site + `zensical --strict`, silence `workspace-hack` unused-dep warnings, and apply safe `.agents/` hook fixes (`B2974`, `B2975`)
-- [ ] T016 [US4] Run full verification (`cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance shader`), write `specs/044-mfx-parity-and-shader-workflows/research/retrospective.md`, and complete the mandatory end-of-spec revalidation, check, and improvement pass across **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)** before closing Spec `044` (`B2975`)
+- [x] T014 [P] [US4] Split `conformance/shader/mod.rs` (`795/800`) and `shader_reach.rs` (`785/800`); add fast conformance rows for proven `.mfx` parity, `shader replace --hlsl` round-trip, and `NativeSpkg` texture resolution (`B2974`)
+- [x] T015 [P] [US4] Update manual docs (`shaders.md`, `commands.md`, `inspect-and-translate-shaders.md`, `window.md` as needed), polish via `ddon-editor`, build site + `zensical --strict`, silence `workspace-hack` unused-dep warnings, and apply safe `.agents/` hook fixes (`B2974`, `B2975`)
+- [x] T016 [US4] Run full verification (`cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance shader`), write `specs/044-mfx-parity-and-shader-workflows/research/retrospective.md`, and complete the mandatory end-of-spec revalidation, check, and improvement pass across **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)** before closing Spec `044` (`B2975`)
 
 ---
 
@@ -61,5 +61,5 @@ description: "Task list for Spec 044: MFX DX9 Parity Closure, HLSL Replacement &
 - [x] B2971 [medium] SPKG-POLISH-1 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us2,tasks.md#phase-3}` Wave 3, T010): `annot.rs` trailing-`\` hardening + `mul(v, M)` idiom recovery at `100%` L1+L2.
 - [x] B2972 [high] REVERSE-PHASE2 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us3,tasks.md#phase-4}` Wave 4, T011): `req_res ∪ best_variant` + per-stage CTAB + `encode_targets`/SM3 scoring.
 - [x] B2973 [high] GUI-SHADER-WIRE (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us3,tasks.md#phase-4}` Wave 4, T012–T013): `decompile_with_effect` + `shader_reverse` in Inspector; `resolve_spkg_binding_with_textures` + skinning weights + `fScreenHalfPixelOffset` + program jump in 3D viewer.
-- [ ] B2974 [medium] GATES-DOCS-044 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us4,tasks.md#phase-5}` Wave 5, T014–T015): file splits, fast conformance rows, manual doc sync + `zensical --strict`.
-- [ ] B2975 [medium] RETRO-044 (`specs/044-mfx-parity-and-shader-workflows/tasks.md#phase-5` Wave 5, T015–T016): write `research/retrospective.md` and revalidate, check, and improve docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) before closing Spec `044`.
+- [x] B2974 [medium] GATES-DOCS-044 (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us4,tasks.md#phase-5}` Wave 5, T014–T015): file splits, fast conformance rows, manual doc sync + `zensical --strict`.
+- [x] B2975 [medium] RETRO-044 (`specs/044-mfx-parity-and-shader-workflows/tasks.md#phase-5` Wave 5, T015–T016): write `research/retrospective.md` and revalidate, check, and improve docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) before closing Spec `044`.

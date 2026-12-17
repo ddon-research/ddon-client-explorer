@@ -182,6 +182,10 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 # Apache-2.0) and hashes each source (sha2).
 roxmltree = "0.21.2"
 
+# `workspace-hack` unifies dependency features across builds without being imported in source.
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
 [workspace.lints.rust]
 # No `unsafe` anywhere; a crate that ever needs it lowers this in its own manifest with a reason.
 unsafe_code = "forbid"
