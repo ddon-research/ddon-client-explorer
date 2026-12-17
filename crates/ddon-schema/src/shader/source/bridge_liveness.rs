@@ -11,7 +11,7 @@ use crate::shader_package::key::States;
 use std::collections::BTreeMap;
 
 const MAX_CALL_DEPTH: usize = 32;
-const INTRINSIC_CLIP: u16 = 13;
+const INTRINSIC_CLIP: u16 = 14;
 
 /// Component mask (`bit 0 = x, 1 = y, 2 = z, 3 = w`).
 pub(super) const MASK_ALL: u8 = 0xf;
@@ -570,10 +570,12 @@ fn lvalue_demand(
             } else {
                 stored | expr_bits
             };
-            (
-                wanted != 0,
-                mask_demand(if wanted == 0 { 0 } else { MASK_ALL }),
-            )
+            let rhs_mask = if mask.is_some() {
+                if wanted == 0 { 0 } else { MASK_ALL }
+            } else {
+                wanted
+            };
+            (wanted != 0, mask_demand(rhs_mask))
         }
         ExprNode::Local {
             local,

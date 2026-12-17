@@ -228,11 +228,13 @@ impl ProgramWriter<'_> {
         );
         let decode_modes = RefCell::new(BTreeSet::new());
         let mut order = Vec::new();
+        let mut events = BTreeMap::new();
         self.visit(
             entry,
             states,
             &mut BTreeSet::new(),
             &mut order,
+            &mut events,
             0,
             stage,
             &mut in_pool,
@@ -241,7 +243,13 @@ impl ProgramWriter<'_> {
             is_bridge,
             is_bridge.then_some(&decode_modes),
         )?;
-        let (mut globals, mut bodies, unresolved) = collect_order_body(&order);
+        let (mut globals, mut bodies, unresolved) = if is_bridge {
+            let globals = direct3d9::collect_preorder_globals(entry, &events);
+            let (_, bodies, unresolved) = collect_order_body(&order);
+            (globals, bodies, unresolved)
+        } else {
+            collect_order_body(&order)
+        };
         self.emit_program_wrappers(
             entry,
             stage,
@@ -253,7 +261,11 @@ impl ProgramWriter<'_> {
             &mut globals,
             &mut bodies,
         )?;
-        let globals = direct3d9::in_declaration_order(globals);
+        let globals = if is_bridge {
+            direct3d9::in_program_declaration_order(globals, self.effect)
+        } else {
+            direct3d9::in_declaration_order(globals)
+        };
         let structures = self.reachable_structures(&order, &entry_struct_sources, other_role);
         let text = assemble_program_text(&structures, &globals, &decode_modes.borrow(), &bodies);
         Ok(ProgramSource {
@@ -629,7 +641,7 @@ impl ProgramWriter<'_> {
     /// `states` ([`FunctionSource::callees`]).
     #[expect(
         clippy::too_many_arguments,
-        reason = "recursive visit carries stage, bridge flags, and entry semantic pools"
+        reason = "recursive visit carries stage, bridge flags, global events, and entry semantic pools"
     )]
     fn visit(
         &self,
@@ -637,6 +649,7 @@ impl ProgramWriter<'_> {
         states: &States,
         seen: &mut BTreeSet<usize>,
         order: &mut Vec<(usize, FunctionSource)>,
+        events: &mut BTreeMap<usize, Vec<super::GlobalEvent>>,
         depth: usize,
         stage: Option<Stage>,
         in_pool: &mut SemanticPool,
@@ -656,8 +669,8 @@ impl ProgramWriter<'_> {
             Some(Err(error)) => return Err(error.clone()),
             None => return Err(NOT_A_FUNCTION),
         };
-        let source = if depth == 0 && !wrap.is_wrapped() && !is_bridge {
-            self.effect.function_source_with(
+        let (source, fn_events) = if depth == 0 && !wrap.is_wrapped() && !is_bridge {
+            self.effect.function_source_events(
                 index,
                 body,
                 &self.structs,
@@ -671,7 +684,7 @@ impl ProgramWriter<'_> {
                 decode_modes,
             )?
         } else if depth == 0 {
-            let inner = self.effect.function_source_with(
+            let (inner, fn_events) = self.effect.function_source_events(
                 index,
                 body,
                 &self.structs,
@@ -684,9 +697,12 @@ impl ProgramWriter<'_> {
                 is_bridge,
                 decode_modes,
             )?;
-            wrapper::into_impl(inner, &self.effect.name_of(index))
+            (
+                wrapper::into_impl(inner, &self.effect.name_of(index)),
+                fn_events,
+            )
         } else {
-            self.effect.function_source_with(
+            self.effect.function_source_events(
                 index,
                 body,
                 &self.structs,
@@ -700,12 +716,14 @@ impl ProgramWriter<'_> {
                 decode_modes,
             )?
         };
+        events.insert(index, fn_events);
         for callee in &source.callees {
             self.visit(
                 *callee,
                 states,
                 seen,
                 order,
+                events,
                 depth + 1,
                 stage,
                 in_pool,

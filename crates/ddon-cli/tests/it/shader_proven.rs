@@ -130,7 +130,7 @@ fn synthetic_effect_and_package_with_ptrs(
     let (effect, pass) = synthetic_effect();
     let layouts = [0x1111_1000, 0, 0, 0];
     let states = States::defaults(&effect);
-    let ids = [0u32, 1].map(|encode_targets| {
+    let ids = [0u32, 0x10].map(|encode_targets| {
         shader_id(
             &request_words(
                 &effect,
@@ -272,7 +272,7 @@ fn proven_deduplicates_hits_runs_l1_l4_and_writes_proven_json(#[case] has_fxc: b
         "{stdout}"
     );
     assert!(
-        stdout.contains("by-encode-targets\t0x1\ttargets=2\tvs=1\tps=1\thits=2\t"),
+        stdout.contains("by-encode-targets\t0x10\ttargets=2\tvs=1\tps=1\thits=2\t"),
         "{stdout}"
     );
     assert!(
@@ -312,10 +312,10 @@ fn proven_deduplicates_hits_runs_l1_l4_and_writes_proven_json(#[case] has_fxc: b
     assert_eq!(report["by_encode_targets"]["0x00000000"]["targets"], 2);
     assert_eq!(report["by_encode_targets"]["0x00000000"]["vs_targets"], 1);
     assert_eq!(report["by_encode_targets"]["0x00000000"]["ps_targets"], 1);
-    assert_eq!(report["by_encode_targets"]["0x00000001"]["hits"], 2);
-    assert_eq!(report["by_encode_targets"]["0x00000001"]["targets"], 2);
-    assert_eq!(report["by_encode_targets"]["0x00000001"]["vs_targets"], 1);
-    assert_eq!(report["by_encode_targets"]["0x00000001"]["ps_targets"], 1);
+    assert_eq!(report["by_encode_targets"]["0x00000010"]["hits"], 2);
+    assert_eq!(report["by_encode_targets"]["0x00000010"]["targets"], 2);
+    assert_eq!(report["by_encode_targets"]["0x00000010"]["vs_targets"], 1);
+    assert_eq!(report["by_encode_targets"]["0x00000010"]["ps_targets"], 1);
     assert_eq!(report["by_playout"]["0"]["hits"], 4);
     assert_eq!(
         report["by_technique_pass"]["TMaterialVelocity:0"]["hits"],
@@ -340,7 +340,7 @@ fn proven_deduplicates_hits_runs_l1_l4_and_writes_proven_json(#[case] has_fxc: b
             .len(),
         2
     );
-    assert_eq!(vs_target["encode_targets"], serde_json::json!([0, 1]));
+    assert_eq!(vs_target["encode_targets"], serde_json::json!([0, 16]));
     assert_eq!(vs_target["playouts"], serde_json::json!([0]));
     assert_eq!(
         vs_target["technique_passes"],
@@ -436,8 +436,8 @@ fn proven_skips_sentinel_program_ptr_without_cross_stage_compare(
 
     assert_eq!(report["by_encode_targets"]["0x00000000"]["hits"], 1);
     assert_eq!(report["by_encode_targets"]["0x00000000"]["targets"], 1);
-    assert_eq!(report["by_encode_targets"]["0x00000001"]["hits"], 1);
-    assert_eq!(report["by_encode_targets"]["0x00000001"]["targets"], 1);
+    assert_eq!(report["by_encode_targets"]["0x00000010"]["hits"], 1);
+    assert_eq!(report["by_encode_targets"]["0x00000010"]["targets"], 1);
 }
 
 fn build_vs_pos_effect() -> (Effect, Pass) {

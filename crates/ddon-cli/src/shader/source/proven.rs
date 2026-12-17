@@ -60,8 +60,11 @@ fn hlsl_key(hit: &StageHit) -> HlslKey {
         .tex_choices
         .iter()
         .filter_map(|&(slot, crc)| {
+            if crc == 0 {
+                return None;
+            }
             let mode = crc & 0xff;
-            (mode != 0).then_some((slot, mode))
+            Some((slot, if mode == 0 { 0x100 } else { mode }))
         })
         .collect();
     let (encode_targets, layouts, paired_entry) = match hit.stage {

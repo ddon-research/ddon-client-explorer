@@ -470,6 +470,19 @@ fn texture_call(
             texture.name
         ))
     };
+    if names.bridge_tex
+        && names
+            .slots
+            .is_some_and(|states| states.crc(usize::from(texture.index)) == Ok(0))
+        && let Some(literal) =
+            super::bridge_tex::unbound_texture_literal(names.effect, texture.index)
+    {
+        return Ok(if method == SAMPLE_CMP_LEVEL_ZERO {
+            format!("{literal}.x")
+        } else {
+            literal
+        });
+    }
     if method == LOAD {
         return load(texture, operands, names)
             .map(|expr| maybe_decode_sample(expr, texture, names))

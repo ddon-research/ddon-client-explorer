@@ -84,6 +84,13 @@ enum Unresolved {
     DefaultArgument { function: u16, argument: u16 },
 }
 
+/// Global-read or callee-call event in statement execution order.
+#[derive(Clone, Debug)]
+pub(super) enum GlobalEvent {
+    Global(Global),
+    Call(usize),
+}
+
 /// What a function's expressions name: its locals, its immediates, the effect's objects, and
 // the functions it calls.
 pub(super) struct Names<'n> {
@@ -107,6 +114,8 @@ pub(super) struct Names<'n> {
     decode_modes: Option<&'n RefCell<BTreeSet<u8>>>,
     /// The functions called, in the order first called.
     callees: RefCell<Vec<usize>>,
+    /// Globals and callees interleaved in statement execution order.
+    events: RefCell<Vec<GlobalEvent>>,
 }
 
 impl Names<'_> {
@@ -195,6 +204,7 @@ impl Names<'_> {
         if !callees.contains(&function) {
             callees.push(function);
         }
+        self.events.borrow_mut().push(GlobalEvent::Call(function));
         Ok(name)
     }
 
@@ -535,11 +545,45 @@ impl Effect {
         slots: Option<&States>,
         role: Role,
         stage: Option<Stage>,
+        in_pool: Option<&mut SemanticPool>,
+        out_pool: Option<&mut SemanticPool>,
+        bridge_tex: bool,
+        decode_modes: Option<&RefCell<BTreeSet<u8>>>,
+    ) -> Result<FunctionSource, Error> {
+        self.function_source_events(
+            slot,
+            body,
+            structs,
+            dialect,
+            slots,
+            role,
+            stage,
+            in_pool,
+            out_pool,
+            bridge_tex,
+            decode_modes,
+        )
+        .map(|(source, _)| source)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal writer entry sharing stage, entry semantic pools, and global events"
+    )]
+    fn function_source_events(
+        &self,
+        slot: usize,
+        body: &FunctionBody,
+        structs: &BTreeMap<usize, Vec<Variable>>,
+        dialect: Dialect,
+        slots: Option<&States>,
+        role: Role,
+        stage: Option<Stage>,
         mut in_pool: Option<&mut SemanticPool>,
         mut out_pool: Option<&mut SemanticPool>,
         bridge_tex: bool,
         decode_modes: Option<&RefCell<BTreeSet<u8>>>,
-    ) -> Result<FunctionSource, Error> {
+    ) -> Result<(FunctionSource, Vec<GlobalEvent>), Error> {
         let object = self.object(slot).ok_or(super::NOT_A_FUNCTION)?;
         let name = object.name.as_ref().map_or_else(String::new, text_of);
         let names = Names {
@@ -555,6 +599,7 @@ impl Effect {
             bridge_tex,
             decode_modes,
             callees: RefCell::new(Vec::new()),
+            events: RefCell::new(Vec::new()),
         };
         let arguments: Vec<String> = body
             .locals
@@ -608,11 +653,14 @@ impl Effect {
             }
             None => text.push_str(";\n"),
         }
-        Ok(FunctionSource {
-            text,
-            unresolved: names.unresolved.into_inner(),
-            globals: direct3d9::in_declaration_order(names.globals.into_inner()),
-            callees: names.callees.into_inner(),
-        })
+        Ok((
+            FunctionSource {
+                text,
+                unresolved: names.unresolved.into_inner(),
+                globals: direct3d9::in_declaration_order(names.globals.into_inner()),
+                callees: names.callees.into_inner(),
+            },
+            names.events.into_inner(),
+        ))
     }
 }

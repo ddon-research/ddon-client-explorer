@@ -279,9 +279,16 @@ fn transform1_and_6_inject_color0_when_ps_reads_svpos_zw() {
         vs_src.text
     );
     assert!(
-        vs_src.text.contains(
-            "__out.__pos.xy += __out.__pos.w * float2(-fScreenHalfPixelOffset.x, fScreenHalfPixelOffset.y);"
-        ),
+        vs_src
+            .text
+            .contains("__out.__pos.x -= fScreenHalfPixelOffset.x * __out.__pos.w;"),
+        "{}",
+        vs_src.text
+    );
+    assert!(
+        vs_src
+            .text
+            .contains("__out.__pos.y += fScreenHalfPixelOffset.y * __out.__pos.w;"),
         "{}",
         vs_src.text
     );
@@ -301,14 +308,16 @@ fn transform1_and_6_inject_color0_when_ps_reads_svpos_zw() {
         )
         .expect("ps writes");
     assert!(
-        ps_src.text.contains("float2 __svpos_zw : COLOR0"),
+        ps_src
+            .text
+            .contains("struct __BRIDGE_PS_VS_OUT\n{\n    float2 __svpos_zw : COLOR0;"),
         "{}",
         ps_src.text
     );
     assert!(
         ps_src
             .text
-            .contains("float4((__in_I.pos + 0.5), __svpos_zw.x, __svpos_zw.y)"),
+            .contains("float4((__in_I.pos + 0.5), __in_I.__svpos_zw.x, __in_I.__svpos_zw.y)"),
         "{}",
         ps_src.text
     );

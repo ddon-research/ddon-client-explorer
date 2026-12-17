@@ -435,7 +435,7 @@ const SAMPLE: [u32; 3] = [global(6, 0), global(7, 0), local(0)];
 #[case::sample_with_an_offset(
     &[SAMPLE[0], SAMPLE[1], SAMPLE[2], local(1), method(96, 3)],
     "tex2D(SSPoint__tBase, a + b * __tBase__invsize.xy)",
-    &["sampler2D SSPoint__tBase;", "float4 __tBase__invsize;"]
+    &["float4 __tBase__invsize;", "sampler2D SSPoint__tBase;"]
 )]
 #[case::sample_level(
     &[SAMPLE[0], SAMPLE[1], SAMPLE[2], local(1), method(101, 3)],
@@ -450,7 +450,7 @@ const SAMPLE: [u32; 3] = [global(6, 0), global(7, 0), local(0)];
 #[case::load(
     &[global(6, 0), local(0), method(102, 1)],
     "tex2Dlod(__load__tBase, float4((a.xy + 0.5) * __tBase__invsize.xy, 0, a.z))",
-    &["sampler2D __load__tBase;", "float4 __tBase__invsize;"]
+    &["float4 __tBase__invsize;", "sampler2D __load__tBase;"]
 )]
 #[case::buffers_before_textures_each_in_first_read_order_by_offset(
     &[

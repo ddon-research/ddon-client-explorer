@@ -1,8 +1,31 @@
 //! Texture fetch decoding (`texture_crc` low byte) for Direct3D 9 shader bridge programs.
 
+use crate::shader::{Effect, ObjectBody};
 use crate::shader_package::key::States;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
+
+/// Returns the constant `float4(...)` fallback for an unbound texture (`States::crc == 0`).
+pub(super) fn unbound_texture_literal(effect: &Effect, texture_index: u16) -> Option<String> {
+    let object = effect.object(usize::from(texture_index))?;
+    let ObjectBody::Texture(texture) = &object.body else {
+        return None;
+    };
+    let fmt = |value: f32| {
+        if value.is_finite() {
+            format!("{value:?}")
+        } else {
+            format!("asfloat(0x{:08x})", value.to_bits())
+        }
+    };
+    Some(format!(
+        "float4({}, {}, {}, {})",
+        fmt(texture.values[0]),
+        fmt(texture.values[1]),
+        fmt(texture.values[2]),
+        fmt(texture.values[3]),
+    ))
+}
 
 /// Returns the supported texture decode mode (`crc & 0xff`) for `texture_index`, if any.
 pub(super) fn decode_mode_of(states: Option<&States>, texture_index: u16) -> Option<u8> {
@@ -12,7 +35,10 @@ pub(super) fn decode_mode_of(states: Option<&States>, texture_index: u16) -> Opt
 }
 
 const fn is_supported_decode_mode(mode: u8) -> bool {
-    matches!(mode, 0x03 | 0x05 | 0x08 | 0x15 | 0x16 | 0x80 | 0x85 | 0x88)
+    matches!(
+        mode,
+        0x03 | 0x05 | 0x08 | 0x0a | 0x15 | 0x16 | 0x80 | 0x85 | 0x88
+    )
 }
 
 /// Wraps a `tex*` call expression with its mode helper and records the mode as used.
@@ -45,6 +71,13 @@ pub(super) fn emit_decode_helpers(out: &mut String, modes: &BTreeSet<u8>) {
                  {\n\
                      s.xyz = s.xyz / s.w;\n\
                      return s;\n\
+                 }\n",
+            ),
+            0x0a => out.push_str(
+                "float4 __ddon_decode_tex_0a(float4 s)\n\
+                 {\n\
+                     float d = dot(s.xyz, float3(1.0, 1.0 / 255.0, 1.0 / 65025.0));\n\
+                     return float4(d, d, d, d);\n\
                  }\n",
             ),
             0x15 | 0x16 => {

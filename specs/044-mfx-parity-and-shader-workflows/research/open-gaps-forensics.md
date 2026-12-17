@@ -18,6 +18,26 @@ Exhaustive quantification of remaining open gaps after closing Spec `043` (`058d
 
 ---
 
+## 1a. Wave 1 Scorecard (`T001`–`T004`, Verified After `WAVE1-REV-1` Fixes)
+
+Re-measured with `ddon-client-explorer shader programs DDOShaderPackage.mfx --package root.spkg --fxc "10.0.26100.0\x64\fxc.exe" --proven` (`DDON_CLIENT_DIR=D:\DDON_02030004\nativePC`, `0` HLSL refusals, `0` invalid program refs) after applying `WAVE1-REV-1` fixes (`lvalue_demand` whole-member mask preservation + `(Owner, u16)` key in `in_declaration_order` / `in_program_declaration_order`):
+
+| Proven Slice | Stage | Targets (Before -> After) | L4 Ident (Before -> After) | L2 Eq (Before -> After) | L1 `abi-diff` (Before -> After) | L3 `body-differs` (Before -> After) | L2 Diverged (Before -> After) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `--tier small` | VS | 54 -> 54 | 6 -> **24** (+18) | 7 -> **27** (+20) | 41 -> **23** (-18) | 7 -> 7 (0) | 47 -> **27** (-20) |
+| `--tier small` | PS | 248 -> 249 | 54 -> **138** (+84) | 99 -> **234** (+135) | 47 -> **41** (-6) | 147 -> **70** (-77) | 149 -> **15** (-134) |
+| `--tier tier1` | VS | 20 -> 20 | 0 -> **17** (+17) | 0 -> **17** (+17) | 5 -> **3** (-2) | 15 -> **0** (-15) | 20 -> **3** (-17) |
+| `--tier tier1` | PS | 3 -> 3 | 3 -> **3** (0) | 3 -> **3** (0) | 0 -> **0** (0) | 0 -> **0** (0) | 0 -> **0** (0) |
+| `--tier small --client` (`reach`) | VS | 181 -> 206 | 6 -> **26** (+20) | 7 -> **29** (+22) | 168 -> **105** (-63) | 7 -> 75 (+68, cleared from L1) | 174 -> 177 (+3 from +25 targets) |
+| `--tier small --client` (`reach`) | PS | 283 -> 284 | 56 -> **146** (+90) | 101 -> **252** (+151) | 63 -> **48** (-15) | 164 -> **90** (-74) | 182 -> **32** (-150) |
+
+Summary of Wave 1 closures (`B2964`–`B2966`):
+- **`T001` (`B2964`)**: Audited `sub_12E4D50` (`02030004.expanded.pe.i64`), mapped all 14 `FOutputEncode*` indices (`0..13`) and nibble-per-RT dispatch (`specs/044-mfx-parity-and-shader-workflows/research/ida-encode-targets.md`).
+- **`T002` (`B2965`)**: Switched to `.mfx` object-ID ordering (`(Owner, object_id, offset)` with `(Owner, u16)` rank keys), kept `__<tex>__invsize` inline under `Owner::ConstantBuffer`, moved `fScreenHalfPixelOffset` preamble-first with scalar `mad; mad` math, and switched bridge global collection to statement-execution pre-order (`tier1` VS `body-differs` `15 -> 0`; `small` PS L2 Eq `99 -> 234`).
+- **`T003` (`B2966`)**: Fixed `INTRINSIC_CLIP = 14`, `float : VFACE < 0.0`, unbound `crc == 0` -> `Texture::values`, `COLOR0` first inside `__BRIDGE_PS_*`, `PC_DECODE_MODES` `0x0a` (`DEPTH24`), `float4` zero-padded VS `TEXCOORD#` outputs, and all 14 `FOutputEncode*` helpers with nibble MRT dispatch (`small --client` PS `abi-diff` `63 -> 48`, VS `abi-diff` `168 -> 105`).
+
+---
+
 ## 2. Exhaustive VS Gap Taxonomy (`100%` Accounted For)
 
 ### Class A — `CTAB` Constant Ordering & Scalar Half-Pixel Tail (`100%` of VS `body-differs`: `15/15` `tier1`, `7/7` `small`)

@@ -10,10 +10,10 @@ description: "Task list for Spec 044: MFX DX9 Parity Closure, HLSL Replacement &
 
 ## Phase 1 (Wave 1): Quick High-ROI PS+VS Bridge Closure (`US1`)
 
-- [ ] T001 [P] [US1] Audit `sub_12E4D50` (`02030004.expanded.pe.i64` private copy, deleted afterward) read-only via `idalib` to map all 14 `FOutputEncode*` indices (`{1,2,3,7,8,11,13}`) and confirm CTAB global ordering rules (`B2964`)
-- [ ] T002 [US1] Fix CTAB global ordering in `crates/ddon-schema/src/shader/source/` (`direct3d9.rs` object-ID order, keep `__invsize` inline, preamble-first + scalar `fScreenHalfPixelOffset`, pre-order call collection) (`B2965`)
-- [ ] T003 [US1] Fix PS+VS bridge bugs (`INTRINSIC_CLIP = 14`, `float : VFACE < 0.0`, unbound `crc == 0` -> `Texture::values`, `COLOR0` first in `__BRIDGE_PS_*`, `PC_DECODE_MODES` `0x0a` `DEPTH24`, `float4` zero-padded `TEXCOORD#` VS outputs, remaining `FOutputEncode*` indices from `T001`) with unit tests + adversarial review (`B2966`)
-- [ ] T004 [US1] Re-measure `--proven --tier {small,tier1}` and `--tier small --client` and record Wave 1 delta in `research/open-gaps-forensics.md` (`B2966`)
+- [x] T001 [P] [US1] Audit `sub_12E4D50` (`02030004.expanded.pe.i64` private copy, deleted afterward) read-only via `idalib` to map all 14 `FOutputEncode*` indices (`{1,2,3,7,8,11,13}`) and confirm CTAB global ordering rules (`B2964`)
+- [x] T002 [US1] Fix CTAB global ordering in `crates/ddon-schema/src/shader/source/` (`direct3d9.rs` object-ID order, keep `__invsize` inline, preamble-first + scalar `fScreenHalfPixelOffset`, pre-order call collection) (`B2965`)
+- [x] T003 [US1] Fix PS+VS bridge bugs (`INTRINSIC_CLIP = 14`, `float : VFACE < 0.0`, unbound `crc == 0` -> `Texture::values`, `COLOR0` first in `__BRIDGE_PS_*`, `PC_DECODE_MODES` `0x0a` `DEPTH24`, `float4` zero-padded `TEXCOORD#` VS outputs, remaining `FOutputEncode*` indices from `T001`) with unit tests + adversarial review (`B2966`)
+- [x] T004 [US1] Re-measure `--proven --tier {small,tier1}` and `--tier small --client` and record Wave 1 delta in `research/open-gaps-forensics.md` (`B2966`)
 
 ---
 
@@ -51,9 +51,9 @@ description: "Task list for Spec 044: MFX DX9 Parity Closure, HLSL Replacement &
 
 ## Backlog
 
-- [ ] B2964 [medium] MFX-IDA-ENC (`specs/044-mfx-parity-and-shader-workflows/tasks.md#phase-1` Wave 1, T001): read-only `sub_12E4D50` audit for remaining 7 `FOutputEncode*` indices.
-- [ ] B2965 [high] MFX-CTAB-ORD (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-1}` Wave 1, T002): object-ID global order, inline `__invsize`, preamble + scalar `fScreenHalfPixelOffset`.
-- [ ] B2966 [high] MFX-PS-QUICK (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-1}` Wave 1, T003–T004): `INTRINSIC_CLIP = 14`, `float : VFACE`, `Texture::values`, `COLOR0` struct-first, `DEPTH24` `0x0a`, `float4` `TEXCOORD#`, remaining `encode_targets`.
+- [x] B2964 [medium] MFX-IDA-ENC (`specs/044-mfx-parity-and-shader-workflows/tasks.md#phase-1` Wave 1, T001): read-only `sub_12E4D50` audit for remaining 7 `FOutputEncode*` indices.
+- [x] B2965 [high] MFX-CTAB-ORD (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-1}` Wave 1, T002): object-ID global order, inline `__invsize`, preamble + scalar `fScreenHalfPixelOffset`.
+- [x] B2966 [high] MFX-PS-QUICK (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-1}` Wave 1, T003–T004): `INTRINSIC_CLIP = 14`, `float : VFACE`, `Texture::values`, `COLOR0` struct-first, `DEPTH24` `0x0a`, `float4` `TEXCOORD#`, remaining `encode_targets`.
 - [ ] B2967 [high] MFX-PACK-LIVENESS (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T005): `texcoord[N]` compaction, pack-before-prune, `enc=0xa` depth bias.
 - [ ] B2968 [high] MFX-PLAYOUT-INST (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T006): `ISI.instance_color`/`VERTEXCOLOR` defaults, `pl=36/69` `POSITION0.w` joint unpack, multi-stream `v#`.
 - [ ] B2969 [medium] SM3-EVAL-CTAB (`specs/044-mfx-parity-and-shader-workflows/{spec.md#us1,tasks.md#phase-2}` Wave 2, T007): CTAB-name-aligned `sm3::eval` mode + Wave 2 scorecard.

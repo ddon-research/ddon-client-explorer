@@ -176,16 +176,38 @@ impl InterpPlan {
         }
     }
 
-    /// Emits VS output assignments from `src_prefix` (e.g. `__o.`) into `dst_prefix` (`__out.`).
+    /// Emits `float4` struct fields for VS `TEXCOORD` outputs.
+    pub(super) fn emit_vs_struct_fields(&self, out: &mut String) {
+        for (idx, arr) in self.arrays.iter().enumerate() {
+            let sem = texcoord_sem(arr.start_reg);
+            let _ = writeln!(
+                out,
+                "    float4 __tc_arr{idx}[{}] : {sem};",
+                arr.field.elements
+            );
+        }
+        for bin in &self.bins {
+            let sem = texcoord_sem(bin.reg);
+            let _ = writeln!(out, "    float4 __tc{} : {sem};", bin.reg);
+        }
+    }
+
+    /// Emits VS output assignments from `src_prefix` (e.g. `__o.`) into `dst_prefix` (`__out.`),
+    /// zero-padding sub-4 components to `float4`.
     pub(super) fn emit_vs_writes(&self, out: &mut String, src_prefix: &str, dst_prefix: &str) {
         for (idx, arr) in self.arrays.iter().enumerate() {
             let cast = arr.field.scalar.to_float_cast(arr.field.cols);
+            let pad = ", 0.0".repeat(4usize.saturating_sub(arr.field.cols));
             for elem in 0..arr.field.elements {
-                let _ = writeln!(
-                    out,
-                    "    {dst_prefix}__tc_arr{idx}[{elem}] = {cast}{src_prefix}{}[{elem}];",
-                    arr.field.name
-                );
+                let rhs = format!("{cast}{src_prefix}{}[{elem}]", arr.field.name);
+                if pad.is_empty() {
+                    let _ = writeln!(out, "    {dst_prefix}__tc_arr{idx}[{elem}] = {rhs};");
+                } else {
+                    let _ = writeln!(
+                        out,
+                        "    {dst_prefix}__tc_arr{idx}[{elem}] = float4({rhs}{pad});"
+                    );
+                }
             }
         }
         for bin in &self.bins {
@@ -193,7 +215,16 @@ impl InterpPlan {
                 let place = &bin.fields[0];
                 let expr = format!("{src_prefix}{}", place.field.name);
                 let cast = place.field.scalar.to_float_cast(place.field.cols);
-                let _ = writeln!(out, "    {dst_prefix}__tc{} = {cast}{expr};", bin.reg);
+                let pad = ", 0.0".repeat(4usize.saturating_sub(place.field.cols));
+                if pad.is_empty() {
+                    let _ = writeln!(out, "    {dst_prefix}__tc{} = {cast}{expr};", bin.reg);
+                } else {
+                    let _ = writeln!(
+                        out,
+                        "    {dst_prefix}__tc{} = float4({cast}{expr}{pad});",
+                        bin.reg
+                    );
+                }
             } else {
                 let mut parts = Vec::new();
                 for place in &bin.fields {
@@ -212,10 +243,12 @@ impl InterpPlan {
                         }
                     }
                 }
-                let ty = vec_type(bin.used_cols);
+                for _ in bin.used_cols..4 {
+                    parts.push("0.0".to_owned());
+                }
                 let _ = writeln!(
                     out,
-                    "    {dst_prefix}__tc{} = {ty}({});",
+                    "    {dst_prefix}__tc{} = float4({});",
                     bin.reg,
                     parts.join(", ")
                 );
@@ -307,6 +340,7 @@ pub(super) fn collect_ps_struct_interpolators(
 pub(super) fn build_bare_ps_plan(
     body: &FunctionBody,
     ps_usage: &PixelInputUsage,
+    include_color0: bool,
     struct_defs: &mut String,
     params: &mut Vec<String>,
 ) -> Result<(Vec<usize>, Option<InterpPlan>), Error> {
@@ -351,6 +385,9 @@ pub(super) fn build_bare_ps_plan(
         return Ok((indices, None));
     }
     struct_defs.push_str("struct __BRIDGE_PS_BARES\n{\n");
+    if include_color0 {
+        struct_defs.push_str("    float2 __svpos_zw : COLOR0;\n");
+    }
     plan.emit_struct_fields(struct_defs);
     struct_defs.push_str("};\n");
     params.push("__BRIDGE_PS_BARES __bares".to_owned());

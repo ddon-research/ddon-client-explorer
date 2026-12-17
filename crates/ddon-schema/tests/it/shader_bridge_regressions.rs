@@ -279,7 +279,7 @@ fn struct_vs_paired_with_bare_ps_matches_and_prunes_omitted_params() {
         vs_both.text
     );
     assert!(
-        vs_both.text.contains("float __tc8 : TEXCOORD8;"),
+        vs_both.text.contains("float4 __tc8 : TEXCOORD8;"),
         "{}",
         vs_both.text
     );
@@ -533,7 +533,13 @@ fn packed_fscreen_half_pixel_offset_avoids_duplicate_global() {
     );
     assert!(
         src.text
-            .contains("float2(-CBScreen__packed1.x, CBScreen__packed1.y)"),
+            .contains("__pos.x -= CBScreen__packed1.x * __pos.w;"),
+        "{}",
+        src.text
+    );
+    assert!(
+        src.text
+            .contains("__pos.y += CBScreen__packed1.y * __pos.w;"),
         "{}",
         src.text
     );
@@ -640,12 +646,14 @@ fn nested_struct_interpolator_flattens_and_packs_with_int2() {
         vs_src.text
     );
     assert!(
-        vs_src.text.contains("float __tc1 : TEXCOORD1;"),
+        vs_src.text.contains("float4 __tc1 : TEXCOORD1;"),
         "{}",
         vs_src.text
     );
     assert!(
-        vs_src.text.contains("__out.__tc1 = __o.sub.b;"),
+        vs_src
+            .text
+            .contains("__out.__tc1 = float4(__o.sub.b, 0.0, 0.0, 0.0);"),
         "{}",
         vs_src.text
     );
@@ -736,7 +744,9 @@ fn solo_int2_interpolator_preserves_vector_width() {
         )
         .expect("solo vs");
     assert!(
-        vs_src.text.contains("__out.__tc0 = (float2)__o.iv;"),
+        vs_src
+            .text
+            .contains("__out.__tc0 = float4((float2)__o.iv, 0.0, 0.0);"),
         "{}",
         vs_src.text
     );

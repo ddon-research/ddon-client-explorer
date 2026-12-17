@@ -510,15 +510,101 @@ impl std::fmt::Display for Global {
 /// `globals`, in the order first read, in the order the writer declares them: the constant
 /// buffers' then the textures', by the object first read, then by offset.
 pub(super) fn in_declaration_order(mut globals: Vec<Global>) -> Vec<Global> {
-    let mut objects: Vec<u16> = Vec::new();
+    let mut objects: Vec<(Owner, u16)> = Vec::new();
     for global in &globals {
-        if !objects.contains(&global.object) {
-            objects.push(global.object);
+        let key = (global.owner, global.object);
+        if !objects.contains(&key) {
+            objects.push(key);
         }
     }
     globals.sort_by_key(|global| {
-        let rank = objects.iter().position(|object| *object == global.object);
+        let key = (global.owner, global.object);
+        let rank = objects.iter().position(|entry| *entry == key);
         (global.owner, rank, global.offset)
+    });
+    globals
+}
+
+/// Collects globals across `events` in statement-execution pre-order, starting at `entry`.
+pub(super) fn collect_preorder_globals(
+    entry: usize,
+    events: &BTreeMap<usize, Vec<super::GlobalEvent>>,
+) -> Vec<Global> {
+    let mut globals = Vec::new();
+    let mut seen_fns = BTreeSet::new();
+    let mut seen_globals = BTreeSet::new();
+    expand_preorder_globals(
+        entry,
+        events,
+        &mut seen_fns,
+        &mut seen_globals,
+        &mut globals,
+    );
+    globals
+}
+
+fn expand_preorder_globals(
+    index: usize,
+    events: &BTreeMap<usize, Vec<super::GlobalEvent>>,
+    seen_fns: &mut BTreeSet<usize>,
+    seen_globals: &mut BTreeSet<(Owner, u16, u16, String)>,
+    out: &mut Vec<Global>,
+) {
+    if !seen_fns.insert(index) {
+        return;
+    }
+    let Some(fn_events) = events.get(&index) else {
+        return;
+    };
+    for ev in fn_events {
+        match ev {
+            super::GlobalEvent::Global(global) => {
+                let key = (
+                    global.owner,
+                    global.object,
+                    global.offset,
+                    global.declaration.clone(),
+                );
+                if seen_globals.insert(key) {
+                    out.push(global.clone());
+                }
+            }
+            super::GlobalEvent::Call(callee) => {
+                expand_preorder_globals(*callee, events, seen_fns, seen_globals, out);
+            }
+        }
+    }
+}
+
+/// `globals` in statement-execution pre-order by object first read then offset, with
+/// `CBHDRFactor`, `CBScreen`, and `CBROPTest` ordered ahead of body constants and
+/// `Owner::ConstantBuffer` ahead of `Owner::Texture`.
+pub(super) fn in_program_declaration_order(
+    mut globals: Vec<Global>,
+    effect: &Effect,
+) -> Vec<Global> {
+    let mut objects: Vec<(Owner, u16)> = Vec::new();
+    for global in &globals {
+        let key = (global.owner, global.object);
+        if !objects.contains(&key) {
+            objects.push(key);
+        }
+    }
+    globals.sort_by_key(|global| {
+        let bucket = if global.owner == Owner::ConstantBuffer {
+            match effect.object_name(global.object).as_str() {
+                "CBHDRFactor" => 0u8,
+                "CBScreen" => 1,
+                "CBROPTest" => 2,
+                _ if global.declaration.contains("fScreenHalfPixelOffset") => 1,
+                _ => 3,
+            }
+        } else {
+            0
+        };
+        let key = (global.owner, global.object);
+        let rank = objects.iter().position(|entry| *entry == key);
+        (global.owner, bucket, rank, global.offset)
     });
     globals
 }
@@ -532,6 +618,9 @@ impl Names<'_> {
             offset,
             declaration,
         };
+        self.events
+            .borrow_mut()
+            .push(super::GlobalEvent::Global(global.clone()));
         let mut globals = self.globals.borrow_mut();
         if !globals.contains(&global) {
             globals.push(global);
@@ -594,10 +683,16 @@ impl Names<'_> {
         name
     }
 
-    /// The vector of `texture`'s inverse size (`SST_TEX_INVSIZE`), declared.
+    /// The vector of `texture`'s inverse size (`SST_TEX_INVSIZE`), declared inline with
+    /// constant-buffer globals.
     pub(super) fn inverse_size(&self, texture: &Texture) -> String {
         let name = format!("__{}__invsize", texture.name);
-        self.declare(Owner::Texture, texture.index, 1, format!("float4 {name};"));
+        self.declare(
+            Owner::ConstantBuffer,
+            texture.index,
+            1,
+            format!("float4 {name};"),
+        );
         name
     }
 }

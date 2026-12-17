@@ -2,6 +2,8 @@
 
 mod model_vertex;
 mod shader_bridge;
+mod shader_bridge_encode;
+mod shader_bridge_parity;
 mod shader_bridge_regressions;
 mod shader_d3d9_lowering;
 mod shader_hlsl;
