@@ -11,8 +11,8 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 
 ## Wave A: Zero-Crate-Boundary Domain Extraction & Idiomatic Quick Wins (`US1`)
 
-- [ ] T001 [US1] Centralize pure domain helpers (`ddon_schema::texture::header_format`, `Pass::state_indices`, `Effect` lookup/patch/input-layout handles, `Package` stage/fork validation), deduplicate `gpu_to_decoded` in `ddon-gui`, and tighten `crates.tsv` + `ddon-gui/Cargo.toml` (`B2986`)
-- [ ] T002 [US1] Apply idiomatic Rust & naming quick wins (`probe_spkg_binding`, `BridgeEmitCtx`, shared `ClientFlag` in `ddon-cli`, `ConstantAccumulator`, `HlslCacheKey`, `RegOutput`/`ErrorStats`, `SlotColorSets`) + `WAVEA-REV-1` adversarial review (`B2987`)
+- [x] T001 [US1] Centralize pure domain helpers (`ddon_schema::texture::header_format`, `Pass::state_indices`, `Effect` lookup/patch/input-layout handles, `Package` stage/fork validation), deduplicate `gpu_to_decoded` in `ddon-gui`, and tighten `crates.tsv` + `ddon-gui/Cargo.toml` (`B2986`)
+- [x] T002 [US1] Apply idiomatic Rust & naming quick wins (`probe_spkg_binding`, `BridgeEmitCtx`, shared `ClientFlag` in `ddon-cli`, `ConstantAccumulator`, `HlslCacheKey`, `RegOutput`/`ErrorStats`, `SlotColorSets`) + `WAVEA-REV-1` adversarial review (`B2987`)
 
 ## Wave B: `ddon-render-api` + Shared `FxcRunner` & `ddon-export` Consolidation (`US2`)
 
@@ -38,8 +38,8 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 
 ## Backlog
 
-- [ ] B2986 [high] ARCH-DOMAIN-LEAKS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-a` Wave A, T001): Centralize `TEX\0`, `Pass::states`, `Effect`, `Package` helpers, dedup `gpu_to_decoded`, tighten `crates.tsv`.
-- [ ] B2987 [high] ARCH-IDIOMS-A (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-a` Wave A, T002): `BridgeEmitCtx`, `ClientFlag`, `ConstantAccumulator`, `HlslCacheKey`, `probe_spkg_binding`.
+- [x] B2986 [high] ARCH-DOMAIN-LEAKS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-a` Wave A, T001): Centralize `TEX\0`, `Pass::states`, `Effect`, `Package` helpers, dedup `gpu_to_decoded`, tighten `crates.tsv`.
+- [x] B2987 [high] ARCH-IDIOMS-A (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-a` Wave A, T002): `BridgeEmitCtx`, `ClientFlag`, `ConstantAccumulator`, `HlslCacheKey`, `probe_spkg_binding`.
 - [ ] B2988 [high] ARCH-RENDER-API (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T003): `ddon-render-api` shared pure contract eliminating 13 mirrored DTOs & 203-line `model3d.rs` glue.
 - [ ] B2989 [high] ARCH-ADAPTERS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T004): Shared `FxcRunner` in `ddon-client-fs`, centralized GLB/`probe_spkg_binding` in `ddon-export`.
 - [ ] B2990 [high] ARCH-NEWTYPES (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T005): Semantic newtypes/enums & `struct_excessive_bools` elimination.

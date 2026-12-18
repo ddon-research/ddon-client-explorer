@@ -4,7 +4,7 @@
 use super::shader::ShaderState;
 pub use super::shader_attach::attach_native_shaders;
 use super::shader_attach::{
-    collect_material_texture_formats, resolve_with_lambert_fallback, unresolved_fallback_binding,
+    collect_material_texture_formats, probe_spkg_binding, unresolved_fallback_binding,
 };
 use crate::content::{Records, Selected};
 use crate::model3d;
@@ -418,14 +418,7 @@ fn build_mrl_material_diag(
             &mut tex_cache,
         );
         let mut draw_state = draw_state_for_material_info(info, 0, 0x6);
-        match resolve_with_lambert_fallback(
-            fx,
-            pkg,
-            tech,
-            named_mat,
-            &mut draw_state,
-            &texture_formats,
-        ) {
+        match probe_spkg_binding(fx, pkg, tech, named_mat, &mut draw_state, &texture_formats) {
             Ok(resolved) => {
                 resolved_lighting = Some(format!("{:?}", draw_state.lighting));
                 resolved_encode = Some(draw_state.encode_targets);

@@ -100,11 +100,10 @@ fn read_texture_header(
     let mut reader = index.open_entry(holder, source, cipher).ok()?;
     let mut head = [0u8; 0x10];
     reader.read_exact(&mut head).ok()?;
-    let version = u16::from_le_bytes([head[4], head[5]]);
-    let format = head[0xd];
-    (head[..4] == *b"TEX\0" && (version == 0x209d || version == 0xa09d)).then_some(TextureFormat {
-        format,
-        usage: if version == 0xa09d {
+    let info = crate::texture::header_info(&head)?;
+    Some(TextureFormat {
+        format: info.format,
+        usage: if info.render_target {
             TextureUsage::RENDER_TARGET
         } else {
             TextureUsage::DEFAULT

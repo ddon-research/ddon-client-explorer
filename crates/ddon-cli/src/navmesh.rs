@@ -28,14 +28,8 @@ pub(crate) enum NavmeshCommand {
 pub(crate) struct ExportArgs {
     /// The `.nav` file, or its archive path when resolved from `--client`.
     input: PathBuf,
-    /// Looks an entry path that is not a local file up in the client's archives: the client
-    /// folder (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
-    #[arg(short = 'c', long, num_args = 0..=1, visible_alias = "rom")]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    client: crate::ClientFlag,
     /// An archive under `rom` to look an entry up in first.
     #[arg(long, alias = "arc")]
     archive: Option<String>,
@@ -61,13 +55,8 @@ pub(crate) struct ImportArgs {
     /// Optional `.ddon-navmesh.json` sidecar (defaults to `<document>.ddon-navmesh.json` if present).
     #[arg(long)]
     sidecar: Option<PathBuf>,
-    /// Client folder used to resolve `--like` from the client's archives when not a local file.
-    #[arg(short = 'c', long, num_args = 0..=1, visible_alias = "rom")]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    client: crate::ClientFlag,
     /// An archive under `rom` to look `--like` up in first.
     #[arg(long, alias = "arc")]
     archive: Option<String>,

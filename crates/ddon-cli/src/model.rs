@@ -137,14 +137,8 @@ pub(crate) struct ExportArgs {
     /// folder above the material file that holds the texture.
     #[arg(long)]
     tex_root: Option<PathBuf>,
-    /// Looks a texture no loose file holds up in the client's archives: the client folder
-    /// (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
-    #[arg(long, num_args = 0..=1)]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    client: crate::ClientFlag,
     /// The model's own archive, relative to the client's `rom` folder: its textures are taken
     /// from it before any other archive.
     #[arg(long, requires = "client")]
@@ -197,7 +191,7 @@ impl ExportArgs {
     /// The client folder `--client` names: a folder, or bare the one `DDON_CLIENT_DIR` names;
     /// `None` without the flag.
     fn client_folder(&self, context: &crate::Context) -> Option<ClientFolder> {
-        match &self.client {
+        match &self.client.client {
             None => None,
             Some(None) => Some(context.client_from_env.clone()),
             Some(Some(named)) => Some(ClientFolder::resolve(
@@ -210,15 +204,11 @@ impl ExportArgs {
     /// The arguments that export `model` with the lookups and colours `model export` takes
     /// without options: the client folder's when `client` is given (as `--client`), its
     /// archive `arc`, the effect file `effect`.
-    #[expect(
-        clippy::option_option,
-        reason = "`--client`'s form: absent, bare, or a folder"
-    )]
     pub(crate) fn of_model(
         model: PathBuf,
         layout: Layout,
         effect: Option<PathBuf>,
-        client: Option<Option<PathBuf>>,
+        client: crate::ClientFlag,
         arc: Option<PathBuf>,
     ) -> Self {
         Self {

@@ -147,14 +147,8 @@ pub(super) struct ProgramsArgs {
     /// Pass indices for `--proven`, comma-separated.
     #[arg(long, value_delimiter = ',')]
     pub(super) passes: Option<Vec<usize>>,
-    /// Client folder (`nativePC` or `rom`), or `DDON_CLIENT_DIR` with no value, to tag
-    /// `reached_by_materials` and include extra material-reached targets under `--proven`.
-    #[arg(long, num_args = 0..=1)]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    pub(super) client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    pub(super) client: crate::ClientFlag,
     /// Align constant, sampler, and vertex input bindings by CTAB name and usage semantic during
     /// semantic evaluation under `--proven`.
     #[arg(long)]

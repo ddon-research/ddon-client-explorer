@@ -51,6 +51,7 @@
 //! string pool it was read with, each name not in it added at its end. A name is written as
 //! the first place in the pool that holds its text and a NUL, where the reader also requires it.
 
+mod edit;
 pub(crate) mod fields;
 mod flat;
 mod function;
@@ -71,6 +72,7 @@ use crate::core::{
 };
 use crate::{Error, FieldRow, Layout, SEASON2, Text, VersionInfo, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
+pub use edit::EffectEditError;
 pub use flat::{
     RASTERIZER_DESC_SIZE, Rasterizer, RasterizerSwitches, SAMPLER_DESC_SIZE, Sampler,
     TEXTURE_DESC_SIZE, Texture,
@@ -95,7 +97,8 @@ pub use states::{
 use std::io::{Read, Seek, SeekFrom, Write};
 pub use structure::Structure;
 pub use technique::{
-    NOT_A_TECHNIQUE, PASS_COUNT, PASSES_PAST_THE_OBJECT, Pass, Technique, TechniquePass,
+    NOT_A_TECHNIQUE, PASS_COUNT, PASSES_PAST_THE_OBJECT, Pass, PassStateIndices, Technique,
+    TechniquePass,
 };
 
 /// `magic`, `MFX\0`.

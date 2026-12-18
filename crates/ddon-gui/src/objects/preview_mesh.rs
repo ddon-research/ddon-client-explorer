@@ -15,9 +15,8 @@ use ddon_client::montage::{ModelMontage, Montage};
 use ddon_client::shader::Effect;
 use ddon_export::model::resolved::{self, Lookups};
 use ddon_export::model::{Applied, Colors, Container, ViewerExported};
-use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8};
 use ddon_export::{enemy, npc};
-use ddon_render::{CompressedFormat, CompressedImage, DecodedImage, Image, Input, Scene};
+use ddon_render::{DecodedImage, Image, Input, Scene};
 use std::sync::Arc;
 
 /// Builds the 3D preview mesh for an `rModel` entry in `tree`.
@@ -174,7 +173,7 @@ fn read_viewer_scene(exported: &ViewerExported) -> Result<Scene, String> {
         |uri: Option<&str>, embedded: Option<&[u8]>| -> Result<DecodedImage, String> {
             if let Some(uri) = uri {
                 if let Some(gpu) = exported.textures.get(uri) {
-                    return Ok(gpu_to_decoded(gpu));
+                    return Ok(model3d::gpu_to_decoded(gpu));
                 }
                 if let Some((_, png)) = exported.images.iter().find(|(n, _)| n == uri) {
                     return decode_png(png).map(DecodedImage::Rgba8);
@@ -188,59 +187,6 @@ fn read_viewer_scene(exported: &ViewerExported) -> Result<Scene, String> {
         };
     Scene::read_decoded(&exported.document, &no_external, &decode_image)
         .map_err(|error| error.to_string())
-}
-
-fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
-    match gpu {
-        GpuTexture::Compressed {
-            width,
-            height,
-            format,
-            srgb,
-            mips,
-        } => {
-            let (w, h, fmt) = (*width, *height, *format);
-            let comp_fmt = match (fmt, *srgb) {
-                (BcFormat::Bc1, false) => CompressedFormat::Bc1Unorm,
-                (BcFormat::Bc1, true) => CompressedFormat::Bc1UnormSrgb,
-                (BcFormat::Bc2, false) => CompressedFormat::Bc2Unorm,
-                (BcFormat::Bc2, true) => CompressedFormat::Bc2UnormSrgb,
-                (BcFormat::Bc3, false) => CompressedFormat::Bc3Unorm,
-                (BcFormat::Bc3, true) => CompressedFormat::Bc3UnormSrgb,
-                (BcFormat::Bc4, _) => CompressedFormat::Bc4Unorm,
-                (BcFormat::Bc5Unorm, _) => CompressedFormat::Bc5Unorm,
-                (BcFormat::Bc5Snorm, _) => CompressedFormat::Bc5Snorm,
-                (BcFormat::Bc7, false) => CompressedFormat::Bc7Unorm,
-                (BcFormat::Bc7, true) => CompressedFormat::Bc7UnormSrgb,
-            };
-            let mip0 = mips.first().cloned().unwrap_or_default();
-            let fallback = Arc::new(move || {
-                let pixels = decode_bc_to_rgba8(w, h, fmt, &mip0).map_err(|e| e.to_string())?;
-                Ok(Image {
-                    width: w,
-                    height: h,
-                    pixels,
-                })
-            });
-            DecodedImage::Compressed(CompressedImage {
-                width: w,
-                height: h,
-                format: comp_fmt,
-                mips: mips.clone(),
-                fallback: Some(fallback),
-            })
-        }
-        GpuTexture::Rgba8 {
-            width,
-            height,
-            pixels,
-            ..
-        } => DecodedImage::Rgba8(Image {
-            width: *width,
-            height: *height,
-            pixels: pixels.clone(),
-        }),
-    }
 }
 
 /// Builds the combined 3D preview mesh for NPC `id` with look `look`.

@@ -316,16 +316,18 @@ impl ProgramWriter<'_> {
             && matches!(stage, Some(Stage::Vertex | Stage::Pixel))
         {
             bridge::emit_bridge_entry(
-                bodies,
-                self.effect,
+                bridge::BridgeEmitCtx {
+                    out: bodies,
+                    effect: self.effect,
+                    bodies: &self.bodies,
+                    structs: &self.structs,
+                    states,
+                    bridge: b,
+                    globals,
+                },
                 entry,
                 stage,
                 body,
-                &self.bodies,
-                &self.structs,
-                globals,
-                states,
-                b,
             )?;
         } else if wrap.is_wrapped() {
             wrapper::emit_entry_wrapper(

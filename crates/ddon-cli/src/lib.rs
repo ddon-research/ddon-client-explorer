@@ -23,7 +23,7 @@ mod stage;
 mod text_form;
 mod texture;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use ddon_client::container::Recompression;
 use ddon_client::{BuildNumber, ClientBuild, Layout};
 use ddon_client_fs::ClientFolder;
@@ -32,6 +32,33 @@ use ddon_export::{gltf_read, scene};
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;
+
+/// Shared optional `--client` flag: absent, bare (`DDON_CLIENT_DIR`), or a folder.
+#[derive(Args, Clone, Debug, Default)]
+pub(crate) struct ClientFlag {
+    /// Looks an entry path that is not a local file up in the client's archives: the client
+    /// folder (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
+    #[arg(short = 'c', long, num_args = 0..=1, visible_alias = "rom")]
+    #[expect(
+        clippy::option_option,
+        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
+    )]
+    pub(crate) client: Option<Option<PathBuf>>,
+}
+
+impl ClientFlag {
+    pub(crate) fn as_ref(&self) -> Option<&Option<PathBuf>> {
+        self.client.as_ref()
+    }
+
+    pub(crate) fn is_some(&self) -> bool {
+        self.client.is_some()
+    }
+
+    pub(crate) fn is_none(&self) -> bool {
+        self.client.is_none()
+    }
+}
 
 mod camera;
 mod catalog;

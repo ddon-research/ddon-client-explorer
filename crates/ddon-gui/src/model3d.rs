@@ -579,7 +579,7 @@ pub fn model_scene_with(
     Ok(scene)
 }
 
-fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
+pub(crate) fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
     match gpu {
         GpuTexture::Compressed {
             width,

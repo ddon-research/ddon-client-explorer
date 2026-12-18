@@ -161,9 +161,10 @@ fn decode_raw_pass(
             Some(resolve_handle_name(effect, handle))
         }
     });
-    let blend_idx = (pass.states & 0x3ff) as usize;
-    let rast_idx = ((pass.states >> 10) & 0x3ff) as usize;
-    let ds_idx = ((pass.states >> 20) & 0xfff) as usize;
+    let indices = pass.state_indices();
+    let blend_idx = usize::from(indices.blend);
+    let rast_idx = usize::from(indices.rasterizer);
+    let ds_idx = usize::from(indices.depth_stencil);
     let name_or = |slot: usize, label: &str| {
         effect
             .object(slot)

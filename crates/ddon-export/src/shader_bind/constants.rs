@@ -24,6 +24,16 @@ struct EffectCBuffer<'e> {
     cbuf: &'e ConstantBuffer,
 }
 
+#[derive(Default)]
+struct ConstantAccumulator {
+    floats: BTreeMap<u16, [f32; 4]>,
+    ints: BTreeMap<u8, [i32; 4]>,
+    bools: BTreeMap<u8, u32>,
+    matrices: SpkgMatrixSlots,
+    engine_slots: SpkgEngineUniformSlots,
+    samplers: BTreeMap<u8, String>,
+}
+
 pub(super) fn extract_constants_and_samplers(
     effect: &Effect,
     material: &NamedMaterial,
@@ -33,12 +43,7 @@ pub(super) fn extract_constants_and_samplers(
     ps_samplers: BTreeMap<u8, SpkgTextureDimension>,
 ) -> ExtractedConstants {
     let cbufs = collect_cbuffers(effect);
-    let mut float_map: BTreeMap<u16, [f32; 4]> = BTreeMap::new();
-    let mut int_map: BTreeMap<u8, [i32; 4]> = BTreeMap::new();
-    let mut bool_map: BTreeMap<u8, u32> = BTreeMap::new();
-    let mut matrix_slots = SpkgMatrixSlots::default();
-    let mut engine_slots = SpkgEngineUniformSlots::default();
-    let mut ctab_samplers: BTreeMap<u8, String> = BTreeMap::new();
+    let mut acc = ConstantAccumulator::default();
 
     for (stage, ctab) in [
         (Stage::Vertex, vs_stream.and_then(|s| s.constants.as_ref())),
@@ -47,32 +52,21 @@ pub(super) fn extract_constants_and_samplers(
         let Some(ctab) = ctab else {
             continue;
         };
-        apply_constant_table(
-            stage,
-            ctab,
-            &cbufs,
-            material,
-            &mut float_map,
-            &mut int_map,
-            &mut bool_map,
-            &mut matrix_slots,
-            &mut engine_slots,
-            &mut ctab_samplers,
-        );
+        acc.apply_constant_table(stage, ctab, &cbufs, material);
     }
 
     let mut combined_dims = vs_samplers;
     for (slot, dim) in ps_samplers {
         combined_dims.insert(slot, dim);
     }
-    let samplers = build_sampler_bindings(&combined_dims, &ctab_samplers, material);
+    let samplers = build_sampler_bindings(&combined_dims, &acc.samplers, material);
 
     ExtractedConstants {
-        float_constants: float_map.into_iter().collect(),
-        int_constants: int_map.into_iter().collect(),
-        bool_constants: bool_map.into_iter().collect(),
-        matrix_slots,
-        engine_slots,
+        float_constants: acc.floats.into_iter().collect(),
+        int_constants: acc.ints.into_iter().collect(),
+        bool_constants: acc.bools.into_iter().collect(),
+        matrix_slots: acc.matrices,
+        engine_slots: acc.engine_slots,
         samplers,
     }
 }
@@ -96,45 +90,131 @@ fn collect_cbuffers(effect: &Effect) -> Vec<EffectCBuffer<'_>> {
         .collect()
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "populates float, int, bool, matrix-slot, engine-slot, and sampler maps from one CTAB"
-)]
-fn apply_constant_table(
-    stage: Stage,
-    ctab: &ConstantTable,
-    cbufs: &[EffectCBuffer<'_>],
-    material: &NamedMaterial,
-    floats: &mut BTreeMap<u16, [f32; 4]>,
-    ints: &mut BTreeMap<u8, [i32; 4]>,
-    bools: &mut BTreeMap<u8, u32>,
-    matrices: &mut SpkgMatrixSlots,
-    engine_slots: &mut SpkgEngineUniformSlots,
-    samplers: &mut BTreeMap<u8, String>,
-) {
-    for constant in &ctab.constants {
-        match constant.register_set {
-            RegisterSet::Float4 => {
-                apply_float_constant(
-                    stage,
-                    constant,
-                    cbufs,
-                    material,
-                    floats,
-                    matrices,
-                    engine_slots,
-                );
+impl ConstantAccumulator {
+    fn apply_constant_table(
+        &mut self,
+        stage: Stage,
+        ctab: &ConstantTable,
+        cbufs: &[EffectCBuffer<'_>],
+        material: &NamedMaterial,
+    ) {
+        for constant in &ctab.constants {
+            match constant.register_set {
+                RegisterSet::Float4 => {
+                    self.apply_float_constant(stage, constant, cbufs, material);
+                }
+                RegisterSet::Int4 => apply_int_defaults(constant, &mut self.ints),
+                RegisterSet::Bool => apply_bool_defaults(constant, &mut self.bools),
+                RegisterSet::Sampler => {
+                    if let Ok(slot) = u8::try_from(constant.index) {
+                        self.samplers
+                            .entry(slot)
+                            .or_insert_with(|| constant.name.clone());
+                    }
+                }
+                RegisterSet::Other(_) => {}
             }
-            RegisterSet::Int4 => apply_int_defaults(constant, ints),
-            RegisterSet::Bool => apply_bool_defaults(constant, bools),
-            RegisterSet::Sampler => {
-                if let Ok(slot) = u8::try_from(constant.index) {
-                    samplers
-                        .entry(slot)
-                        .or_insert_with(|| constant.name.clone());
+        }
+    }
+
+    fn apply_float_constant(
+        &mut self,
+        stage: Stage,
+        constant: &Constant,
+        cbufs: &[EffectCBuffer<'_>],
+        material: &NamedMaterial,
+    ) {
+        if let Some(words) = &constant.default {
+            for (offset, chunk) in words.as_chunks::<4>().0.iter().enumerate() {
+                if let Ok(reg) = u16::try_from(usize::from(constant.index).saturating_add(offset)) {
+                    self.floats.insert(
+                        reg,
+                        [
+                            f32::from_bits(chunk[0]),
+                            f32::from_bits(chunk[1]),
+                            f32::from_bits(chunk[2]),
+                            f32::from_bits(chunk[3]),
+                        ],
+                    );
                 }
             }
-            RegisterSet::Other(_) => {}
+        }
+        record_matrix_slot(
+            &constant.name,
+            constant.index,
+            constant.count,
+            &mut self.matrices,
+        );
+        if let Some((buf_prefix, packed_reg)) = parse_packed_name(&constant.name) {
+            self.apply_packed_cbuffer(stage, constant, (buf_prefix, packed_reg), cbufs, material);
+        } else {
+            record_engine_var(
+                &mut self.engine_slots,
+                stage,
+                &constant.name,
+                constant.index,
+                0,
+                constant.count,
+            );
+            apply_unpacked_cbuffer(constant, cbufs, material, &mut self.floats);
+        }
+        let leaf = constant.name.rsplit('.').next().unwrap_or(&constant.name);
+        if leaf == "fScreenHalfPixelOffset" {
+            for offset in 0..constant.count {
+                if let Ok(reg) =
+                    u16::try_from(usize::from(constant.index).saturating_add(usize::from(offset)))
+                {
+                    self.floats.insert(reg, [0.0; 4]);
+                }
+            }
+        }
+    }
+
+    fn apply_packed_cbuffer(
+        &mut self,
+        stage: Stage,
+        constant: &Constant,
+        (buf_prefix, packed_reg): (&str, u16),
+        cbufs: &[EffectCBuffer<'_>],
+        material: &NamedMaterial,
+    ) {
+        for cb in cbufs {
+            if cb.trimmed_name != buf_prefix {
+                continue;
+            }
+            for var in &cb.cbuf.variables {
+                let var_reg = var.offset / 4;
+                if var_reg >= packed_reg && var_reg < packed_reg.saturating_add(constant.count) {
+                    let target_reg = constant.index.saturating_add(var_reg - packed_reg);
+                    let comp_start = usize::from(var.offset % 4);
+                    if let Some(vname) = var.name.as_ref().map(text_of) {
+                        let var_regs = var.size.div_ceil(4).max(1);
+                        record_engine_var(
+                            &mut self.engine_slots,
+                            stage,
+                            &vname,
+                            target_reg,
+                            u8::try_from(comp_start).unwrap_or(0),
+                            var_regs,
+                        );
+                    }
+                    if let Some(mut values) = resolve_var_floats(cb, var, material) {
+                        if var
+                            .name
+                            .as_ref()
+                            .is_some_and(|n| text_of(n) == "fScreenHalfPixelOffset")
+                        {
+                            values.fill(0.0);
+                        }
+                        let entry = self.floats.entry(target_reg).or_insert([0.0; 4]);
+                        for (i, val) in values.iter().enumerate() {
+                            if let Some(dst) = entry.get_mut(comp_start + i) {
+                                *dst = *val;
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -167,119 +247,6 @@ fn apply_bool_defaults(constant: &Constant, bools: &mut BTreeMap<u8, u32>) {
             && let Some(&val) = chunk.first()
         {
             bools.insert(reg, u32::from(val != 0));
-        }
-    }
-}
-
-fn apply_float_constant(
-    stage: Stage,
-    constant: &Constant,
-    cbufs: &[EffectCBuffer<'_>],
-    material: &NamedMaterial,
-    floats: &mut BTreeMap<u16, [f32; 4]>,
-    matrices: &mut SpkgMatrixSlots,
-    engine_slots: &mut SpkgEngineUniformSlots,
-) {
-    if let Some(words) = &constant.default {
-        for (offset, chunk) in words.as_chunks::<4>().0.iter().enumerate() {
-            if let Ok(reg) = u16::try_from(usize::from(constant.index).saturating_add(offset)) {
-                floats.insert(
-                    reg,
-                    [
-                        f32::from_bits(chunk[0]),
-                        f32::from_bits(chunk[1]),
-                        f32::from_bits(chunk[2]),
-                        f32::from_bits(chunk[3]),
-                    ],
-                );
-            }
-        }
-    }
-    record_matrix_slot(&constant.name, constant.index, constant.count, matrices);
-    if let Some((buf_prefix, packed_reg)) = parse_packed_name(&constant.name) {
-        apply_packed_cbuffer(
-            stage,
-            constant,
-            buf_prefix,
-            packed_reg,
-            cbufs,
-            material,
-            floats,
-            engine_slots,
-        );
-    } else {
-        record_engine_var(
-            engine_slots,
-            stage,
-            &constant.name,
-            constant.index,
-            0,
-            constant.count,
-        );
-        apply_unpacked_cbuffer(constant, cbufs, material, floats);
-    }
-    let leaf = constant.name.rsplit('.').next().unwrap_or(&constant.name);
-    if leaf == "fScreenHalfPixelOffset" {
-        for offset in 0..constant.count {
-            if let Ok(reg) =
-                u16::try_from(usize::from(constant.index).saturating_add(usize::from(offset)))
-            {
-                floats.insert(reg, [0.0; 4]);
-            }
-        }
-    }
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "resolves packed cbuffer variable values and engine uniform slots for one stage"
-)]
-fn apply_packed_cbuffer(
-    stage: Stage,
-    constant: &Constant,
-    buf_prefix: &str,
-    packed_reg: u16,
-    cbufs: &[EffectCBuffer<'_>],
-    material: &NamedMaterial,
-    floats: &mut BTreeMap<u16, [f32; 4]>,
-    engine_slots: &mut SpkgEngineUniformSlots,
-) {
-    for cb in cbufs {
-        if cb.trimmed_name != buf_prefix {
-            continue;
-        }
-        for var in &cb.cbuf.variables {
-            let var_reg = var.offset / 4;
-            if var_reg >= packed_reg && var_reg < packed_reg.saturating_add(constant.count) {
-                let target_reg = constant.index.saturating_add(var_reg - packed_reg);
-                let comp_start = usize::from(var.offset % 4);
-                if let Some(vname) = var.name.as_ref().map(text_of) {
-                    let var_regs = var.size.div_ceil(4).max(1);
-                    record_engine_var(
-                        engine_slots,
-                        stage,
-                        &vname,
-                        target_reg,
-                        u8::try_from(comp_start).unwrap_or(0),
-                        var_regs,
-                    );
-                }
-                if let Some(mut values) = resolve_var_floats(cb, var, material) {
-                    if var
-                        .name
-                        .as_ref()
-                        .is_some_and(|n| text_of(n) == "fScreenHalfPixelOffset")
-                    {
-                        values.fill(0.0);
-                    }
-                    let entry = floats.entry(target_reg).or_insert([0.0; 4]);
-                    for (i, val) in values.iter().enumerate() {
-                        if let Some(dst) = entry.get_mut(comp_start + i) {
-                            *dst = *val;
-                        }
-                    }
-                }
-            }
         }
     }
 }

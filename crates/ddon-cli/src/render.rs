@@ -30,14 +30,8 @@ pub(crate) struct RenderArgs {
     /// folder's.
     #[arg(long)]
     effect: Option<PathBuf>,
-    /// The client folder a `.mod` file's materials, montage and textures are looked up in, as
-    /// `model export --client` looks them up; without a value, the one `DDON_CLIENT_DIR` names.
-    #[arg(long, num_args = 0..=1)]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    client: crate::ClientFlag,
     /// A `.mod` file's own archive, relative to the client's `rom` folder.
     #[arg(long, requires = "client")]
     arc: Option<PathBuf>,

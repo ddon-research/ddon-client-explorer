@@ -104,14 +104,8 @@ struct ExtractArgs {
     /// The layout the package is in.
     #[arg(long, default_value = "pc")]
     layout: Layout,
-    /// Client folder (`nativePC` or `rom`), or `DDON_CLIENT_DIR` with no value, to resolve
-    /// material requests against the package table in `programs.json`.
-    #[arg(long, num_args = 0..=1)]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    client: crate::ClientFlag,
 }
 
 /// The arguments of `shader pack`.

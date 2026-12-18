@@ -47,13 +47,8 @@ pub(crate) enum MapCommand {
 pub(crate) struct ExportArgs {
     /// Stage number (`200`, `st0200`) or map name (`lb000_m00`, `field000_m00`).
     target: String,
-    /// Client folder (its native folder or `rom`); without a value, `DDON_CLIENT_DIR`.
-    #[arg(short = 'c', long, num_args = 0..=1, visible_alias = "rom")]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    client: crate::ClientFlag,
     /// Floor index (`mFloorId`) to export (defaults to the first available floor, usually 0).
     #[arg(long)]
     floor: Option<u32>,

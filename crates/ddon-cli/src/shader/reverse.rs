@@ -38,14 +38,8 @@ pub(super) struct ReverseArgs {
     /// Validate rankings against `shader_enum` hits for a technique tier.
     #[arg(long, value_enum)]
     validate_tier: Option<TierArg>,
-    /// Client folder (`nativePC` or `rom`), or `DDON_CLIENT_DIR` with no value, to include
-    /// `shader_reach` ground-truth hits.
-    #[arg(long, num_args = 0..=1)]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    client: crate::ClientFlag,
     /// Keep only shaders/programs not covered by ground-truth hits (or package table entries
     /// when no validation source is given).
     #[arg(long)]
@@ -109,7 +103,7 @@ fn collect_known_hits(
             hits.push((hit.shader_index, hit.technique, hit.pass));
         }
     }
-    if let Some(client_arg) = &args.client {
+    if let Some(client_arg) = args.client.as_ref() {
         let (_, cipher, source, index) = open_client_index(client_arg.as_ref(), context)?;
         let reach = reach_package(effect, package, &index, &source, &cipher)
             .map_err(|e| Failure::Refused(e.to_string()))?;

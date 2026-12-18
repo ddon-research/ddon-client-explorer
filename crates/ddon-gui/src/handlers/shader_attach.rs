@@ -168,7 +168,7 @@ fn attach_one_material(
     };
     let texture_formats = collect_material_texture_formats(records, None, &named, tex_cache);
     let slot_images = collect_slot_images(scene_mat);
-    let resolved = resolve_with_lambert_fallback(
+    let resolved = probe_spkg_binding(
         effect,
         package,
         tech_name,
@@ -243,7 +243,7 @@ fn probe_env_grid(
     Ok(None)
 }
 
-pub(super) fn resolve_with_lambert_fallback(
+pub(super) fn probe_spkg_binding(
     effect: &Effect,
     package: &ShaderPackage,
     tech_name: &str,
@@ -378,17 +378,10 @@ fn read_tex_format(
         let bytes = records.resolver_for(own_archive).lookup(&key).bytes.ok()?;
         head.copy_from_slice(bytes.get(..0x10)?);
     }
-    if &head[..4] != b"TEX\0" {
-        return None;
-    }
-    let version = u16::from_le_bytes([head[4], head[5]]);
-    if version != 0x209d && version != 0xa09d {
-        return None;
-    }
-    let render_target = version == 0xa09d || (head[0x0f] & 0x40) != 0;
+    let info = ddon_client::texture::header_info(&head)?;
     Some(SpkgTextureFormat {
-        format: head[0x0d],
-        usage: if render_target {
+        format: info.format,
+        usage: if info.render_target {
             TextureUsage::RENDER_TARGET
         } else {
             TextureUsage::DEFAULT

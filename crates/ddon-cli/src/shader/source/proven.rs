@@ -28,16 +28,17 @@ use std::path::Path;
 
 const SAMPLE_REQUEST_LIMIT: usize = 5;
 
-type HlslKey = (
-    usize,
-    Stage,
-    Vec<(usize, u32)>,
-    Vec<(usize, u32)>,
-    u32,
-    [u32; 4],
-    Option<usize>,
-);
-type HlslResultMap = BTreeMap<HlslKey, Result<GeneratedHlsl, String>>;
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct HlslCacheKey {
+    entry_idx: usize,
+    stage: Stage,
+    fn_choices: Vec<(usize, u32)>,
+    tex_modes: Vec<(usize, u32)>,
+    encode_targets: u32,
+    layouts: [u32; 4],
+    paired_entry: Option<usize>,
+}
+type HlslResultMap = BTreeMap<HlslCacheKey, Result<GeneratedHlsl, String>>;
 type PassEntryMap = BTreeMap<(String, usize), (Option<usize>, Option<usize>)>;
 
 struct StageHit {
@@ -56,7 +57,7 @@ struct StageHit {
     reached_by_materials: Option<bool>,
 }
 
-fn hlsl_key(hit: &StageHit) -> HlslKey {
+fn hlsl_key(hit: &StageHit) -> HlslCacheKey {
     let tex_modes: Vec<(usize, u32)> = hit
         .tex_choices
         .iter()
@@ -72,15 +73,15 @@ fn hlsl_key(hit: &StageHit) -> HlslKey {
         Stage::Vertex => (hit.encode_targets, hit.layouts, hit.paired_entry),
         Stage::Pixel => (hit.encode_targets, [0; 4], hit.paired_entry),
     };
-    (
-        hit.entry_idx,
-        hit.stage,
-        hit.fn_choices.clone(),
+    HlslCacheKey {
+        entry_idx: hit.entry_idx,
+        stage: hit.stage,
+        fn_choices: hit.fn_choices.clone(),
         tex_modes,
         encode_targets,
         layouts,
         paired_entry,
-    )
+    }
 }
 
 struct GeneratedHlsl {
@@ -323,7 +324,7 @@ fn run_reach_if_asked(
     effect: &Effect,
     package: &Package,
 ) -> Result<Option<ReachReport>, Failure> {
-    let Some(client_arg) = &args.client else {
+    let Some(client_arg) = args.client.as_ref() else {
         return Ok(None);
     };
     let (_, cipher, source, index) = open_client_index(client_arg.as_ref(), context)?;
@@ -333,51 +334,42 @@ fn run_reach_if_asked(
 }
 
 fn generate_hlsl_map(effect: &Effect, stage_hits: &[StageHit]) -> (HlslResultMap, usize, usize) {
-    let unique_keys: Vec<HlslKey> = stage_hits
+    let unique_keys: Vec<HlslCacheKey> = stage_hits
         .iter()
         .map(hlsl_key)
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
     let writer = effect.program_writer();
-    let generated_list: Vec<(HlslKey, Result<GeneratedHlsl, String>)> = unique_keys
+    let generated_list: Vec<(HlslCacheKey, Result<GeneratedHlsl, String>)> = unique_keys
         .into_par_iter()
         .map(|key| {
-            let (
-                entry_idx,
-                stage,
-                ref fn_choices,
-                ref tex_modes,
-                encode_targets,
-                layouts,
-                paired_entry,
-            ) = key;
             let mut states = States::defaults(effect);
-            for &(slot, crc) in fn_choices {
+            for &(slot, crc) in &key.fn_choices {
                 if let Err(err) = states.set(slot, crc) {
                     return (key, Err(err.to_string()));
                 }
             }
-            for &(slot, mode) in tex_modes {
+            for &(slot, mode) in &key.tex_modes {
                 if let Err(err) = states.set(slot, mode) {
                     return (key, Err(err.to_string()));
                 }
             }
             let head = RequestHead {
-                layouts,
-                encode_targets,
+                layouts: key.layouts,
+                encode_targets: key.encode_targets,
             };
             let bridge = BridgeRequest {
                 head: &head,
-                paired_entry,
+                paired_entry: key.paired_entry,
             };
             let result = writer
-                .program_for_request(entry_idx, stage, &states, Some(&bridge))
+                .program_for_request(key.entry_idx, key.stage, &states, Some(&bridge))
                 .map(|program| {
                     let sha256 =
                         base16ct::lower::encode_string(&Sha256::digest(program.text.as_bytes()));
                     GeneratedHlsl {
-                        entry_name: effect.name_of(entry_idx),
+                        entry_name: effect.name_of(key.entry_idx),
                         text: program.text,
                         sha256,
                     }

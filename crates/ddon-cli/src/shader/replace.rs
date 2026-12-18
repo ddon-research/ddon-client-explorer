@@ -14,7 +14,7 @@ use ddon_client::shader_package::sm3::eval::SemanticResult;
 use ddon_client::shader_package::sm3::replace::{
     CompileTarget, ReplacementReport, compile_target_of, verify_replacement,
 };
-use ddon_client::shader_package::synth::{ForkResult, SynthError, UpsertOutcome};
+use ddon_client::shader_package::synth::{ForkResult, ForkTarget, SynthError, UpsertOutcome};
 use ddon_client::shader_package::{Package, ShaderPackage};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -103,7 +103,9 @@ pub(super) fn run_replace(args: &ReplaceArgs, out: &mut impl Write) -> Result<()
     }
     let (stage, stage_index, share_count) = {
         let pkg = programs_of(&package)?;
-        let (stage, stage_index) = stage_and_index(pkg, args.index, &args.package)?;
+        let (stage, stage_index) = pkg
+            .stage_and_index(args.index)
+            .map_err(|error| Failure::Refused(format!("{}: {error}", args.package.display())))?;
         (
             stage,
             stage_index,
@@ -231,82 +233,26 @@ fn run_replace_binary_fork(
     write_package(&package, args.layout, &args.out, out)
 }
 
-fn stage_and_index(
-    pkg: &Package,
-    global_index: usize,
-    pkg_path: &Path,
-) -> Result<(Stage, usize), Failure> {
-    let vs_len = pkg.vertex.len();
-    let ps_len = pkg.pixel.len();
-    let gs_len = pkg.geometry.len();
-    let total = vs_len + ps_len + gs_len;
-    if global_index < vs_len {
-        Ok((Stage::Vertex, global_index))
-    } else if global_index < vs_len + ps_len {
-        Ok((Stage::Pixel, global_index - vs_len))
-    } else if global_index < total {
-        Ok((Stage::Geometry, global_index - vs_len - ps_len))
-    } else {
-        Err(Failure::Refused(format!(
-            "{}: {}",
-            pkg_path.display(),
-            ProgramError::NoProgram {
-                index: global_index,
-                count: total,
-            }
-        )))
-    }
-}
-
 fn validate_fork_target(pkg: &Package, args: &ReplaceArgs) -> Result<(Stage, usize), Failure> {
-    let (stage, stage_index) = stage_and_index(pkg, args.index, &args.package)?;
-    if stage == Stage::Geometry {
-        return Err(Failure::Refused(
-            "geometry programs cannot be forked on PC shader entries".into(),
-        ));
-    }
-    let stage_u64 = u64::try_from(stage_index)
-        .map_err(|_| Failure::Refused("program stage index overflows u64".into()))?;
-    if let Some(shader_idx) = args.shader {
-        let shader = pkg.shaders.get(shader_idx).ok_or_else(|| {
-            Failure::Refused(format!(
-                "shader index {shader_idx} is out of bounds for {} shaders",
-                pkg.shaders.len()
-            ))
-        })?;
-        let actual = match stage {
-            Stage::Vertex => shader.pvs.0,
-            Stage::Pixel => shader.pps.0,
-            Stage::Geometry => unreachable_stage_err(),
-        };
-        if actual != stage_u64 {
-            return Err(Failure::Refused(format!(
-                "shader {shader_idx} references {stage} program {actual}, not program {} ({stage} {stage_index})",
-                args.index
-            )));
-        }
+    let target = if let Some(shader_idx) = args.shader {
+        ForkTarget::Shader(shader_idx)
     } else if let Some(request_id) = args.request_id {
-        let shader_idx = pkg
-            .shader_index(request_id)
-            .map_err(|error| Failure::Refused(format!("request id {request_id:#018x}: {error}")))?;
-        let shader = &pkg.shaders[shader_idx];
-        let actual = match stage {
-            Stage::Vertex => shader.pvs.0,
-            Stage::Pixel => shader.pps.0,
-            Stage::Geometry => unreachable_stage_err(),
-        };
-        if actual != stage_u64 {
-            return Err(Failure::Refused(format!(
-                "request id {request_id:#018x} resolves to shader {shader_idx}, which references {stage} program {actual}, not program {} ({stage} {stage_index})",
-                args.index
-            )));
-        }
-    }
-    Ok((stage, stage_index))
-}
-
-const fn unreachable_stage_err() -> u64 {
-    u64::MAX
+        ForkTarget::RequestId(request_id)
+    } else {
+        return Err(Failure::Refused(
+            "--fork requires either --shader <INDEX> or --request-id <ID>".into(),
+        ));
+    };
+    pkg.validate_fork_target(args.index, target)
+        .map_err(|error| match error {
+            SynthError::Stream(program_err) => {
+                Failure::Refused(format!("{}: {program_err}", args.package.display()))
+            }
+            SynthError::UnsupportedStage(Stage::Geometry) => {
+                Failure::Refused("geometry programs cannot be forked on PC shader entries".into())
+            }
+            other => Failure::Refused(other.to_string()),
+        })
 }
 
 fn apply_fork(
@@ -412,7 +358,9 @@ fn replace_binary(args: &ReplaceArgs, out: &mut impl Write) -> Result<(), Failur
         })?;
     let (stage, stage_index, share_count) = {
         let pkg = programs_of(&package)?;
-        let (stage, stage_index) = stage_and_index(pkg, args.index, &args.package)?;
+        let (stage, stage_index) = pkg
+            .stage_and_index(args.index)
+            .map_err(|error| Failure::Refused(format!("{}: {error}", args.package.display())))?;
         (
             stage,
             stage_index,

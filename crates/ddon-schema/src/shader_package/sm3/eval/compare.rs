@@ -2,6 +2,19 @@
 
 use super::{ABS_TOL, QuadState, REL_TOL, SemanticResult};
 
+struct RegOutput {
+    orig_mask: u8,
+    comp_mask: u8,
+    orig_val: [f32; 4],
+    comp_val: [f32; 4],
+}
+
+struct ErrorStats<'a> {
+    abs: &'a mut f32,
+    rel: &'a mut f32,
+    ulp: &'a mut u32,
+}
+
 pub(super) fn compare_quad_outputs(
     case_idx: usize,
     orig: &QuadState,
@@ -10,6 +23,11 @@ pub(super) fn compare_quad_outputs(
     max_rel: &mut f32,
     max_ulp: &mut u32,
 ) -> Option<SemanticResult> {
+    let mut stats = ErrorStats {
+        abs: max_abs,
+        rel: max_rel,
+        ulp: max_ulp,
+    };
     for lane in 0..4 {
         if orig.discarded[lane] != comp.discarded[lane] {
             return Some(SemanticResult::Diverged {
@@ -28,34 +46,26 @@ pub(super) fn compare_quad_outputs(
             continue;
         }
         for idx in 0..12 {
-            if let Some(div) = compare_reg_vec(
-                case_idx,
-                lane,
-                format!("o{idx}"),
-                orig.o_mask[lane][idx],
-                comp.o_mask[lane][idx],
-                orig.o[lane][idx],
-                comp.o[lane][idx],
-                max_abs,
-                max_rel,
-                max_ulp,
-            ) {
+            let reg = RegOutput {
+                orig_mask: orig.o_mask[lane][idx],
+                comp_mask: comp.o_mask[lane][idx],
+                orig_val: orig.o[lane][idx],
+                comp_val: comp.o[lane][idx],
+            };
+            if let Some(div) = compare_reg_vec(case_idx, lane, format!("o{idx}"), &reg, &mut stats)
+            {
                 return Some(div);
             }
         }
         for idx in 0..4 {
-            if let Some(div) = compare_reg_vec(
-                case_idx,
-                lane,
-                format!("oC{idx}"),
-                orig.o_c_mask[lane][idx],
-                comp.o_c_mask[lane][idx],
-                orig.o_c[lane][idx],
-                comp.o_c[lane][idx],
-                max_abs,
-                max_rel,
-                max_ulp,
-            ) {
+            let reg = RegOutput {
+                orig_mask: orig.o_c_mask[lane][idx],
+                comp_mask: comp.o_c_mask[lane][idx],
+                orig_val: orig.o_c[lane][idx],
+                comp_val: comp.o_c[lane][idx],
+            };
+            if let Some(div) = compare_reg_vec(case_idx, lane, format!("oC{idx}"), &reg, &mut stats)
+            {
                 return Some(div);
             }
         }
@@ -78,11 +88,8 @@ pub(super) fn compare_quad_outputs(
                 lane,
                 "oDepth".into(),
                 0,
-                orig.o_depth[lane],
-                comp.o_depth[lane],
-                max_abs,
-                max_rel,
-                max_ulp,
+                (orig.o_depth[lane], comp.o_depth[lane]),
+                &mut stats,
             )
         {
             return Some(div);
@@ -91,37 +98,31 @@ pub(super) fn compare_quad_outputs(
     None
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "vector register comparison helper"
-)]
 fn compare_reg_vec(
     case_idx: usize,
     lane: usize,
     register: String,
-    orig_mask: u8,
-    comp_mask: u8,
-    orig_val: [f32; 4],
-    comp_val: [f32; 4],
-    max_abs: &mut f32,
-    max_rel: &mut f32,
-    max_ulp: &mut u32,
+    reg: &RegOutput,
+    stats: &mut ErrorStats<'_>,
 ) -> Option<SemanticResult> {
-    if orig_mask != comp_mask {
+    if reg.orig_mask != reg.comp_mask {
         return Some(SemanticResult::Diverged {
             case_idx,
             lane,
             register,
             component: 0,
-            original: f32::from(orig_mask),
-            compiled: f32::from(comp_mask),
-            abs_err: f32::from(orig_mask.abs_diff(comp_mask)),
+            original: f32::from(reg.orig_mask),
+            compiled: f32::from(reg.comp_mask),
+            abs_err: f32::from(reg.orig_mask.abs_diff(reg.comp_mask)),
             ulp: u32::MAX,
-            reason: format!("written output mask differs: orig={orig_mask:#x} comp={comp_mask:#x}"),
+            reason: format!(
+                "written output mask differs: orig={:#x} comp={:#x}",
+                reg.orig_mask, reg.comp_mask
+            ),
         });
     }
     for c in 0..4 {
-        if orig_mask & (1 << c) == 0 {
+        if reg.orig_mask & (1 << c) == 0 {
             continue;
         }
         if let Some(div) = compare_scalar(
@@ -129,11 +130,8 @@ fn compare_reg_vec(
             lane,
             register.clone(),
             c,
-            orig_val[c],
-            comp_val[c],
-            max_abs,
-            max_rel,
-            max_ulp,
+            (reg.orig_val[c], reg.comp_val[c]),
+            stats,
         ) {
             return Some(div);
         }
@@ -141,20 +139,13 @@ fn compare_reg_vec(
     None
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "scalar comparison with error tracking"
-)]
 fn compare_scalar(
     case_idx: usize,
     lane: usize,
     register: String,
     component: usize,
-    a: f32,
-    b: f32,
-    max_abs: &mut f32,
-    max_rel: &mut f32,
-    max_ulp: &mut u32,
+    (a, b): (f32, f32),
+    stats: &mut ErrorStats<'_>,
 ) -> Option<SemanticResult> {
     if !a.is_finite() || !b.is_finite() {
         let same_nan = a.is_nan() && b.is_nan();
@@ -179,9 +170,9 @@ fn compare_scalar(
     let denom = a.abs().max(b.abs()).max(1e-12);
     let rel_err = abs_err / denom;
     let ulp = u32::try_from(ulp_distance(a, b)).unwrap_or(u32::MAX);
-    *max_abs = max_abs.max(abs_err);
-    *max_rel = max_rel.max(rel_err);
-    *max_ulp = (*max_ulp).max(ulp);
+    *stats.abs = stats.abs.max(abs_err);
+    *stats.rel = stats.rel.max(rel_err);
+    *stats.ulp = (*stats.ulp).max(ulp);
 
     if abs_err > ABS_TOL && rel_err > REL_TOL {
         return Some(SemanticResult::Diverged {

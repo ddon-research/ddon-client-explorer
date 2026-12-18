@@ -170,7 +170,7 @@ pub(super) fn colour(
         .rsplit(['\\', '/'])
         .next()
         .unwrap_or(&albedo_path);
-    let (default, sets) = sets(colouring);
+    let SlotColorSets { default, all: sets } = sets(colouring);
     let mut bake = |set: Option<u32>, colors: [[f32; 3]; 3]| -> Result<_, String> {
         let constants = MaskConstants { colors, ..own };
         let key = match &detail {
@@ -240,14 +240,18 @@ pub(super) fn colour(
     Ok(variants)
 }
 
+struct SlotColorSets {
+    default: Option<(u32, SetColors)>,
+    all: Vec<(u32, SetColors)>,
+}
+
 /// The set the item picks with its values for the slot, and every set's values for it.
-#[expect(
-    clippy::type_complexity,
-    reason = "the default set and the list, each a set number with its colours"
-)]
-fn sets(colouring: &Colouring<'_, '_>) -> (Option<(u32, SetColors)>, Vec<(u32, SetColors)>) {
+fn sets(colouring: &Colouring<'_, '_>) -> SlotColorSets {
     let Some(colors) = colouring.colors else {
-        return (None, Vec::new());
+        return SlotColorSets {
+            default: None,
+            all: Vec::new(),
+        };
     };
     let records = colors.montage.colors();
     let all: Vec<(u32, SetColors)> = (0u32..)
@@ -274,7 +278,7 @@ fn sets(colouring: &Colouring<'_, '_>) -> (Option<(u32, SetColors)>, Vec<(u32, S
         ColorChoice::Set { set, .. } | ColorChoice::Own { set, .. } => Some(set),
     };
     let default = picked.and_then(|picked| all.iter().copied().find(|(set, _)| *set == picked));
-    (default, all)
+    SlotColorSets { default, all }
 }
 
 /// The albedo map with `texel` applied to each of its texels and the second map's texel read at

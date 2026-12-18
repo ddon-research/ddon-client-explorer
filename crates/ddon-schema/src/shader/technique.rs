@@ -71,6 +71,17 @@ pub struct Pass {
     pub technique: u16,
 }
 
+/// Unpacked object-table indices of an `nDraw::PASS`'s render states.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PassStateIndices {
+    /// Blend state object index (`blend:10`).
+    pub blend: u16,
+    /// Rasterizer state object index (`rasterizer:10`).
+    pub rasterizer: u16,
+    /// Depth-stencil state object index (`depthstencil:12`).
+    pub depth_stencil: u16,
+}
+
 impl Pass {
     /// The stage functions' handles in the order `sShader2::calcShaderID` takes them: vertex,
     /// hull, domain, geometry, pixel, compute.
@@ -83,6 +94,16 @@ impl Pass {
             self.ps_handle,
             self.cs_handle,
         ]
+    }
+
+    /// Unpacks `self.states` into the object-table indices for blend, rasterizer, and
+    /// depth-stencil states.
+    pub const fn state_indices(&self) -> PassStateIndices {
+        PassStateIndices {
+            blend: (self.states & 0x3ff) as u16,
+            rasterizer: ((self.states >> 10) & 0x3ff) as u16,
+            depth_stencil: ((self.states >> 20) & 0xfff) as u16,
+        }
     }
 }
 

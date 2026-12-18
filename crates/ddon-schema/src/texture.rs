@@ -36,6 +36,35 @@ pub const VERSION_LINEAR: u16 = 0xa09d;
 /// `nDraw::TT_CUBE`: the type whose file holds the spherical-harmonics factors.
 pub const TYPE_CUBE: u8 = 6;
 
+/// Summary fields extracted from a 16-byte `rTexture::HEADER` prefix.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureHeaderInfo {
+    /// Header format version (`VERSION` or `VERSION_LINEAR`).
+    pub version: u16,
+    /// `nDraw::FORMAT_TYPE` from word 2 (`format:8 @ 8..16`).
+    pub format: u8,
+    /// Whether the texture is a render target (`VERSION_LINEAR` or `render_target` bit 30).
+    pub render_target: bool,
+}
+
+/// Parses the 16-byte `rTexture::HEADER` prefix (`TEX\0`, version, format, and render-target flag).
+pub fn header_info(head: &[u8]) -> Option<TextureHeaderInfo> {
+    let head: &[u8; 16] = head.get(..16)?.try_into().ok()?;
+    if &head[..4] != b"TEX\0" {
+        return None;
+    }
+    let version = u16::from_le_bytes([head[4], head[5]]);
+    if version != VERSION && version != VERSION_LINEAR {
+        return None;
+    }
+    let render_target = version == VERSION_LINEAR || (head[0x0f] & 0x40) != 0;
+    Some(TextureHeaderInfo {
+        version,
+        format: head[0x0d],
+        render_target,
+    })
+}
+
 /// The refusal of a model whose SH factors do not follow its type.
 pub const SH_FACTOR_TYPE: Error = Error::Invalid {
     what: "the SH factors",

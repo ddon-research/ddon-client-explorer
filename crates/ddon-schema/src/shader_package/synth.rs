@@ -86,6 +86,45 @@ pub enum SynthError {
     /// A CTAB constant uses a register set outside `0..=3`.
     #[error("unsupported CTAB register set {0} for constant `{1}`")]
     UnsupportedRegisterSet(u16, String),
+    /// A fork target shader does not reference the global program being forked.
+    #[error(
+        "shader {shader_index} references {stage} program {actual}, not program {global_index} ({stage} {stage_index})"
+    )]
+    ForkShaderMismatch {
+        shader_index: usize,
+        stage: Stage,
+        actual: u64,
+        global_index: usize,
+        stage_index: usize,
+    },
+    /// A fork target request id failed to resolve to a shader entry.
+    #[error("request id {request_id:#018x}: {source}")]
+    ForkRequestLookup {
+        request_id: u64,
+        #[source]
+        source: Error,
+    },
+    /// A fork target request id resolves to a shader that does not reference the forked program.
+    #[error(
+        "request id {request_id:#018x} resolves to shader {shader_index}, which references {stage} program {actual}, not program {global_index} ({stage} {stage_index})"
+    )]
+    ForkRequestMismatch {
+        request_id: u64,
+        shader_index: usize,
+        stage: Stage,
+        actual: u64,
+        global_index: usize,
+        stage_index: usize,
+    },
+}
+
+/// Target of a program fork validation check: a `Package::shaders` index or a request id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForkTarget {
+    /// An index into `Package::shaders`.
+    Shader(usize),
+    /// A 64-bit request id in `Package::tables`.
+    RequestId(u64),
 }
 
 /// Result of inserting or updating a request mapping in `Package::tables`.
@@ -186,6 +225,86 @@ fn validate_program_bytes(stage: Stage, code: &[u8]) -> Result<(), SynthError> {
 }
 
 impl Package {
+    /// Maps a global program index (vertex, then pixel, then geometry) to its `(Stage, index)`.
+    pub fn stage_and_index(&self, global_index: usize) -> Result<(Stage, usize), ProgramError> {
+        let vs_len = self.vertex.len();
+        let ps_len = self.pixel.len();
+        let gs_len = self.geometry.len();
+        let total = vs_len + ps_len + gs_len;
+        if global_index < vs_len {
+            Ok((Stage::Vertex, global_index))
+        } else if global_index < vs_len + ps_len {
+            Ok((Stage::Pixel, global_index - vs_len))
+        } else if global_index < total {
+            Ok((Stage::Geometry, global_index - vs_len - ps_len))
+        } else {
+            Err(ProgramError::NoProgram {
+                index: global_index,
+                count: total,
+            })
+        }
+    }
+
+    /// Validates that `global_index` is a PC vertex or pixel program referenced by `target`.
+    pub fn validate_fork_target(
+        &self,
+        global_index: usize,
+        target: ForkTarget,
+    ) -> Result<(Stage, usize), SynthError> {
+        let (stage, stage_index) = self.stage_and_index(global_index)?;
+        if stage == Stage::Geometry {
+            return Err(SynthError::UnsupportedStage(Stage::Geometry));
+        }
+        let stage_u64 = check_u32("program stage index", stage_index).map(u64::from)?;
+        match target {
+            ForkTarget::Shader(shader_index) => {
+                let shader =
+                    self.shaders
+                        .get(shader_index)
+                        .ok_or(SynthError::ShaderOutOfBounds {
+                            index: shader_index,
+                            count: self.shaders.len(),
+                        })?;
+                let actual = match stage {
+                    Stage::Vertex => shader.pvs.0,
+                    Stage::Pixel => shader.pps.0,
+                    Stage::Geometry => return Err(SynthError::UnsupportedStage(Stage::Geometry)),
+                };
+                if actual != stage_u64 {
+                    return Err(SynthError::ForkShaderMismatch {
+                        shader_index,
+                        stage,
+                        actual,
+                        global_index,
+                        stage_index,
+                    });
+                }
+            }
+            ForkTarget::RequestId(request_id) => {
+                let shader_index = self
+                    .shader_index(request_id)
+                    .map_err(|source| SynthError::ForkRequestLookup { request_id, source })?;
+                let shader = &self.shaders[shader_index];
+                let actual = match stage {
+                    Stage::Vertex => shader.pvs.0,
+                    Stage::Pixel => shader.pps.0,
+                    Stage::Geometry => return Err(SynthError::UnsupportedStage(Stage::Geometry)),
+                };
+                if actual != stage_u64 {
+                    return Err(SynthError::ForkRequestMismatch {
+                        request_id,
+                        shader_index,
+                        stage,
+                        actual,
+                        global_index,
+                        stage_index,
+                    });
+                }
+            }
+        }
+        Ok((stage, stage_index))
+    }
+
     /// Returns the index in `self.shaders` of the shader whose request hashes to `id`.
     ///
     /// Walks the bucket chain bounded by `self.tables.len()`. Refuses `id == 0`, missing ids,

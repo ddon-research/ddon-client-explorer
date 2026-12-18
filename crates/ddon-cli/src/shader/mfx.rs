@@ -185,7 +185,9 @@ fn export_json(args: &ExportMfxJsonArgs, out: &mut impl Write) -> Result<(), Fai
         .ok_or_else(|| Failure::Refused(format!("{}: no parsed effect", args.mfx.display())))?;
 
     if let Some(selector) = &args.object {
-        let (index, object) = find_object(effect, selector, &args.mfx)?;
+        let (index, object) = effect
+            .object_by_index_or_name(selector)
+            .map_err(|error| Failure::Refused(format!("{}: {error}", args.mfx.display())))?;
         if matches!(object.body, ObjectBody::Kept(_)) {
             return Err(Failure::Refused(format!(
                 "{}: object {index} ({}) is kept as opaque bytes and cannot be exported to JSON",
@@ -258,7 +260,9 @@ fn import_json(args: &ImportMfxJsonArgs, out: &mut impl Write) -> Result<(), Fai
     } else if map.contains_key("kind") && map.contains_key("body") {
         let imported: Object = serde_json::from_slice(&json_bytes)
             .map_err(|error| Failure::Refused(format!("{}: {error}", args.json.display())))?;
-        let slot = patch_matching_object(base_effect, imported, &args.json)?;
+        let slot = base_effect
+            .patch_object(imported)
+            .map_err(|error| Failure::Refused(format!("{}: {error}", args.json.display())))?;
         (base_shader, format!("patched object {slot}"))
     } else {
         return Err(Failure::Refused(format!(
@@ -293,173 +297,16 @@ fn ensure_no_kept(effect: &Effect, path: &Path, layout: Layout) -> Result<(), Fa
             path.display()
         )));
     }
-    for (index, slot) in effect.objects.iter().enumerate() {
-        if let Some(object) = slot
-            && matches!(object.body, ObjectBody::Kept(_))
-        {
-            let name = object.name.as_ref().map_or_else(
-                || "-".to_owned(),
-                |n| String::from_utf8_lossy(n.as_bytes()).into_owned(),
-            );
-            return Err(Failure::Refused(format!(
-                "{}: object {index} (`{name}`, kind {}) is kept as opaque bytes",
-                path.display(),
-                object.kind_name().unwrap_or("other")
-            )));
-        }
+    if let Some((index, object)) = effect.first_kept_object() {
+        let name = object.name.as_ref().map_or_else(
+            || "-".to_owned(),
+            |n| String::from_utf8_lossy(n.as_bytes()).into_owned(),
+        );
+        return Err(Failure::Refused(format!(
+            "{}: object {index} (`{name}`, kind {}) is kept as opaque bytes",
+            path.display(),
+            object.kind_name().unwrap_or("other")
+        )));
     }
     Ok(())
-}
-
-fn find_object<'a>(
-    effect: &'a Effect,
-    selector: &str,
-    path: &Path,
-) -> Result<(usize, &'a Object), Failure> {
-    if let Ok(index) = selector.parse::<usize>() {
-        let obj = effect.object(index).ok_or_else(|| {
-            Failure::Refused(format!(
-                "{}: no object at index {index} (count {})",
-                path.display(),
-                effect.objects.len()
-            ))
-        })?;
-        return Ok((index, obj));
-    }
-    let matches: Vec<(usize, &Object)> = effect
-        .objects
-        .iter()
-        .enumerate()
-        .filter_map(|(index, slot)| {
-            let obj = slot.as_ref()?;
-            let name = obj.name.as_ref()?;
-            String::from_utf8_lossy(name.as_bytes())
-                .eq_ignore_ascii_case(selector)
-                .then_some((index, obj))
-        })
-        .collect();
-    match matches.as_slice() {
-        [] => Err(Failure::Refused(format!(
-            "{}: no object named `{selector}`",
-            path.display()
-        ))),
-        &[only] => Ok(only),
-        _ => {
-            let details: Vec<String> = matches
-                .iter()
-                .map(|(index, obj)| {
-                    let kind = obj.kind_name().unwrap_or("other");
-                    let name = obj.name.as_ref().map_or_else(
-                        || "-".to_owned(),
-                        |n| String::from_utf8_lossy(n.as_bytes()).into_owned(),
-                    );
-                    format!("{index} ({kind} `{name}`)")
-                })
-                .collect();
-            Err(Failure::Refused(format!(
-                "{}: object `{selector}` is ambiguous ({} matches: {}); pass a numeric object index instead",
-                path.display(),
-                matches.len(),
-                details.join(", ")
-            )))
-        }
-    }
-}
-
-fn matching_object_slots(effect: &Effect, imported: &Object) -> Vec<usize> {
-    if let Some(ref name) = imported.name {
-        let exact: Vec<usize> = effect
-            .objects
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, slot)| {
-                let existing = slot.as_ref()?;
-                (existing.name.as_ref() == Some(name) && existing.kind == imported.kind)
-                    .then_some(idx)
-            })
-            .collect();
-        if !exact.is_empty() {
-            return exact;
-        }
-        let target_id = object_id(name.as_bytes());
-        effect
-            .objects
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, slot)| {
-                let existing = slot.as_ref()?;
-                (existing.kind == imported.kind
-                    && existing
-                        .name
-                        .as_ref()
-                        .is_some_and(|n| object_id(n.as_bytes()) == target_id))
-                .then_some(idx)
-            })
-            .collect()
-    } else {
-        effect
-            .objects
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, slot)| {
-                let existing = slot.as_ref()?;
-                (existing.name.is_none()
-                    && existing.kind == imported.kind
-                    && existing.hash == imported.hash
-                    && existing.index == imported.index)
-                    .then_some(idx)
-            })
-            .collect()
-    }
-}
-
-fn patch_matching_object(
-    effect: &mut Effect,
-    imported: Object,
-    json_path: &Path,
-) -> Result<usize, Failure> {
-    let display_name = imported.name.as_ref().map_or_else(
-        || "<unnamed>".to_owned(),
-        |n| String::from_utf8_lossy(n.as_bytes()).into_owned(),
-    );
-    let kind_name = imported.kind_name().unwrap_or("other");
-    let candidates = matching_object_slots(effect, &imported);
-
-    let idx = match candidates.as_slice() {
-        [] => {
-            return Err(Failure::Refused(format!(
-                "{}: no matching object `{display_name}` (kind {kind_name}) in base .mfx",
-                json_path.display()
-            )));
-        }
-        &[only] => only,
-        many => {
-            let by_index: Vec<usize> = if imported.name.is_some() {
-                many.iter()
-                    .copied()
-                    .filter(|&i| {
-                        effect.objects[i]
-                            .as_ref()
-                            .is_some_and(|existing| existing.index == imported.index)
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
-            if let &[only] = by_index.as_slice() {
-                only
-            } else {
-                let slots: Vec<String> = many.iter().map(ToString::to_string).collect();
-                return Err(Failure::Refused(format!(
-                    "{}: object `{display_name}` (kind {kind_name}) is ambiguous ({} matching slots: {})",
-                    json_path.display(),
-                    many.len(),
-                    slots.join(", ")
-                )));
-            }
-        }
-    };
-
-    effect.objects[idx] = Some(imported);
-    Ok(idx)
 }

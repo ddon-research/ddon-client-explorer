@@ -49,14 +49,8 @@ pub(crate) struct ExportArgs {
     /// The file to write: `.gltf` or `.glb`.
     #[arg(short = 'o', long)]
     out: PathBuf,
-    /// Looks a list path that is not a local file up in the client's archives: the client
-    /// folder (its native folder or `rom`), or without a value the one `DDON_CLIENT_DIR` names.
-    #[arg(long, num_args = 0..=1)]
-    #[expect(
-        clippy::option_option,
-        reason = "clap's form of a flag with an optional value: absent, bare, or a folder"
-    )]
-    client: Option<Option<PathBuf>>,
+    #[command(flatten)]
+    client: crate::ClientFlag,
     /// An archive under `rom` to look an entry up in first.
     #[arg(long, alias = "arc")]
     archive: Option<String>,

@@ -6,7 +6,7 @@ use super::{parse_u64_id, programs_of, read_effect_file, read_package, write_pac
 use crate::Failure;
 use clap::Args;
 use ddon_client::Layout;
-use ddon_client::shader::{Effect, HANDLE_ID_SHIFT, INPUTLAYOUT, object_id};
+use ddon_client::shader::Effect;
 use ddon_client::shader_package::Package;
 use ddon_client::shader_package::synth::{AddedShader, NewShaderEntry, SynthError, UpsertOutcome};
 use std::io::Write;
@@ -127,24 +127,10 @@ fn resolve_layouts(
         })?;
         return Ok(input.layouts);
     }
-    let mut layouts = [0_u32; 4];
-    for (slot, name) in streams.iter().enumerate() {
-        let found = effect.objects.iter().flatten().any(|obj| {
-            obj.kind == INPUTLAYOUT
-                && obj
-                    .name
-                    .as_ref()
-                    .is_some_and(|obj_name| obj_name.as_bytes() == name.as_bytes())
-        });
-        if !found {
-            return Err(Failure::Refused(format!(
-                "{}: no INPUTLAYOUT object named `{name}`",
-                effect_path.display()
-            )));
-        }
-        layouts[slot] = object_id(name.as_bytes()) << HANDLE_ID_SHIFT;
-    }
-    Ok(layouts)
+    let stream_refs: Vec<&str> = streams.iter().map(String::as_str).collect();
+    effect
+        .resolve_input_layout_handles(&stream_refs)
+        .map_err(|error| Failure::Refused(format!("{}: {error}", effect_path.display())))
 }
 
 fn load_stage_programs(args: &AddArgs) -> Result<(Vec<u8>, Vec<u8>), Failure> {

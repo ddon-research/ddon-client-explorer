@@ -18,3 +18,4 @@ mod shader_replace;
 mod shader_source;
 mod shader_source_expr;
 mod shader_verify;
+mod texture_header;
