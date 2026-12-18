@@ -1,5 +1,13 @@
 //! Pure shading-tier selection and native `.spkg` shader binding descriptors.
 
+mod uniforms;
+
+use uniforms::pack_float_constants_inner;
+pub use uniforms::{
+    EngineRegisterSlot, NativeEngineUniformSlots, NativeFrameUniforms, NativeOutputEncode,
+    NativeSamplerRole, StageRegisterSlot, encode_matrix_map_texels,
+};
+
 use glam::Mat4;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -123,6 +131,96 @@ pub struct NativeVertexAttr {
     pub kind: NativeVertexAttrKind,
 }
 
+/// Single scalar channel extracted from a scene vertex or skin influence for co-packed
+/// native `.spkg` vertex streams.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NativeVertexChannel {
+    /// World/model-space X position.
+    PositionX,
+    /// World/model-space Y position.
+    PositionY,
+    /// World/model-space Z position.
+    PositionZ,
+    /// Surface normal X.
+    NormalX,
+    /// Surface normal Y.
+    NormalY,
+    /// Surface normal Z.
+    NormalZ,
+    /// Surface tangent X.
+    TangentX,
+    /// Surface tangent Y.
+    TangentY,
+    /// Surface tangent Z.
+    TangentZ,
+    /// Bitangent handedness (`+1.0` or `-1.0`).
+    TangentW,
+    /// Computed binormal X (`normalize(normal x tangent.xyz * tangent.w)`).
+    BinormalX,
+    /// Computed binormal Y.
+    BinormalY,
+    /// Computed binormal Z.
+    BinormalZ,
+    /// Primary texture coordinate U.
+    Uv0U,
+    /// Primary texture coordinate V.
+    Uv0V,
+    /// Secondary texture coordinate U.
+    Uv1U,
+    /// Secondary texture coordinate V.
+    Uv1V,
+    /// Vertex color red channel.
+    ColorR,
+    /// Vertex color green channel.
+    ColorG,
+    /// Vertex color blue channel.
+    ColorB,
+    /// Vertex color alpha channel.
+    ColorA,
+    /// Skin joint index `k` (`0..=3`).
+    JointIndex(u8),
+    /// Skin blend weight `k` (`0..=3`).
+    JointWeight(u8),
+    /// Baked ambient occlusion (`1.0` default).
+    Occlusion,
+    /// Constant `0.0`.
+    ConstZero,
+    /// Constant `1.0`.
+    ConstOne,
+}
+
+/// Scalar encoding transform applied when packing a [`NativeVertexChannel`] into `f32`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum NativeChannelTransform {
+    /// Emit the channel value unchanged.
+    Identity,
+    /// Map signed `[-1.0, 1.0]` into `[0.0, 1.0]` (`v.clamp(-1.0, 1.0) * 0.5 + 0.5`) for
+    /// packed inputs decoded by `* 2.0 - 1.0` in the vertex shader.
+    SignedNormToUnorm,
+    /// Pre-bias `Format::U16` (`v - 32768.0`) for inputs decoded by `+ 32768.0` in the vertex shader.
+    U16Bias,
+    /// Pre-bias `Format::S8` (`v + 128.0`) for inputs decoded by `- 128.0` in the vertex shader.
+    S8Bias,
+    /// Inverse of `Format::U8NL` (`(1.001 * v) / (1.0 + v)`) for inputs decoded by `v / (1.001 - v)`.
+    U8nlCurve,
+}
+
+/// One `vec4<f32>` `@location(location)` input slot in a co-packed native `.spkg` vertex buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct NativeVertexSlot {
+    /// WGSL `@location(N)` index in `vs_main` (DX9 input register number `vN`).
+    pub location: u32,
+    /// Four channel sources and encoding transforms packed into `(x, y, z, w)`.
+    pub channels: [(NativeVertexChannel, NativeChannelTransform); 4],
+}
+
+/// Complete co-packed vertex buffer layout required by a native `.spkg` vertex shader.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct NativeVertexLayout {
+    /// Ordered `@location(N)` `vec4<f32>` slots; vertex stride is `slots.len() * 16` bytes.
+    pub slots: Vec<NativeVertexSlot>,
+}
+
 /// Pure native `.spkg` shader program and constant/sampler binding attached to a [`crate::Material`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct NativeShaderBinding {
@@ -148,10 +246,19 @@ pub struct NativeShaderBinding {
     pub bool_constants: Vec<(u8, u32)>,
     /// Matrix register slots populated with per-frame/per-instance transforms.
     pub matrix_slots: MatrixRegisterSlots,
+    /// Engine constant-buffer register slots populated per frame and per draw.
+    pub engine_slots: NativeEngineUniformSlots,
     /// DX9 sampler slot `s#` mapped to an image index in `Scene::images`.
     pub sampler_slots: BTreeMap<u8, usize>,
+    /// Semantic engine role for DX9 sampler slots (`tMatrixMap`, `tLightAccumulationTexture0`, etc.).
+    pub sampler_roles: BTreeMap<u8, NativeSamplerRole>,
+    /// Post-pixel-shader color target encoding mode (`Raw`, `0x5`, `0x6`, `0x7`).
+    pub output_encode: NativeOutputEncode,
     /// Vertex input bindings matching `vs_wgsl` `@location(reg)` inputs.
     pub vertex_streams: Vec<NativeVertexAttr>,
+    /// Optional `SHADER::playout`-derived co-packed vertex layout; when `Some` and non-empty,
+    /// overrides [`Self::vertex_streams`] and packs a dedicated per-draw vertex buffer.
+    pub vertex_layout: Option<NativeVertexLayout>,
     /// Whether this shader executes cleanly in the forward viewport pass (single target `oC0`).
     pub forward_compatible: bool,
     /// Diagnostic reason when `forward_compatible` is `false` or execution falls back.
@@ -217,57 +324,23 @@ impl NativeShaderBinding {
         &self,
         matrices: &NativeFrameMatrices,
     ) -> [u8; SPKG_FLOAT_UNIFORM_BYTES] {
-        let mut regs = [[0.0_f32; 4]; 256];
-        for &(reg, val) in &self.float_constants {
-            if let Some(dst) = regs.get_mut(usize::from(reg)) {
-                *dst = val;
-            }
-        }
-        write_matrix(
-            &mut regs,
-            self.matrix_slots.world_view_proj,
-            matrices.world_view_proj,
-            4,
-        );
-        write_matrix(
-            &mut regs,
-            self.matrix_slots.view_proj,
-            matrices.view_proj,
-            4,
-        );
-        let world_rows = match self.matrix_slots.world_rows {
-            1..=3 => usize::from(self.matrix_slots.world_rows),
-            _ => 4,
-        };
-        write_matrix(
-            &mut regs,
-            self.matrix_slots.world,
-            matrices.world,
-            world_rows,
-        );
-        write_matrix(&mut regs, self.matrix_slots.view, matrices.view, 4);
-        write_matrix(&mut regs, self.matrix_slots.proj, matrices.proj, 4);
-        write_matrix(
-            &mut regs,
-            self.matrix_slots.world_inverse_transpose,
-            matrices.world_inverse_transpose,
-            world_rows,
-        );
-        if let Some(reg) = self.matrix_slots.half_pixel_offset.map(usize::from)
-            && let Some(dst) = regs.get_mut(reg)
-        {
-            *dst = [0.0; 4];
-        }
-        let mut bytes = [0u8; SPKG_FLOAT_UNIFORM_BYTES];
-        for (dst, value) in bytes
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(regs.into_iter().flatten())
-        {
-            *dst = value.to_le_bytes();
-        }
-        bytes
+        let frame = NativeFrameUniforms::from_matrices(*matrices);
+        self.pack_float_constants_with_frame(&frame)
+    }
+
+    /// Packs the 4096-byte `c0..c255` uniform buffer from [`Self::float_constants`],
+    /// [`Self::matrix_slots`], [`Self::engine_slots`], and `frame`.
+    #[must_use]
+    pub fn pack_float_constants_with_frame(
+        &self,
+        frame: &NativeFrameUniforms,
+    ) -> [u8; SPKG_FLOAT_UNIFORM_BYTES] {
+        pack_float_constants_inner(
+            &self.float_constants,
+            self.matrix_slots,
+            &self.engine_slots,
+            frame,
+        )
     }
 
     /// Packs the 256-byte `i0..i15` uniform buffer from [`Self::int_constants`].
@@ -310,16 +383,5 @@ impl NativeShaderBinding {
             *dst = value.to_le_bytes();
         }
         bytes
-    }
-}
-
-fn write_matrix(regs: &mut [[f32; 4]; 256], start: Option<u16>, mat: Mat4, row_count: usize) {
-    let Some(base) = start.map(usize::from) else {
-        return;
-    };
-    for row in 0..row_count.min(4) {
-        if let Some(dst) = regs.get_mut(base + row) {
-            *dst = mat.row(row).to_array();
-        }
     }
 }

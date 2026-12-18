@@ -1,7 +1,11 @@
 //! GPU upload, update, and rendering passes for 3D wireframe overlays and camera-facing
 //! billboard batches.
 
+use super::frame::steps::{
+    StepFilter, begin_clear_pass, begin_load_pass, has_raw_blend_steps, has_spkg_hdr_steps,
+};
 use super::overlay_pipelines::{create_billboard_pipeline, create_wire_pipeline};
+use super::spkg::HdrPassTarget;
 use super::upload::{copy, read_back};
 use super::{Renderer, Target, Uploaded, now};
 use crate::RenderError;
@@ -363,45 +367,114 @@ impl Renderer {
         );
         let frame = self.frame(&draw_list.frame_uniform);
         let native_steps =
-            self.prepare_spkg_draws(&uploaded.spkg_surfaces, &draw_list, &shot.camera);
+            self.prepare_spkg_draws(uploaded, &draw_list, &shot.camera, target.size());
         let active_billboards = overlays.billboards.filter(|bb| !bb.steps.is_empty());
         if let Some(billboards) = active_billboards {
             let basis_bytes = pack_billboard_basis(&shot.camera);
             self.queue
                 .write_buffer(&billboards.basis_buffer, 0, &basis_bytes);
         }
-        let [r, g, b, a] = draw_list.background;
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("ddon-render overlays"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target.color,
-                depth_slice: None,
-                resolve_target: Some(&target.resolved_view),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
-                    store: wgpu::StoreOp::Store,
+        let has_hdr = has_spkg_hdr_steps(&native_steps);
+        let has_raw_blend = has_hdr && has_raw_blend_steps(&draw_list.steps, &native_steps);
+        let has_wire = overlays.wire.is_some_and(|w| w.vertex_count > 0);
+        let has_post_hdr = has_hdr && (has_raw_blend || active_billboards.is_some() || has_wire);
+        let main_filter = if has_hdr {
+            StepFilter::OpaqueAndEdges
+        } else {
+            StepFilter::All
+        };
+        {
+            let mut pass = begin_clear_pass(
+                encoder,
+                target,
+                "ddon-render overlays",
+                draw_list.background,
+                !has_hdr,
+            );
+            pass.set_bind_group(0, &frame, &[]);
+            pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
+            self.encode_steps_filtered(
+                uploaded,
+                &draw_list,
+                &frame,
+                &native_steps,
+                main_filter,
+                &mut pass,
+            );
+            if !has_hdr {
+                if let Some(billboards) = active_billboards {
+                    self.encode_billboards_in_pass(
+                        billboards,
+                        &billboards.basis_bind_group,
+                        &mut pass,
+                    );
+                }
+                if let Some(wire) = overlays.wire {
+                    self.encode_wire_in_pass(wire, &frame, &mut pass);
+                }
+            }
+        }
+        if has_hdr {
+            self.encode_spkg_hdr_passes(
+                uploaded,
+                &draw_list,
+                &native_steps,
+                HdrPassTarget {
+                    target,
+                    resolve_final: !has_post_hdr,
                 },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &target.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_bind_group(0, &frame, &[]);
-        pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
-        self.encode_steps(uploaded, &draw_list, &frame, &native_steps, &mut pass);
+                encoder,
+            );
+        }
+        if has_post_hdr {
+            self.encode_post_hdr_overlays(
+                uploaded,
+                &draw_list,
+                &frame,
+                &native_steps,
+                has_raw_blend,
+                active_billboards,
+                overlays.wire,
+                target,
+                encoder,
+            );
+        }
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "post-HDR overlay pass combines blend steps, billboards, and wire lines onto target"
+    )]
+    fn encode_post_hdr_overlays(
+        &self,
+        uploaded: &Uploaded,
+        draw_list: &DrawList,
+        frame: &BindGroup,
+        native_steps: &[Option<super::spkg::NativeDrawStep>],
+        has_raw_blend: bool,
+        active_billboards: Option<&UploadedBillboards>,
+        wire: Option<&UploadedWire>,
+        target: &Target,
+        encoder: &mut CommandEncoder,
+    ) {
+        let mut pass = begin_load_pass(encoder, target, "ddon-render overlays post-hdr");
+        if has_raw_blend {
+            pass.set_bind_group(0, frame, &[]);
+            pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
+            self.encode_steps_filtered(
+                uploaded,
+                draw_list,
+                frame,
+                native_steps,
+                StepFilter::BlendOnly,
+                &mut pass,
+            );
+        }
         if let Some(billboards) = active_billboards {
             self.encode_billboards_in_pass(billboards, &billboards.basis_bind_group, &mut pass);
         }
-        if let Some(wire) = overlays.wire {
-            self.encode_wire_in_pass(wire, &frame, &mut pass);
+        if let Some(wire) = wire {
+            self.encode_wire_in_pass(wire, frame, &mut pass);
         }
     }
 
@@ -699,34 +772,4 @@ impl Renderer {
             create_billboard_pipeline(&self.device, module, layout, blend)
         })
     }
-}
-
-fn begin_load_pass<'a>(
-    encoder: &'a mut CommandEncoder,
-    target: &'a Target,
-    label: &'static str,
-) -> RenderPass<'a> {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some(label),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: &target.color,
-            depth_slice: None,
-            resolve_target: Some(&target.resolved_view),
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            },
-        })],
-        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-            view: &target.depth,
-            depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Load,
-                store: wgpu::StoreOp::Store,
-            }),
-            stencil_ops: None,
-        }),
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    })
 }

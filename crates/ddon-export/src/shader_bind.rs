@@ -2,6 +2,8 @@
 //! slot mapping, and forward-pass compatibility analysis.
 
 mod constants;
+mod playout;
+mod uniforms;
 
 use crate::shader::{ShaderError, translate};
 use constants::extract_constants_and_samplers;
@@ -12,14 +14,19 @@ use ddon_client::material::{
 use ddon_client::shader::{Effect, HANDLE_ID_SHIFT, Pass, TECHNIQUE, object_id};
 use ddon_client::shader_package::key::{
     AlphaTest, AmbientMask, ColorSpace, Dissolve, DrawState, Fog, Instancing, Lambert, Lighting,
-    Placement, RequestHead, States, TextureUsage, request_words, shader_id, texture_crc,
+    Placement, States, TextureUsage, request_words, shader_id, texture_crc,
 };
 use ddon_client::shader_package::program::{ProgramError, Stage, read_token_stream};
 use ddon_client::shader_package::sm3::{self, Instruction, opcode, register_type};
 use ddon_client::shader_package::{Package, Shader as PackageShader, ShaderPackage};
+use playout::{PlayoutTable, scan_vs_declarations};
+pub use playout::{SpkgChannelTransform, SpkgVertexChannel, SpkgVertexLayout, SpkgVertexSlot};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use thiserror::Error;
+pub use uniforms::{
+    SpkgEngineSlot, SpkgEngineUniformSlots, SpkgOutputEncode, SpkgSamplerRole, SpkgStageSlot,
+};
 
 /// Selects a technique inside an [`Effect`] either by name or by material DTI / object hash.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +93,8 @@ pub struct SpkgSamplerBinding {
     pub texture_ref: Option<TextureRef>,
     /// Declared texture dimension.
     pub dimension: SpkgTextureDimension,
+    /// Engine semantic role for this sampler slot.
+    pub role: SpkgSamplerRole,
 }
 
 /// Standard vertex stream attribute matched to a DX9 vertex shader input `@location(reg)`.
@@ -139,10 +148,16 @@ pub struct ResolvedSpkgBinding {
     pub bool_constants: Vec<(u8, u32)>,
     /// Transform matrix register assignments.
     pub matrix_slots: SpkgMatrixSlots,
+    /// Engine constant-buffer register assignments across vertex and pixel stages.
+    pub engine_slots: SpkgEngineUniformSlots,
     /// DX9 sampler bindings (`s0..s15`).
     pub samplers: Vec<SpkgSamplerBinding>,
+    /// Post-pixel-shader color target encoding mode (`Raw`, `0x5`, `0x6`, `0x7`).
+    pub output_encode: SpkgOutputEncode,
     /// Vertex shader input stream mappings.
     pub vertex_streams: Vec<SpkgVertexAttr>,
+    /// `SHADER::playout`-derived co-packed vertex layout, when resolved from `.mfx` `InputLayout`.
+    pub vertex_layout: Option<SpkgVertexLayout>,
     /// Whether this shader executes cleanly in the single-target forward viewport pass.
     pub forward_compatible: bool,
     /// Explanation when `forward_compatible` is `false`.
@@ -266,14 +281,11 @@ pub fn resolve_spkg_binding_with_textures(
         &technique_name,
         draw_pass,
     )?;
-    if matches!(
-        draw_state.lighting,
-        Lighting::Deferred(_) | Lighting::Tangent
-    ) && resolved.forward_compatible
-    {
+    resolved.output_encode = SpkgOutputEncode::from_encode_targets(draw_state.encode_targets);
+    if matches!(draw_state.lighting, Lighting::Tangent) && resolved.forward_compatible {
         resolved.forward_compatible = false;
         resolved.fallback_reason = Some(format!(
-            "draw lighting state {:?} targets deferred/tangent pass",
+            "draw lighting state {:?} targets tangent pass",
             draw_state.lighting
         ));
     }
@@ -319,8 +331,13 @@ pub fn resolve_program_pair(
     let ps_index = u32::try_from(ps_usize).unwrap_or(u32::MAX);
 
     let mut fallback_reason = check_technique_compatibility(technique_name);
-    let (vs_wgsl, vs_stream, vs_attrs, vs_samplers) =
-        inspect_and_translate(&vs_prog.code, Stage::Vertex, &mut fallback_reason);
+    let playout = PlayoutTable::build(effect, package, shader);
+    let vs = inspect_and_translate(
+        &vs_prog.code,
+        Stage::Vertex,
+        playout.as_ref(),
+        &mut fallback_reason,
+    );
     let (ps_wgsl, ps_stream, ps_samplers, ps_colors, ps_depth) =
         inspect_and_translate_ps(&ps_prog.code, &mut fallback_reason);
 
@@ -340,9 +357,9 @@ pub fn resolve_program_pair(
     let extracted = extract_constants_and_samplers(
         effect,
         material,
-        vs_stream.as_ref(),
+        vs.stream.as_ref(),
         ps_stream.as_ref(),
-        vs_samplers,
+        vs.samplers,
         ps_samplers,
     );
 
@@ -352,14 +369,17 @@ pub fn resolve_program_pair(
         ps_index,
         technique_name: technique_name.to_owned(),
         draw_pass,
-        vs_wgsl: Arc::from(vs_wgsl),
+        vs_wgsl: Arc::from(vs.wgsl),
         ps_wgsl: Arc::from(ps_wgsl),
         float_constants: extracted.float_constants,
         int_constants: extracted.int_constants,
         bool_constants: extracted.bool_constants,
         matrix_slots: extracted.matrix_slots,
+        engine_slots: extracted.engine_slots,
         samplers: extracted.samplers,
-        vertex_streams: vs_attrs,
+        output_encode: SpkgOutputEncode::Raw,
+        vertex_streams: vs.vertex_streams,
+        vertex_layout: vs.vertex_layout,
         forward_compatible: fallback_reason.is_none(),
         fallback_reason,
     })
@@ -459,12 +479,19 @@ fn lookup_shader<'p>(
         return Ok((exact_id, shader));
     }
     if draw_state.inputlayout == 0 {
+        // `exact_head` had all-zero layouts, so `exact_words[0]` is `encode_targets` and
+        // `exact_words[1..]` holds the pass stage CRCs shared by every `input.layouts`.
+        let tail = &exact_words[1..];
+        let mut words = Vec::with_capacity(5 + tail.len());
         for input in &package.inputs {
-            let candidate_head = RequestHead {
-                layouts: input.layouts,
-                encode_targets: draw_state.encode_targets,
-            };
-            let words = request_words(effect, pass, states, &candidate_head)?;
+            words.clear();
+            for (slot, handle) in (0u32..).zip(input.layouts) {
+                if handle != 0 {
+                    words.push((handle & 0xffff_f000) | slot);
+                }
+            }
+            words.push(draw_state.encode_targets);
+            words.extend_from_slice(tail);
             let id = shader_id(&words);
             if let Ok(shader) = package.shader(id) {
                 return Ok((id, shader));
@@ -512,21 +539,31 @@ fn check_technique_compatibility(name: &str) -> Option<String> {
         .then(|| format!("technique {name} is a deferred, shadow, filter, or proxy pass"))
 }
 
+struct InspectedVertexStage {
+    wgsl: String,
+    stream: Option<ddon_client::shader_package::program::TokenStream>,
+    vertex_streams: Vec<SpkgVertexAttr>,
+    vertex_layout: Option<SpkgVertexLayout>,
+    samplers: BTreeMap<u8, SpkgTextureDimension>,
+}
+
 fn inspect_and_translate(
     code: &[u8],
     expected_stage: Stage,
+    playout: Option<&PlayoutTable>,
     fallback_reason: &mut Option<String>,
-) -> (
-    String,
-    Option<ddon_client::shader_package::program::TokenStream>,
-    Vec<SpkgVertexAttr>,
-    BTreeMap<u8, SpkgTextureDimension>,
-) {
+) -> InspectedVertexStage {
     let stream = match read_token_stream(code) {
         Ok(stream) => stream,
         Err(err) => {
             set_reason(fallback_reason, format!("vertex token stream error: {err}"));
-            return (String::new(), None, Vec::new(), BTreeMap::new());
+            return InspectedVertexStage {
+                wgsl: String::new(),
+                stream: None,
+                vertex_streams: Vec::new(),
+                vertex_layout: None,
+                samplers: BTreeMap::new(),
+            };
         }
     };
     if stream.version.stage != expected_stage
@@ -536,18 +573,37 @@ fn inspect_and_translate(
             fallback_reason,
             format!("unsupported vertex shader version {}", stream.version),
         );
-        return (String::new(), Some(stream), Vec::new(), BTreeMap::new());
+        return InspectedVertexStage {
+            wgsl: String::new(),
+            stream: Some(stream),
+            vertex_streams: Vec::new(),
+            vertex_layout: None,
+            samplers: BTreeMap::new(),
+        };
     }
     let instructions = match sm3::instructions(code) {
         Ok(insts) => insts,
         Err(err) => {
             set_reason(fallback_reason, format!("vertex SM3 decode error: {err}"));
-            return (String::new(), Some(stream), Vec::new(), BTreeMap::new());
+            return InspectedVertexStage {
+                wgsl: String::new(),
+                stream: Some(stream),
+                vertex_streams: Vec::new(),
+                vertex_layout: None,
+                samplers: BTreeMap::new(),
+            };
         }
     };
-    let (attrs, samplers) = scan_vs_declarations(&instructions, fallback_reason);
+    let (vertex_streams, vertex_layout, samplers) =
+        scan_vs_declarations(&instructions, playout, fallback_reason);
     let wgsl = translate_to_wgsl(code, "vertex", fallback_reason);
-    (wgsl, Some(stream), attrs, samplers)
+    InspectedVertexStage {
+        wgsl,
+        stream: Some(stream),
+        vertex_streams,
+        vertex_layout,
+        samplers,
+    }
 }
 
 fn inspect_and_translate_ps(
@@ -627,52 +683,6 @@ fn set_reason(dst: &mut Option<String>, msg: String) {
     }
 }
 
-fn scan_vs_declarations(
-    instructions: &[Instruction],
-    fallback_reason: &mut Option<String>,
-) -> (Vec<SpkgVertexAttr>, BTreeMap<u8, SpkgTextureDimension>) {
-    let mut attrs = Vec::new();
-    let mut samplers = BTreeMap::new();
-    for inst in instructions {
-        if inst.opcode != opcode::DCL {
-            continue;
-        }
-        let (Some(&usage_tok), Some(&reg_tok)) = (inst.tokens.first(), inst.tokens.get(1)) else {
-            continue;
-        };
-        let target = ddon_client::shader_package::sm3::Param::read(reg_tok, None);
-        let reg = target.register;
-        match reg.kind {
-            register_type::INPUT => {
-                let usage = usage_tok & 0x1f;
-                let index = (usage_tok >> 16) & 0xf;
-                match map_vertex_attr(usage, index) {
-                    Some(kind) => attrs.push(SpkgVertexAttr {
-                        location: reg.number,
-                        kind,
-                    }),
-                    None => set_reason(
-                        fallback_reason,
-                        format!(
-                            "vertex shader requires unmapped input attribute (usage {usage}, index {index})"
-                        ),
-                    ),
-                }
-            }
-            register_type::SAMPLER => {
-                if let (Ok(slot), Some(dim)) = (
-                    u8::try_from(reg.number),
-                    sampler_dim((usage_tok >> 27) & 0xf),
-                ) {
-                    samplers.insert(slot, dim);
-                }
-            }
-            _ => {}
-        }
-    }
-    (attrs, samplers)
-}
-
 fn scan_ps_declarations(
     instructions: &[Instruction],
 ) -> (BTreeMap<u8, SpkgTextureDimension>, Vec<u32>, bool) {
@@ -708,18 +718,6 @@ fn scan_ps_declarations(
     }
     colors.sort_unstable();
     (samplers, colors, depth)
-}
-
-const fn map_vertex_attr(usage: u32, index: u32) -> Option<SpkgVertexAttrKind> {
-    match (usage, index) {
-        (0, 0) => Some(SpkgVertexAttrKind::Position),
-        (3, 0) => Some(SpkgVertexAttrKind::Normal),
-        (6, 0) => Some(SpkgVertexAttrKind::Tangent),
-        (5, 0) => Some(SpkgVertexAttrKind::Uv0),
-        (5, 1) => Some(SpkgVertexAttrKind::Uv1),
-        (10, 0) => Some(SpkgVertexAttrKind::Color),
-        _ => None,
-    }
 }
 
 const fn sampler_dim(tex_type: u32) -> Option<SpkgTextureDimension> {

@@ -9,13 +9,16 @@ use ddon_client::material::{MaterialClass, NamedMaterial, TextureRef};
 use ddon_client::shader::Effect;
 use ddon_client::shader_package::ShaderPackage;
 use ddon_client::shader_package::key::{
-    AlphaTest, AmbientMask, ColorSpace, Dissolve, DrawState, Fog, Instancing, Lambert, Lighting,
-    Placement, TextureUsage,
+    AlphaTest, AmbientMask, ColorSpace, DeferredLight, Dissolve, DrawState, Fog, Instancing,
+    Lambert, Lighting, Placement, TextureUsage,
 };
 use ddon_export::shader::{
     ResolveSpkgError, SpkgTextureFormat, TechniqueSelector, resolve_spkg_binding_with_textures,
 };
-use ddon_render::{Material, MatrixRegisterSlots, NativeShaderBinding, Scene};
+use ddon_render::{
+    Material, MatrixRegisterSlots, NativeEngineUniformSlots, NativeOutputEncode,
+    NativeShaderBinding, Scene,
+};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
@@ -143,6 +146,11 @@ fn attach_one_material(
         Some(func) => AlphaTest::Compare(func),
         None => AlphaTest::Off,
     };
+    let lighting = if DEFERRED_PASSES.contains(&u32::from(draw_pass)) {
+        Lighting::Deferred(DeferredLight::ApproximateSpecular)
+    } else {
+        Lighting::Forward
+    };
     let mut draw_state = DrawState {
         weights,
         inputlayout,
@@ -150,13 +158,13 @@ fn attach_one_material(
         scene_pass: u32::from(draw_pass),
         lambert: Lambert::Full,
         color: ColorSpace::Srgb,
-        lighting: Lighting::Forward,
+        lighting,
         alpha_test,
         fog: Fog::Default,
         ambient_mask: AmbientMask::Off,
         instancing: Instancing::Off,
-        dissolve: Dissolve::Own,
-        encode_targets: 0,
+        dissolve: Dissolve::Texture,
+        encode_targets: 0x6,
     };
     let texture_formats = collect_material_texture_formats(records, None, &named, tex_cache);
     let slot_images = collect_slot_images(scene_mat);
@@ -174,6 +182,67 @@ fn attach_one_material(
     });
 }
 
+const DEFERRED_PASSES: [u32; 4] = [12, 13, 15, 17];
+const ENCODE_TARGETS_ORDER: [u32; 4] = [0x6, 0x0, 0x5, 0x7];
+const DISSOLVE_ORDER: [Dissolve; 2] = [Dissolve::Texture, Dissolve::Own];
+
+struct ProbeContext<'a> {
+    effect: &'a Effect,
+    package: &'a ShaderPackage,
+    tech_name: &'a str,
+    named: &'a NamedMaterial,
+    texture_formats: &'a BTreeMap<String, SpkgTextureFormat>,
+    lighting_attempts: &'a [Lighting],
+    layout_lambert_attempts: &'a [(u32, Lambert)],
+}
+
+fn probe_env_grid(
+    ctx: &ProbeContext<'_>,
+    ds: &mut DrawState,
+    last_not_found: &mut Option<ResolveSpkgError>,
+    last_other_err: &mut Option<ResolveSpkgError>,
+) -> Result<Option<ddon_export::shader::ResolvedSpkgBinding>, ResolveSpkgError> {
+    for &lighting in ctx.lighting_attempts {
+        ds.lighting = lighting;
+        for &encode_targets in &ENCODE_TARGETS_ORDER {
+            ds.encode_targets = encode_targets;
+            for &dissolve in &DISSOLVE_ORDER {
+                ds.dissolve = dissolve;
+                for &(layout, lambert) in ctx.layout_lambert_attempts {
+                    ds.inputlayout = layout;
+                    ds.lambert = lambert;
+                    match resolve_spkg_binding_with_textures(
+                        ctx.effect,
+                        ctx.package,
+                        TechniqueSelector::Name(ctx.tech_name),
+                        ctx.named,
+                        ds,
+                        ctx.texture_formats,
+                    ) {
+                        Ok(res) => return Ok(Some(res)),
+                        Err(
+                            err @ (ResolveSpkgError::UnknownTechnique(_)
+                            | ResolveSpkgError::NoPasses(_)
+                            | ResolveSpkgError::UnsupportedPackageVersion),
+                        ) => return Err(err),
+                        Err(err @ ResolveSpkgError::ShaderNotFound { .. }) => {
+                            if last_not_found.is_none() {
+                                *last_not_found = Some(err);
+                            }
+                        }
+                        Err(err) => {
+                            if last_other_err.is_none() {
+                                *last_other_err = Some(err);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(None)
+}
+
 pub(super) fn resolve_with_lambert_fallback(
     effect: &Effect,
     package: &ShaderPackage,
@@ -182,48 +251,91 @@ pub(super) fn resolve_with_lambert_fallback(
     draw_state: &mut DrawState,
     texture_formats: &BTreeMap<String, SpkgTextureFormat>,
 ) -> Result<ddon_export::shader::ResolvedSpkgBinding, ResolveSpkgError> {
-    let orig_layout = draw_state.inputlayout;
-    let attempts: &[(u32, Lambert)] = if orig_layout == 0 {
+    let orig = *draw_state;
+    let layout_lambert_attempts: &[(u32, Lambert)] = if orig.inputlayout == 0 {
         &[(0, Lambert::Full), (0, Lambert::Half)]
     } else {
         &[
-            (orig_layout, Lambert::Full),
+            (orig.inputlayout, Lambert::Full),
             (0, Lambert::Full),
-            (orig_layout, Lambert::Half),
+            (orig.inputlayout, Lambert::Half),
             (0, Lambert::Half),
         ]
     };
-    // NativeSpkg renders directly into an Rgba8UnormSrgb color target, which hardware-encodes
-    // linear -> sRGB on write; resolve strictly linear (encode_targets = 0) and never fall back
-    // to FOutputEncodeSRGB (5), which would double-gamma-encode output.
-    draw_state.encode_targets = 0;
-    let mut last_err = None;
-    for &(layout, lambert) in attempts {
-        draw_state.inputlayout = layout;
-        draw_state.lambert = lambert;
-        match resolve_spkg_binding_with_textures(
-            effect,
-            package,
-            TechniqueSelector::Name(tech_name),
-            named,
-            draw_state,
-            texture_formats,
-        ) {
-            Ok(res) => return Ok(res),
-            Err(err @ ResolveSpkgError::ShaderNotFound { .. }) => {
-                if last_err.is_none() {
-                    last_err = Some(err);
+    let lighting_attempts: &[Lighting] = if DEFERRED_PASSES.contains(&orig.scene_pass) {
+        &[
+            Lighting::Deferred(DeferredLight::ApproximateSpecular),
+            Lighting::Deferred(DeferredLight::Monochrome),
+            Lighting::Deferred(DeferredLight::SeparateSpecular),
+            Lighting::Forward,
+        ]
+    } else {
+        &[Lighting::Forward]
+    };
+    let ctx = ProbeContext {
+        effect,
+        package,
+        tech_name,
+        named,
+        texture_formats,
+        lighting_attempts,
+        layout_lambert_attempts,
+    };
+    let mut last_not_found = None;
+    let mut last_other_err = None;
+
+    if let Some(res) = probe_env_grid(&ctx, draw_state, &mut last_not_found, &mut last_other_err)? {
+        return Ok(res);
+    }
+
+    let ambient_choices: &[AmbientMask] = if matches!(orig.scene_pass, 12 | 13) {
+        &[AmbientMask::On, AmbientMask::Off]
+    } else {
+        &[AmbientMask::Off]
+    };
+    let alpha_choices: &[AlphaTest] = match orig.alpha_test {
+        AlphaTest::Compare(func) => &[AlphaTest::Compare(func), AlphaTest::Coverage],
+        other => &[other],
+    };
+    for instancing in [Instancing::Off, Instancing::On] {
+        for &alpha_test in alpha_choices {
+            for color in [ColorSpace::Srgb, ColorSpace::Linear] {
+                for fog in [Fog::Default, Fog::Uber] {
+                    for &ambient_mask in ambient_choices {
+                        if (fog, ambient_mask, color, alpha_test, instancing)
+                            == (
+                                orig.fog,
+                                orig.ambient_mask,
+                                orig.color,
+                                orig.alpha_test,
+                                orig.instancing,
+                            )
+                        {
+                            continue;
+                        }
+                        draw_state.fog = fog;
+                        draw_state.ambient_mask = ambient_mask;
+                        draw_state.color = color;
+                        draw_state.alpha_test = alpha_test;
+                        draw_state.instancing = instancing;
+                        if let Some(res) = probe_env_grid(
+                            &ctx,
+                            draw_state,
+                            &mut last_not_found,
+                            &mut last_other_err,
+                        )? {
+                            return Ok(res);
+                        }
+                    }
                 }
             }
-            Err(err) if lambert == Lambert::Half => {
-                if last_err.is_none() {
-                    last_err = Some(err);
-                }
-            }
-            Err(err) => return Err(err),
         }
     }
-    Err(last_err.unwrap_or_else(|| ResolveSpkgError::UnknownTechnique(tech_name.to_owned())))
+
+    *draw_state = orig;
+    Err(last_not_found
+        .or(last_other_err)
+        .unwrap_or_else(|| ResolveSpkgError::UnknownTechnique(tech_name.to_owned())))
 }
 
 pub(super) fn collect_material_texture_formats(
@@ -301,8 +413,12 @@ pub(super) fn unresolved_fallback_binding(
         int_constants: Vec::new(),
         bool_constants: Vec::new(),
         matrix_slots: MatrixRegisterSlots::default(),
+        engine_slots: NativeEngineUniformSlots::default(),
         sampler_slots: BTreeMap::new(),
+        sampler_roles: BTreeMap::new(),
+        output_encode: NativeOutputEncode::Raw,
         vertex_streams: Vec::new(),
+        vertex_layout: None,
         forward_compatible: false,
         fallback_reason: Some(reason),
     }

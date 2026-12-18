@@ -541,8 +541,12 @@ fn standalone_collision_is_visible_while_stage_collision_stays_proxy() {
         int_constants: Vec::new(),
         bool_constants: Vec::new(),
         matrix_slots: ddon_render::MatrixRegisterSlots::default(),
+        engine_slots: ddon_render::NativeEngineUniformSlots::default(),
         sampler_slots: BTreeMap::new(),
+        sampler_roles: BTreeMap::new(),
+        output_encode: ddon_render::NativeOutputEncode::Raw,
         vertex_streams: Vec::new(),
+        vertex_layout: None,
         forward_compatible: false,
         fallback_reason: None,
     };

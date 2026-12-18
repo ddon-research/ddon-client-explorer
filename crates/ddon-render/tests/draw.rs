@@ -3,6 +3,8 @@
 
 #[path = "draw/spkg.rs"]
 mod spkg;
+#[path = "draw/spkg_skin_hdr.rs"]
+mod spkg_skin_hdr;
 mod support;
 #[path = "draw/techniques.rs"]
 mod techniques;

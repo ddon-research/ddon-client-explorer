@@ -1,20 +1,29 @@
 //! A scene's resources on the device, a frame of it encoded into a target, and one frame drawn
 //! and read back.
 
+pub(super) mod steps;
+
 pub use crate::plan::Shot;
 
-use super::spkg::{NativeDrawStep, SpkgSurface, surviving_instance_models};
+use super::spkg::{
+    HdrPassTarget, SpkgHdrTarget, SpkgSkinMaps, SpkgSurface, SpkgVertexCache,
+    surviving_instance_models,
+};
 use super::upload::{SurfaceState, TextureCache, copy, read_back};
-use super::{COLOR, DEPTH, Renderer, SAMPLES, View, now};
+use super::{COLOR, DEPTH, Renderer, SAMPLES, now};
 use crate::RenderError;
 use crate::camera::Frustum;
 use crate::plan::{
-    BatchLimits, DrawList, DrawPass, INSTANCE_BYTES, InstanceInput, InstancedDrawList,
-    InstancedPlan, MeshSlice, ReadbackLayout, ScenePlan, fitted_shot, image_kinds, validate_size,
+    BatchLimits, DrawList, INSTANCE_BYTES, InstanceInput, InstancedDrawList, InstancedPlan,
+    MeshSlice, ReadbackLayout, ScenePlan, fitted_shot, image_kinds, validate_size,
 };
 use crate::scene::{Image, Material, MaterialPatch, Scene, SceneLight};
 use glam::Mat4;
 use std::sync::OnceLock;
+use steps::{
+    StepFilter, begin_clear_pass, begin_load_pass, has_raw_blend_steps,
+    has_raw_instanced_blend_steps, has_spkg_hdr_steps,
+};
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureView};
 
 /// Reusable GPU vertex buffer holding packed per-instance transforms for slot 1.
@@ -44,6 +53,8 @@ pub struct Uploaded {
     surface_buffer: Option<Buffer>,
     surface_states: Vec<SurfaceState>,
     pub(super) spkg_surfaces: Vec<Option<SpkgSurface>>,
+    pub(super) spkg_vertices: SpkgVertexCache,
+    pub(super) spkg_skin_maps: SpkgSkinMaps,
     pub(super) batches: Vec<Batch>,
     pub(super) plan: ScenePlan,
     pub(super) variant_meshes: Vec<Vec<MeshSlice>>,
@@ -134,6 +145,7 @@ pub struct Target {
     pub(super) depth: TextureView,
     pub(super) resolved: Texture,
     pub(super) resolved_view: TextureView,
+    pub(super) spkg_hdr: OnceLock<SpkgHdrTarget>,
 }
 
 impl Target {
@@ -246,11 +258,15 @@ impl Renderer {
         let variant_meshes = (0..scene.variants().len())
             .map(|variant| plan.meshes_for_variant(scene, variant))
             .collect();
+        let spkg_vertices = SpkgVertexCache::new(scene, &plan);
+        let spkg_skin_maps = SpkgSkinMaps::new(self, scene, &plan);
         Ok(Uploaded {
             surfaces: uploaded_surfaces.bind_groups,
             surface_buffer: uploaded_surfaces.uniform_buffer,
             surface_states: uploaded_surfaces.states,
             spkg_surfaces,
+            spkg_vertices,
+            spkg_skin_maps,
             batches,
             plan,
             variant_meshes,
@@ -293,6 +309,7 @@ impl Renderer {
                 .create_view(&default),
             resolved_view: resolved.create_view(&default),
             resolved,
+            spkg_hdr: OnceLock::new(),
         }
     }
 
@@ -331,38 +348,62 @@ impl Renderer {
         );
         let frame = self.frame(&draw_list.frame_uniform);
         let native_steps =
-            self.prepare_spkg_draws(&uploaded.spkg_surfaces, &draw_list, &shot.camera);
-        let [r, g, b, a] = draw_list.background;
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("ddon-render"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target.color,
-                depth_slice: None,
-                resolve_target: Some(&target.resolved_view),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
-                    store: wgpu::StoreOp::Store,
+            self.prepare_spkg_draws(uploaded, &draw_list, &shot.camera, target.size());
+        let has_hdr = has_spkg_hdr_steps(&native_steps);
+        let has_raw_blend = has_hdr && has_raw_blend_steps(&draw_list.steps, &native_steps);
+        let main_filter = if has_hdr {
+            StepFilter::OpaqueAndEdges
+        } else {
+            StepFilter::All
+        };
+        {
+            let mut pass = begin_clear_pass(
+                encoder,
+                target,
+                "ddon-render",
+                draw_list.background,
+                !has_hdr,
+            );
+            pass.set_bind_group(0, &frame, &[]);
+            pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
+            self.encode_steps_filtered(
+                uploaded,
+                &draw_list,
+                &frame,
+                &native_steps,
+                main_filter,
+                &mut pass,
+            );
+        }
+        if has_hdr {
+            self.encode_spkg_hdr_passes(
+                uploaded,
+                &draw_list,
+                &native_steps,
+                HdrPassTarget {
+                    target,
+                    resolve_final: !has_raw_blend,
                 },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &target.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_bind_group(0, &frame, &[]);
-        pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
-        self.encode_steps(uploaded, &draw_list, &frame, &native_steps, &mut pass);
+                encoder,
+            );
+        }
+        if has_raw_blend {
+            let mut pass = begin_load_pass(encoder, target, "ddon-render blend");
+            pass.set_bind_group(0, &frame, &[]);
+            pass.set_vertex_buffer(1, self.identity_instance_buffer().slice(..));
+            self.encode_steps_filtered(
+                uploaded,
+                &draw_list,
+                &frame,
+                &native_steps,
+                StepFilter::BlendOnly,
+                &mut pass,
+            );
+        }
     }
 
-    /// Updates `uploaded`'s vertex buffers with `scene` deformed into `joint_worlds` (or reset
-    /// to bind pose when `joint_worlds` is empty) without re-uploading textures or index buffers.
+    /// Updates `uploaded`'s vertex buffers and `tMatrixMap` skin textures with `scene` deformed
+    /// into `joint_worlds` (or reset to bind pose when `joint_worlds` is empty).
     pub fn update_pose(&self, uploaded: &Uploaded, scene: &Scene, joint_worlds: &[Mat4]) {
         if !scene.has_skin() {
             return;
@@ -373,6 +414,9 @@ impl Renderer {
                 self.queue.write_buffer(&batch.vertices, 0, bytes);
             }
         }
+        uploaded
+            .spkg_skin_maps
+            .update_pose(self, scene, joint_worlds);
     }
 
     /// `scene` drawn with material `variant` into an image of `view`'s size, through a camera
@@ -381,7 +425,7 @@ impl Renderer {
         &self,
         scene: &Scene,
         variant: Option<usize>,
-        view: &View,
+        view: &super::View,
     ) -> Result<Image, RenderError> {
         validate_size(
             view.width,
@@ -468,101 +512,87 @@ impl Renderer {
             prototypes,
             &draw_list,
             &surviving_models,
+            lights,
             &shot.camera,
+            target.size(),
         );
-        let [r, g, b, a] = draw_list.background;
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("ddon-render instanced"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &target.color,
-                depth_slice: None,
-                resolve_target: Some(&target.resolved_view),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a }),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &target.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
-                }),
-                stencil_ops: None,
-            }),
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-        pass.set_bind_group(0, &frame, &[]);
-        pass.set_vertex_buffer(1, instance_buffer.buffer.slice(..));
-        self.encode_instanced_steps(prototypes, &draw_list, &frame, &native_steps, &mut pass);
+        self.encode_instanced_passes(
+            prototypes,
+            &draw_list,
+            &frame,
+            &native_steps,
+            instance_buffer,
+            target,
+            encoder,
+        );
         instanced
     }
 
-    fn encode_instanced_steps(
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "instanced pass encoder needs prototypes, draw list, frame, native steps, instance buffer, target, and encoder"
+    )]
+    fn encode_instanced_passes(
         &self,
         prototypes: &[Option<&Uploaded>],
         draw_list: &InstancedDrawList,
         frame: &BindGroup,
-        native_steps: &[Option<NativeDrawStep>],
-        pass: &mut wgpu::RenderPass<'_>,
+        native_steps: &[Option<super::spkg::NativeDrawStep>],
+        instance_buffer: &InstanceBuffer,
+        target: &Target,
+        encoder: &mut CommandEncoder,
     ) {
-        let mut prev_native = false;
-        for (idx, step) in draw_list.steps.iter().enumerate() {
-            let Some(Some(uploaded)) = prototypes.get(step.prototype) else {
-                continue;
-            };
-            let Some(batch) = uploaded.batches.get(step.batch) else {
-                continue;
-            };
-            let index_buf = match step.pass {
-                DrawPass::Opaque | DrawPass::Blend => &batch.triangles,
-                DrawPass::Edges => {
-                    let Some(edges) = batch.edges.get_or_init(|| {
-                        uploaded
-                            .plan
-                            .batches
-                            .get(step.batch)
-                            .and_then(|planned| self.edges_buffer(&planned.edge_source))
-                    }) else {
-                        continue;
-                    };
-                    edges
-                }
-            };
-            if let Some(Some(native)) = native_steps.get(idx) {
-                pass.set_pipeline(&native.pipeline);
-                pass.set_bind_group(0, &*native.group0, &[]);
-                pass.set_bind_group(1, &native.group1, &[]);
-                prev_native = true;
-            } else if prev_native {
-                pass.set_bind_group(0, frame, &[]);
-                let pipeline = self.pipeline(step.pipeline);
-                pass.set_pipeline(&pipeline);
-                if let Some(surface) = uploaded.surfaces.get(step.material) {
-                    pass.set_bind_group(1, surface, &[]);
-                }
-                prev_native = false;
-            } else {
-                if let Some(pipeline_key) = step.set_pipeline {
-                    let pipeline = self.pipeline(pipeline_key);
-                    pass.set_pipeline(&pipeline);
-                }
-                if step.set_surface
-                    && let Some(surface) = uploaded.surfaces.get(step.material)
-                {
-                    pass.set_bind_group(1, surface, &[]);
-                }
-            }
-            if step.set_batch {
-                pass.set_vertex_buffer(0, batch.vertices.slice(..));
-                pass.set_index_buffer(index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            }
-            pass.draw_indexed(
-                step.first_index..step.first_index + step.index_count,
-                step.base_vertex,
-                step.first_instance..step.first_instance + step.instance_count,
+        let has_hdr = has_spkg_hdr_steps(native_steps);
+        let has_raw_blend =
+            has_hdr && has_raw_instanced_blend_steps(&draw_list.steps, native_steps);
+        let main_filter = if has_hdr {
+            StepFilter::OpaqueAndEdges
+        } else {
+            StepFilter::All
+        };
+        {
+            let mut pass = begin_clear_pass(
+                encoder,
+                target,
+                "ddon-render instanced",
+                draw_list.background,
+                !has_hdr,
+            );
+            pass.set_bind_group(0, frame, &[]);
+            pass.set_vertex_buffer(1, instance_buffer.buffer.slice(..));
+            self.encode_instanced_steps_filtered(
+                prototypes,
+                draw_list,
+                frame,
+                native_steps,
+                main_filter,
+                &mut pass,
+            );
+        }
+        if has_hdr {
+            self.encode_spkg_instanced_hdr_passes(
+                prototypes,
+                draw_list,
+                native_steps,
+                &instance_buffer.buffer,
+                HdrPassTarget {
+                    target,
+                    resolve_final: !has_raw_blend,
+                },
+                encoder,
+            );
+        }
+        if has_raw_blend {
+            let mut pass = begin_load_pass(encoder, target, "ddon-render instanced blend");
+            pass.set_bind_group(0, frame, &[]);
+            pass.set_vertex_buffer(1, instance_buffer.buffer.slice(..));
+            self.encode_instanced_steps_filtered(
+                prototypes,
+                draw_list,
+                frame,
+                native_steps,
+                StepFilter::BlendOnly,
+                &mut pass,
             );
         }
     }
@@ -623,93 +653,9 @@ impl Renderer {
         }
         read_back(self, &readback, layout)
     }
-
-    pub(super) fn encode_steps(
-        &self,
-        uploaded: &Uploaded,
-        draw_list: &DrawList,
-        frame: &BindGroup,
-        native_steps: &[Option<NativeDrawStep>],
-        pass: &mut wgpu::RenderPass<'_>,
-    ) {
-        let mut prev_native = false;
-        for (idx, step) in draw_list.steps.iter().enumerate() {
-            let Some(batch) = uploaded.batches.get(step.batch) else {
-                continue;
-            };
-            let index_buf = match step.pass {
-                DrawPass::Opaque | DrawPass::Blend => &batch.triangles,
-                DrawPass::Edges => {
-                    let Some(edges) = batch.edges.get_or_init(|| {
-                        uploaded
-                            .plan
-                            .batches
-                            .get(step.batch)
-                            .and_then(|planned| self.edges_buffer(&planned.edge_source))
-                    }) else {
-                        continue;
-                    };
-                    edges
-                }
-            };
-            if let Some(Some(native)) = native_steps.get(idx) {
-                pass.set_pipeline(&native.pipeline);
-                pass.set_bind_group(0, &*native.group0, &[]);
-                pass.set_bind_group(1, &native.group1, &[]);
-                prev_native = true;
-            } else if prev_native {
-                pass.set_bind_group(0, frame, &[]);
-                let pipeline = self.pipeline(step.pipeline);
-                pass.set_pipeline(&pipeline);
-                if let Some(surface) = uploaded.surfaces.get(step.material) {
-                    pass.set_bind_group(1, surface, &[]);
-                }
-                prev_native = false;
-            } else {
-                if let Some(pipeline_key) = step.set_pipeline {
-                    let pipeline = self.pipeline(pipeline_key);
-                    pass.set_pipeline(&pipeline);
-                }
-                if let Some(material) = step.set_material
-                    && let Some(surface) = uploaded.surfaces.get(material)
-                {
-                    pass.set_bind_group(1, surface, &[]);
-                }
-            }
-            if step.set_batch.is_some() {
-                pass.set_vertex_buffer(0, batch.vertices.slice(..));
-                pass.set_index_buffer(index_buf.slice(..), wgpu::IndexFormat::Uint32);
-            }
-            pass.draw_indexed(
-                step.first_index..step.first_index + step.index_count,
-                step.base_vertex,
-                0..1,
-            );
-        }
-    }
 }
 
-pub(super) fn draw(renderer: &Renderer, scene: &Scene, view: &View) -> Result<Image, RenderError> {
-    validate_size(
-        view.width,
-        view.height,
-        renderer.device.limits().max_texture_dimension_2d,
-    )?;
-    let shot = fitted_shot(scene, view);
-    draw_shot(renderer, scene, &shot, view.width, view.height)
-}
-
-pub(super) fn draw_shot(
-    renderer: &Renderer,
-    scene: &Scene,
-    shot: &Shot,
-    width: u32,
-    height: u32,
-) -> Result<Image, RenderError> {
-    draw_shot_variant(renderer, scene, None, shot, width, height)
-}
-
-fn draw_shot_variant(
+pub(super) fn draw_shot_variant(
     renderer: &Renderer,
     scene: &Scene,
     variant: Option<usize>,

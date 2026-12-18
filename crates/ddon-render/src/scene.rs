@@ -12,9 +12,12 @@ pub use material_state::{
 };
 pub use pose::{EvaluatedPose, SceneNode};
 pub use spkg_binding::{
-    MatrixRegisterSlots, NativeFrameMatrices, NativeShaderBinding, NativeShaderStatus,
-    NativeVertexAttr, NativeVertexAttrKind, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
-    SPKG_INT_UNIFORM_BYTES, ShadingTier,
+    EngineRegisterSlot, MatrixRegisterSlots, NativeChannelTransform, NativeEngineUniformSlots,
+    NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode, NativeSamplerRole,
+    NativeShaderBinding, NativeShaderStatus, NativeVertexAttr, NativeVertexAttrKind,
+    NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, SPKG_BOOL_UNIFORM_BYTES,
+    SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, ShadingTier, StageRegisterSlot,
+    encode_matrix_map_texels,
 };
 
 use crate::camera::Bounds;

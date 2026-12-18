@@ -43,6 +43,7 @@ mod palette;
 mod pick;
 mod picture;
 mod reads;
+mod shader_attach_diag;
 mod shader_replace;
 mod shader_tiers;
 mod shader_wiring;

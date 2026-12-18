@@ -3,9 +3,10 @@
 
 use super::{BLUE, SIZE, center, renderer, solid_image, sub_quad, view};
 use ddon_render::{
-    BlendMode, Look, Material, MatrixRegisterSlots, NativeShaderBinding, NativeVertexAttr,
-    NativeVertexAttrKind, Sampler, Scene, Shading, ShadingTier, TechniqueFamily, TechniqueKind,
-    Texture, UvTransform, View, Wrap,
+    BlendMode, Look, Material, MatrixRegisterSlots, NativeChannelTransform,
+    NativeEngineUniformSlots, NativeOutputEncode, NativeShaderBinding, NativeVertexAttr,
+    NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, Sampler,
+    Scene, Shading, ShadingTier, TechniqueFamily, TechniqueKind, Texture, UvTransform, View, Wrap,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -24,12 +25,7 @@ struct VsOut {
 fn main(@location(0) in_pos: vec4<f32>, @location(3) in_uv: vec4<f32>) -> VsOut {
     var out: VsOut;
     let p = vec4<f32>(in_pos.xyz, 1.0);
-    out.pos = vec4<f32>(
-        dot(p, c[0]),
-        dot(p, c[1]),
-        dot(p, c[2]),
-        dot(p, c[3]),
-    );
+    out.pos = p.x * c[0] + p.y * c[1] + p.z * c[2] + p.w * c[3];
     out.uv0 = in_uv;
     return out;
 }
@@ -64,7 +60,10 @@ fn native_binding(shader_id: u64, forward_compatible: bool, ps_wgsl: &str) -> Na
             world_view_proj: Some(0),
             ..MatrixRegisterSlots::default()
         },
+        engine_slots: NativeEngineUniformSlots::default(),
         sampler_slots: BTreeMap::from([(0, 0)]),
+        sampler_roles: BTreeMap::new(),
+        output_encode: NativeOutputEncode::Raw,
         vertex_streams: vec![
             NativeVertexAttr {
                 location: 0,
@@ -75,6 +74,7 @@ fn native_binding(shader_id: u64, forward_compatible: bool, ps_wgsl: &str) -> Na
                 kind: NativeVertexAttrKind::Uv0,
             },
         ],
+        vertex_layout: None,
         forward_compatible,
         fallback_reason: if forward_compatible {
             None
@@ -234,5 +234,138 @@ fn standard_tier_routes_sky_through_fs_main_while_preserving_additive_blend() {
     assert!(
         px[0] > 120 && px[1] > 80,
         "Standard tier still honors Additive blend over green background: {px:?}"
+    );
+}
+
+const COPACKED_VS_WGSL: &str = r"
+@group(0) @binding(0) var<uniform> c: array<vec4<f32>, 256>;
+
+struct VsOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) color: vec4<f32>,
+}
+
+@vertex
+fn main(@location(0) in_v0: vec4<f32>, @location(1) in_v1: vec4<f32>) -> VsOut {
+    var out: VsOut;
+    let p = vec4<f32>(in_v0.xyz, 1.0);
+    out.pos = p.x * c[0] + p.y * c[1] + p.z * c[2] + p.w * c[3];
+    let n = in_v1.xyz * 2.0 - vec3<f32>(1.0, 1.0, 1.0);
+    out.color = vec4<f32>(abs(n.z), in_v1.w, 0.0, 1.0);
+    return out;
+}
+";
+
+const COPACKED_PS_WGSL: &str = r"
+@fragment
+fn main(@location(0) color: vec4<f32>) -> @location(0) vec4<f32> {
+    return color;
+}
+";
+
+fn copacked_test_binding() -> NativeShaderBinding {
+    use NativeChannelTransform::{Identity, SignedNormToUnorm};
+    use NativeVertexChannel as Ch;
+
+    NativeShaderBinding {
+        shader_id: 0xcc01,
+        vs_index: 0,
+        ps_index: 0,
+        technique_name: Some("TMaterialStd".to_owned()),
+        draw_pass: Some(12),
+        vs_wgsl: Arc::from(COPACKED_VS_WGSL),
+        ps_wgsl: Arc::from(COPACKED_PS_WGSL),
+        float_constants: Vec::new(),
+        int_constants: Vec::new(),
+        bool_constants: Vec::new(),
+        matrix_slots: MatrixRegisterSlots {
+            world_view_proj: Some(0),
+            ..MatrixRegisterSlots::default()
+        },
+        engine_slots: NativeEngineUniformSlots::default(),
+        sampler_slots: BTreeMap::new(),
+        sampler_roles: BTreeMap::new(),
+        output_encode: NativeOutputEncode::Raw,
+        vertex_streams: Vec::new(),
+        vertex_layout: Some(NativeVertexLayout {
+            slots: vec![
+                NativeVertexSlot {
+                    location: 0,
+                    channels: [
+                        (Ch::PositionX, Identity),
+                        (Ch::PositionY, Identity),
+                        (Ch::PositionZ, Identity),
+                        (Ch::ConstOne, Identity),
+                    ],
+                },
+                NativeVertexSlot {
+                    location: 1,
+                    channels: [
+                        (Ch::NormalX, SignedNormToUnorm),
+                        (Ch::NormalY, SignedNormToUnorm),
+                        (Ch::NormalZ, SignedNormToUnorm),
+                        (Ch::Occlusion, Identity),
+                    ],
+                },
+            ],
+        }),
+        forward_compatible: true,
+        fallback_reason: None,
+    }
+}
+
+#[test]
+fn native_spkg_copacked_vertex_layout_draws_across_mixed_batch_steps() {
+    let Some(renderer) = renderer() else { return };
+    // Draw 0 (left): Tier-1 red; Draw 1 (center, base_vertex > 0): co-packed yellow; Draw 2 (right): Tier-1 blue.
+    let scene = Scene {
+        draws: vec![
+            sub_quad(-0.9, -0.8, -0.35, 0.8, 0),
+            sub_quad(-0.25, -0.8, 0.25, 0.8, 1),
+            sub_quad(0.35, -0.8, 0.9, 0.8, 2),
+        ],
+        materials: vec![
+            Material {
+                base_color: [1.0, 0.0, 0.0, 1.0],
+                ..Material::default()
+            },
+            Material {
+                base_color: [0.0, 0.0, 0.0, 1.0],
+                native_shader: Some(copacked_test_binding()),
+                ..Material::default()
+            },
+            Material {
+                base_color: [0.0, 0.0, 1.0, 1.0],
+                ..Material::default()
+            },
+        ],
+        ..Scene::default()
+    };
+
+    let native_view = View {
+        look: Look {
+            shading: Shading::Unlit,
+            shading_tier: ShadingTier::NativeSpkg,
+            ..Look::default()
+        },
+        ..view()
+    };
+    let img = renderer
+        .draw(&scene, &native_view)
+        .expect("mixed co-packed and standard batch draws");
+    let left_px = img.pixel(SIZE / 4, SIZE / 2).expect("left");
+    let mid_px = center(&img).expect("center");
+    let right_px = img.pixel(SIZE * 3 / 4, SIZE / 2).expect("right");
+    assert!(
+        left_px[0] > 220 && left_px[1] < 20 && left_px[2] < 20,
+        "left Tier-1 draw must stay red: {left_px:?}"
+    );
+    assert!(
+        mid_px[0] > 220 && mid_px[1] > 220 && mid_px[2] < 20,
+        "center co-packed NativeSpkg draw must decode normal.z + occlusion to yellow: {mid_px:?}"
+    );
+    assert!(
+        right_px[2] > 220 && right_px[0] < 20 && right_px[1] < 20,
+        "right Tier-1 draw after co-packed buffer must rebind standard batch vertices: {right_px:?}"
     );
 }

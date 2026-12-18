@@ -1,9 +1,12 @@
 //! `CTAB` constant table + `Effect` `CBUFFER` extraction and DX9 sampler mapping.
 
+use super::uniforms::{SpkgEngineUniformSlots, classify_sampler_role, record_engine_var};
 use super::{SpkgMatrixSlots, SpkgSamplerBinding, SpkgTextureDimension, text_of};
 use ddon_client::material::NamedMaterial;
 use ddon_client::shader::{CBUFFER, ConstantBuffer, Effect, Variable};
-use ddon_client::shader_package::program::{Constant, ConstantTable, RegisterSet, TokenStream};
+use ddon_client::shader_package::program::{
+    Constant, ConstantTable, RegisterSet, Stage, TokenStream,
+};
 use std::collections::BTreeMap;
 
 pub(super) struct ExtractedConstants {
@@ -11,6 +14,7 @@ pub(super) struct ExtractedConstants {
     pub(super) int_constants: Vec<(u8, [i32; 4])>,
     pub(super) bool_constants: Vec<(u8, u32)>,
     pub(super) matrix_slots: SpkgMatrixSlots,
+    pub(super) engine_slots: SpkgEngineUniformSlots,
     pub(super) samplers: Vec<SpkgSamplerBinding>,
 }
 
@@ -33,16 +37,18 @@ pub(super) fn extract_constants_and_samplers(
     let mut int_map: BTreeMap<u8, [i32; 4]> = BTreeMap::new();
     let mut bool_map: BTreeMap<u8, u32> = BTreeMap::new();
     let mut matrix_slots = SpkgMatrixSlots::default();
+    let mut engine_slots = SpkgEngineUniformSlots::default();
     let mut ctab_samplers: BTreeMap<u8, String> = BTreeMap::new();
 
-    for ctab in [
-        vs_stream.and_then(|s| s.constants.as_ref()),
-        ps_stream.and_then(|s| s.constants.as_ref()),
-    ]
-    .into_iter()
-    .flatten()
-    {
+    for (stage, ctab) in [
+        (Stage::Vertex, vs_stream.and_then(|s| s.constants.as_ref())),
+        (Stage::Pixel, ps_stream.and_then(|s| s.constants.as_ref())),
+    ] {
+        let Some(ctab) = ctab else {
+            continue;
+        };
         apply_constant_table(
+            stage,
             ctab,
             &cbufs,
             material,
@@ -50,6 +56,7 @@ pub(super) fn extract_constants_and_samplers(
             &mut int_map,
             &mut bool_map,
             &mut matrix_slots,
+            &mut engine_slots,
             &mut ctab_samplers,
         );
     }
@@ -65,6 +72,7 @@ pub(super) fn extract_constants_and_samplers(
         int_constants: int_map.into_iter().collect(),
         bool_constants: bool_map.into_iter().collect(),
         matrix_slots,
+        engine_slots,
         samplers,
     }
 }
@@ -90,9 +98,10 @@ fn collect_cbuffers(effect: &Effect) -> Vec<EffectCBuffer<'_>> {
 
 #[expect(
     clippy::too_many_arguments,
-    reason = "populates float, int, bool, matrix-slot, and sampler maps from one CTAB"
+    reason = "populates float, int, bool, matrix-slot, engine-slot, and sampler maps from one CTAB"
 )]
 fn apply_constant_table(
+    stage: Stage,
     ctab: &ConstantTable,
     cbufs: &[EffectCBuffer<'_>],
     material: &NamedMaterial,
@@ -100,12 +109,21 @@ fn apply_constant_table(
     ints: &mut BTreeMap<u8, [i32; 4]>,
     bools: &mut BTreeMap<u8, u32>,
     matrices: &mut SpkgMatrixSlots,
+    engine_slots: &mut SpkgEngineUniformSlots,
     samplers: &mut BTreeMap<u8, String>,
 ) {
     for constant in &ctab.constants {
         match constant.register_set {
             RegisterSet::Float4 => {
-                apply_float_constant(constant, cbufs, material, floats, matrices);
+                apply_float_constant(
+                    stage,
+                    constant,
+                    cbufs,
+                    material,
+                    floats,
+                    matrices,
+                    engine_slots,
+                );
             }
             RegisterSet::Int4 => apply_int_defaults(constant, ints),
             RegisterSet::Bool => apply_bool_defaults(constant, bools),
@@ -154,11 +172,13 @@ fn apply_bool_defaults(constant: &Constant, bools: &mut BTreeMap<u8, u32>) {
 }
 
 fn apply_float_constant(
+    stage: Stage,
     constant: &Constant,
     cbufs: &[EffectCBuffer<'_>],
     material: &NamedMaterial,
     floats: &mut BTreeMap<u16, [f32; 4]>,
     matrices: &mut SpkgMatrixSlots,
+    engine_slots: &mut SpkgEngineUniformSlots,
 ) {
     if let Some(words) = &constant.default {
         for (offset, chunk) in words.as_chunks::<4>().0.iter().enumerate() {
@@ -177,8 +197,25 @@ fn apply_float_constant(
     }
     record_matrix_slot(&constant.name, constant.index, constant.count, matrices);
     if let Some((buf_prefix, packed_reg)) = parse_packed_name(&constant.name) {
-        apply_packed_cbuffer(constant, buf_prefix, packed_reg, cbufs, material, floats);
+        apply_packed_cbuffer(
+            stage,
+            constant,
+            buf_prefix,
+            packed_reg,
+            cbufs,
+            material,
+            floats,
+            engine_slots,
+        );
     } else {
+        record_engine_var(
+            engine_slots,
+            stage,
+            &constant.name,
+            constant.index,
+            0,
+            constant.count,
+        );
         apply_unpacked_cbuffer(constant, cbufs, material, floats);
     }
     let leaf = constant.name.rsplit('.').next().unwrap_or(&constant.name);
@@ -193,13 +230,19 @@ fn apply_float_constant(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "resolves packed cbuffer variable values and engine uniform slots for one stage"
+)]
 fn apply_packed_cbuffer(
+    stage: Stage,
     constant: &Constant,
     buf_prefix: &str,
     packed_reg: u16,
     cbufs: &[EffectCBuffer<'_>],
     material: &NamedMaterial,
     floats: &mut BTreeMap<u16, [f32; 4]>,
+    engine_slots: &mut SpkgEngineUniformSlots,
 ) {
     for cb in cbufs {
         if cb.trimmed_name != buf_prefix {
@@ -207,23 +250,33 @@ fn apply_packed_cbuffer(
         }
         for var in &cb.cbuf.variables {
             let var_reg = var.offset / 4;
-            if var_reg >= packed_reg
-                && var_reg < packed_reg.saturating_add(constant.count)
-                && let Some(mut values) = resolve_var_floats(cb, var, material)
-            {
-                if var
-                    .name
-                    .as_ref()
-                    .is_some_and(|n| text_of(n) == "fScreenHalfPixelOffset")
-                {
-                    values.fill(0.0);
-                }
+            if var_reg >= packed_reg && var_reg < packed_reg.saturating_add(constant.count) {
                 let target_reg = constant.index.saturating_add(var_reg - packed_reg);
                 let comp_start = usize::from(var.offset % 4);
-                let entry = floats.entry(target_reg).or_insert([0.0; 4]);
-                for (i, val) in values.iter().enumerate() {
-                    if let Some(dst) = entry.get_mut(comp_start + i) {
-                        *dst = *val;
+                if let Some(vname) = var.name.as_ref().map(text_of) {
+                    let var_regs = var.size.div_ceil(4).max(1);
+                    record_engine_var(
+                        engine_slots,
+                        stage,
+                        &vname,
+                        target_reg,
+                        u8::try_from(comp_start).unwrap_or(0),
+                        var_regs,
+                    );
+                }
+                if let Some(mut values) = resolve_var_floats(cb, var, material) {
+                    if var
+                        .name
+                        .as_ref()
+                        .is_some_and(|n| text_of(n) == "fScreenHalfPixelOffset")
+                    {
+                        values.fill(0.0);
+                    }
+                    let entry = floats.entry(target_reg).or_insert([0.0; 4]);
+                    for (i, val) in values.iter().enumerate() {
+                        if let Some(dst) = entry.get_mut(comp_start + i) {
+                            *dst = *val;
+                        }
                     }
                 }
             }
@@ -329,12 +382,14 @@ fn build_sampler_bindings(
             let texture_ref = texture_slot
                 .as_ref()
                 .and_then(|slot| material.textures.get(slot).cloned());
+            let role = classify_sampler_role(texture_slot.as_deref(), &sampler_name);
             SpkgSamplerBinding {
                 sampler_index,
                 sampler_name,
                 texture_slot,
                 texture_ref,
                 dimension,
+                role,
             }
         })
         .collect()

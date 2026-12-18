@@ -229,7 +229,7 @@ fn native_spkg_resolves_texture_crc_weights_half_pixel_and_jumps_from_inspectors
 }
 
 #[test]
-fn native_spkg_never_falls_back_to_encode_targets_5_srgb_sqrt() {
+fn native_spkg_resolves_encode_targets_5_srgb_sqrt_with_hdr_output_encode() {
     let (fx, pass, tex_slot_idx, fx_bytes) = build_rich_effect();
     let tex_bytes = build_bc1_srgb_tex_bytes();
     let (tex_slot_handle, mat_bytes) = build_textured_material(&fx, tex_slot_idx);
@@ -289,10 +289,14 @@ fn native_spkg_never_falls_back_to_encode_targets_5_srgb_sqrt() {
     let binding = mesh.scene.materials[0]
         .native_shader
         .as_ref()
-        .expect("native shader fallback");
-    assert_eq!(binding.shader_id, 0);
-    assert!(!binding.forward_compatible);
-    assert!(binding.fallback_reason.is_some());
+        .expect("native shader bound for encode_targets=5");
+    assert_eq!(binding.shader_id, encode5_model_id);
+    assert_eq!(
+        binding.output_encode,
+        ddon_render::NativeOutputEncode::Srgb0x5
+    );
+    assert!(binding.forward_compatible);
+    assert_eq!(binding.fallback_reason, None);
 }
 
 #[test]

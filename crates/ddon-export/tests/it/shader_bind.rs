@@ -25,10 +25,10 @@ use ddon_export::shader::{
 use std::collections::BTreeMap;
 
 const TEMP: u32 = 0;
-const INPUT: u32 = 1;
-const CONST: u32 = 2;
-const OUTPUT: u32 = 6;
-const COLOROUT: u32 = 8;
+pub(super) const INPUT: u32 = 1;
+pub(super) const CONST: u32 = 2;
+pub(super) const OUTPUT: u32 = 6;
+pub(super) const COLOROUT: u32 = 8;
 const SAMPLER: u32 = 10;
 const XYZW: u32 = 0xe4;
 
@@ -36,22 +36,22 @@ const fn kind(kind: u32) -> u32 {
     ((kind & 7) << 28) | (((kind >> 3) & 3) << 11)
 }
 
-const fn dst(register: u32, number: u32, mask: u32) -> u32 {
+pub(super) const fn dst(register: u32, number: u32, mask: u32) -> u32 {
     0x8000_0000 | kind(register) | (mask << 16) | number
 }
 
-const fn src(register: u32, number: u32) -> u32 {
+pub(super) const fn src(register: u32, number: u32) -> u32 {
     0x8000_0000 | kind(register) | (XYZW << 16) | number
 }
 
-fn op(opcode: u32, control: u32, params: &[u32]) -> Vec<u32> {
+pub(super) fn op(opcode: u32, control: u32, params: &[u32]) -> Vec<u32> {
     let length = u32::try_from(params.len()).expect("small");
     let mut tokens = vec![opcode | (control << 16) | (length << 24)];
     tokens.extend_from_slice(params);
     tokens
 }
 
-fn dcl(usage: u32, index: u32, register: u32, number: u32) -> Vec<u32> {
+pub(super) fn dcl(usage: u32, index: u32, register: u32, number: u32) -> Vec<u32> {
     op(
         31,
         0,
@@ -62,7 +62,7 @@ fn dcl(usage: u32, index: u32, register: u32, number: u32) -> Vec<u32> {
     )
 }
 
-fn dcl_sampler(texture: u32, number: u32) -> Vec<u32> {
+pub(super) fn dcl_sampler(texture: u32, number: u32) -> Vec<u32> {
     op(
         31,
         0,
@@ -70,15 +70,15 @@ fn dcl_sampler(texture: u32, number: u32) -> Vec<u32> {
     )
 }
 
-struct CtabEntry<'a> {
-    name: &'a str,
-    register_set: u16,
-    index: u16,
-    count: u16,
-    default: Option<[f32; 4]>,
+pub(super) struct CtabEntry<'a> {
+    pub(super) name: &'a str,
+    pub(super) register_set: u16,
+    pub(super) index: u16,
+    pub(super) count: u16,
+    pub(super) default: Option<[f32; 4]>,
 }
 
-fn ctab_comment(version: u32, target: &str, entries: &[CtabEntry<'_>]) -> Vec<u32> {
+pub(super) fn ctab_comment(version: u32, target: &str, entries: &[CtabEntry<'_>]) -> Vec<u32> {
     let mut table = Vec::new();
     let header_size = 28usize;
     let info_size = 20usize;
@@ -154,7 +154,7 @@ fn ctab_comment(version: u32, target: &str, entries: &[CtabEntry<'_>]) -> Vec<u3
     out
 }
 
-fn assemble(version: u32, ctab: Option<Vec<u32>>, body: &[Vec<u32>]) -> Vec<u8> {
+pub(super) fn assemble(version: u32, ctab: Option<Vec<u32>>, body: &[Vec<u32>]) -> Vec<u8> {
     std::iter::once(version)
         .chain(ctab.into_iter().flatten())
         .chain(body.iter().flatten().copied())
@@ -163,7 +163,7 @@ fn assemble(version: u32, ctab: Option<Vec<u32>>, body: &[Vec<u32>]) -> Vec<u8> 
         .collect()
 }
 
-fn make_variable(name: &str, offset: u16, size: u16, packed: bool) -> Variable {
+pub(super) fn make_variable(name: &str, offset: u16, size: u16, packed: bool) -> Variable {
     Variable {
         name: Some(Text::from(name.as_bytes())),
         attr: if packed { 0x8000 } else { 0 },
@@ -235,7 +235,7 @@ fn dummy_function_objects(start: usize) -> Vec<Option<Object>> {
     objects
 }
 
-fn build_test_effect(tech_name: &str) -> Effect {
+pub(super) fn build_test_effect(tech_name: &str) -> Effect {
     let globals_cb = Object {
         name: Some(Text::from("$Globals")),
         sname: None,
@@ -301,7 +301,7 @@ fn build_test_effect(tech_name: &str) -> Effect {
     }
 }
 
-fn forward_draw_state() -> DrawState {
+pub(super) fn forward_draw_state() -> DrawState {
     DrawState {
         weights: 0,
         inputlayout: 0x1234_5000,
@@ -319,7 +319,7 @@ fn forward_draw_state() -> DrawState {
     }
 }
 
-fn named_material(technique: &str) -> NamedMaterial {
+pub(super) fn named_material(technique: &str) -> NamedMaterial {
     NamedMaterial {
         class: MaterialClass::Named(ClassName {
             class: format!("nDraw::{}", technique.trim_start_matches('T')),
@@ -340,7 +340,7 @@ fn named_material(technique: &str) -> NamedMaterial {
     }
 }
 
-fn package_with_shader(id: u64, vs_code: Vec<u8>, ps_code: Vec<u8>) -> ShaderPackage {
+pub(super) fn package_with_shader(id: u64, vs_code: Vec<u8>, ps_code: Vec<u8>) -> ShaderPackage {
     let mut buckets = vec![0u64; TABLE_SIZE];
     let bucket = usize::try_from(id & 0xfff).expect("bucket");
     buckets[bucket] = 0;
@@ -436,7 +436,7 @@ fn sample_vs_code() -> Vec<u8> {
     )
 }
 
-fn sample_ps_code(mrt: bool) -> Vec<u8> {
+pub(super) fn sample_ps_code(mrt: bool) -> Vec<u8> {
     let ctab = ctab_comment(
         0xffff_0300,
         "ps_3_0",
@@ -477,7 +477,7 @@ fn sample_ps_code(mrt: bool) -> Vec<u8> {
     assemble(0xffff_0300, Some(ctab), &body)
 }
 
-fn compute_id(effect: &Effect, draw: &DrawState) -> u64 {
+pub(super) fn compute_id(effect: &Effect, draw: &DrawState) -> u64 {
     let pass = effect.objects[2]
         .as_ref()
         .expect("tech")

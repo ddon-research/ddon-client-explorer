@@ -12,6 +12,7 @@ pub use crate::plan::{Fill, Look, Shading, ShadowProxies, View};
 pub use blit::Blit;
 pub use effects::{Overlays, UploadedBillboards, UploadedOverlays, UploadedWire};
 pub use frame::{InstanceBuffer, Shot, Target, Uploaded};
+pub use spkg::pack_co_packed_vertices;
 pub use upload::TextureCache;
 
 use crate::RenderError;
@@ -198,7 +199,13 @@ impl Renderer {
 
     /// `scene` drawn into an image of `view`'s size, through a camera fitted to its bounds.
     pub fn draw(&self, scene: &Scene, view: &View) -> Result<Image, RenderError> {
-        frame::draw(self, scene, view)
+        crate::plan::validate_size(
+            view.width,
+            view.height,
+            self.device.limits().max_texture_dimension_2d,
+        )?;
+        let shot = crate::plan::fitted_shot(scene, view);
+        frame::draw_shot_variant(self, scene, None, &shot, view.width, view.height)
     }
 
     /// `scene` drawn into an image of `width` by `height` pixels through the explicit `shot`.
@@ -209,7 +216,7 @@ impl Renderer {
         width: u32,
         height: u32,
     ) -> Result<Image, RenderError> {
-        frame::draw_shot(self, scene, shot, width, height)
+        frame::draw_shot_variant(self, scene, None, shot, width, height)
     }
 }
 

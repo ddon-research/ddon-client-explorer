@@ -18,13 +18,18 @@ use ddon_client::shader::PASS_TYPES;
 use ddon_export::shader::draw_state_for_material_info;
 use ddon_render::plan::{CullMode, PipelineKey, TechniqueShaderKind};
 use ddon_render::{
-    BlendMode, Look, Material, NativeShaderStatus, ShadingTier, TechniqueFamily, TechniqueKind,
+    BlendMode, Look, Material, NativeOutputEncode, NativeSamplerRole, NativeShaderStatus,
+    ShadingTier, TechniqueFamily, TechniqueKind,
 };
 use eframe::egui::{self, ScrollArea, Ui};
 use std::collections::BTreeMap;
 
 /// Pure diagnostic readout for one 3D scene material under the active [`Look`].
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "diagnostic readout flags for depth, culling, skinning, and light accumulation"
+)]
 pub struct MaterialShaderDiag {
     /// Material index inside the scene or `.mrl` table.
     pub index: usize,
@@ -62,6 +67,27 @@ pub struct MaterialShaderDiag {
     pub status_label: &'static str,
     /// Diagnostic reason whenever `NativeSpkg` falls back to Tier-1 `TechniqueMapped`.
     pub fallback_reason: Option<String>,
+    /// Post-pixel-shader color target encoding mode (`Raw`, `Srgb0x5`, `SrgbRcRgb0x6`, `SrgbRrRgbI0x7`).
+    pub output_encode: NativeOutputEncode,
+    /// Active `SHADER::playout` co-packed vertex slot count, or `None` when using `vertex_streams` fallback.
+    pub vertex_layout_slots: Option<usize>,
+    /// Whether the bound shader samples `tMatrixMap` for GPU skinning.
+    pub uses_matrix_map: bool,
+    /// Whether the bound shader samples `tLightAccumulationTexture0` (Light Pre-Pass).
+    pub uses_light_accum: bool,
+    /// Resolved lighting state label when known (`Forward`, `Deferred(...)`).
+    pub lighting_state: Option<String>,
+    /// Resolved `encode_targets` mask when known.
+    pub encode_targets: Option<u32>,
+}
+
+const fn encode_targets_of(encode: NativeOutputEncode) -> u32 {
+    match encode {
+        NativeOutputEncode::Raw => 0x0,
+        NativeOutputEncode::Srgb0x5 => 0x5,
+        NativeOutputEncode::SrgbRcRgb0x6 => 0x6,
+        NativeOutputEncode::SrgbRrRgbI0x7 => 0x7,
+    }
 }
 
 /// Computes pure [`MaterialShaderDiag`] diagnostics for a 3D [`Material`] under `look` and an
@@ -79,44 +105,36 @@ pub fn diagnose_scene_material(
         .draw_pass
         .and_then(|p| PASS_TYPES.get(usize::from(p)).copied());
     let (shader_id, vs_index, ps_index, status_label, fallback_reason) =
-        match material.native_shader_status() {
-            NativeShaderStatus::Ready {
-                shader_id,
-                vs_index,
-                ps_index,
-            } => (
-                Some(shader_id),
-                Some(vs_index),
-                Some(ps_index),
-                if look.shading_tier == ShadingTier::NativeSpkg {
-                    "Active"
-                } else {
-                    "Ready"
-                },
-                None,
-            ),
-            NativeShaderStatus::Fallback {
-                shader_id,
-                vs_index,
-                ps_index,
-                reason,
-            } => {
-                let resolved = (shader_id != 0).then_some(shader_id);
-                let vs = resolved.map(|_| vs_index);
-                let ps = resolved.map(|_| ps_index);
-                (resolved, vs, ps, "Fallback", Some(reason))
-            }
-            NativeShaderStatus::Unbound => {
-                let reason = if let Some(err) = package_error {
-                    err.to_owned()
-                } else if material.technique.is_none() {
-                    "material carries no MFX technique metadata".to_owned()
-                } else {
-                    "no native .spkg shader binding attached".to_owned()
-                };
-                (None, None, None, "Unbound", Some(reason))
-            }
-        };
+        resolve_native_status(material, look, package_error);
+    let binding = material.native_shader.as_ref();
+    let output_encode = binding.map_or(NativeOutputEncode::Raw, |b| b.output_encode);
+    let vertex_layout_slots = binding
+        .and_then(|b| b.vertex_layout.as_ref())
+        .filter(|l| !l.slots.is_empty())
+        .map(|l| l.slots.len());
+    let uses_matrix_map = binding.is_some_and(|b| {
+        b.sampler_roles
+            .values()
+            .any(|r| matches!(r, NativeSamplerRole::MatrixMap))
+    });
+    let uses_light_accum = binding.is_some_and(|b| {
+        b.sampler_roles
+            .values()
+            .any(|r| matches!(r, NativeSamplerRole::LightAccumulation0))
+    });
+    let resolved_bound = shader_id.is_some();
+    let encode_targets = resolved_bound.then_some(encode_targets_of(output_encode));
+    let lighting_state = resolved_bound.then(|| {
+        if uses_light_accum
+            || fallback_reason
+                .as_deref()
+                .is_some_and(|r| r.contains("Deferred"))
+        {
+            "Deferred".to_owned()
+        } else {
+            "Forward".to_owned()
+        }
+    });
     MaterialShaderDiag {
         index,
         name: material
@@ -139,6 +157,63 @@ pub fn diagnose_scene_material(
         ps_index,
         status_label,
         fallback_reason,
+        output_encode,
+        vertex_layout_slots,
+        uses_matrix_map,
+        uses_light_accum,
+        lighting_state,
+        encode_targets,
+    }
+}
+
+fn resolve_native_status(
+    material: &Material,
+    look: Look,
+    package_error: Option<&str>,
+) -> (
+    Option<u64>,
+    Option<u32>,
+    Option<u32>,
+    &'static str,
+    Option<String>,
+) {
+    match material.native_shader_status() {
+        NativeShaderStatus::Ready {
+            shader_id,
+            vs_index,
+            ps_index,
+        } => (
+            Some(shader_id),
+            Some(vs_index),
+            Some(ps_index),
+            if look.shading_tier == ShadingTier::NativeSpkg {
+                "Active"
+            } else {
+                "Ready"
+            },
+            None,
+        ),
+        NativeShaderStatus::Fallback {
+            shader_id,
+            vs_index,
+            ps_index,
+            reason,
+        } => {
+            let resolved = (shader_id != 0).then_some(shader_id);
+            let vs = resolved.map(|_| vs_index);
+            let ps = resolved.map(|_| ps_index);
+            (resolved, vs, ps, "Fallback", Some(reason))
+        }
+        NativeShaderStatus::Unbound => {
+            let reason = if let Some(err) = package_error {
+                err.to_owned()
+            } else if material.technique.is_none() {
+                "material carries no MFX technique metadata".to_owned()
+            } else {
+                "no native .spkg shader binding attached".to_owned()
+            };
+            (None, None, None, "Unbound", Some(reason))
+        }
     }
 }
 
@@ -327,6 +402,8 @@ fn build_mrl_material_diag(
         ..Material::default()
     };
     let package_error = records.shader_package().err().map(str::to_owned);
+    let mut resolved_lighting = None;
+    let mut resolved_encode = None;
     if let (Some(fx), Ok(pkg), Some(named_mat), Some(tech)) = (
         effect,
         records.shader_package(),
@@ -340,7 +417,7 @@ fn build_mrl_material_diag(
             named_mat,
             &mut tex_cache,
         );
-        let mut draw_state = draw_state_for_material_info(info, 0, 0);
+        let mut draw_state = draw_state_for_material_info(info, 0, 0x6);
         match resolve_with_lambert_fallback(
             fx,
             pkg,
@@ -350,6 +427,8 @@ fn build_mrl_material_diag(
             &texture_formats,
         ) {
             Ok(resolved) => {
+                resolved_lighting = Some(format!("{:?}", draw_state.lighting));
+                resolved_encode = Some(draw_state.encode_targets);
                 render_mat.native_shader = Some(model3d::to_native_shader_binding(
                     &resolved,
                     &BTreeMap::new(),
@@ -364,12 +443,14 @@ fn build_mrl_material_diag(
             }
         }
     }
-    Some(diagnose_scene_material(
-        mat_idx,
-        &render_mat,
-        look,
-        package_error.as_deref(),
-    ))
+    let mut diag = diagnose_scene_material(mat_idx, &render_mat, look, package_error.as_deref());
+    if let Some(lighting) = resolved_lighting {
+        diag.lighting_state = Some(lighting);
+    }
+    if let Some(enc) = resolved_encode {
+        diag.encode_targets = Some(enc);
+    }
+    Some(diag)
 }
 
 fn find_root_spkg_entry(tree: &Tree) -> Option<usize> {
@@ -435,82 +516,128 @@ fn draw_diag_grid(
         .striped(true)
         .spacing([12.0, 4.0])
         .show(ui, |ui| {
-            ui.strong("Active Tier");
-            ui.monospace(shading_tier_label(diag.active_tier));
-            ui.end_row();
-
-            ui.strong("MFX Technique");
-            ui.monospace(diag.technique.as_deref().unwrap_or("<none>"));
-            ui.end_row();
-
-            ui.strong("Family / Shader");
-            ui.monospace(format!(
-                "{:?} / {:?}",
-                diag.technique_family, diag.technique_shader
-            ));
-            ui.end_row();
-
-            ui.strong("Draw Pass");
-            let pass_text = match (diag.draw_pass, diag.draw_pass_name) {
-                (Some(p), Some(name)) => format!("{name} ({p})"),
-                (Some(p), None) => format!("pass {p}"),
-                (None, _) => "<unspecified>".to_owned(),
-            };
-            ui.monospace(pass_text);
-            ui.end_row();
-
-            ui.strong("Blend / Depth / Cull");
-            ui.monospace(format!(
-                "{:?} | depth_test={} depth_write={} | double_sided={} ({:?})",
-                diag.blend_mode,
-                diag.depth_test,
-                diag.depth_write,
-                diag.double_sided,
-                diag.cull_mode
-            ));
-            ui.end_row();
-
-            ui.strong(".spkg Shader");
-            match (diag.shader_id, diag.vs_index, diag.ps_index) {
-                (Some(id), Some(vs), Some(ps)) => {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.monospace(format!("{} — id={id:#018x}", diag.status_label));
-                        if spkg_entry.is_some() {
-                            if ui
-                                .button(format!("VS #{vs}"))
-                                .on_hover_text("Open vertex program in Shader Inspector")
-                                .clicked()
-                                && let Ok(vs_idx) = usize::try_from(vs)
-                            {
-                                jump_program = Some(vs_idx);
-                            }
-                            if ui
-                                .button(format!("PS #{ps}"))
-                                .on_hover_text("Open pixel program in Shader Inspector")
-                                .clicked()
-                                && let Ok(ps_idx) = usize::try_from(ps)
-                            {
-                                jump_program = Some(vs_count.saturating_add(ps_idx));
-                            }
-                        } else {
-                            ui.monospace(format!("VS #{vs} / PS #{ps}"));
-                        }
-                    });
-                }
-                _ => {
-                    ui.monospace(format!("{} — unresolved", diag.status_label));
-                }
-            }
-            ui.end_row();
-
-            if let Some(reason) = &diag.fallback_reason {
-                ui.strong("Fallback Reason");
-                ui.label(reason);
-                ui.end_row();
-            }
+            draw_diag_base_rows(ui, diag);
+            draw_diag_spkg_row(ui, diag, spkg_entry.is_some(), vs_count, &mut jump_program);
+            draw_diag_runtime_rows(ui, diag);
         });
     if let (Some(entry), Some(program_index)) = (spkg_entry, jump_program) {
         jump_to_spkg_program(state, shader_state, entry, program_index);
+    }
+}
+
+fn draw_diag_base_rows(ui: &mut Ui, diag: &MaterialShaderDiag) {
+    ui.strong("Active Tier");
+    ui.monospace(shading_tier_label(diag.active_tier));
+    ui.end_row();
+
+    ui.strong("MFX Technique");
+    ui.monospace(diag.technique.as_deref().unwrap_or("<none>"));
+    ui.end_row();
+
+    ui.strong("Family / Shader");
+    ui.monospace(format!(
+        "{:?} / {:?}",
+        diag.technique_family, diag.technique_shader
+    ));
+    ui.end_row();
+
+    ui.strong("Draw Pass");
+    let pass_text = match (diag.draw_pass, diag.draw_pass_name) {
+        (Some(p), Some(name)) => format!("{name} ({p})"),
+        (Some(p), None) => format!("pass {p}"),
+        (None, _) => "<unspecified>".to_owned(),
+    };
+    ui.monospace(pass_text);
+    ui.end_row();
+
+    ui.strong("Blend / Depth / Cull");
+    ui.monospace(format!(
+        "{:?} | depth_test={} depth_write={} | double_sided={} ({:?})",
+        diag.blend_mode, diag.depth_test, diag.depth_write, diag.double_sided, diag.cull_mode
+    ));
+    ui.end_row();
+}
+
+fn draw_diag_spkg_row(
+    ui: &mut Ui,
+    diag: &MaterialShaderDiag,
+    has_spkg: bool,
+    vs_count: usize,
+    jump_program: &mut Option<usize>,
+) {
+    ui.strong(".spkg Shader");
+    match (diag.shader_id, diag.vs_index, diag.ps_index) {
+        (Some(id), Some(vs), Some(ps)) => {
+            ui.horizontal_wrapped(|ui| {
+                ui.monospace(format!("{} — id={id:#018x}", diag.status_label));
+                if has_spkg {
+                    if ui
+                        .button(format!("VS #{vs}"))
+                        .on_hover_text("Open vertex program in Shader Inspector")
+                        .clicked()
+                        && let Ok(vs_idx) = usize::try_from(vs)
+                    {
+                        *jump_program = Some(vs_idx);
+                    }
+                    if ui
+                        .button(format!("PS #{ps}"))
+                        .on_hover_text("Open pixel program in Shader Inspector")
+                        .clicked()
+                        && let Ok(ps_idx) = usize::try_from(ps)
+                    {
+                        *jump_program = Some(vs_count.saturating_add(ps_idx));
+                    }
+                } else {
+                    ui.monospace(format!("VS #{vs} / PS #{ps}"));
+                }
+            });
+        }
+        _ => {
+            ui.monospace(format!("{} — unresolved", diag.status_label));
+        }
+    }
+    ui.end_row();
+}
+
+fn draw_diag_runtime_rows(ui: &mut Ui, diag: &MaterialShaderDiag) {
+    ui.strong("Output Encode");
+    let encode_text = match diag.encode_targets {
+        Some(et) => format!("{:?} (encode_targets={et:#x})", diag.output_encode),
+        None => format!("{:?}", diag.output_encode),
+    };
+    ui.monospace(encode_text);
+    ui.end_row();
+
+    ui.strong("Vertex Layout");
+    let layout_text = match diag.vertex_layout_slots {
+        Some(slots) => format!("playout active ({slots} slots)"),
+        None => "fallback (vertex_streams)".to_owned(),
+    };
+    ui.monospace(layout_text);
+    ui.end_row();
+
+    ui.strong("Lighting / Samplers");
+    let mut tags = Vec::new();
+    if let Some(lighting) = &diag.lighting_state {
+        tags.push(format!("lighting={lighting}"));
+    }
+    if diag.uses_matrix_map {
+        tags.push("tMatrixMap".to_owned());
+    }
+    if diag.uses_light_accum {
+        tags.push("tLightAccumulationTexture0".to_owned());
+    }
+    ui.monospace(if tags.is_empty() {
+        "none".to_owned()
+    } else {
+        tags.join(" | ")
+    });
+    ui.end_row();
+
+    if let Some(reason) = &diag.fallback_reason {
+        ui.strong("Fallback Reason");
+        ui.label(reason);
+        ui.end_row();
     }
 }
 
