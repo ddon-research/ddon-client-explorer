@@ -4,7 +4,7 @@
 
 ## Summary
 
-Execute **5 sequential Hydrogen-orchestrated waves (`Wave A`–`Wave E`)**, strictly **1 `ddon-implementer` at a time**, with adversarial `ddon-reviewer` before every wave commit and a planner milestone step-back between waves. After `Spec 046` lands, resume and finish `Spec 045` Waves 4–5 on top of the cleanly refactored architecture.
+Execute **5 sequential Helium-orchestrated waves (`Wave A`–`Wave E`)**, strictly **1 `ddon-implementer` at a time**, with adversarial `ddon-reviewer` before every wave commit and a planner milestone step-back between waves. After `Spec 046` lands, resume and finish `Spec 045` Waves 4–5 on top of the cleanly refactored architecture.
 
 1. **Wave A (`T001`–`T002`, `B2986`–`B2987`) — Zero-Crate-Boundary Domain Extraction & Idiomatic Quick Wins:**
    - Centralize `texture::header_format`, `Pass::state_indices`, `Effect::{find_object, patch_matching_object, resolve_input_layout_handles}`, `Package::{stage_and_index, validate_fork_target}`, deduplicate `gpu_to_decoded`, tighten `crates.tsv` & `ddon-gui/Cargo.toml`, rename `resolve_with_lambert_fallback` -> `probe_spkg_binding`, and collapse `BridgeEmitCtx`, `ClientFlag`, `ConstantAccumulator`, `HlslCacheKey`, `RegOutput`/`ErrorStats`, `SlotColorSets`.

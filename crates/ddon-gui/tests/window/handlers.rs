@@ -94,6 +94,7 @@ fn build_harness(client: &SyntheticClient) -> Harness<'static, Explorer> {
     let mut h = Harness::builder()
         .with_size(eframe::egui::vec2(1280.0, 840.0))
         .with_accessibility_check(false)
+        .with_max_steps(32)
         .build_ui_state(|ui, explorer: &mut Explorer| explorer.ui(ui), explorer);
     h.run();
     h

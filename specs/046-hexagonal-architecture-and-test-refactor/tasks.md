@@ -5,7 +5,7 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 # Tasks: Hexagonal Architecture, DDD & Test Refactoring
 
 **Prerequisites**: `spec.md`, `plan.md`
-**Concurrency Rule**: Strictly **ONE `ddon-implementer` at a time** sequentially per wave, with adversarial `ddon-reviewer` (`Model: "flash"`) before every wave commit.
+**Concurrency Rule**: Strictly **ONE `ddon-implementer` at a time** sequentially per wave, with adversarial `ddon-reviewer` (`Model: "inherit"`, Helium) before every wave commit.
 
 ---
 
@@ -16,8 +16,8 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 
 ## Wave B: `ddon-render-api` + Shared `FxcRunner` & `ddon-export` Consolidation (`US2`)
 
-- [ ] T003 [US2] Create `ddon-render-api` (`pure`, `std`-only, 0 ext deps), wire `ddon-export` + `ddon-render` to shared POD types, update `crates.tsv` / `release-check`, and delete `model3d.rs`'s 203-line manual DTO mapper (`B2988`)
-- [ ] T004 [US2] Extract shared `FxcRunner` adapter into `ddon-client-fs::fxc`, move GLB chunk extraction & `probe_spkg_binding` into `ddon-export`, delete app-layer copies in `ddon-gui`/`ddon-cli`, + `WAVEB-REV-1` review (`B2989`)
+- [x] T003 [US2] Create `ddon-render-api` (`pure`, `std`-only, 0 ext deps), wire `ddon-export` + `ddon-render` to shared POD types, update `crates.tsv` / `release-check`, and delete `model3d.rs`'s 203-line manual DTO mapper (`B2988`)
+- [x] T004 [US2] Extract shared `FxcRunner` adapter into `ddon-client-fs::fxc`, move GLB chunk extraction & `probe_spkg_binding` into `ddon-export`, delete app-layer copies in `ddon-gui`/`ddon-cli`, + `WAVEB-REV-1` review (`B2989`)
 
 ## Wave C: Domain Newtypes, Semantic Naming & Typed Library Errors (`US3`)
 
@@ -40,8 +40,8 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 
 - [x] B2986 [high] ARCH-DOMAIN-LEAKS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-a` Wave A, T001): Centralize `TEX\0`, `Pass::states`, `Effect`, `Package` helpers, dedup `gpu_to_decoded`, tighten `crates.tsv`.
 - [x] B2987 [high] ARCH-IDIOMS-A (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-a` Wave A, T002): `BridgeEmitCtx`, `ClientFlag`, `ConstantAccumulator`, `HlslCacheKey`, `probe_spkg_binding`.
-- [ ] B2988 [high] ARCH-RENDER-API (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T003): `ddon-render-api` shared pure contract eliminating 13 mirrored DTOs & 203-line `model3d.rs` glue.
-- [ ] B2989 [high] ARCH-ADAPTERS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T004): Shared `FxcRunner` in `ddon-client-fs`, centralized GLB/`probe_spkg_binding` in `ddon-export`.
+- [x] B2988 [high] ARCH-RENDER-API (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T003): `ddon-render-api` shared pure contract eliminating 13 mirrored DTOs & 203-line `model3d.rs` glue.
+- [x] B2989 [high] ARCH-ADAPTERS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T004): Shared `FxcRunner` in `ddon-client-fs`, centralized GLB/`probe_spkg_binding` in `ddon-export`.
 - [ ] B2990 [high] ARCH-NEWTYPES (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T005): Semantic newtypes/enums & `struct_excessive_bools` elimination.
 - [ ] B2991 [high] ARCH-TYPED-ERRORS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T006): Replace library `Result<_, String>` with typed `thiserror` enums.
 - [ ] B2992 [medium] ARCH-GUI-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T007): Separate pure domain cores from egui views in `ddon-gui` god-files.

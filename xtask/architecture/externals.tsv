@@ -6,7 +6,7 @@ rayon	ddon-client-fs ddon-cli ddon-client-test
 walkdir	ddon-client-fs ddon-cli xtask
 clap	ddon-cli xtask
 globset	ddon-cli ddon-gui
-which	ddon-cli
+which	ddon-client-fs
 image	ddon-cli ddon-client-test ddon-export xtask
 image_dds	ddon-export
 texpresso	ddon-export

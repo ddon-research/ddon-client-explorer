@@ -260,6 +260,12 @@ fn read(path: &Path) -> Result<Vec<u8>, Failure> {
     std::fs::read(path).map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
 }
 
+/// The native folder's PC effect file, when present and readable.
+pub(crate) fn load_effect(native: &Path) -> Option<Effect> {
+    let bytes = std::fs::read(native.join(ddon_client::deps::EFFECT_FILE)).ok()?;
+    Shader::read(&bytes, Layout::Pc).ok()?.effect().cloned()
+}
+
 /// The effect file `effect` names, or the client folder's: `client`'s, or else the one
 /// `DDON_CLIENT_DIR` names.
 pub(crate) fn effect_file(

@@ -20,19 +20,17 @@ mod import;
 mod scene_meshes;
 mod sidecar;
 
+use crate::model::load_effect;
 use crate::model::lookup::{self, Client};
 use crate::{Context, Failure};
 use clap::{Args, Subcommand};
-use ddon_client::Layout;
 use ddon_client::container::Cipher;
-use ddon_client::core::Resource;
-use ddon_client::deps::EFFECT_FILE;
 use ddon_client::index::{ByteSource, StageTree, stage_tree};
-use ddon_client::shader::{Effect, Shader};
+use ddon_client::shader::Effect;
 use ddon_client::stage_events::{StageEvents, stage_events};
 use ddon_client_fs::{ClientArchives, ClientFolder, Strictness};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// The stage commands.
 #[derive(Subcommand, Debug)]
@@ -166,7 +164,7 @@ fn open_client(client: Option<&PathBuf>, context: &Context) -> Result<(Client, C
 /// `stage deps`.
 fn deps(args: &DepsArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
     let (client, cipher) = open_client(args.client.as_ref(), context)?;
-    let effect = effect(&client.dirs.native);
+    let effect = load_effect(&client.dirs.native);
     let resolved = resolve(&client, &cipher, effect.as_ref(), args.number)?;
     line(&resolved, out)?;
     if args.json {
@@ -259,10 +257,4 @@ fn write_events_tsv(events: &StageEvents, out: &mut impl Write) -> Result<(), Fa
     writeln!(out, "total\tregistered\t{registered_count}")?;
     writeln!(out, "total\tarchive\t{archive_count}")?;
     Ok(())
-}
-
-/// The native folder's effect file, where it reads: it names the textures' slots.
-fn effect(native: &Path) -> Option<Effect> {
-    let bytes = std::fs::read(native.join(EFFECT_FILE)).ok()?;
-    Shader::read(&bytes, Layout::Pc).ok()?.effect().cloned()
 }

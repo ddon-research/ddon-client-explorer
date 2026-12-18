@@ -16,8 +16,7 @@ use ddon_export::gui_raster;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-/// The effect file, under the native folder.
-const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
+use ddon_client::deps::EFFECT_FILE;
 /// The common GUI archive loaded after the screen's own archive when present.
 const COMMON_GUI_ARCHIVE: &str = "ui/gui_cmn.arc";
 

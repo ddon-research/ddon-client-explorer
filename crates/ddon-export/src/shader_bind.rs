@@ -1,9 +1,18 @@
 //! Pure `.mfx` + `.spkg` shader resolution, constant/matrix register extraction, sampler
 //! slot mapping, and forward-pass compatibility analysis.
 
+mod attach;
 mod constants;
 mod playout;
 mod uniforms;
+
+pub use attach::{
+    MaterialTextureSlots, OrderedMaterialMeta, UnresolvedMaterialBinding,
+    collect_material_texture_formats, collect_ordered_materials, collect_slot_images,
+    effective_skin_weights, find_material_by_name, probe_spkg_binding,
+    probe_spkg_binding_with_textures, resolve_gltf_material_binding,
+    spkg_texture_format_from_header,
+};
 
 use crate::shader::{ShaderError, translate};
 use constants::extract_constants_and_samplers;
@@ -46,26 +55,10 @@ pub struct SpkgTextureFormat {
     pub usage: TextureUsage,
 }
 
-/// Matrix register start slots (`c#`) extracted from shader `CTAB` metadata.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct SpkgMatrixSlots {
-    /// Combined world-view-projection (`fWorldViewProj`).
-    pub world_view_proj: Option<u16>,
-    /// Combined view-projection (`fViewProj`).
-    pub view_proj: Option<u16>,
-    /// Object-to-world (`fWorld`), with [`Self::world_rows`] registers (`3` or `4`).
-    pub world: Option<u16>,
-    /// World-to-view (`fView`).
-    pub view: Option<u16>,
-    /// View-to-clip projection (`fProj`).
-    pub proj: Option<u16>,
-    /// Inverse-transpose world (`fWorldInverseTranspose`).
-    pub world_inverse_transpose: Option<u16>,
-    /// Number of `vec4<f32>` registers allocated for `world` (`3` or `4`).
-    pub world_rows: u8,
-    /// Optional `fScreenHalfPixelOffset` register (`c#`) zeroed during packing.
-    pub half_pixel_offset: Option<u16>,
-}
+pub use ddon_render_api::{
+    MatrixRegisterSlots as SpkgMatrixSlots, VertexAttr as SpkgVertexAttr,
+    VertexAttrKind as SpkgVertexAttrKind,
+};
 
 /// Texture dimension declared for a DX9 sampler `s#`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -95,32 +88,6 @@ pub struct SpkgSamplerBinding {
     pub dimension: SpkgTextureDimension,
     /// Engine semantic role for this sampler slot.
     pub role: SpkgSamplerRole,
-}
-
-/// Standard vertex stream attribute matched to a DX9 vertex shader input `@location(reg)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SpkgVertexAttrKind {
-    /// World-space position (`POSITION0`).
-    Position,
-    /// Surface normal (`NORMAL0`).
-    Normal,
-    /// Tangent vector and handedness (`TANGENT0`).
-    Tangent,
-    /// Primary texture coordinate (`TEXCOORD0`).
-    Uv0,
-    /// Secondary texture coordinate (`TEXCOORD1`).
-    Uv1,
-    /// Vertex color (`COLOR0`).
-    Color,
-}
-
-/// Vertex input register binding for `vs_main`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SpkgVertexAttr {
-    /// `@location(N)` index (DX9 `vN` register number).
-    pub location: u32,
-    /// Standard vertex attribute kind.
-    pub kind: SpkgVertexAttrKind,
 }
 
 /// Resolved `.spkg` shader pair, translated WGSL, constants, samplers, and forward compatibility.

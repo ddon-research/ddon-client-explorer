@@ -172,15 +172,7 @@ impl Records {
     }
 
     fn load_effect_arc(&self) -> Option<Arc<ddon_client::shader::Effect>> {
-        let bytes = self.file(ddon_client::deps::EFFECT_FILE).or_else(|| {
-            self.source
-                .read(&SourceName::Loose(
-                    ddon_client::deps::EFFECT_FILE.to_owned(),
-                ))
-                .ok()
-        })?;
-        let shader = ddon_client::shader::Shader::read(&bytes, Layout::Pc).ok()?;
-        shader.effect().cloned().map(Arc::new)
+        crate::model3d::effect(self).ok().map(Arc::new)
     }
 
     /// The client's cached object parameter table (`rOmParamTable`), read once on demand.

@@ -31,7 +31,7 @@ exact-versions = true
 # `windows`) are built only where they are, with the same features in every step that builds
 # them, and the workspace-hack would put them under every crate.
 [traversal-excludes]
-workspace-members = ["ddon-render", "ddon-gui"]
+workspace-members = ["ddon-render-api", "ddon-render", "ddon-gui"]
 
 # A heavy crate stays in the crates `xtask/architecture/externals.tsv` names, so the
 # workspace-hack depends on none of them.

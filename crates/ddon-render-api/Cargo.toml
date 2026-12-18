@@ -1,0 +1,30 @@
+[package]
+name = "ddon-render-api"
+description = "Pure rendering shader-binding descriptors shared between format exporters and GPU renderers"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+keywords.workspace = true
+categories = ["game-development", "rendering"]
+readme = "README.md"
+documentation = "https://docs.rs/ddon-render-api"
+# The package holds the sources, the licence and the README; the tests stay in the
+# repository.
+include = ["src/**", "LICENSE", "README.md"]
+
+[dependencies]
+
+[dev-dependencies]
+rstest.workspace = true
+
+[lints]
+workspace = true
+
+# docs.rs builds the documentation with every feature, for both targets the crate serves.
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]

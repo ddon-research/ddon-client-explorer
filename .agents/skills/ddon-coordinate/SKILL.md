@@ -125,10 +125,10 @@ Adopt once both are committed and their findings are applied. `land` refuses an 
 - **A message waits for the agent's next tool round** (the user, 2026-11-14). When `send_message` answers "queued for delivery", the `delivery_report` hook reads the agent's transcript and, when it sits in a foreground call, adds a `Delivery:` note: the call, its start, its `timeout`, the minutes before the message can arrive and the processes under it. Act on it in the same turn: when the message must arrive now (a wrap-up, a correction) or the note says the call is past its own timeout, stop the tree it names (`taskkill /PID <pid> /T /F`) and say why in the message. No note means the agent is between calls and reads it at its next one.
 - Spawn the role agent (`ddon-implementer`, `ddon-planner`, `ddon-reviewer`, `ddon-editor`, `ddon-researcher` or `ddon-scribe`) via `invoke_subagent` (with `Workspace: "branch"` for worktree roles); research of any kind goes to `ddon-researcher`. Each role has a `maxTurns` cap of about three times its median (F15).
 - **A new agent gets the coordinator's loaded copy of `AGENTS.md`,** not the files on disk: after an edit to it, agents spawned before the coordinator's next compaction or restart got the old text. After such an edit, quote the changed rule in the brief of every agent spawned before the next compaction. Rule files and skills are read from disk when they load.
-- **Tiered Gemini model strategy (Hydrogen & Neon only; avoid Carbon and Claude Opus/Sonnet):** all `.agents/agents/*.md` use `model: inherit`:
-  - **Complex reverse-engineering / multi-step implementation** (e.g. `SHADER2-EDIT-2`, `EFL-EDIT-3`): `--model gemini-pro-orchestrator-neon` on remote SSH `agy -p`; `inherit` (Hydrogen) or `pro` (Neon) via local `invoke_subagent`.
-  - **Routine implementation / mechanical typing / small fixes**: `--model gemini-4-hydrogen-high` on remotes; `inherit` via local `invoke_subagent`.
-  - **Read-only research / backlog triage / broad scans**: `--model gemini-4-hydrogen-medium` (or `gemini-4-hydrogen-low`) on remotes; `flash` via local `invoke_subagent`.
+- **Tiered Gemini model strategy (Helium & Neon only; avoid Hydrogen, Carbon, and Claude Opus/Sonnet):** all `.agents/agents/*.md` use `model: inherit`:
+  - **Complex reverse-engineering / multi-step implementation** (e.g. `SHADER2-EDIT-2`, `EFL-EDIT-3`): `--model gemini-pro-orchestrator-neon` on remote SSH `agy -p`; `inherit` (Helium) or `pro` (Neon) via local `invoke_subagent`.
+  - **Routine implementation / mechanical typing / small fixes**: `--model gemini-helium-high` on remotes; `inherit` via local `invoke_subagent`.
+  - **Read-only research / backlog triage / broad scans**: `--model gemini-helium-medium` (or `gemini-helium-low`) on remotes; `inherit` (Helium) via local `invoke_subagent`.
 
 ## Land a package (orchestration.md §6–§7)
 
@@ -179,7 +179,7 @@ Work goes to MorphoServer (Windows, `ssh morph@MorphoServer`, repo `/f/ddon-clie
 
 The automatic compaction runs at 550k (`autoCompactWindow` in Antigravity compaction settings). Never ask the user to run `/compact`, and never hint at it: a manual one throws away the cache that the automatic one would have used (the user, 2026-10-24).
 
-- **Execution & context discipline (Orchestrator mode):** Avoid unnecessary `Neon <-> Hydrogen` handbacks once context reaches `>= 180k` (switching models rebuilds prompt cache cold), never poll `manage_task status` inside 60 s (wait reactively), and keep long local gate logs redirected to scratch files (or delegated to a short-lived `flash`/`hydrogen` subagent) instead of streaming thousands of lines into coordinator context.
+- **Execution & context discipline (Orchestrator mode):** Avoid unnecessary `Neon <-> Helium` handbacks once context reaches `>= 180k` (switching models rebuilds prompt cache cold), never poll `manage_task status` inside 60 s (wait reactively), and keep long local gate logs redirected to scratch files (or delegated to a short-lived `helium` subagent) instead of streaming thousands of lines into coordinator context.
 
 - Your only job is to keep nothing that lives only in the context. Commit and push the records, *Resume here* (the running agents and trains with their ids), the briefs and the decisions at each break. From about 450k, do this before the next long step, so the automatic compaction can fire at any call.
 - Agents keep running through a compaction, and their notifications arrive after it, except a bare `waiting:` line, which the wake gate stops (orchestration.md section 9).

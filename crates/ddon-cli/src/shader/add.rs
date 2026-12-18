@@ -44,7 +44,7 @@ pub(super) struct AddArgs {
     /// Pixel shader entry point name when `--hlsl` is set.
     #[arg(long, default_value = "main")]
     ps_entry: String,
-    /// The `fxc` to run when `--hlsl` is set; without it, PATH, `DDON_FXC`, or Windows SDK is searched.
+    /// The `fxc` to run when `--hlsl` is set; without it, `DDON_FXC`, PATH, or Windows SDK is searched.
     #[arg(long)]
     fxc: Option<PathBuf>,
     /// The `.spkg` file to write.

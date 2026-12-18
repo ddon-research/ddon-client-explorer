@@ -3,17 +3,15 @@
 //! optional stage geometry), WebVTT subtitles, and audio cue manifest (with optional WAV decoding).
 
 use super::resolve::write_completeness;
+use crate::model::load_effect;
 use crate::model::lookup::{self, StrictArgs};
 use crate::{Context, Failure, inputs};
 use clap::Args;
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
-use ddon_client::core::Resource;
-use ddon_client::deps::EFFECT_FILE;
 use ddon_client::event::EventRequest;
 use ddon_client::event_list::EventName;
 use ddon_client::index::ByteSource;
-use ddon_client::shader::{Effect, Shader};
 use ddon_client_fs::ClientFolder;
 use ddon_export::event::{self, AudioMode, ExportOptions, StageContext};
 use ddon_export::model::Container;
@@ -179,11 +177,6 @@ fn file_stem(path: &Path) -> Result<Option<String>, Failure> {
         .filter(|s| !s.is_empty())
         .ok_or_else(|| Failure::Refused(format!("{}: invalid output file name", path.display())))?;
     Ok(Some(stem.to_owned()))
-}
-
-fn load_effect(native: &Path) -> Option<Effect> {
-    let bytes = std::fs::read(native.join(EFFECT_FILE)).ok()?;
-    Shader::read(&bytes, Layout::Pc).ok()?.effect().cloned()
 }
 
 fn write_outputs(

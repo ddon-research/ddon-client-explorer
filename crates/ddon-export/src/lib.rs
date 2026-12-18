@@ -55,7 +55,6 @@ pub mod font;
 #[cfg(feature = "model")]
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod gltf_builder;
-#[cfg(feature = "model")]
 pub mod gltf_read;
 #[cfg(feature = "gui")]
 pub mod gui;

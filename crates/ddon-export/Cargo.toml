@@ -17,6 +17,7 @@ include = ["src/**", "LICENSE", "README.md"]
 
 [dependencies]
 ddon-client = { workspace = true, optional = true }
+ddon-render-api = { workspace = true, optional = true }
 base16ct = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 glam = { workspace = true, optional = true }
@@ -72,7 +73,13 @@ sound = [
 ]
 # A Direct3D 9 shader model 3 program (vs_3_0, ps_3_0) translated into a naga module, checked
 # by naga's validator and written as WGSL.
-shader = ["dep:ddon-client", "dep:naga", "dep:thiserror"]
+shader = [
+    "dep:ddon-client",
+    "dep:ddon-render-api",
+    "dep:naga",
+    "dep:serde_json",
+    "dep:thiserror",
+]
 # A screen's draw list drawn into an RGBA image (`gui_raster`), and editable screen documents (`gui`).
 gui = ["texture", "dep:tiny-skia", "dep:serde_json"]
 # An rGUIFont or rBrowserFont as a BMFont with PNG pages, and back; its pages as RGBA with

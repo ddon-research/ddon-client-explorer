@@ -1,0 +1,125 @@
+pub mod ddon_render_api
+pub enum ddon_render_api::ChannelTransform
+pub ddon_render_api::ChannelTransform::Identity
+pub ddon_render_api::ChannelTransform::S8Bias
+pub ddon_render_api::ChannelTransform::SignedNormToUnorm
+pub ddon_render_api::ChannelTransform::U16Bias
+pub ddon_render_api::ChannelTransform::U8nlCurve
+pub enum ddon_render_api::OutputEncode
+pub ddon_render_api::OutputEncode::Raw
+pub ddon_render_api::OutputEncode::Srgb0x5
+pub ddon_render_api::OutputEncode::SrgbRcRgb0x6
+pub ddon_render_api::OutputEncode::SrgbRrRgbI0x7
+impl ddon_render_api::OutputEncode
+pub const fn ddon_render_api::OutputEncode::from_encode_targets(u32) -> Self
+pub enum ddon_render_api::SamplerRole<T>
+pub ddon_render_api::SamplerRole::LightAccumulation0
+pub ddon_render_api::SamplerRole::LightMaskWhite
+pub ddon_render_api::SamplerRole::MatrixMap
+pub ddon_render_api::SamplerRole::SceneTexture(T)
+impl<T: core::default::Default> core::default::Default for ddon_render_api::SamplerRole<T>
+pub fn ddon_render_api::SamplerRole<T>::default() -> Self
+pub enum ddon_render_api::VertexAttrKind
+pub ddon_render_api::VertexAttrKind::Color
+pub ddon_render_api::VertexAttrKind::Normal
+pub ddon_render_api::VertexAttrKind::Position
+pub ddon_render_api::VertexAttrKind::Tangent
+pub ddon_render_api::VertexAttrKind::Uv0
+pub ddon_render_api::VertexAttrKind::Uv1
+pub enum ddon_render_api::VertexChannel
+pub ddon_render_api::VertexChannel::BinormalX
+pub ddon_render_api::VertexChannel::BinormalY
+pub ddon_render_api::VertexChannel::BinormalZ
+pub ddon_render_api::VertexChannel::ColorA
+pub ddon_render_api::VertexChannel::ColorB
+pub ddon_render_api::VertexChannel::ColorG
+pub ddon_render_api::VertexChannel::ColorR
+pub ddon_render_api::VertexChannel::ConstOne
+pub ddon_render_api::VertexChannel::ConstZero
+pub ddon_render_api::VertexChannel::JointIndex(u8)
+pub ddon_render_api::VertexChannel::JointWeight(u8)
+pub ddon_render_api::VertexChannel::NormalX
+pub ddon_render_api::VertexChannel::NormalY
+pub ddon_render_api::VertexChannel::NormalZ
+pub ddon_render_api::VertexChannel::Occlusion
+pub ddon_render_api::VertexChannel::PositionX
+pub ddon_render_api::VertexChannel::PositionY
+pub ddon_render_api::VertexChannel::PositionZ
+pub ddon_render_api::VertexChannel::TangentW
+pub ddon_render_api::VertexChannel::TangentX
+pub ddon_render_api::VertexChannel::TangentY
+pub ddon_render_api::VertexChannel::TangentZ
+pub ddon_render_api::VertexChannel::Uv0U
+pub ddon_render_api::VertexChannel::Uv0V
+pub ddon_render_api::VertexChannel::Uv1U
+pub ddon_render_api::VertexChannel::Uv1V
+pub struct ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineRegisterSlot::ps: core::option::Option<ddon_render_api::StageRegisterSlot>
+pub ddon_render_api::EngineRegisterSlot::vs: core::option::Option<ddon_render_api::StageRegisterSlot>
+impl ddon_render_api::EngineRegisterSlot
+pub const fn ddon_render_api::EngineRegisterSlot::is_some(self) -> bool
+pub const fn ddon_render_api::EngineRegisterSlot::ps_only(u16, u8, u16) -> Self
+pub const fn ddon_render_api::EngineRegisterSlot::vs_only(u16, u8, u16) -> Self
+pub struct ddon_render_api::EngineUniformSlots
+pub ddon_render_api::EngineUniformSlots::alpha_ref: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::ambient_color: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::camera_dir: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::camera_far_clip_log2: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::camera_far_clip_log2_inv: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::camera_pos: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::diffuse_luminance_threshold: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::dissolve_enable: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::dissolve_scale: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::env_map_mask: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::exposure: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::fog_density: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::fog_h_density: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::global_transparency: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::half_lambert_blend_coeff: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::hdr_compress_decode: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::hdr_compress_encode: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::hdr_relative_decode: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::hdr_relative_encode: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::light_map_mask: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::light_mask: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::light_mask_rate: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::light_mask_selector: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::light_param0: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::light_param_dl0: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::matrix_map_inv_size: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::matrix_map_offset: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::matrix_map_scale: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::proj: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::proj_inv: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::screen_inv_size: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::screen_size: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::sh_coef: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::view: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::view_inv: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::view_proj: ddon_render_api::EngineRegisterSlot
+pub ddon_render_api::EngineUniformSlots::view_proj_inv: ddon_render_api::EngineRegisterSlot
+pub struct ddon_render_api::MatrixRegisterSlots
+pub ddon_render_api::MatrixRegisterSlots::half_pixel_offset: core::option::Option<u16>
+pub ddon_render_api::MatrixRegisterSlots::proj: core::option::Option<u16>
+pub ddon_render_api::MatrixRegisterSlots::view: core::option::Option<u16>
+pub ddon_render_api::MatrixRegisterSlots::view_proj: core::option::Option<u16>
+pub ddon_render_api::MatrixRegisterSlots::world: core::option::Option<u16>
+pub ddon_render_api::MatrixRegisterSlots::world_inverse_transpose: core::option::Option<u16>
+pub ddon_render_api::MatrixRegisterSlots::world_rows: u8
+pub ddon_render_api::MatrixRegisterSlots::world_view_proj: core::option::Option<u16>
+impl ddon_render_api::MatrixRegisterSlots
+pub const fn ddon_render_api::MatrixRegisterSlots::uses_world(self) -> bool
+pub struct ddon_render_api::StageRegisterSlot
+pub ddon_render_api::StageRegisterSlot::component: u8
+pub ddon_render_api::StageRegisterSlot::count: u16
+pub ddon_render_api::StageRegisterSlot::reg: u16
+impl ddon_render_api::StageRegisterSlot
+pub const fn ddon_render_api::StageRegisterSlot::new(u16, u8, u16) -> Self
+pub struct ddon_render_api::VertexAttr
+pub ddon_render_api::VertexAttr::kind: ddon_render_api::VertexAttrKind
+pub ddon_render_api::VertexAttr::location: u32
+pub struct ddon_render_api::VertexLayout
+pub ddon_render_api::VertexLayout::slots: alloc::vec::Vec<ddon_render_api::VertexSlot>
+pub struct ddon_render_api::VertexSlot
+pub ddon_render_api::VertexSlot::channels: [(ddon_render_api::VertexChannel, ddon_render_api::ChannelTransform); 4]
+pub ddon_render_api::VertexSlot::location: u32

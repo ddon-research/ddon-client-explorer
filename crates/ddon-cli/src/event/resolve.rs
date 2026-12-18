@@ -2,21 +2,19 @@
 //! transitive dependencies, and completeness summary through the client's archives and native
 //! folder.
 
+use crate::model::load_effect;
 use crate::model::lookup::{self, Client};
 use crate::{Context, Failure};
 use clap::Args;
-use ddon_client::Layout;
 use ddon_client::container::Cipher;
-use ddon_client::core::Resource;
-use ddon_client::deps::EFFECT_FILE;
 use ddon_client::event::{EventRequest, EventResolution, ResolutionSource, resolve_event_request};
 use ddon_client::event_list::EventName;
 use ddon_client::index::ByteSource;
 use ddon_client::resolve::{Origin, Status};
-use ddon_client::shader::{Effect, Shader};
+use ddon_client::shader::Effect;
 use ddon_client_fs::{ClientArchives, ClientFolder, Strictness};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// `event resolve`'s arguments.
 #[derive(Args, Debug)]
@@ -136,11 +134,6 @@ fn resolve(
         request,
     )
     .map_err(Failure::Refused)
-}
-
-fn load_effect(native: &Path) -> Option<Effect> {
-    let bytes = std::fs::read(native.join(EFFECT_FILE)).ok()?;
-    Shader::read(&bytes, Layout::Pc).ok()?.effect().cloned()
 }
 
 fn write_text(resolved: &EventResolution, out: &mut impl Write) -> Result<(), Failure> {

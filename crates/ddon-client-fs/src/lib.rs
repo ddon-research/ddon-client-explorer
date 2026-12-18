@@ -32,6 +32,7 @@
 //! ```
 
 mod archives;
+pub mod fxc;
 mod source;
 pub mod verify;
 mod version;
@@ -50,6 +51,7 @@ pub use ddon_client::resolve::{
     ClientArchives, Completeness, Lookup, Node, Origin, Pinned, Placed, Resolver, Status,
     Strictness,
 };
+pub use fxc::{FxcError, FxcRunner};
 pub use source::{FsSource, read_range, stamps};
 pub use version::{BuildError, VERSION_LIST, VersionList};
 pub use walk::walk;

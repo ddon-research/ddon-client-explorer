@@ -26,6 +26,7 @@ mod enrich_inline;
 mod event_export;
 #[cfg(feature = "font")]
 mod font;
+mod gltf_read;
 #[cfg(feature = "gui")]
 mod gui_doc;
 #[cfg(feature = "gui")]

@@ -3,6 +3,7 @@
 
 mod archives;
 mod client_folder;
+mod fxc;
 mod verify_entries;
 mod verify_levels;
 mod verify_unread;

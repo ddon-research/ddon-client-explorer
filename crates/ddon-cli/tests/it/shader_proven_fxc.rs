@@ -314,11 +314,12 @@ fn build_fxc_regression_effect() -> Effect {
     }
 }
 
-fn find_fxc() -> Option<PathBuf> {
-    std::env::var_os("DDON_FXC")
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
-        .or_else(|| which::which("fxc").ok())
+fn find_fxc() -> Result<Option<PathBuf>, ddon_client_fs::fxc::FxcError> {
+    match ddon_client_fs::FxcRunner::discover() {
+        Ok(runner) => Ok(Some(runner.into_path())),
+        Err(ddon_client_fs::fxc::FxcError::NotFound) => Ok(None),
+        Err(err) => Err(err),
+    }
 }
 
 fn run_fxc(fxc: &Path, dir: &Path, name: &str, target: &str, entry: &str, hlsl: &str) -> String {
@@ -341,7 +342,7 @@ fn run_fxc(fxc: &Path, dir: &Path, name: &str, target: &str, entry: &str, hlsl: 
 
 #[test]
 fn fxc_compiles_encode_discard_and_float3_when_available() {
-    let Some(fxc) = find_fxc() else {
+    let Some(fxc) = find_fxc().expect("discover fxc") else {
         return;
     };
     let dir = TempDir::new().expect("tempdir");
@@ -398,7 +399,7 @@ fn fxc_compiles_encode_discard_and_float3_when_available() {
 
 #[test]
 fn fxc_compiles_nested_struct_and_matrix_inputs_when_available() {
-    let Some(fxc) = find_fxc() else {
+    let Some(fxc) = find_fxc().expect("discover fxc") else {
         return;
     };
     let dir = TempDir::new().expect("tempdir");

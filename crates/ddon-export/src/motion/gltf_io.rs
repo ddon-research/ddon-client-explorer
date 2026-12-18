@@ -15,21 +15,16 @@ fn refused(why: impl std::fmt::Display) -> MotionError {
 
 /// The model document and its one buffer's bytes.
 pub fn open(model: &ModelDocument<'_>) -> Result<(Root, Vec<u8>), MotionError> {
-    let (json, blob) = if model.document.starts_with(b"glTF") {
-        let glb = gltf::binary::Glb::from_slice(model.document).map_err(refused)?;
-        (
-            glb.json.into_owned(),
-            glb.bin.map(std::borrow::Cow::into_owned),
-        )
-    } else {
-        (model.document.to_vec(), None)
-    };
-    let mut root = Root::from_slice(&json).map_err(refused)?;
+    let chunks = crate::gltf_read::split_document(model.document).map_err(refused)?;
+    let mut root = Root::from_slice(chunks.json).map_err(refused)?;
     let bin = match root.buffers.as_slice() {
         [] => Vec::new(),
         [buffer] => match &buffer.uri {
             Some(uri) => (model.buffer)(uri).map_err(refused)?,
-            None => blob.ok_or_else(|| refused("its buffer has no URI and no GLB chunk"))?,
+            None => chunks
+                .bin
+                .map(<[u8]>::to_vec)
+                .ok_or_else(|| refused("its buffer has no URI and no GLB chunk"))?,
         },
         _ => return Err(refused("it has more than one buffer")),
     };

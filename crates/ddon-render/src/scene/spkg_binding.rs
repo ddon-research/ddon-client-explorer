@@ -2,6 +2,12 @@
 
 mod uniforms;
 
+pub use ddon_render_api::{
+    ChannelTransform as NativeChannelTransform, MatrixRegisterSlots,
+    VertexAttr as NativeVertexAttr, VertexAttrKind as NativeVertexAttrKind,
+    VertexChannel as NativeVertexChannel, VertexLayout as NativeVertexLayout,
+    VertexSlot as NativeVertexSlot,
+};
 use uniforms::pack_float_constants_inner;
 pub use uniforms::{
     EngineRegisterSlot, NativeEngineUniformSlots, NativeFrameUniforms, NativeOutputEncode,
@@ -31,37 +37,6 @@ pub enum ShadingTier {
     TechniqueMapped,
     /// Native `.spkg` translated Naga-WGSL VS+PS execution, falling back to [`Self::TechniqueMapped`].
     NativeSpkg,
-}
-
-/// Optional DX9 `c#` starting register indices for per-frame and per-object transform matrices.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub struct MatrixRegisterSlots {
-    /// Combined world-view-projection matrix (`fWorldViewProj`, 4 registers).
-    pub world_view_proj: Option<u16>,
-    /// Combined view-projection matrix (`fViewProj`, 4 registers).
-    pub view_proj: Option<u16>,
-    /// Object-to-world matrix (`fWorld`, 3 or 4 registers per [`Self::world_rows`]).
-    pub world: Option<u16>,
-    /// World-to-view matrix (`fView`, 4 registers).
-    pub view: Option<u16>,
-    /// View-to-clip projection matrix (`fProj`, 4 registers).
-    pub proj: Option<u16>,
-    /// Inverse-transpose world matrix (`fWorldInverseTranspose`, 3 or 4 registers).
-    pub world_inverse_transpose: Option<u16>,
-    /// Number of `vec4<f32>` rows allocated for `world` (`0` or `4` writes 4 rows; `3` writes 3).
-    pub world_rows: u8,
-    /// Optional `fScreenHalfPixelOffset` register (`c#`) forced to zero during constant packing.
-    pub half_pixel_offset: Option<u16>,
-}
-
-impl MatrixRegisterSlots {
-    /// Whether any slot depends on the per-object `world` matrix.
-    #[must_use]
-    pub const fn uses_world(self) -> bool {
-        self.world.is_some()
-            || self.world_view_proj.is_some()
-            || self.world_inverse_transpose.is_some()
-    }
 }
 
 /// Per-frame and per-draw transform matrices injected into [`MatrixRegisterSlots`].
@@ -103,122 +78,6 @@ impl NativeFrameMatrices {
             world_inverse_transpose,
         }
     }
-}
-
-/// Standard vertex attribute sourced from `ddon-render`'s interleaved vertex buffer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum NativeVertexAttrKind {
-    /// World-space position (`float3` at offset 0).
-    Position,
-    /// World-space normal (`float3` at offset 12).
-    Normal,
-    /// Tangent vector and handedness (`float4` at offset 24).
-    Tangent,
-    /// Primary texture coordinates (`float2` at offset 40).
-    Uv0,
-    /// Secondary texture coordinates (`float2` at offset 48).
-    Uv1,
-    /// Vertex color (`float4` at offset 56).
-    Color,
-}
-
-/// Mapping from a translated DX9 vertex shader input `@location(reg)` to a [`NativeVertexAttrKind`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct NativeVertexAttr {
-    /// WGSL `@location(N)` index in `vs_main` (DX9 input register number `vN`).
-    pub location: u32,
-    /// Vertex stream component bound at `location`.
-    pub kind: NativeVertexAttrKind,
-}
-
-/// Single scalar channel extracted from a scene vertex or skin influence for co-packed
-/// native `.spkg` vertex streams.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum NativeVertexChannel {
-    /// World/model-space X position.
-    PositionX,
-    /// World/model-space Y position.
-    PositionY,
-    /// World/model-space Z position.
-    PositionZ,
-    /// Surface normal X.
-    NormalX,
-    /// Surface normal Y.
-    NormalY,
-    /// Surface normal Z.
-    NormalZ,
-    /// Surface tangent X.
-    TangentX,
-    /// Surface tangent Y.
-    TangentY,
-    /// Surface tangent Z.
-    TangentZ,
-    /// Bitangent handedness (`+1.0` or `-1.0`).
-    TangentW,
-    /// Computed binormal X (`normalize(normal x tangent.xyz * tangent.w)`).
-    BinormalX,
-    /// Computed binormal Y.
-    BinormalY,
-    /// Computed binormal Z.
-    BinormalZ,
-    /// Primary texture coordinate U.
-    Uv0U,
-    /// Primary texture coordinate V.
-    Uv0V,
-    /// Secondary texture coordinate U.
-    Uv1U,
-    /// Secondary texture coordinate V.
-    Uv1V,
-    /// Vertex color red channel.
-    ColorR,
-    /// Vertex color green channel.
-    ColorG,
-    /// Vertex color blue channel.
-    ColorB,
-    /// Vertex color alpha channel.
-    ColorA,
-    /// Skin joint index `k` (`0..=3`).
-    JointIndex(u8),
-    /// Skin blend weight `k` (`0..=3`).
-    JointWeight(u8),
-    /// Baked ambient occlusion (`1.0` default).
-    Occlusion,
-    /// Constant `0.0`.
-    ConstZero,
-    /// Constant `1.0`.
-    ConstOne,
-}
-
-/// Scalar encoding transform applied when packing a [`NativeVertexChannel`] into `f32`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum NativeChannelTransform {
-    /// Emit the channel value unchanged.
-    Identity,
-    /// Map signed `[-1.0, 1.0]` into `[0.0, 1.0]` (`v.clamp(-1.0, 1.0) * 0.5 + 0.5`) for
-    /// packed inputs decoded by `* 2.0 - 1.0` in the vertex shader.
-    SignedNormToUnorm,
-    /// Pre-bias `Format::U16` (`v - 32768.0`) for inputs decoded by `+ 32768.0` in the vertex shader.
-    U16Bias,
-    /// Pre-bias `Format::S8` (`v + 128.0`) for inputs decoded by `- 128.0` in the vertex shader.
-    S8Bias,
-    /// Inverse of `Format::U8NL` (`(1.001 * v) / (1.0 + v)`) for inputs decoded by `v / (1.001 - v)`.
-    U8nlCurve,
-}
-
-/// One `vec4<f32>` `@location(location)` input slot in a co-packed native `.spkg` vertex buffer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct NativeVertexSlot {
-    /// WGSL `@location(N)` index in `vs_main` (DX9 input register number `vN`).
-    pub location: u32,
-    /// Four channel sources and encoding transforms packed into `(x, y, z, w)`.
-    pub channels: [(NativeVertexChannel, NativeChannelTransform); 4],
-}
-
-/// Complete co-packed vertex buffer layout required by a native `.spkg` vertex shader.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct NativeVertexLayout {
-    /// Ordered `@location(N)` `vec4<f32>` slots; vertex stride is `slots.len() * 16` bytes.
-    pub slots: Vec<NativeVertexSlot>,
 }
 
 /// Pure native `.spkg` shader program and constant/sampler binding attached to a [`crate::Material`].

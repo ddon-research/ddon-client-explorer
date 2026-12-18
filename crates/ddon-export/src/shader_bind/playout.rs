@@ -39,95 +39,10 @@ const D3D_USAGES: [&str; 14] = [
     "SAMPLE",
 ];
 
-/// Single scalar channel extracted from a scene vertex or skin influence for co-packed
-/// native `.spkg` vertex streams.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SpkgVertexChannel {
-    /// World/model-space X position.
-    PositionX,
-    /// World/model-space Y position.
-    PositionY,
-    /// World/model-space Z position.
-    PositionZ,
-    /// Surface normal X.
-    NormalX,
-    /// Surface normal Y.
-    NormalY,
-    /// Surface normal Z.
-    NormalZ,
-    /// Surface tangent X.
-    TangentX,
-    /// Surface tangent Y.
-    TangentY,
-    /// Surface tangent Z.
-    TangentZ,
-    /// Bitangent handedness (`+1.0` or `-1.0`).
-    TangentW,
-    /// Computed binormal X.
-    BinormalX,
-    /// Computed binormal Y.
-    BinormalY,
-    /// Computed binormal Z.
-    BinormalZ,
-    /// Primary texture coordinate U.
-    Uv0U,
-    /// Primary texture coordinate V.
-    Uv0V,
-    /// Secondary texture coordinate U.
-    Uv1U,
-    /// Secondary texture coordinate V.
-    Uv1V,
-    /// Vertex color red channel.
-    ColorR,
-    /// Vertex color green channel.
-    ColorG,
-    /// Vertex color blue channel.
-    ColorB,
-    /// Vertex color alpha channel.
-    ColorA,
-    /// Skin joint index `k` (`0..=3`).
-    JointIndex(u8),
-    /// Skin blend weight `k` (`0..=3`).
-    JointWeight(u8),
-    /// Baked ambient occlusion (`1.0` default).
-    Occlusion,
-    /// Constant `0.0`.
-    ConstZero,
-    /// Constant `1.0`.
-    ConstOne,
-}
-
-/// Scalar encoding transform applied when packing a [`SpkgVertexChannel`] into `f32`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum SpkgChannelTransform {
-    /// Emit the channel value unchanged.
-    Identity,
-    /// Map signed `[-1.0, 1.0]` into `[0.0, 1.0]` (`v.clamp(-1.0, 1.0) * 0.5 + 0.5`) for
-    /// packed inputs decoded by `* 2.0 - 1.0` in the vertex shader (`Format::S8N`, `Format::Scmp3N`).
-    SignedNormToUnorm,
-    /// Pre-bias `Format::U16` (`v - 32768.0`) for inputs decoded by `+ 32768.0` in the vertex shader.
-    U16Bias,
-    /// Pre-bias `Format::S8` (`v + 128.0`) for inputs decoded by `- 128.0` in the vertex shader.
-    S8Bias,
-    /// Inverse of `Format::U8NL` (`(1.001 * v) / (1.0 + v)`) for inputs decoded by `v / (1.001 - v)`.
-    U8nlCurve,
-}
-
-/// One `vec4<f32>` `@location(location)` input slot in a co-packed native `.spkg` vertex buffer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct SpkgVertexSlot {
-    /// WGSL `@location(N)` index in `vs_main` (DX9 input register number `vN`).
-    pub location: u32,
-    /// Four channel sources and encoding transforms packed into `(x, y, z, w)`.
-    pub channels: [(SpkgVertexChannel, SpkgChannelTransform); 4],
-}
-
-/// Complete co-packed vertex buffer layout required by a native `.spkg` vertex shader.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct SpkgVertexLayout {
-    /// Ordered `@location(N)` `vec4<f32>` slots; vertex stride is `slots.len() * 16` bytes.
-    pub slots: Vec<SpkgVertexSlot>,
-}
+pub use ddon_render_api::{
+    ChannelTransform as SpkgChannelTransform, VertexChannel as SpkgVertexChannel,
+    VertexLayout as SpkgVertexLayout, VertexSlot as SpkgVertexSlot,
+};
 
 /// Resolved hardware vertex-input slots keyed by canonical SM3 semantic (`POSITION0`, `NORMAL0`, ...).
 pub(super) struct PlayoutTable {

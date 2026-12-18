@@ -253,48 +253,9 @@ pub fn import_stage_files(
 }
 
 fn parse_scene_json(bytes: &[u8]) -> Result<(Value, Option<Vec<u8>>), String> {
-    if bytes.starts_with(b"glTF") {
-        return parse_glb_chunks(bytes);
-    }
-    let val = serde_json::from_slice(bytes)
-        .map_err(|error| format!("stage glTF JSON does not parse: {error}"))?;
-    Ok((val, None))
-}
-
-fn parse_glb_chunks(bytes: &[u8]) -> Result<(Value, Option<Vec<u8>>), String> {
-    if bytes.len() < 20 {
-        return Err("GLB header truncated".to_owned());
-    }
-    let version = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
-    if version != 2 {
-        return Err(format!("unsupported GLB version {version}"));
-    }
-    let mut offset = 12usize;
-    let mut json_val = None;
-    let mut bin_chunk = None;
-    while offset + 8 <= bytes.len() {
-        let len = usize::try_from(u32::from_le_bytes([
-            bytes[offset],
-            bytes[offset + 1],
-            bytes[offset + 2],
-            bytes[offset + 3],
-        ]))
-        .map_err(|_| "GLB chunk too large".to_owned())?;
-        let kind = &bytes[offset + 4..offset + 8];
-        let start = offset + 8;
-        let end = start.checked_add(len).ok_or("GLB chunk length overflow")?;
-        let slice = bytes.get(start..end).ok_or("GLB chunk past EOF")?;
-        if kind == b"JSON" && json_val.is_none() {
-            let parsed: Value = serde_json::from_slice(slice)
-                .map_err(|error| format!("GLB JSON chunk invalid: {error}"))?;
-            json_val = Some(parsed);
-        } else if kind == b"BIN\0" && bin_chunk.is_none() {
-            bin_chunk = Some(slice.to_vec());
-        }
-        offset = end;
-    }
-    let json = json_val.ok_or("GLB contains no JSON chunk")?;
-    Ok((json, bin_chunk))
+    let (val, bin) =
+        ddon_export::gltf_read::extract_gltf_json(bytes).map_err(|error| error.to_string())?;
+    Ok((val, bin.map(<[u8]>::to_vec)))
 }
 
 fn placed_nodes(scene: &Value, stem: &str, stage: u32) -> Placed {

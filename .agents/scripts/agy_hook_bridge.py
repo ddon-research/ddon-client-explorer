@@ -1176,7 +1176,7 @@ def handle_pre_invocation_context(data: dict) -> None:
             ctx_msg = None
             if ctx >= 350_000:
                 bucket = "350k"
-                ctx_msg = f"[context-watch] Context at ~{ctx // 1000}k tokens (critical). Finish the current atomic step, avoid extra Neon <-> Hydrogen handbacks (30% cold-cache penalty), and advise `/compact`."
+                ctx_msg = f"[context-watch] Context at ~{ctx // 1000}k tokens (critical). Finish the current atomic step, avoid extra Neon <-> Helium handbacks (30% cold-cache penalty), and advise `/compact`."
             elif ctx >= 260_000:
                 bucket = "260k"
                 ctx_msg = f"[context-watch] Context at ~{ctx // 1000}k tokens. Keep command outputs bounded/redirected, avoid unnecessary plan/execute handbacks, and run `/compact` at the next milestone."

@@ -11,20 +11,15 @@ use ddon_client::index::SourceName;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::{Effect, Shader};
 use ddon_client::shader_package::ShaderPackage;
+use ddon_client::shader_reach::{ReachError, find_root_package, read_effect};
 use ddon_export::collision;
 use ddon_export::model::resolved::{self, Lookups};
 use ddon_export::model::{Applied, Container};
-use ddon_export::shader::{
-    ResolvedSpkgBinding, SpkgChannelTransform, SpkgEngineSlot, SpkgOutputEncode, SpkgSamplerRole,
-    SpkgVertexAttrKind, SpkgVertexChannel,
-};
+use ddon_export::shader::{ResolvedSpkgBinding, SpkgSamplerRole};
 use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8};
 use ddon_render::{
-    Alpha, Bounds, CompressedFormat, CompressedImage, DecodedImage, EngineRegisterSlot, Image,
-    Input, Material, MaterialRole, MatrixRegisterSlots, NativeChannelTransform,
-    NativeEngineUniformSlots, NativeOutputEncode, NativeSamplerRole, NativeShaderBinding,
-    NativeVertexAttr, NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout,
-    NativeVertexSlot, Scene, StageRegisterSlot, TechniqueFamily, TechniqueKind,
+    Alpha, Bounds, CompressedFormat, CompressedImage, DecodedImage, Image, Input, Material,
+    MaterialRole, NativeSamplerRole, NativeShaderBinding, Scene, TechniqueFamily, TechniqueKind,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -46,7 +41,7 @@ pub const CLASSES: [&str; 11] = [
 ];
 
 /// The effect file whose input layouts a model's vertices are in, under the native folder.
-pub const EFFECT_FILE: &str = "usershader/DDOShaderPackage.mfx";
+pub use ddon_client::deps::EFFECT_FILE;
 
 /// Whether the 3D tab shows records of `class`.
 pub fn shows(class: &str) -> bool {
@@ -235,21 +230,20 @@ fn mesh(kind: Kind, built: Built) -> Result<Mesh, String> {
 ///
 /// The client holds no effect file, or it does not read.
 pub fn effect(records: &Records) -> Result<Effect, String> {
-    let effect_bytes = records
-        .file(EFFECT_FILE)
-        .or_else(|| {
-            records
-                .source
-                .read(&SourceName::Loose(EFFECT_FILE.to_owned()))
-                .ok()
-        })
-        .ok_or_else(|| format!("no effect file: the client holds no {EFFECT_FILE}"))?;
-    let shader = Shader::read(&effect_bytes, Layout::Pc)
-        .map_err(|error| format!("{EFFECT_FILE}: {error}"))?;
-    shader
-        .effect()
-        .cloned()
-        .ok_or_else(|| format!("{EFFECT_FILE}: an effect file version with no layout here"))
+    if let Some(effect_bytes) = records.file(EFFECT_FILE) {
+        let shader = Shader::read(&effect_bytes, Layout::Pc)
+            .map_err(|error| format!("{EFFECT_FILE}: {error}"))?;
+        return shader
+            .effect()
+            .cloned()
+            .ok_or_else(|| format!("{EFFECT_FILE}: an effect file version with no layout here"));
+    }
+    read_effect(records.source.as_ref()).map_err(|error| match error {
+        ReachError::EffectIo { .. } => {
+            format!("no effect file: the client holds no {EFFECT_FILE}")
+        }
+        other => other.to_string(),
+    })
 }
 
 /// The client's PC root shader package (`sa/dx9/root.spkg`), when present in `records`.
@@ -258,19 +252,23 @@ pub fn effect(records: &Records) -> Result<Effect, String> {
 ///
 /// The root shader package is missing or fails to read.
 pub fn root_shader_package(records: &Records) -> Result<ShaderPackage, String> {
-    let Some(bytes) = records
+    if let Some(bytes) = records
         .file("sc/dx9/root.spkg")
         .or_else(|| records.file("sc/DX9/root.spkg"))
-        .or_else(|| records.file("sa/dx9/root/sc/dx9/root.spkg"))
-        .or_else(|| records.file("sa/DX9/root/sc/DX9/root.spkg"))
-        .or_else(|| {
-            records
-                .source
-                .read(&SourceName::Loose(
-                    "sa/dx9/root/sc/dx9/root.spkg".to_owned(),
-                ))
-                .ok()
-        })
+    {
+        return ShaderPackage::read(&bytes, Layout::Pc).map_err(|error| error.to_string());
+    }
+    match find_root_package(&records.index, records.source.as_ref(), &records.cipher) {
+        Ok(package) => return Ok(package),
+        Err(error @ ReachError::PackageRead { .. }) => return Err(error.to_string()),
+        Err(_) => {}
+    }
+    let Some(bytes) = records
+        .source
+        .read(&SourceName::Loose(
+            "sa/dx9/root/sc/dx9/root.spkg".to_owned(),
+        ))
+        .ok()
         .or_else(|| {
             records
                 .source
@@ -292,46 +290,26 @@ pub fn to_native_shader_binding(
     resolved: &ResolvedSpkgBinding,
     slot_images: &BTreeMap<String, usize>,
 ) -> NativeShaderBinding {
-    let (sampler_slots, sampler_roles) = map_sampler_slots_and_roles(resolved, slot_images);
-    let vertex_streams = resolved
-        .vertex_streams
-        .iter()
-        .map(|attr| NativeVertexAttr {
-            location: attr.location,
-            kind: match attr.kind {
-                SpkgVertexAttrKind::Position => NativeVertexAttrKind::Position,
-                SpkgVertexAttrKind::Normal => NativeVertexAttrKind::Normal,
-                SpkgVertexAttrKind::Tangent => NativeVertexAttrKind::Tangent,
-                SpkgVertexAttrKind::Uv0 => NativeVertexAttrKind::Uv0,
-                SpkgVertexAttrKind::Uv1 => NativeVertexAttrKind::Uv1,
-                SpkgVertexAttrKind::Color => NativeVertexAttrKind::Color,
-            },
-        })
-        .collect();
-    let vertex_layout = resolved.vertex_layout.as_ref().map(|layout| {
-        let slots = layout
-            .slots
-            .iter()
-            .map(|slot| NativeVertexSlot {
-                location: slot.location,
-                channels: slot.channels.map(|(ch, tr)| {
-                    (
-                        map_spkg_channel(ch),
-                        match tr {
-                            SpkgChannelTransform::Identity => NativeChannelTransform::Identity,
-                            SpkgChannelTransform::SignedNormToUnorm => {
-                                NativeChannelTransform::SignedNormToUnorm
-                            }
-                            SpkgChannelTransform::U16Bias => NativeChannelTransform::U16Bias,
-                            SpkgChannelTransform::S8Bias => NativeChannelTransform::S8Bias,
-                            SpkgChannelTransform::U8nlCurve => NativeChannelTransform::U8nlCurve,
-                        },
-                    )
-                }),
-            })
-            .collect();
-        NativeVertexLayout { slots }
-    });
+    let mut sampler_slots = BTreeMap::new();
+    let mut sampler_roles = BTreeMap::new();
+    for s in &resolved.samplers {
+        let role = match s.role {
+            SpkgSamplerRole::MatrixMap => NativeSamplerRole::MatrixMap,
+            SpkgSamplerRole::LightAccumulation0 => NativeSamplerRole::LightAccumulation0,
+            SpkgSamplerRole::LightMaskWhite => NativeSamplerRole::LightMaskWhite,
+            SpkgSamplerRole::SceneTexture(()) => {
+                let Some(slot) = s.texture_slot.as_ref() else {
+                    continue;
+                };
+                let Some(&img) = slot_images.get(slot) else {
+                    continue;
+                };
+                sampler_slots.insert(s.sampler_index, img);
+                NativeSamplerRole::SceneTexture(img)
+            }
+        };
+        sampler_roles.insert(s.sampler_index, role);
+    }
     NativeShaderBinding {
         shader_id: resolved.shader_id,
         vs_index: resolved.vs_index,
@@ -343,155 +321,15 @@ pub fn to_native_shader_binding(
         float_constants: resolved.float_constants.clone(),
         int_constants: resolved.int_constants.clone(),
         bool_constants: resolved.bool_constants.clone(),
-        matrix_slots: MatrixRegisterSlots {
-            world_view_proj: resolved.matrix_slots.world_view_proj,
-            view_proj: resolved.matrix_slots.view_proj,
-            world: resolved.matrix_slots.world,
-            view: resolved.matrix_slots.view,
-            proj: resolved.matrix_slots.proj,
-            world_inverse_transpose: resolved.matrix_slots.world_inverse_transpose,
-            world_rows: resolved.matrix_slots.world_rows,
-            half_pixel_offset: resolved.matrix_slots.half_pixel_offset,
-        },
-        engine_slots: map_engine_slots(&resolved.engine_slots),
+        matrix_slots: resolved.matrix_slots,
+        engine_slots: resolved.engine_slots,
         sampler_slots,
         sampler_roles,
-        output_encode: match resolved.output_encode {
-            SpkgOutputEncode::Raw => NativeOutputEncode::Raw,
-            SpkgOutputEncode::Srgb0x5 => NativeOutputEncode::Srgb0x5,
-            SpkgOutputEncode::SrgbRcRgb0x6 => NativeOutputEncode::SrgbRcRgb0x6,
-            SpkgOutputEncode::SrgbRrRgbI0x7 => NativeOutputEncode::SrgbRrRgbI0x7,
-        },
-        vertex_streams,
-        vertex_layout,
+        output_encode: resolved.output_encode,
+        vertex_streams: resolved.vertex_streams.clone(),
+        vertex_layout: resolved.vertex_layout.clone(),
         forward_compatible: resolved.forward_compatible,
         fallback_reason: resolved.fallback_reason.clone(),
-    }
-}
-
-fn map_sampler_slots_and_roles(
-    resolved: &ResolvedSpkgBinding,
-    slot_images: &BTreeMap<String, usize>,
-) -> (BTreeMap<u8, usize>, BTreeMap<u8, NativeSamplerRole>) {
-    let mut sampler_slots = BTreeMap::new();
-    let mut sampler_roles = BTreeMap::new();
-    for s in &resolved.samplers {
-        match s.role {
-            SpkgSamplerRole::MatrixMap => {
-                sampler_roles.insert(s.sampler_index, NativeSamplerRole::MatrixMap);
-            }
-            SpkgSamplerRole::LightAccumulation0 => {
-                sampler_roles.insert(s.sampler_index, NativeSamplerRole::LightAccumulation0);
-            }
-            SpkgSamplerRole::LightMaskWhite => {
-                sampler_roles.insert(s.sampler_index, NativeSamplerRole::LightMaskWhite);
-            }
-            SpkgSamplerRole::SceneTexture => {
-                if let Some(slot) = s.texture_slot.as_ref()
-                    && let Some(&img) = slot_images.get(slot)
-                {
-                    sampler_slots.insert(s.sampler_index, img);
-                    sampler_roles.insert(s.sampler_index, NativeSamplerRole::SceneTexture(img));
-                }
-            }
-        }
-    }
-    (sampler_slots, sampler_roles)
-}
-
-const fn map_engine_slot(slot: SpkgEngineSlot) -> EngineRegisterSlot {
-    EngineRegisterSlot {
-        vs: match slot.vs {
-            Some(s) => Some(StageRegisterSlot {
-                reg: s.reg,
-                component: s.component,
-                count: s.count,
-            }),
-            None => None,
-        },
-        ps: match slot.ps {
-            Some(s) => Some(StageRegisterSlot {
-                reg: s.reg,
-                component: s.component,
-                count: s.count,
-            }),
-            None => None,
-        },
-    }
-}
-
-const fn map_engine_slots(
-    s: &ddon_export::shader::SpkgEngineUniformSlots,
-) -> NativeEngineUniformSlots {
-    NativeEngineUniformSlots {
-        screen_size: map_engine_slot(s.screen_size),
-        screen_inv_size: map_engine_slot(s.screen_inv_size),
-        view: map_engine_slot(s.view),
-        proj: map_engine_slot(s.proj),
-        view_proj: map_engine_slot(s.view_proj),
-        view_inv: map_engine_slot(s.view_inv),
-        proj_inv: map_engine_slot(s.proj_inv),
-        view_proj_inv: map_engine_slot(s.view_proj_inv),
-        camera_pos: map_engine_slot(s.camera_pos),
-        camera_dir: map_engine_slot(s.camera_dir),
-        camera_far_clip_log2: map_engine_slot(s.camera_far_clip_log2),
-        camera_far_clip_log2_inv: map_engine_slot(s.camera_far_clip_log2_inv),
-        ambient_color: map_engine_slot(s.ambient_color),
-        light_map_mask: map_engine_slot(s.light_map_mask),
-        env_map_mask: map_engine_slot(s.env_map_mask),
-        light_mask: map_engine_slot(s.light_mask),
-        diffuse_luminance_threshold: map_engine_slot(s.diffuse_luminance_threshold),
-        sh_coef: map_engine_slot(s.sh_coef),
-        half_lambert_blend_coeff: map_engine_slot(s.half_lambert_blend_coeff),
-        fog_density: map_engine_slot(s.fog_density),
-        fog_h_density: map_engine_slot(s.fog_h_density),
-        hdr_compress_encode: map_engine_slot(s.hdr_compress_encode),
-        hdr_compress_decode: map_engine_slot(s.hdr_compress_decode),
-        hdr_relative_encode: map_engine_slot(s.hdr_relative_encode),
-        hdr_relative_decode: map_engine_slot(s.hdr_relative_decode),
-        exposure: map_engine_slot(s.exposure),
-        alpha_ref: map_engine_slot(s.alpha_ref),
-        global_transparency: map_engine_slot(s.global_transparency),
-        dissolve_scale: map_engine_slot(s.dissolve_scale),
-        dissolve_enable: map_engine_slot(s.dissolve_enable),
-        light_mask_selector: map_engine_slot(s.light_mask_selector),
-        light_mask_rate: map_engine_slot(s.light_mask_rate),
-        matrix_map_scale: map_engine_slot(s.matrix_map_scale),
-        matrix_map_offset: map_engine_slot(s.matrix_map_offset),
-        matrix_map_inv_size: map_engine_slot(s.matrix_map_inv_size),
-        light_param0: map_engine_slot(s.light_param0),
-        light_param_dl0: map_engine_slot(s.light_param_dl0),
-    }
-}
-
-const fn map_spkg_channel(ch: SpkgVertexChannel) -> NativeVertexChannel {
-    match ch {
-        SpkgVertexChannel::PositionX => NativeVertexChannel::PositionX,
-        SpkgVertexChannel::PositionY => NativeVertexChannel::PositionY,
-        SpkgVertexChannel::PositionZ => NativeVertexChannel::PositionZ,
-        SpkgVertexChannel::NormalX => NativeVertexChannel::NormalX,
-        SpkgVertexChannel::NormalY => NativeVertexChannel::NormalY,
-        SpkgVertexChannel::NormalZ => NativeVertexChannel::NormalZ,
-        SpkgVertexChannel::TangentX => NativeVertexChannel::TangentX,
-        SpkgVertexChannel::TangentY => NativeVertexChannel::TangentY,
-        SpkgVertexChannel::TangentZ => NativeVertexChannel::TangentZ,
-        SpkgVertexChannel::TangentW => NativeVertexChannel::TangentW,
-        SpkgVertexChannel::BinormalX => NativeVertexChannel::BinormalX,
-        SpkgVertexChannel::BinormalY => NativeVertexChannel::BinormalY,
-        SpkgVertexChannel::BinormalZ => NativeVertexChannel::BinormalZ,
-        SpkgVertexChannel::Uv0U => NativeVertexChannel::Uv0U,
-        SpkgVertexChannel::Uv0V => NativeVertexChannel::Uv0V,
-        SpkgVertexChannel::Uv1U => NativeVertexChannel::Uv1U,
-        SpkgVertexChannel::Uv1V => NativeVertexChannel::Uv1V,
-        SpkgVertexChannel::ColorR => NativeVertexChannel::ColorR,
-        SpkgVertexChannel::ColorG => NativeVertexChannel::ColorG,
-        SpkgVertexChannel::ColorB => NativeVertexChannel::ColorB,
-        SpkgVertexChannel::ColorA => NativeVertexChannel::ColorA,
-        SpkgVertexChannel::JointIndex(k) => NativeVertexChannel::JointIndex(k),
-        SpkgVertexChannel::JointWeight(k) => NativeVertexChannel::JointWeight(k),
-        SpkgVertexChannel::Occlusion => NativeVertexChannel::Occlusion,
-        SpkgVertexChannel::ConstZero => NativeVertexChannel::ConstZero,
-        SpkgVertexChannel::ConstOne => NativeVertexChannel::ConstOne,
     }
 }
 

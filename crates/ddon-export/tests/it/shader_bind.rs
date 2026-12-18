@@ -697,3 +697,23 @@ fn zeros_screen_half_pixel_offset_in_vs_ctab() {
         .expect("c12");
     assert_eq!(c12, [0.0, 0.0, 0.0, 0.0]);
 }
+
+#[test]
+fn collect_ordered_materials_terminates_on_cyclic_nodes() {
+    let gltf_json = serde_json::json!({
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [
+            { "mesh": 0, "children": [1] },
+            { "mesh": 1, "children": [0] }
+        ],
+        "meshes": [
+            { "primitives": [{ "attributes": { "POSITION": 0 }, "material": 0 }] },
+            { "primitives": [{ "attributes": { "POSITION": 0 }, "material": 1 }] }
+        ],
+        "accessors": [{ "count": 3 }]
+    });
+    let ordered = ddon_export::shader::collect_ordered_materials(&gltf_json, 2);
+    let mats: Vec<Option<usize>> = ordered.into_iter().map(|m| m.gltf_idx).collect();
+    assert_eq!(mats, vec![Some(0), Some(1)]);
+}

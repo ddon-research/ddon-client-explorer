@@ -169,6 +169,8 @@ def resolve_model_rate(model_id: str, prices: dict[str, Any]) -> dict[str, Any] 
         return agy[m]
     if m.startswith("gemini-pro-orchestrator-neon") or m.startswith("gemini-4-neon"):
         return agy.get("gemini-4-neon")
+    if m.startswith("gemini-helium"):
+        return agy.get("gemini-helium")
     if m.startswith("gemini-4-hydrogen"):
         return agy.get("gemini-4-hydrogen")
     if m.startswith("gemini-4-argon"):

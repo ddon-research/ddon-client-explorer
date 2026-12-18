@@ -39,14 +39,9 @@ fn shift_idx<T>(slot: &mut Option<Index<T>>, offset: usize) {
 
 /// Parses a `.gltf` or `.glb` byte slice into its JSON [`Root`] and any embedded GLB blob.
 pub(crate) fn parse_document(bytes: &[u8]) -> Result<(Root, Option<Vec<u8>>), String> {
-    if bytes.starts_with(b"glTF") {
-        let glb = gltf::binary::Glb::from_slice(bytes).map_err(|e| e.to_string())?;
-        let root = Root::from_slice(&glb.json).map_err(|e| e.to_string())?;
-        Ok((root, glb.bin.map(std::borrow::Cow::into_owned)))
-    } else {
-        let root = Root::from_slice(bytes).map_err(|e| e.to_string())?;
-        Ok((root, None))
-    }
+    let chunks = crate::gltf_read::split_document(bytes).map_err(|e| e.to_string())?;
+    let root = Root::from_slice(chunks.json).map_err(|e| e.to_string())?;
+    Ok((root, chunks.bin.map(<[u8]>::to_vec)))
 }
 
 /// Merges `doc_bytes` into `builder`, resolving any external buffer URIs via `read_buffer`,

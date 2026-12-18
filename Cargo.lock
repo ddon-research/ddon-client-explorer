@@ -1176,7 +1176,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "walkdir",
- "which",
  "workspace-hack",
 ]
 
@@ -1230,6 +1229,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "walkdir",
+ "which",
  "workspace-hack",
 ]
 
@@ -1273,6 +1273,7 @@ dependencies = [
  "claxon",
  "ddon-client",
  "ddon-client-test",
+ "ddon-render-api",
  "encoding_rs",
  "flacenc",
  "glam",
@@ -1328,11 +1329,19 @@ dependencies = [
 name = "ddon-render"
 version = "0.1.0"
 dependencies = [
+ "ddon-render-api",
  "glam",
  "gltf",
  "rstest",
  "thiserror 2.0.21",
  "wgpu",
+]
+
+[[package]]
+name = "ddon-render-api"
+version = "0.1.0"
+dependencies = [
+ "rstest",
 ]
 
 [[package]]

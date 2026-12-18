@@ -14,7 +14,7 @@ use serde_json::Value;
 /// and `root.spkg`, asserting zero HLSL refusals, zero ABI diffs, and 100% L2 equivalence.
 #[test]
 fn shader_programs_proven_tier1_ctab_align_parity() {
-    let Some(fxc) = find_fxc() else {
+    let Some(fxc) = find_fxc().expect("discover fxc") else {
         eprintln!("conformance: shader programs --proven unavailable (DDON_FXC unset and no fxc on PATH)");
         return;
     };
@@ -88,7 +88,7 @@ fn shader_programs_proven_tier1_ctab_align_parity() {
 /// it back via `shader replace --hlsl`, verifying exit 0 and valid round-tripping `.spkg` output.
 #[test]
 fn shader_replace_hlsl_round_trip_patches_root_spkg() {
-    let Some(fxc) = find_fxc() else {
+    let Some(fxc) = find_fxc().expect("discover fxc") else {
         eprintln!("conformance: shader replace --hlsl unavailable (DDON_FXC unset and no fxc on PATH)");
         return;
     };

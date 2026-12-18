@@ -3,9 +3,7 @@
 
 use super::shader::ShaderState;
 pub use super::shader_attach::attach_native_shaders;
-use super::shader_attach::{
-    collect_material_texture_formats, probe_spkg_binding, unresolved_fallback_binding,
-};
+use super::shader_attach::{cached_tex_format, unresolved_fallback_binding};
 use crate::content::{Records, Selected};
 use crate::model3d;
 use crate::state::{Asked, InspectorFocus, State};
@@ -15,7 +13,7 @@ use ddon_client::core::Resource;
 use ddon_client::index::Held;
 use ddon_client::material::{EffectNames, Material as ClientMaterial, MaterialClass};
 use ddon_client::shader::PASS_TYPES;
-use ddon_export::shader::draw_state_for_material_info;
+use ddon_export::shader::{draw_state_for_material_info, probe_spkg_binding};
 use ddon_render::plan::{CullMode, PipelineKey, TechniqueShaderKind};
 use ddon_render::{
     BlendMode, Look, Material, NativeOutputEncode, NativeSamplerRole, NativeShaderStatus,
@@ -411,14 +409,11 @@ fn build_mrl_material_diag(
         technique.as_deref(),
     ) {
         let mut tex_cache = BTreeMap::new();
-        let texture_formats = collect_material_texture_formats(
-            records,
-            selected.own_archive(),
-            named_mat,
-            &mut tex_cache,
-        );
         let mut draw_state = draw_state_for_material_info(info, 0, 0x6);
-        match probe_spkg_binding(fx, pkg, tech, named_mat, &mut draw_state, &texture_formats) {
+        let own_archive = selected.own_archive();
+        match probe_spkg_binding(fx, pkg, tech, named_mat, &mut draw_state, |path| {
+            cached_tex_format(records, own_archive, path, &mut tex_cache)
+        }) {
             Ok(resolved) => {
                 resolved_lighting = Some(format!("{:?}", draw_state.lighting));
                 resolved_encode = Some(draw_state.encode_targets);

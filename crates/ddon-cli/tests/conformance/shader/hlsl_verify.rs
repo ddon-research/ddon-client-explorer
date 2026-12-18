@@ -15,11 +15,12 @@ const ROOT_SAMPLE: [usize; 24] = [
     2136, 2141, 2161, 2856, 3091,
 ];
 
-pub(super) fn find_fxc() -> Option<PathBuf> {
-    std::env::var_os("DDON_FXC")
-        .map(PathBuf::from)
-        .filter(|path| path.is_file())
-        .or_else(|| which::which("fxc").ok())
+pub(super) fn find_fxc() -> Result<Option<PathBuf>, ddon_client_fs::fxc::FxcError> {
+    match ddon_client_fs::FxcRunner::discover() {
+        Ok(runner) => Ok(Some(runner.into_path())),
+        Err(ddon_client_fs::fxc::FxcError::NotFound) => Ok(None),
+        Err(err) => Err(err),
+    }
 }
 
 fn assert_entry_l1_l2_ok(entry: &Value, label: &str) {
@@ -52,7 +53,7 @@ fn assert_entry_l1_l2_ok(entry: &Value, label: &str) {
 /// Decompiles and verifies all 36 programs of `launcher.spkg` through `shader hlsl` with `fxc`.
 #[test]
 fn shader_hlsl_launcher_l1_l2_equivalent() {
-    let Some(fxc) = find_fxc() else {
+    let Some(fxc) = find_fxc().expect("discover fxc") else {
         eprintln!("conformance: shader hlsl launcher unavailable (DDON_FXC unset and no fxc on PATH)");
         return;
     };
@@ -129,7 +130,7 @@ fn run_hlsl_single(
 /// and checks that `--effect DDOShaderPackage.mfx` enriches comments without altering `hlsl.json`.
 #[test]
 fn shader_hlsl_root_sample_l1_l2_and_effect_invariant() {
-    let Some(fxc) = find_fxc() else {
+    let Some(fxc) = find_fxc().expect("discover fxc") else {
         eprintln!(
             "conformance: shader hlsl root sample unavailable (DDON_FXC unset and no fxc on PATH)"
         );

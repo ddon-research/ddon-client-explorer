@@ -170,11 +170,6 @@ impl ShaderReplaceState {
     /// programs or opening for the first time.
     pub fn open_for_row(&mut self, row: &SpkgProgramRow) {
         self.open = true;
-        if self.fxc_path.trim().is_empty()
-            && let Some(found) = discover_fxc_path()
-        {
-            self.fxc_path = found.display().to_string();
-        }
         if self.program_index != Some(row.index) {
             self.program_index = Some(row.index);
             "main".clone_into(&mut self.entry);
@@ -183,6 +178,13 @@ impl ShaderReplaceState {
             self.preview = None;
             self.invalidate_compile();
             self.file_pick_rx = None;
+        }
+        if self.fxc_path.trim().is_empty() {
+            match discover_fxc_path() {
+                Ok(Some(found)) => self.fxc_path = found.display().to_string(),
+                Ok(None) => {}
+                Err(err) => self.preview = Some(Err(err)),
+            }
         }
     }
 
@@ -411,8 +413,14 @@ fn draw_compiler_controls(
             replace.start_pick_fxc(ui.ctx());
         }
         if ui.button("Auto-detect fxc").clicked() {
-            replace.fxc_path =
-                discover_fxc_path().map_or_default(|path| path.display().to_string());
+            match discover_fxc_path() {
+                Ok(Some(path)) => replace.fxc_path = path.display().to_string(),
+                Ok(None) => replace.fxc_path.clear(),
+                Err(err) => {
+                    replace.fxc_path.clear();
+                    replace.preview = Some(Err(err));
+                }
+            }
         }
         if ui.button("Load .hlsl...").clicked() {
             replace.start_pick_hlsl(ui.ctx());
