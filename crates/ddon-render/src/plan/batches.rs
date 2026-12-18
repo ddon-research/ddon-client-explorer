@@ -2,7 +2,9 @@
 
 use super::VERTEX_BYTES;
 use super::pipelines::{CullMode, PipelineKey, TechniqueShaderKind};
-use crate::scene::{BlendMode, Draw, Material, MaterialRole, Scene, ShadingTier, Vertex};
+use crate::scene::{
+    BlendMode, DepthState, Draw, Material, MaterialRole, Scene, ShadingTier, Vertex,
+};
 use crate::skinning::{deform_vertices, transform_rigid_vertices};
 use glam::Mat4;
 
@@ -41,10 +43,6 @@ pub struct BatchData {
 }
 
 /// One draw's ranges inside a [`BatchData`] and its material and face pipeline flags.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent material blend, depth-test, depth-write, culling, ATC, and helper flags"
-)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MeshSlice {
     /// Index of the owning batch in [`ScenePlan::batches`].
@@ -61,18 +59,14 @@ pub struct MeshSlice {
     pub edge_indices: u32,
     /// Index of the material in [`Scene::materials`].
     pub material: usize,
-    /// Whether the material draws in the deferred transparent/additive pass.
-    pub blend: bool,
     /// Whether the material is double-sided.
     pub double_sided: bool,
     /// Whether the material is a helper or shadow-proxy material hidden by default.
     pub is_helper: bool,
     /// Resolved hardware blend mode.
     pub blend_mode: BlendMode,
-    /// Depth buffer comparison enabled.
-    pub depth_test: bool,
-    /// Depth buffer write enabled.
-    pub depth_write: bool,
+    /// Depth buffer comparison and write enables.
+    pub depth: DepthState,
     /// Multisample alpha-to-coverage enabled.
     pub alpha_to_coverage: bool,
     /// Technique-family shader entry point.
@@ -84,17 +78,21 @@ pub struct MeshSlice {
 }
 
 impl MeshSlice {
+    /// Whether the material draws in the deferred transparent/additive pass.
+    #[must_use]
+    pub const fn is_blended(&self) -> bool {
+        PipelineKey::is_transparent_blend(self.blend_mode)
+    }
+
     /// Updates material-derived pipeline and filtering flags from `material` (used on variant
     /// selection and live material hot-swaps).
     pub fn sync_from_material(&mut self, material: &Material) {
         let key = PipelineKey::from_material(material, false);
         let role = PipelineKey::resolve_role(material);
-        self.blend = PipelineKey::is_transparent_blend(key.blend);
         self.double_sided = material.double_sided;
         self.is_helper = material.is_helper || role.is_helper();
         self.blend_mode = key.blend;
-        self.depth_test = key.depth_test;
-        self.depth_write = key.depth_write;
+        self.depth = key.depth;
         self.alpha_to_coverage = key.alpha_to_coverage;
         self.technique_shader = key.technique_shader;
         self.role = role;
@@ -127,8 +125,7 @@ impl MeshSlice {
         };
         PipelineKey {
             blend: self.blend_mode,
-            depth_test: self.depth_test,
-            depth_write: self.depth_write,
+            depth: self.depth,
             cull_mode: if two_sided {
                 CullMode::None
             } else {
@@ -310,12 +307,10 @@ fn flush_batch(
             edge_first,
             edge_indices,
             material: draw.material,
-            blend: false,
             double_sided: false,
             is_helper: false,
             blend_mode: BlendMode::Opaque,
-            depth_test: true,
-            depth_write: true,
+            depth: DepthState::default(),
             alpha_to_coverage: false,
             technique_shader: TechniqueShaderKind::Standard,
             role: MaterialRole::Standard,

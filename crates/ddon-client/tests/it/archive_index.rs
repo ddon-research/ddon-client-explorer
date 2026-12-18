@@ -603,7 +603,11 @@ fn memory_source_and_resolver_match_native_loose_files_case_insensitively() {
             path: path.to_owned(),
         };
         let found = resolver.lookup(&key);
-        assert_eq!(found.bytes.as_deref(), Ok(&b"cube-bytes"[..]), "{path}");
+        assert_eq!(
+            found.bytes.as_deref().ok(),
+            Some(&b"cube-bytes"[..]),
+            "{path}"
+        );
         assert!(matches!(
             found.origin,
             Some(ddon_client::resolve::Origin::Loose { .. })

@@ -12,6 +12,7 @@
 
 mod asked;
 mod distance;
+mod error;
 mod export;
 pub mod frames;
 pub mod gltf_io;
@@ -23,6 +24,7 @@ mod sidecar;
 
 pub use crate::model::Container;
 pub use distance::{Compared, Distance, between, distance};
+pub use error::MotionError;
 pub use sidecar::{
     ChainMap, ExMap, FORMAT, JointMap, ListMap, MotionMap, NumberNode, RigMap, RootChoice, Sidecar,
     Span, TrackMap, TrsMap,
@@ -44,7 +46,7 @@ pub struct ModelDocument<'a> {
     /// The `.gltf` or `.glb` file's bytes.
     pub document: &'a [u8],
     /// A buffer's bytes by the URI the document names, or why there are none.
-    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, crate::gltf_builder::BufferError>,
 }
 
 /// What the animations drive.
@@ -92,11 +94,6 @@ pub struct Exported {
     pub lists: Vec<ListSummary>,
 }
 
-/// Why an export or an import did not run.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct MotionError(pub String);
-
 /// The lists exported as `options` asks, on `rig`.
 pub fn export(
     lists: &[ListSource<'_>],
@@ -109,7 +106,7 @@ pub fn export(
 /// What an import reads: the document, the files its buffers' URIs name and its sidecar.
 pub struct ImportSource<'a> {
     pub document: &'a [u8],
-    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, crate::gltf_builder::BufferError>,
     pub sidecar: &'a Sidecar,
 }
 

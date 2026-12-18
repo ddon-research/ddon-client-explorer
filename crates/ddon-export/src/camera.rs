@@ -65,7 +65,7 @@ pub fn export(lists: &[ListSource<'_>], options: &ExportOptions) -> Result<Expor
 /// What an import reads: the document, the files its buffers' URIs name and its sidecar.
 pub struct ImportSource<'a> {
     pub document: &'a [u8],
-    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, crate::gltf_builder::BufferError>,
     pub sidecar: &'a Sidecar,
 }
 

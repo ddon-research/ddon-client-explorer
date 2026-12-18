@@ -7,7 +7,7 @@ use ddon_client::core::Resource;
 use ddon_client::deps::ResourceKey;
 use ddon_client::dti::class_id;
 use ddon_client::pose::FRAMES_PER_SECOND;
-use ddon_client::resolve::Resolver;
+use ddon_client::resolve::{LookupError, Resolver};
 use ddon_client::scheduler::{Schedule, Track, Unit, Value};
 use ddon_client::sound_source_ogg::OggVorbis;
 use ddon_client::stream_request::{SoundStreamRequest, StreamRequest};
@@ -15,6 +15,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 #[cfg(feature = "sound")]
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// `rSoundSourceOggVorbis` DTI id (`StreamInfo::mDTIID`).
 const OGG_VORBIS_DTI: u32 = 0x255d_51cd;
@@ -121,11 +122,29 @@ pub struct AudioExport {
     pub decoded: Vec<DecodedAudio>,
 }
 
+#[derive(Clone, Debug, thiserror::Error)]
+enum AudioDecodeError {
+    #[error("{0}")]
+    Lookup(#[from] Arc<LookupError>),
+    #[cfg(feature = "sound")]
+    #[error("{0}")]
+    Schema(#[from] Arc<ddon_client::Error>),
+    #[cfg(feature = "sound")]
+    #[error("{0}")]
+    Decode(#[from] Arc<crate::sound::DecodeError>),
+    #[cfg(feature = "sound")]
+    #[error("{0}")]
+    Encode(#[from] Arc<crate::sound::EncodeError>),
+    #[cfg(not(feature = "sound"))]
+    #[error("audio decoding requires the `sound` feature on ddon-export")]
+    SoundFeatureRequired,
+}
+
 struct AudioDecodeState<'a> {
     resolver: &'a Resolver<'a>,
     layout: Layout,
     mode: AudioMode,
-    decoded_by_key: BTreeMap<ResourceKey, Result<String, String>>,
+    decoded_by_key: BTreeMap<ResourceKey, Result<String, AudioDecodeError>>,
     #[cfg(feature = "sound")]
     used_names: BTreeSet<String>,
     decoded_files: Vec<DecodedAudio>,
@@ -237,7 +256,7 @@ fn resolve_stqr(
                 sample_num: 0,
                 stream_length: 0,
                 wav_file: None,
-                error: Some(why),
+                error: Some(why.to_string()),
             }];
         }
     };
@@ -304,7 +323,7 @@ fn build_stream_refs(
             AudioMode::CueListOnly => (None, None),
             AudioMode::DecodeWav => match decode_stream_cached(&stream_key, is_ogg, state) {
                 Ok(wav) => (Some(wav), None),
-                Err(why) => (None, Some(why)),
+                Err(why) => (None, Some(why.to_string())),
             },
         };
         out.push(AudioStreamRef {
@@ -324,7 +343,7 @@ fn decode_stream_cached(
     key: &ResourceKey,
     is_ogg: bool,
     state: &mut AudioDecodeState<'_>,
-) -> Result<String, String> {
+) -> Result<String, AudioDecodeError> {
     if let Some(cached) = state.decoded_by_key.get(key) {
         return cached.clone();
     }
@@ -338,17 +357,16 @@ fn decode_stream_uncached(
     key: &ResourceKey,
     is_ogg: bool,
     state: &mut AudioDecodeState<'_>,
-) -> Result<String, String> {
-    let bytes = state.resolver.lookup(key).bytes?;
+) -> Result<String, AudioDecodeError> {
+    let bytes = state.resolver.lookup(key).bytes.map_err(Arc::new)?;
     let pcm = if is_ogg {
-        let ogg = OggVorbis::read(&bytes, state.layout).map_err(|error| error.to_string())?;
-        crate::sound::decode_stream(&ogg).map_err(|error| error.to_string())?
+        let ogg = OggVorbis::read(&bytes, state.layout).map_err(Arc::new)?;
+        crate::sound::decode_stream(&ogg).map_err(Arc::new)?
     } else {
-        let wave = ddon_client::wave::Wave::read(&bytes, state.layout)
-            .map_err(|error| error.to_string())?;
-        crate::sound::decode(&wave).map_err(|error| error.to_string())?
+        let wave = ddon_client::wave::Wave::read(&bytes, state.layout).map_err(Arc::new)?;
+        crate::sound::decode(&wave).map_err(Arc::new)?
     };
-    let wav_bytes = crate::sound::encode_wav(&pcm).map_err(|error| error.to_string())?;
+    let wav_bytes = crate::sound::encode_wav(&pcm).map_err(Arc::new)?;
     let name = unique_wav_name(key, &mut state.used_names);
     state.decoded_files.push(DecodedAudio {
         name: name.clone(),
@@ -362,8 +380,8 @@ fn decode_stream_uncached(
     _key: &ResourceKey,
     _is_ogg: bool,
     _state: &mut AudioDecodeState<'_>,
-) -> Result<String, String> {
-    Err("audio decoding requires the `sound` feature on ddon-export".to_owned())
+) -> Result<String, AudioDecodeError> {
+    Err(AudioDecodeError::SoundFeatureRequired)
 }
 
 #[cfg(feature = "sound")]

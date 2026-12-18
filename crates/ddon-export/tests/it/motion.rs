@@ -159,7 +159,11 @@ fn a_node_whose_matrix_is_not_a_transform_is_refused() {
     ];
     let document = leg_document(Some(sheared));
     let original = lmt(&[motion(vec![turning()])], &[Some(0)]);
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+            "no {uri}"
+        )))
+    };
     let rig = RigSource::Model(ModelDocument {
         document: &document,
         buffer: &no_buffer,
@@ -179,7 +183,7 @@ fn a_node_whose_matrix_is_not_a_transform_is_refused() {
     };
     let refused = export(&[source], &rig, &options).expect_err("the export is refused");
     assert_eq!(
-        refused.0,
+        refused.to_string(),
         "joint_0: its matrix is not a rotation, translation and positive scale"
     );
 }
@@ -501,7 +505,11 @@ fn a_document_s_nodes_are_found_by_name(#[case] nodes: Nodes, #[case] refused: O
             (twice.clone(), twice)
         }
     };
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+            "no {uri}"
+        )))
+    };
     let source = |document| ImportSource {
         document,
         buffer: &no_buffer,
@@ -509,7 +517,7 @@ fn a_document_s_nodes_are_found_by_name(#[case] nodes: Nodes, #[case] refused: O
     };
     if let Some(text) = refused {
         let error = import(&source(&document)).expect_err("refused");
-        assert!(error.0.contains(text), "{error}");
+        assert!(error.to_string().contains(text), "{error}");
         return;
     }
     let same = imported(&untouched, &exported);

@@ -32,8 +32,8 @@ use ddon_gui::tabs::{self, ContentMode};
 use ddon_gui::ui::{Explorer, Pane};
 use ddon_render::plan::{CullMode, TechniqueShaderKind};
 use ddon_render::{
-    BlendMode, Look, Material, MaterialRole, NativeShaderBinding, Shading, ShadingTier,
-    TechniqueFamily, TechniqueKind,
+    BlendMode, DepthState, Look, Material, MaterialRole, NativeShaderBinding, NativeShaderStatus,
+    Shading, ShadingTier, TechniqueFamily, TechniqueKind,
 };
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -439,8 +439,7 @@ fn missing_spkg_reports_clear_fallback_reason() {
         technique_family: TechniqueFamily::Character,
         draw_pass: Some(0),
         blend_mode: BlendMode::Opaque,
-        depth_test: true,
-        depth_write: true,
+        depth: DepthState::default(),
         double_sided: false,
         ..Material::default()
     };
@@ -458,10 +457,11 @@ fn missing_spkg_reports_clear_fallback_reason() {
     assert_eq!(diag_missing.technique_family, TechniqueFamily::Character);
     assert_eq!(diag_missing.technique_shader, TechniqueShaderKind::Standard);
     assert_eq!(diag_missing.blend_mode, BlendMode::Opaque);
-    assert!(diag_missing.depth_test);
-    assert!(diag_missing.depth_write);
+    assert!(diag_missing.depth.test);
+    assert!(diag_missing.depth.write);
     assert_eq!(diag_missing.cull_mode, CullMode::Back);
-    assert_eq!(diag_missing.status_label, "Unbound");
+    assert_eq!(diag_missing.status, NativeShaderStatus::Unbound);
+    assert_eq!(diag_missing.status_label(), "Unbound");
     assert!(
         diag_missing
             .fallback_reason
@@ -504,7 +504,11 @@ fn mrt_pixel_shader_falls_back_to_tier1_with_diagnostic_reason() {
     assert_eq!(diag_mrt.shader_id, Some(expected_id));
     assert_eq!(diag_mrt.vs_index, Some(0));
     assert_eq!(diag_mrt.ps_index, Some(0));
-    assert_eq!(diag_mrt.status_label, "Fallback");
+    assert!(matches!(
+        diag_mrt.status,
+        NativeShaderStatus::Fallback { .. }
+    ));
+    assert_eq!(diag_mrt.status_label(), "Fallback");
     assert!(
         diag_mrt
             .fallback_reason

@@ -2,6 +2,7 @@
 //! edit names, read from the client's archives, and the face joints' constraints they and the
 //! edit's sliders give (`ddon_client::character_edit::face`).
 
+use super::NpcError;
 use super::client::Found;
 use super::look::{Look, key};
 use ddon_client::Layout;
@@ -13,14 +14,19 @@ use ddon_client::tbl2::{CFacialEditJointPreset, FacialEditJointPreset};
 const PRESETS: &str = "obj\\pl\\pl000000\\edit\\preset\\face\\";
 const CLASS: &str = "rFacialEditJointPreset";
 
-fn records(found: &Found, layout: Layout) -> Result<Vec<CFacialEditJointPreset>, String> {
+fn records(found: &Found, layout: Layout) -> Result<Vec<CFacialEditJointPreset>, NpcError> {
     match FacialEditJointPreset::read(&found.bytes, layout) {
         Ok(FacialEditJointPreset::V256(table)) => Ok(table.records),
-        Ok(FacialEditJointPreset::Unknown { version, .. }) => Err(format!(
-            "{}: face preset version {version} has no layout here",
-            found.shown
-        )),
-        Err(error) => Err(format!("{}: {error}", found.shown)),
+        Ok(FacialEditJointPreset::Unknown { version, .. }) => {
+            Err(NpcError::UnsupportedFacePresetVersion {
+                shown: found.shown.clone(),
+                version,
+            })
+        }
+        Err(source) => Err(NpcError::Schema {
+            shown: found.shown.clone(),
+            source,
+        }),
     }
 }
 
@@ -28,11 +34,11 @@ fn records(found: &Found, layout: Layout) -> Result<Vec<CFacialEditJointPreset>,
 /// preset no route finds is refused by its path.
 pub(super) fn face_edit(
     look: &Look,
-    fetch: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, String>,
+    fetch: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, NpcError>,
     layout: Layout,
     files: &mut Vec<Found>,
     report: &mut Vec<String>,
-) -> Result<FaceEdit, String> {
+) -> Result<FaceEdit, NpcError> {
     let edit = &look.edit;
     let mut tables = Vec::new();
     for (part, stem) in [
@@ -51,7 +57,7 @@ pub(super) fn face_edit(
         files.push(found);
     }
     let [normal, eye, nose, mouth] = tables.as_slice() else {
-        return Err("the face presets are not four".to_owned());
+        return Err(NpcError::FacePresetCount);
     };
     let presets = FacePresets {
         normal,
@@ -59,8 +65,7 @@ pub(super) fn face_edit(
         nose,
         mouth,
     };
-    let face =
-        FaceEdit::new(&edit.values, &presets).map_err(|error| format!("the face edit: {error}"))?;
+    let face = FaceEdit::new(&edit.values, &presets).map_err(NpcError::FaceEdit)?;
     let posed = face
         .joints()
         .keys()

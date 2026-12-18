@@ -99,5 +99,5 @@ pub(crate) fn read_with_palettes(
         variants,
         layout,
     };
-    read_edit(bytes, &read).map_err(Failure::Refused)
+    read_edit(bytes, &read).map_err(|error| Failure::Refused(error.to_string()))
 }

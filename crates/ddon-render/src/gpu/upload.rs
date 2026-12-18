@@ -14,21 +14,10 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureFormat, TextureView};
 
 /// Live per-material GPU state enabling in-place uniform and texture hot-swaps.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent optional texture slot presence flags"
-)]
 pub(super) struct SurfaceState {
     pub(super) material: Material,
     pub(super) uniform_offset: u64,
-    pub(super) base_transform: Option<UvTransform>,
-    pub(super) has_normal: bool,
-    pub(super) has_specular: bool,
-    pub(super) has_emissive: bool,
-    pub(super) has_albedo_ex: bool,
-    pub(super) has_normal_ex: bool,
-    pub(super) has_albedo_blend: bool,
-    pub(super) has_lightmap: bool,
+    pub(super) slots: SurfaceTextureSlots,
     pub(super) base_view: TextureView,
     pub(super) normal_view: TextureView,
     pub(super) specular_view: TextureView,
@@ -57,16 +46,7 @@ pub(super) struct SurfaceState {
 
 impl SurfaceState {
     pub(super) fn slots(&self) -> SurfaceTextureSlots {
-        SurfaceTextureSlots {
-            base_transform: self.base_transform,
-            has_normal: self.has_normal,
-            has_specular: self.has_specular,
-            has_emissive: self.has_emissive,
-            has_albedo_ex: self.has_albedo_ex,
-            has_normal_ex: self.has_normal_ex,
-            has_albedo_blend: self.has_albedo_blend,
-            has_lightmap: self.has_lightmap,
-        }
+        self.slots
     }
 }
 
@@ -428,8 +408,8 @@ impl Renderer {
         let mut swapped = false;
         if let Some(image) = &patch.base_texture {
             state.base_view = self.upload_patch_texture(image, ImageKind::ColorSrgb)?;
-            if state.base_transform.is_none() {
-                state.base_transform = Some(
+            if state.slots.base_transform.is_none() {
+                state.slots.base_transform = Some(
                     state
                         .material
                         .texture
@@ -440,17 +420,17 @@ impl Renderer {
         }
         if let Some(image) = &patch.normal_texture {
             state.normal_view = self.upload_patch_texture(image, ImageKind::DataLinear)?;
-            state.has_normal = true;
+            state.slots.has_normal = true;
             swapped = true;
         }
         if let Some(image) = &patch.specular_texture {
             state.specular_view = self.upload_patch_texture(image, ImageKind::DataLinear)?;
-            state.has_specular = true;
+            state.slots.has_specular = true;
             swapped = true;
         }
         if let Some(image) = &patch.emissive_texture {
             state.emissive_view = self.upload_patch_texture(image, ImageKind::ColorSrgb)?;
-            state.has_emissive = true;
+            state.slots.has_emissive = true;
             swapped = true;
         }
         let packed = pack_surface_uniform(&state.material, state.slots());
@@ -596,16 +576,18 @@ fn build_surface_state(
     Ok(SurfaceState {
         material: material.clone(),
         uniform_offset: binding.uniform_offset,
-        base_transform: binding
-            .image
-            .and_then(|_| material.texture.map(|tex| tex.transform)),
-        has_normal: binding.normal_image.is_some(),
-        has_specular: binding.specular_image.is_some(),
-        has_emissive: binding.emissive_image.is_some(),
-        has_albedo_ex: binding.albedo_ex_image.is_some(),
-        has_normal_ex: binding.normal_ex_image.is_some(),
-        has_albedo_blend: binding.albedo_blend_image.is_some(),
-        has_lightmap: binding.lightmap_image.is_some(),
+        slots: SurfaceTextureSlots {
+            base_transform: binding
+                .image
+                .and_then(|_| material.texture.map(|tex| tex.transform)),
+            has_normal: binding.normal_image.is_some(),
+            has_specular: binding.specular_image.is_some(),
+            has_emissive: binding.emissive_image.is_some(),
+            has_albedo_ex: binding.albedo_ex_image.is_some(),
+            has_normal_ex: binding.normal_ex_image.is_some(),
+            has_albedo_blend: binding.albedo_blend_image.is_some(),
+            has_lightmap: binding.lightmap_image.is_some(),
+        },
         base_view,
         normal_view,
         specular_view,

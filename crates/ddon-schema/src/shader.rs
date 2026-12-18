@@ -91,8 +91,8 @@ pub use source::{
 pub use statement::{Attribute, Expression, Sequence, Statement, ValueType};
 pub use states::{
     BLEND_DESC_SIZE, BlendDesc, BlendEquation, BlendFactor, BlendOp, ComparisonFunc,
-    DEPTHSTENCIL_DESC_SIZE, DepthStencilDesc, HANDLE_ID_SHIFT, PASS_TYPES, UNRESOLVED_HANDLE,
-    WriteMask, object_id,
+    DEPTHSTENCIL_DESC_SIZE, DepthStencilDesc, HANDLE_ID_SHIFT, ObjectHandle, PASS_TYPES, PassType,
+    UNRESOLVED_HANDLE, WriteMask, object_id,
 };
 use std::io::{Read, Seek, SeekFrom, Write};
 pub use structure::Structure;

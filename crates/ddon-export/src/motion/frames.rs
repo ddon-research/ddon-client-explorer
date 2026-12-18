@@ -8,6 +8,7 @@
 //! The root tracks' values come from the placement: with the root values `T(0)` and `N(0)` at
 //! the start frame, `T = T(0) + N(0) · position` and `N = N(0) · rotation`.
 
+use super::MotionError;
 use super::sidecar::{ChainMap, JointMap, RootChoice, TrsMap};
 use ddon_client::model::Joint;
 use ddon_client::motion_list::track::{Motion, Track, Usage};
@@ -25,7 +26,7 @@ pub(super) struct Rig {
 
 impl Rig {
     /// The rig of `joints`; a skeleton the evaluator refuses is refused with its reason.
-    pub(super) fn new(joints: &[JointMap]) -> Result<Self, String> {
+    pub(super) fn new(joints: &[JointMap]) -> Result<Self, MotionError> {
         let model_joints: Vec<Joint> = joints
             .iter()
             .map(|joint| Joint {
@@ -43,7 +44,7 @@ impl Rig {
                 inverse: [0.0; 16],
             })
             .collect();
-        let skeleton = Skeleton::new(&model_joints).map_err(|error| error.to_string())?;
+        let skeleton = Skeleton::new(&model_joints)?;
         Ok(Self {
             skeleton,
             parents: joints.iter().map(|joint| joint.parent).collect(),
@@ -143,8 +144,8 @@ pub(super) fn frame_count(frame_num: u32) -> u32 {
 }
 
 /// `motion` baked on `rig`, every frame's pose evaluated.
-pub(super) fn bake(rig: &Rig, motion: &Motion<'_>, root: RootChoice) -> Result<Baked, String> {
-    let tracks = motion.tracks().map_err(|error| error.to_string())?;
+pub(super) fn bake(rig: &Rig, motion: &Motion<'_>, root: RootChoice) -> Result<Baked, MotionError> {
+    let tracks = motion.tracks()?;
     let mut animated = BTreeSet::new();
     let mut scaled = BTreeSet::new();
     for track in &tracks {
@@ -161,8 +162,7 @@ pub(super) fn bake(rig: &Rig, motion: &Motion<'_>, root: RootChoice) -> Result<B
     let mut unmatched = Vec::new();
     for frame in 0..frame_count(motion.frame_num) {
         let at = frame_value(frame);
-        let pose = pose::evaluate(&rig.skeleton, motion, at, &options)
-            .map_err(|error| error.to_string())?;
+        let pose = pose::evaluate(&rig.skeleton, motion, at, &options)?;
         if frame == 0 {
             unmatched.clone_from(&pose.unmatched);
             for chain in &pose.chains {
@@ -210,16 +210,14 @@ pub(super) fn bake(rig: &Rig, motion: &Motion<'_>, root: RootChoice) -> Result<B
 }
 
 /// The root values at the start frame, 0.
-fn seed(tracks: &[Track<'_>]) -> Result<Seed, String> {
+fn seed(tracks: &[Track<'_>]) -> Result<Seed, MotionError> {
     let mut seed = Seed {
         translation: Vec3::ZERO,
         rotation: Quat::IDENTITY,
     };
     for track in tracks {
         let [x, y, z, w] = match track.usage {
-            Usage::RootRotation | Usage::RootTranslation => {
-                track.sample(0.0).map_err(|error| error.to_string())?
-            }
+            Usage::RootRotation | Usage::RootTranslation => track.sample(0.0)?,
             _ => continue,
         };
         if track.usage == Usage::RootRotation {

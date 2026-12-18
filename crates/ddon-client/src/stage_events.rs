@@ -12,7 +12,7 @@ use crate::deps::ResourceKey;
 use crate::dti::type_id_of_class;
 use crate::event_list::{EventFlags, EventList, EventName, EventType};
 use crate::index::{ArchiveIndex, ByteSource, EntryError, Holder, stage_infos, stage_name};
-use crate::resolve::{ClientArchives, Origin, Resolver};
+use crate::resolve::{ClientArchives, LookupError, Origin, Resolver};
 use crate::stage_info::StageInfo;
 use crate::tbl2::EventParam;
 use crate::xfs::{AiFsm, TypedClass, TypedValues, TypedXfs, XfsFile};
@@ -135,12 +135,13 @@ pub enum StageEventsError {
     #[error(transparent)]
     Entry(#[from] EntryError),
     /// Looking up or reading the event register failed.
-    #[error("{path}: {why}")]
+    #[error("{path}: {source}")]
     EventRegister {
         /// The event register path.
         path: String,
         /// Why the lookup failed.
-        why: String,
+        #[source]
+        source: LookupError,
     },
 }
 
@@ -320,9 +321,9 @@ fn load_event_register(
     };
     let bytes = lookup
         .bytes
-        .map_err(|why| StageEventsError::EventRegister {
+        .map_err(|source| StageEventsError::EventRegister {
             path: path.to_owned(),
-            why,
+            source,
         })?;
     let param = EventParam::read(&bytes, layout).map_err(|error| StageEventsError::Read {
         path: path.to_owned(),

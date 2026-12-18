@@ -240,18 +240,24 @@ fn textures(path: &str) -> TextureLookup {
         EYEBROW => BLUE,
         MAKEUP => RED,
         SCAR => GREEN,
-        _ => return TextureLookup::from(Err(format!("no {path}.tex"))),
+        _ => {
+            return TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+                "no {path}.tex"
+            ))));
+        }
     };
     TextureLookup::from(Ok(texture(color)))
 }
 
 /// The path of the archive entry with resource id `id`.
-fn path_of(id: ResPathId) -> Result<String, String> {
+fn path_of(id: ResPathId) -> Result<String, ddon_export::model::EditPathError> {
     match id.0 {
         EYEBROW_ID => Ok(EYEBROW.to_owned()),
         MAKEUP_ID => Ok(MAKEUP.to_owned()),
         SCAR_ID => Ok(SCAR.to_owned()),
-        other => Err(format!("no entry has the resource id 0x{other:016x}")),
+        other => Err(ddon_export::model::EditPathError::MissingEntry {
+            id: ResPathId(other),
+        }),
     }
 }
 
@@ -441,7 +447,7 @@ const fn eyebrow_case(fields: Fields) -> Case {
 #[case::no_offset(0, 0, [0.0, 0.0], EYEBROW, None, 0x1000, None)]
 #[case::both_scars_shown(0, 12, [0.0, 0.0], EYEBROW, None, 0x7000, None)]
 #[case::a_number_past_the_palette(2, 4, [0.0, 0.5], OWN, Some([0.0, 0.5]), 0x2000, Some("no record of the palette has the value as its mUID"))]
-#[case::an_id_no_archive_holds(1, 0, [0.0, 0.0], OWN, None, 0x1000, Some("no entry has the resource id 0x241f5deb00000004"))]
+#[case::an_id_no_archive_holds(1, 0, [0.0, 0.0], OWN, None, 0x1000, Some("no entry of the client's archives has the resource id 0x241f5deb00000004"))]
 #[case::a_number_below_0(-1, 8, [0.0, 0.0], OWN, None, 0x4000, Some("the value is below 0"))]
 fn the_body_s_id_6_material_takes_the_eyebrow_texture_and_its_offset(
     #[case] eyebrow: i32,

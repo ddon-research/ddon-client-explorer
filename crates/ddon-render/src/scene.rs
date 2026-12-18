@@ -2,22 +2,25 @@
 //! scene in world space, its material and the base colour images.
 
 mod build;
+mod error;
 mod material_state;
 mod pose;
 mod spkg_binding;
 
+pub use error::SceneError;
+
 pub use material_state::{
-    BlendEquation, BlendFactor, BlendMode, BlendOp, ExtendedMaterialParams, MaterialRole,
-    TechniqueFamily, TechniqueKind, WaterParams,
+    BlendEquation, BlendFactor, BlendMode, BlendOp, ExtendedMaterialParams, ExtendedSurfaceKind,
+    MaterialRole, TechniqueFamily, TechniqueKind, WaterParams,
 };
 pub use pose::{EvaluatedPose, SceneNode};
 pub use spkg_binding::{
-    EngineRegisterSlot, MatrixRegisterSlots, NativeChannelTransform, NativeEngineUniformSlots,
-    NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode, NativeSamplerRole,
-    NativeShaderBinding, NativeShaderStatus, NativeVertexAttr, NativeVertexAttrKind,
-    NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, SPKG_BOOL_UNIFORM_BYTES,
-    SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, ShadingTier, StageRegisterSlot,
-    encode_matrix_map_texels,
+    DepthState, EngineRegisterSlot, MatrixRegisterSlots, MatrixRows, NativeChannelTransform,
+    NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,
+    NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
+    NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot,
+    SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, ShadingTier,
+    StageRegisterSlot, encode_matrix_map_texels,
 };
 
 use crate::camera::Bounds;
@@ -32,9 +35,9 @@ pub struct Input<'a> {
     /// The `.gltf` JSON text or the `.glb` container.
     pub document: &'a [u8],
     /// The bytes of a buffer or image the document names by URI, or why there are none.
-    pub file: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    pub file: &'a dyn Fn(&str) -> Result<Vec<u8>, SceneError>,
     /// An encoded image (PNG, JPEG) as RGBA, or why it does not decode.
-    pub decode: &'a dyn Fn(&[u8]) -> Result<Image, String>,
+    pub decode: &'a dyn Fn(&[u8]) -> Result<Image, SceneError>,
 }
 
 /// Block-compressed texture format supported for direct GPU upload.
@@ -99,7 +102,7 @@ impl CompressedFormat {
 }
 
 /// Software RGBA8 decoder fallback invoked when a device lacks `TEXTURE_COMPRESSION_BC`.
-pub type FallbackDecoder = Arc<dyn Fn() -> Result<Image, String> + Send + Sync>;
+pub type FallbackDecoder = Arc<dyn Fn() -> Result<Image, SceneError> + Send + Sync>;
 
 /// Block-compressed texture mip chain (`4x4` texel blocks per mip level).
 #[derive(Clone)]
@@ -136,7 +139,7 @@ impl PartialEq for CompressedImage {
 
 /// Callback decoding an image by optional URI or embedded buffer bytes.
 pub type ImageDecoder<'a> =
-    dyn Fn(Option<&str>, Option<&[u8]>) -> Result<DecodedImage, String> + 'a;
+    dyn Fn(Option<&str>, Option<&[u8]>) -> Result<DecodedImage, SceneError> + 'a;
 
 /// Decoded image payload returned to [`Scene::read_decoded`].
 pub enum DecodedImage {
@@ -367,10 +370,6 @@ pub struct Texture {
 }
 
 /// What a primitive is drawn with.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent hardware rasterizer, depth, and helper visibility flags"
-)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Material {
     /// The material's name; `None` for the default material of a primitive with none.
@@ -411,10 +410,8 @@ pub struct Material {
     pub blend_equation: Option<BlendEquation>,
     /// Raw alpha-channel blend equation when specified in `draw.blend.alpha`.
     pub alpha_blend_equation: Option<BlendEquation>,
-    /// Depth buffer comparison enabled (`draw.depth.test` is `Some`).
-    pub depth_test: bool,
-    /// Depth buffer write enabled (`draw.depth.write`).
-    pub depth_write: bool,
+    /// Depth buffer comparison and write enables (`draw.depth.test` / `draw.depth.write`).
+    pub depth: DepthState,
     /// Engine draw pass index (`draw.draw_pass`), when present.
     pub draw_pass: Option<u8>,
     /// Functional material role used for proxy/deferred/collision classification.
@@ -535,8 +532,7 @@ impl Default for Material {
             blend_mode: BlendMode::Opaque,
             blend_equation: None,
             alpha_blend_equation: None,
-            depth_test: true,
-            depth_write: true,
+            depth: DepthState::default(),
             draw_pass: None,
             role: MaterialRole::Standard,
             extended: ExtendedMaterialParams::default(),
@@ -622,17 +618,6 @@ pub struct Scene {
     pub source_vertices: Vec<Option<Vec<Vertex>>>,
 }
 
-/// Why a document could not be read at all.
-#[derive(Debug, thiserror::Error)]
-pub enum SceneError {
-    /// The bytes are not a glTF document.
-    #[error("not a glTF document: {0}")]
-    Document(String),
-    /// A buffer the document names could not be had.
-    #[error("buffer {index}: {reason}")]
-    Buffer { index: usize, reason: String },
-}
-
 impl Scene {
     /// The scene of `input`'s document: its default scene, or else its first.
     pub fn read(input: &Input<'_>) -> Result<Self, SceneError> {
@@ -643,7 +628,7 @@ impl Scene {
     /// block-compressed [`CompressedImage`] payloads alongside RGBA8 [`Image`]s.
     pub fn read_decoded(
         document: &[u8],
-        file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+        file: &dyn Fn(&str) -> Result<Vec<u8>, SceneError>,
         decode_image: &ImageDecoder<'_>,
     ) -> Result<Self, SceneError> {
         build::read_decoded(document, file, decode_image)

@@ -601,6 +601,7 @@ impl State {
             .collect();
         let ver = self.manifest_client_version();
         build_mod_folder_bundle(&ver, &dirty, self.client_build().layout(), Some(LOOSE))
+            .map_err(|err| err.messages())
     }
 
     /// Atomically patches and verifies every modified archive in memory.
@@ -626,7 +627,10 @@ impl State {
                 .source
                 .read(&src)
                 .map_err(|e| vec![e.to_string()])
-                .and_then(|bytes| patch_buffered_archive(&bytes, &staged, &records.cipher, layout));
+                .and_then(|bytes| {
+                    patch_buffered_archive(&bytes, &staged, &records.cipher, layout)
+                        .map_err(|err| err.messages())
+                });
             match res {
                 Ok(patched) => {
                     built.insert(archive, patched);
@@ -696,6 +700,7 @@ impl State {
             .take()
             .ok_or_else(|| "no archive replacement confirmation is open".to_owned())?
             .into_plan()
+            .map_err(|e| e.to_string())
     }
 
     /// Dismisses the direct-archive confirmation modal without writing anything.

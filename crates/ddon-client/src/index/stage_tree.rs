@@ -6,18 +6,50 @@
 //! stage's own, looked in first. The tree walks what the stage info names, and beside it each
 //! entry of the archives in the `lot` folder beside the stage's archive: its layouts.
 
-use super::stage::{layouts, object_table, stage_infos};
+use super::stage::{ObjectTableError, layouts, object_table, stage_infos};
 use super::{ArchiveIndex, ByteSource, Holder};
 use crate::Layout;
 use crate::core::Resource;
 use crate::deps::{Edge, Need, Reading, Reference, ResourceKey};
 use crate::dti::type_id_of_class;
 use crate::gui_message::GuiMessage;
-use crate::resolve::{ClientArchives, Node, Resolver};
+use crate::resolve::{ClientArchives, LookupError, Node, Resolver};
 use crate::scheduler::Scheduler;
 use crate::shader::Effect;
 use crate::stage_info::StageInfo;
 use crate::stage_list::{Info, StageList};
+
+/// Why resolving a stage's dependency tree failed.
+#[derive(Debug, thiserror::Error)]
+pub enum StageTreeError {
+    /// A required resource class had no registered DTI id.
+    #[error("{class} has no DTI id")]
+    MissingDtiId {
+        /// Class name.
+        class: &'static str,
+    },
+    /// Looking up the stage list failed.
+    #[error("the stage list: {0}")]
+    StageListLookup(#[source] LookupError),
+    /// The stage list's version has no supported layout.
+    #[error("the stage list's version {version} has no layout here")]
+    UnsupportedStageListVersion {
+        /// Stage list version found.
+        version: u32,
+    },
+    /// Parsing the stage list failed.
+    #[error("the stage list: {0}")]
+    StageListParse(#[source] crate::Error),
+    /// The requested stage number was not present in the stage list.
+    #[error("no stage {0} in the stage list")]
+    MissingStageInList(u32),
+    /// No `rStageInfo` archive entry matched the stage number.
+    #[error("no stage info of stage {0}")]
+    MissingStageInfo(u32),
+    /// Reading the object parameter table failed.
+    #[error("the object parameter table: {0}")]
+    ObjectTable(#[from] ObjectTableError),
+}
 
 /// The stage list's path in the archives.
 pub const STAGE_LIST: &str = "scr\\stage_list";
@@ -69,7 +101,7 @@ pub fn stage_tree(
     native: Option<&dyn ByteSource>,
     effect: Option<&Effect>,
     number: u32,
-) -> Result<StageTree, String> {
+) -> Result<StageTree, StageTreeError> {
     stage_tree_with(archives, native, effect, number, StageLayouts::Include)
 }
 
@@ -86,7 +118,7 @@ pub fn stage_tree_with(
     effect: Option<&Effect>,
     number: u32,
     layouts_mode: StageLayouts,
-) -> Result<StageTree, String> {
+) -> Result<StageTree, StageTreeError> {
     archives.own = None;
     let (index, source, cipher) = (archives.index, archives.source, archives.cipher);
     let mut resolver = Resolver {
@@ -99,13 +131,12 @@ pub fn stage_tree_with(
     let info = stage_infos(index)
         .into_iter()
         .find(|holder| is_stage(holder, index, source, cipher, number))
-        .ok_or_else(|| format!("no stage info of stage {number}"))?;
+        .ok_or(StageTreeError::MissingStageInfo(number))?;
     let own = index.archive_of(info);
     let (layout_refs, objects) = match layouts_mode {
         StageLayouts::Include => {
             let refs = layouts(index, own);
-            let table = object_table(&resolver)
-                .map_err(|why| format!("the object parameter table: {why}"))?;
+            let table = object_table(&resolver)?;
             (refs, Some(table))
         }
         StageLayouts::Skip => (Vec::new(), None),
@@ -122,8 +153,11 @@ pub fn stage_tree_with(
         effect,
         objects: objects.as_ref(),
     };
-    let root = ResourceKey::of_class(StageInfo::CLASS, &info.info.path_text())
-        .ok_or_else(|| format!("{} has no DTI id", StageInfo::CLASS))?;
+    let root = ResourceKey::of_class(StageInfo::CLASS, &info.info.path_text()).ok_or(
+        StageTreeError::MissingDtiId {
+            class: StageInfo::CLASS,
+        },
+    )?;
     let tree = resolver.tree_with(&root, more, &reading);
     Ok(StageTree {
         number,
@@ -145,7 +179,7 @@ pub fn resolve_stage_layouts(
     native: Option<&dyn ByteSource>,
     effect: Option<&Effect>,
     tree: &mut StageTree,
-) -> Result<(), String> {
+) -> Result<(), StageTreeError> {
     archives.own = None;
     let index = archives.index;
     let mut resolver = Resolver {
@@ -153,8 +187,7 @@ pub fn resolve_stage_layouts(
         archives: Some(archives),
         ..Resolver::default()
     };
-    let objects =
-        object_table(&resolver).map_err(|why| format!("the object parameter table: {why}"))?;
+    let objects = object_table(&resolver)?;
     resolver.loaded = sibling_sector_archives(index, &tree.own);
     if let Some(archives) = &mut resolver.archives {
         archives.own = Some(&tree.own);
@@ -204,25 +237,26 @@ pub(crate) fn stage_name(resolver: &Resolver<'_>, number: u32) -> Option<String>
 }
 
 /// The record of stage `number` in the stage list.
-fn listed(resolver: &Resolver<'_>, number: u32) -> Result<Info, String> {
-    let key = ResourceKey::of_class(StageList::CLASS, STAGE_LIST)
-        .ok_or_else(|| format!("{} has no DTI id", StageList::CLASS))?;
+fn listed(resolver: &Resolver<'_>, number: u32) -> Result<Info, StageTreeError> {
+    let key = ResourceKey::of_class(StageList::CLASS, STAGE_LIST).ok_or(
+        StageTreeError::MissingDtiId {
+            class: StageList::CLASS,
+        },
+    )?;
     let bytes = resolver
         .lookup(&key)
         .bytes
-        .map_err(|why| format!("the stage list: {why}"))?;
+        .map_err(StageTreeError::StageListLookup)?;
     let list = match StageList::read(&bytes, Layout::Pc) {
         Ok(StageList::V34(list)) => list,
         Ok(StageList::Unknown { version, .. }) => {
-            return Err(format!(
-                "the stage list's version {version} has no layout here"
-            ));
+            return Err(StageTreeError::UnsupportedStageListVersion { version });
         }
-        Err(error) => return Err(format!("the stage list: {error}")),
+        Err(error) => return Err(StageTreeError::StageListParse(error)),
     };
     list.by_stage_no(number)
         .copied()
-        .ok_or_else(|| format!("no stage {number} in the stage list"))
+        .ok_or(StageTreeError::MissingStageInList(number))
 }
 
 /// The stage's name: message `message_id` of the stage names, where it reads.

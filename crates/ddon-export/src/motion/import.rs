@@ -41,15 +41,14 @@ use std::collections::BTreeMap;
 pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, MotionError> {
     let sidecar = source.sidecar;
     if sidecar.format != super::sidecar::FORMAT {
-        return Err(MotionError(format!(
-            "the sidecar's format is {}, not {}",
-            sidecar.format,
-            super::sidecar::FORMAT
-        )));
+        return Err(MotionError::SidecarFormat {
+            found: sidecar.format.clone(),
+            expected: super::sidecar::FORMAT,
+        });
     }
     let channels = nodes::by_export_node(sidecar, gltf_io::read(source.document, source.buffer)?)?;
     let rig = match &sidecar.rig {
-        RigMap::Model { joints, .. } => Some(Rig::new(joints).map_err(MotionError)?),
+        RigMap::Model { joints, .. } => Some(Rig::new(joints)?),
         RigMap::Stored { .. } => None,
     };
     let mut imported = Imported {
@@ -79,10 +78,20 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, MotionError>
             }
         }
         let bytes = match MotionList::read(&patched, ddon_client::Layout::Pc) {
-            Ok(list_file) => list_file
-                .write(sidecar.layout)
-                .map_err(|error| MotionError(format!("{}: {error}", list.path)))?,
-            Err(error) => return Err(MotionError(format!("{}: {error}", list.path))),
+            Ok(list_file) => {
+                list_file
+                    .write(sidecar.layout)
+                    .map_err(|source| MotionError::ListSchema {
+                        path: list.path.clone(),
+                        source,
+                    })?
+            }
+            Err(source) => {
+                return Err(MotionError::ListSchema {
+                    path: list.path.clone(),
+                    source,
+                });
+            }
         };
         imported.lists.push(ImportedList {
             path: list.path.clone(),
@@ -97,17 +106,29 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, MotionError>
 /// A list's PC image from its kept bytes and its tracks' keys.
 fn rebuild(list: &ListMap) -> Result<Vec<u8>, MotionError> {
     let mut image = vec![0; list.length];
-    let refused = |why: &str| MotionError(format!("{}: the sidecar's {why}", list.path));
     for span in &list.kept {
-        put(&mut image, span.offset, &span.bytes)
-            .ok_or_else(|| refused("kept bytes lie past the list"))?;
+        put(&mut image, span.offset, &span.bytes).ok_or_else(|| {
+            MotionError::SidecarKeptOutOfRange {
+                path: list.path.clone(),
+            }
+        })?;
     }
     for track in list.motions.iter().flat_map(|motion| &motion.tracks) {
         if super::sha256(&track.keys) != track.sha256 {
-            return Err(refused("keys of a track do not match their hash"));
+            return Err(MotionError::SidecarTrackHashMismatch {
+                path: list.path.clone(),
+            });
         }
-        let offset = usize::try_from(track.key_offset).map_err(|_| refused("key offset"))?;
-        put(&mut image, offset, &track.keys).ok_or_else(|| refused("keys lie past the list"))?;
+        let offset = usize::try_from(track.key_offset).map_err(|_| {
+            MotionError::SidecarKeyOffsetOverflow {
+                path: list.path.clone(),
+            }
+        })?;
+        put(&mut image, offset, &track.keys).ok_or_else(|| {
+            MotionError::SidecarTrackKeysOutOfRange {
+                path: list.path.clone(),
+            }
+        })?;
     }
     Ok(image)
 }
@@ -222,7 +243,10 @@ fn motion_outcomes(
         rig,
         channels,
     } = *importing;
-    let failed = |error: ddon_client::Error| MotionError(format!("{}: {error}", list.path));
+    let failed = |source: ddon_client::Error| MotionError::ListSchema {
+        path: list.path.clone(),
+        source,
+    };
     let Some(motion) = original.motions.motion(map.index).map_err(failed)? else {
         return Ok(Vec::new());
     };
@@ -373,7 +397,7 @@ fn off_grid(animation: &BTreeMap<(usize, PathKey), Keys>) -> bool {
 }
 
 /// The changes that lay a track out again, or why one cannot be read from the document.
-type Relays = Vec<(usize, Result<Change, String>)>;
+type Relays = Vec<(usize, Result<Change, MotionError>)>;
 
 /// What tells whether a track's records are shared: the list and the motion's map.
 #[derive(Clone, Copy)]
@@ -406,7 +430,7 @@ fn in_place(
                     outcomes[*index] = Outcome::ReEncoded;
                     edits.push(*index);
                 }
-                Err(why) => outcomes[*index] = Outcome::NotApplied(why),
+                Err(why) => outcomes[*index] = Outcome::NotApplied(why.to_string()),
             },
             Written::LaidOut => relays.push((*index, at_key_frames(track, values))),
             Written::Not(why) => outcomes[*index] = Outcome::NotApplied(why),
@@ -426,10 +450,10 @@ enum Written {
 }
 
 /// `values`, one per key of `track`, as keys at the track's own key frames.
-fn at_key_frames(track: &Track<'_>, values: &[[f32; 4]]) -> Result<Change, String> {
-    let keys: Vec<Key> = track.keys().map_err(|error| error.to_string())?;
+fn at_key_frames(track: &Track<'_>, values: &[[f32; 4]]) -> Result<Change, MotionError> {
+    let keys: Vec<Key> = track.keys()?;
     if keys.len() != values.len() {
-        return Err("the document's values are not one per key".to_owned());
+        return Err(MotionError::KeyCountMismatch);
     }
     let mut frame = 0u32;
     let mut at = Vec::new();
@@ -446,13 +470,13 @@ fn at_key_frames(track: &Track<'_>, values: &[[f32; 4]]) -> Result<Change, Strin
 /// The changes to lay out again; those the document cannot give are `not-applied`. A motion
 /// that shares its records is refused by the layout, by name.
 fn refused_relays(
-    relays: Vec<(usize, Result<Change, String>)>,
+    relays: Vec<(usize, Result<Change, MotionError>)>,
     outcomes: &mut [Outcome],
 ) -> Vec<(usize, Change)> {
     let mut kept = Vec::new();
     for (index, change) in relays {
         match change {
-            Err(why) => outcomes[index] = Outcome::NotApplied(why),
+            Err(why) => outcomes[index] = Outcome::NotApplied(why.to_string()),
             Ok(change) => kept.push((index, change)),
         }
     }
@@ -525,10 +549,13 @@ fn written(Shared { list, map }: Shared<'_>, track: &Track<'_>) -> Written {
 
 /// `values` encoded as `track`'s keys, at the same frames, its range and bottom fitted to them;
 /// refused where the codec does not give them back within one step.
-fn reencode(track: &Track<'_>, values: &[[f32; 4]]) -> Result<(Vec<u8>, Option<ParamEx>), String> {
-    let keys: Vec<Key> = track.keys().map_err(|error| error.to_string())?;
+fn reencode(
+    track: &Track<'_>,
+    values: &[[f32; 4]],
+) -> Result<(Vec<u8>, Option<ParamEx>), MotionError> {
+    let keys: Vec<Key> = track.keys()?;
     if keys.len() != values.len() {
-        return Err("the document's values are not one per key".to_owned());
+        return Err(MotionError::KeyCountMismatch);
     }
     let rotation = track.kind.is_rotation();
     let values: Vec<[f32; 4]> = keys
@@ -546,18 +573,14 @@ fn reencode(track: &Track<'_>, values: &[[f32; 4]]) -> Result<(Vec<u8>, Option<P
     let ex = track.ex.map(|_| fit(&values));
     let mut bytes = Vec::new();
     for (key, value) in keys.iter().zip(&values) {
-        bytes.extend(
-            codec::encode(track.kind, *value, key.frames, ex.as_ref())
-                .map_err(|error| error.to_string())?,
-        );
+        bytes.extend(codec::encode(track.kind, *value, key.frames, ex.as_ref())?);
     }
-    let steps = codec::steps(track.kind, ex.as_ref()).map_err(|error| error.to_string())?;
-    let size = track.kind.key_size().map_err(|error| error.to_string())?;
+    let steps = codec::steps(track.kind, ex.as_ref())?;
+    let size = track.kind.key_size()?;
     for (stored, value) in bytes.chunks_exact(size.max(1)).zip(&values) {
-        let back =
-            codec::decode(track.kind, stored, ex.as_ref()).map_err(|error| error.to_string())?;
+        let back = codec::decode(track.kind, stored, ex.as_ref())?;
         if differs(*value, back.value, steps, 1.0, rotation) {
-            return Err("its codec does not hold the edited values within one step".to_owned());
+            return Err(MotionError::CodecStepExceeded);
         }
     }
     Ok((bytes, ex))
@@ -607,9 +630,7 @@ fn unheld(
         return Ok(Vec::new());
     };
     let doc = doc_frames(&before, on.joints, on.root_motion, on.root, animation);
-    let tracks = motion
-        .tracks()
-        .map_err(|error| MotionError(error.to_string()))?;
+    let tracks = motion.tracks()?;
     let patched = motions_of(image.to_vec(), &list.path)?;
     let after_motion = patched.motions.motion(index).ok().flatten();
     let after_tracks = after_motion

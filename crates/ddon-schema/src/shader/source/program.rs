@@ -19,7 +19,9 @@ use super::{
     wrapper::{self, EntryWrap},
 };
 use crate::Error;
-use crate::shader::{Effect, FUNCTION, FunctionBody, NOT_A_FUNCTION, TECHNIQUE, Variable};
+use crate::shader::{
+    Effect, FUNCTION, FunctionBody, NOT_A_FUNCTION, ObjectHandle, TECHNIQUE, Variable,
+};
 use crate::shader_package::key::States;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -107,7 +109,7 @@ impl Effect {
     /// function.
     pub fn slot_function(&self, slot: usize, states: &States) -> Result<usize, Error> {
         let crc = states.crc(slot)?;
-        let index = usize::try_from(crc & INDEX_BITS).unwrap_or(slot);
+        let index = ObjectHandle(crc).index_usize();
         Ok(match self.object(index) {
             Some(object) if object.kind == FUNCTION => index,
             _ => slot,

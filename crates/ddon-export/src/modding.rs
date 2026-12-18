@@ -8,5 +8,8 @@
 pub mod archive;
 pub mod buffer;
 pub mod diff;
+mod error;
 pub mod references;
 pub mod validate;
+
+pub use error::{ApplyError, ModdingError};

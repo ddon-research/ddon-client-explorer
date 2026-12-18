@@ -393,8 +393,9 @@ pub fn import_font_files(
     sidecar: &[u8],
     png_reader: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Vec<StagedImport>, String> {
+    let font_png = |name: &str| png_reader(name).map_err(font::FontError::File);
     if ctx.class == "rBrowserFont" {
-        let imported = browser_font::import(descriptor, sidecar, png_reader, ctx.layout)
+        let imported = browser_font::import(descriptor, sidecar, &font_png, ctx.layout)
             .map_err(|error| error.to_string())?;
         let target_stem = super::stem_of(&ctx.key.entry);
         let chosen = imported
@@ -409,11 +410,11 @@ pub fn import_font_files(
             bytes: chosen.bft.clone(),
         }]);
     }
-    let texture_reader = |name: &str| -> Result<Option<Vec<u8>>, String> {
+    let texture_reader = |name: &str| -> Result<Option<Vec<u8>>, font::FontError> {
         Ok(ctx.original_pages.get(name).map(|(_, bytes)| bytes.clone()))
     };
     let files = PageFiles {
-        png: png_reader,
+        png: &font_png,
         texture: &texture_reader,
     };
     let imported =
@@ -469,13 +470,15 @@ pub fn import_model_files(
 ) -> Result<StagedImport, String> {
     let sidecar: Sidecar = serde_json::from_slice(sidecar_bytes)
         .map_err(|error| format!("invalid model sidecar: {error}"))?;
+    let buf_cb =
+        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
     let imported = model::import(&ImportSource {
         document,
         sidecar: &sidecar,
         effect,
-        buffer: buffer_reader,
+        buffer: &buf_cb,
     })
-    .map_err(|error| error.0)?;
+    .map_err(|error| error.to_string())?;
     let bytes = ModelFile::V210(imported.model)
         .write(layout)
         .map_err(|error| error.to_string())?;
@@ -522,12 +525,14 @@ pub fn import_collision_files(
         "rObjCollision" => (CollisionKind::Object, "col"),
         other => return Err(format!("collision import does not apply to {other}")),
     };
+    let buf_cb =
+        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
     let imported = collision::import(&CollisionImportSource {
         original,
         kind,
         layout,
         document,
-        buffer: buffer_reader,
+        buffer: &buf_cb,
     })
     .map_err(|error| error.0)?;
     Ok(StagedImport {

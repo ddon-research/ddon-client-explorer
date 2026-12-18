@@ -169,7 +169,10 @@ fn read_archive_list(
     };
     let key = ResourceKey::of_class(ArchiveListArray::CLASS, list_path)
         .ok_or_else(|| format!("{} has no DTI id", ArchiveListArray::CLASS))?;
-    let bytes = resolver.lookup(&key).bytes?;
+    let bytes = resolver
+        .lookup(&key)
+        .bytes
+        .map_err(|error| error.to_string())?;
     let parsed = ArchiveListArray::read(&bytes, layout).map_err(|error| error.to_string())?;
     let Some(list) = parsed.list() else {
         return Err("archive list version has no layout here".to_owned());

@@ -494,7 +494,7 @@ fn decode_cue_clips(
     if let Some(archives) = &mut resolver.archives {
         archives.own = own;
     }
-    let bytes = resolver.lookup(&res_key).bytes?;
+    let bytes = resolver.lookup(&res_key).bytes.map_err(|e| e.to_string())?;
     sound::decode_resource(class, path, &bytes, own, records)
 }
 

@@ -2,6 +2,7 @@
 //! entry names and the base client entry did not, walked through a [`Resolver`] to report any
 //! absent or unreadable target.
 
+use super::ModdingError;
 use ddon_client::Layout;
 use ddon_client::deps::{Named, Need, Reading, Reference, names_references, references};
 use ddon_client::resolve::{Resolver, Status};
@@ -54,7 +55,7 @@ impl MissingReference {
 /// # Errors
 ///
 /// Either the base bytes or the edited bytes fail to parse their references.
-pub fn added_references(compared: &ComparedEntry<'_>) -> Result<Vec<Reference>, String> {
+pub fn added_references(compared: &ComparedEntry<'_>) -> Result<Vec<Reference>, ModdingError> {
     if !names_references(compared.type_id) {
         return Ok(Vec::new());
     }
@@ -69,7 +70,7 @@ pub fn added_references(compared: &ComparedEntry<'_>) -> Result<Vec<Reference>, 
             path: compared.path,
             bytes,
         };
-        references(&named, &reading).map_err(|error| error.to_string())
+        references(&named, &reading).map_err(ModdingError::from)
     };
     let before = of(compared.client)?;
     Ok(of(compared.built)?
@@ -115,7 +116,7 @@ pub fn missing_references(
     compared: &ComparedEntry<'_>,
     resolver: &Resolver<'_>,
     reading: &Reading<'_>,
-) -> Result<Vec<MissingReference>, String> {
+) -> Result<Vec<MissingReference>, ModdingError> {
     let added = added_references(compared)?;
     if added.is_empty() {
         return Ok(Vec::new());

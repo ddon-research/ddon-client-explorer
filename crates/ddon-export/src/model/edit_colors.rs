@@ -42,6 +42,7 @@ use super::Source;
 use super::colors::{baked, byte, unit};
 use super::detail_normal;
 use super::edit_textures::EditTextureSource;
+use super::error::{EditPathError, EditReadError, ModelTextureError};
 use super::material_ctrl;
 use super::materials::VIEW_NORMAL_UV;
 use super::textures::{Images, rgba};
@@ -64,6 +65,7 @@ use ddon_client::montage::color::ConstantMember;
 use ddon_client::tbl2::{CharacterEditColorDef, CharacterEditTexturePalette};
 use gltf::json::{Index, Texture};
 use serde::Serialize;
+use std::sync::Arc;
 
 /// The `FAlbedo` choice that multiplies the albedo map by `fAlbedoColor`.
 const ALBEDO_MAP: &str = "FAlbedoMap";
@@ -392,38 +394,43 @@ impl Baking<'_, '_> {
     }
 
     /// The path of the texture in `slot`.
-    fn path(&self, slot: &str) -> Result<String, String> {
+    fn path(&self, slot: &str) -> Result<String, ModelTextureError> {
         match self.named.textures.get(slot) {
             Some(TextureRef::Path(path)) => {
                 Ok(String::from_utf8_lossy(path.as_bytes()).into_owned())
             }
-            _ => Err(format!("{slot} holds no texture path")),
+            _ => Err(ModelTextureError::MissingTexturePath {
+                slot: slot.to_owned(),
+            }),
         }
     }
 
     /// Refuses `program`'s bake where `map` is read at another place than the albedo map.
-    fn same_place(&self, program: &str, map: SecondMap) -> Result<(), String> {
+    fn same_place(&self, program: &'static str, map: SecondMap) -> Result<(), ModelTextureError> {
         let uv = |name: &str| self.named.functions.get(name);
         if uv(map.uv) == uv("FUVAlbedoMap") {
             return Ok(());
         }
-        Err(format!(
-            "{program}: {} is read at {:?}, tAlbedoMap at {:?}, so the {} is not baked",
-            map.slot,
-            uv(map.uv),
-            uv("FUVAlbedoMap"),
-            map.carries
-        ))
+        Err(ModelTextureError::SecondMapPlacement {
+            program,
+            detail_slot: map.slot,
+            detail_uv: uv(map.uv).cloned(),
+            base_slot: "tAlbedoMap",
+            base_uv: uv("FUVAlbedoMap").cloned(),
+            carries: map.carries,
+        })
     }
 
     /// Active `tDDMaterialAlbedoMapEx` layer (`path`, `factor`, `uv_transform`), if present with
     /// a non-zero factor.
-    fn detail_layer(&self) -> Result<Option<(String, f32, material_ctrl::UvTransform)>, String> {
+    fn detail_layer(
+        &self,
+    ) -> Result<Option<(String, f32, material_ctrl::UvTransform)>, ModelTextureError> {
         material_ctrl::detail_albedo_layer(self.named)
     }
 
     /// `FAlbedoMap`'s image descriptor `(key, suffix, image)`; `None` for a white `fAlbedoColor`.
-    fn color_image(&self) -> Result<Option<BakedBase>, String> {
+    fn color_image(&self) -> Result<Option<BakedBase>, ModelTextureError> {
         let [r, g, b, _] = self.words("$Globals.fAlbedoColor", 1.0);
         let color = [r, g, b];
         #[expect(
@@ -452,17 +459,21 @@ impl Baking<'_, '_> {
     /// albedo map and `suffix`.
     fn blended_image(
         &self,
-        (program, map): (&str, SecondMap),
+        (program, map): (&'static str, SecondMap),
         (key, suffix): (&str, &str),
         texel: impl Fn([u8; 4], [u8; 4]) -> [u8; 4],
-    ) -> Result<BakedBase, String> {
+    ) -> Result<BakedBase, ModelTextureError> {
         self.same_place(program, map)?;
         let albedo = self.path("tAlbedoMap")?;
         let second = self.path(map.slot)?;
         let stem = stem_of(&albedo);
         let albedo_img = rgba(self.source, &albedo)?;
         let second_img =
-            rgba(self.source, &second).map_err(|why| format!("{} {second}: {why}", map.slot))?;
+            rgba(self.source, &second).map_err(|source| ModelTextureError::TextureAt {
+                slot: map.slot.to_owned(),
+                path: second.clone(),
+                source: Arc::new(source),
+            })?;
         Ok(BakedBase {
             key: format!("{program} {albedo} {second} {key}"),
             stem_suffix: format!("{stem}.{suffix}"),
@@ -473,13 +484,13 @@ impl Baking<'_, '_> {
     /// `FBurnSimpleAlbedoMapAddBurnMap`'s image; `None` where every texel comes out as the
     /// albedo map's own. Refused where its blend map is read at another place than the
     /// view-space normal.
-    fn burn_image(&self) -> Result<Option<BakedBase>, String> {
+    fn burn_image(&self) -> Result<Option<BakedBase>, ModelTextureError> {
         let blend_uv = self.named.functions.get(BLEND_MAP.uv).map(String::as_str);
         if self.named.textures.contains_key(BLEND_MAP.slot) && blend_uv != Some(VIEW_NORMAL_UV) {
-            return Err(format!(
-                "{BURN}: tAlbedoBlendMap is read at {blend_uv:?}, not at the view-space normal, \
-                 so the albedo is not baked"
-            ));
+            return Err(ModelTextureError::BurnBlendViewNormal {
+                program: BURN,
+                blend_uv: blend_uv.map(str::to_owned),
+            });
         }
         let [r, g, b, _] = self.words("$Globals.fAlbedoColor", 1.0);
         let [kr, kg, kb, _] = self.words("CBBurnCommon.fBBlendMapColor", 1.0);
@@ -503,7 +514,7 @@ impl Baking<'_, '_> {
     }
 
     /// `FEditSimpleAlbedoMapAlphaMap`'s image.
-    fn skin_image(&self) -> Result<BakedBase, String> {
+    fn skin_image(&self) -> Result<BakedBase, ModelTextureError> {
         let constants = SkinConstants {
             blend_color: self.words("$Globals.fAlbedoBlendColor", 1.0),
             rate: self.words("CBBurnCommon.fBAlbedoBlendRate", 0.0)[0],
@@ -517,7 +528,7 @@ impl Baking<'_, '_> {
     }
 
     /// `FAlbedoMapBlendMaxAlpha`'s image.
-    fn makeup_image(&self) -> Result<BakedBase, String> {
+    fn makeup_image(&self) -> Result<BakedBase, ModelTextureError> {
         let [r, g, b, _] = self.words("$Globals.fAlbedoColor", 1.0);
         let constants = MakeupConstants {
             color: [r, g, b],
@@ -552,7 +563,7 @@ pub(super) fn bake(
     images: &mut Images,
     source: &Source<'_>,
     named: &NamedMaterial,
-) -> Result<Option<Index<Texture>>, String> {
+) -> Result<Option<Index<Texture>>, ModelTextureError> {
     let baking = Baking {
         images,
         source,
@@ -580,8 +591,12 @@ pub(super) fn bake(
             let key = format!("{base_key} dd_albedo {ex_path} {factor} {uv:?}");
             let stem = format!("{base_stem}.dd_albedo");
             Some(baking.images.made_rgba(&key, &stem, || {
-                let ex_img = rgba(source, &ex_path)
-                    .map_err(|why| format!("tDDMaterialAlbedoMapEx {ex_path}: {why}"))?;
+                let ex_img =
+                    rgba(source, &ex_path).map_err(|source| ModelTextureError::TextureAt {
+                        slot: "tDDMaterialAlbedoMapEx".to_owned(),
+                        path: ex_path.clone(),
+                        source: Arc::new(source),
+                    })?;
                 Ok(material_ctrl::composite_detail_albedo(
                     &base_img, &ex_img, factor, uv,
                 ))
@@ -630,7 +645,7 @@ impl ReadEdit {
     /// The edit's textures, each found by its resource id through `path`.
     pub fn textures<'a>(
         &'a self,
-        path: &'a dyn Fn(ResPathId) -> Result<String, String>,
+        path: &'a dyn Fn(ResPathId) -> Result<String, EditPathError>,
     ) -> Option<EditTextureSource<'a>> {
         self.textures.as_ref().map(|read| EditTextureSource {
             textures: &read.textures,
@@ -673,20 +688,24 @@ pub struct EditRead<'a> {
 /// # Errors
 ///
 /// Why the edit or its palettes do not read, by the file's name.
-pub fn read_edit(bytes: &[u8], read: &EditRead<'_>) -> Result<ReadEdit, String> {
-    let refused = |what: String| format!("{}: {what}", read.shown);
+pub fn read_edit(bytes: &[u8], read: &EditRead<'_>) -> Result<ReadEdit, EditReadError> {
     let param = match CharacterEdit::read(bytes, read.layout) {
         Ok(CharacterEdit::V23(param)) => param,
         Ok(CharacterEdit::Unknown { version, .. }) => {
-            return Err(refused(format!(
-                "character edit version {version} has no layout here"
-            )));
+            return Err(EditReadError::UnsupportedEditVersion {
+                shown: read.shown.to_owned(),
+                version,
+            });
         }
-        Err(error) => return Err(refused(error.to_string())),
+        Err(source) => {
+            return Err(EditReadError::EditSchema {
+                shown: read.shown.to_owned(),
+                source,
+            });
+        }
     };
     let set = PaletteSet::of(param.unit_type());
-    let (palettes, textures) = palettes(read, set)
-        .map_err(|why| format!("{}: {why}", read.palettes.shown(read.archive)))?;
+    let (palettes, textures) = palettes(read, set)?;
     let textures = set.zip(textures).map(|(set, palettes)| ReadTextures {
         textures: edit_textures(&param, &palettes),
         set,
@@ -705,37 +724,65 @@ pub fn read_edit(bytes: &[u8], read: &EditRead<'_>) -> Result<ReadEdit, String> 
 fn palettes(
     read: &EditRead<'_>,
     set: Option<PaletteSet>,
-) -> Result<(EditPalettes, Option<TexturePalettes>), String> {
+) -> Result<(EditPalettes, Option<TexturePalettes>), EditReadError> {
+    let archive = read.palettes.shown(read.archive);
     let (source, layout) = (read.palettes, read.layout);
-    let cipher = Cipher::pc().map_err(|error| error.to_string())?;
+    let cipher = Cipher::pc().map_err(|source| EditReadError::Cipher {
+        archive: archive.clone(),
+        source,
+    })?;
     let build = ddon_client::ClientBuild {
         platform: ddon_client::Platform::of(layout),
         number: None,
     };
     let index = ArchiveIndex::build(source, std::slice::from_ref(read.archive), &cipher, build);
     if let Some(unindexed) = index.unindexed().first() {
-        return Err(unindexed.why.clone());
+        return Err(EditReadError::ArchiveIndex {
+            archive,
+            why: unindexed.why.clone(),
+        });
     }
-    let entry = |name: &str, class: &str| {
+    let entry = |name: &str, class: &'static str| {
         let type_id = dti::type_id_of_class(class).unwrap_or_default();
-        let holder = index
-            .holders(name, type_id)
-            .first()
-            .ok_or_else(|| format!("no {class} entry {name}"))?;
-        index
-            .read_entry(holder, source, &cipher)
-            .map_err(|error| error.to_string())
+        let holder = index.holders(name, type_id).first().ok_or_else(|| {
+            EditReadError::MissingPaletteEntry {
+                archive: archive.clone(),
+                class,
+                name: name.to_owned(),
+            }
+        })?;
+        index.read_entry(holder, source, &cipher).map_err(|source| {
+            EditReadError::PaletteEntryRead {
+                archive: archive.clone(),
+                source,
+            }
+        })
     };
     let color = |name: &str| {
-        CharacterEditColorDef::read(&entry(name, PALETTE_CLASS)?, layout)
-            .map_err(|error| format!("{name}: {error}"))
+        CharacterEditColorDef::read(&entry(name, PALETTE_CLASS)?, layout).map_err(|source| {
+            EditReadError::PaletteSchema {
+                archive: archive.clone(),
+                name: name.to_owned(),
+                source,
+            }
+        })
     };
     let [skin, hair, makeup] = PALETTE_ENTRIES;
-    let colors = EditPalettes::new(&color(skin)?, &color(hair)?, &color(makeup)?)
-        .map_err(|error| error.to_string())?;
+    let colors =
+        EditPalettes::new(&color(skin)?, &color(hair)?, &color(makeup)?).map_err(|source| {
+            EditReadError::PaletteBuild {
+                archive: archive.clone(),
+                source,
+            }
+        })?;
     let texture = |name: &str| {
-        CharacterEditTexturePalette::read(&entry(name, TEXTURE_PALETTE_CLASS)?, layout)
-            .map_err(|error| format!("{name}: {error}"))
+        CharacterEditTexturePalette::read(&entry(name, TEXTURE_PALETTE_CLASS)?, layout).map_err(
+            |source| EditReadError::PaletteSchema {
+                archive: archive.clone(),
+                name: name.to_owned(),
+                source,
+            },
+        )
     };
     let textures = match set {
         Some(set) => Some(
@@ -744,7 +791,7 @@ fn palettes(
                 &texture(set.makeup_palette())?,
                 &texture(set.scar_palette())?,
             )
-            .map_err(|error| error.to_string())?,
+            .map_err(|source| EditReadError::PaletteBuild { archive, source })?,
         ),
         None => None,
     };

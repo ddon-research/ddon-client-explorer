@@ -76,7 +76,8 @@ pub(crate) fn run(
     let image = renderer
         .draw(&scene, &View::square(args.size))
         .map_err(|error| Failure::Refused(error.to_string()))?;
-    let png = crate::texture::encode_png(&rgba(image)?).map_err(Failure::Refused)?;
+    let png = crate::texture::encode_png(&rgba(image)?)
+        .map_err(|error| Failure::Refused(error.to_string()))?;
     inputs::write(&args.out, &png).map_err(Failure::Output)?;
     writeln!(out, "wrote\t{}", args.out.display())?;
     writeln!(out, "adapter\t{}", renderer.adapter())?;
@@ -110,7 +111,10 @@ fn exported_scene(exported: &Exported) -> Result<Scene, Failure> {
             .iter()
             .find(|(name, _)| name == uri)
             .map(|(_, bytes)| bytes.clone())
-            .ok_or_else(|| format!("{uri}: the export wrote no such image"))
+            .ok_or_else(|| ddon_render::SceneError::Resource {
+                uri: uri.to_owned(),
+                reason: "the export wrote no such image".to_owned(),
+            })
     };
     scene(&exported.document, &file)
 }
@@ -122,9 +126,17 @@ fn document_scene(path: &Path) -> Result<Scene, Failure> {
     let folder = path.parent().unwrap_or_else(|| Path::new(""));
     let file = |uri: &str| {
         if uri.starts_with("data:") {
-            return Err("a data URI, which is not read here".to_owned());
+            return Err(ddon_render::SceneError::Resource {
+                uri: uri.to_owned(),
+                reason: "a data URI, which is not read here".to_owned(),
+            });
         }
-        crate::motion::buffer_under(folder, uri)
+        crate::motion::buffer_under(folder, uri).map_err(|error| {
+            ddon_render::SceneError::Resource {
+                uri: uri.to_owned(),
+                reason: error.to_string(),
+            }
+        })
     };
     scene(&document, &file).map_err(|failure| match failure {
         Failure::Refused(why) => Failure::Refused(format!("{}: {why}", path.display())),
@@ -134,7 +146,7 @@ fn document_scene(path: &Path) -> Result<Scene, Failure> {
 
 fn scene(
     document: &[u8],
-    file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    file: &dyn Fn(&str) -> Result<Vec<u8>, ddon_render::SceneError>,
 ) -> Result<Scene, Failure> {
     Scene::read(&Input {
         document,
@@ -145,9 +157,9 @@ fn scene(
 }
 
 /// An encoded image as RGBA.
-fn decode(bytes: &[u8]) -> Result<Image, String> {
+fn decode(bytes: &[u8]) -> Result<Image, ddon_render::SceneError> {
     let decoded = image::load_from_memory(bytes)
-        .map_err(|error| error.to_string())?
+        .map_err(|error| ddon_render::SceneError::ImageDecode(error.to_string()))?
         .to_rgba8();
     Ok(Image {
         width: decoded.width(),

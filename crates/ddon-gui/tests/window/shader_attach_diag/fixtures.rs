@@ -469,8 +469,13 @@ pub(super) fn attach_on_spkg(
     let glb = minimal_glb_with_pass(draw_pass);
     let mut scene = Scene::read(&Input {
         document: &glb,
-        file: &|_| Err("no external buffers".to_owned()),
-        decode: &|_| Err("no images".to_owned()),
+        file: &|uri| {
+            Err(ddon_render::SceneError::Resource {
+                uri: uri.to_owned(),
+                reason: "no external buffers".to_owned(),
+            })
+        },
+        decode: &|_| Err(ddon_render::SceneError::ImageDecode("no images".to_owned())),
     })
     .expect("scene reads");
     attach_native_shaders(&mut scene, &glb, &records);

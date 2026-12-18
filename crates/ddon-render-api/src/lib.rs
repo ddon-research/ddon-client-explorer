@@ -4,6 +4,69 @@
 //! engine constant-buffer register assignments, sampler semantic roles, color target output
 //! encodings, and vertex stream / `SHADER::playout` co-packed channel layouts.
 
+/// Error returned when converting an unsupported row count into [`MatrixRows`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct InvalidMatrixRows(pub u8);
+
+impl std::fmt::Display for InvalidMatrixRows {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "invalid matrix row count {} (expected 3 or 4)", self.0)
+    }
+}
+
+impl std::error::Error for InvalidMatrixRows {}
+
+/// Number of `vec4<f32>` rows written for per-object `world` matrices.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum MatrixRows {
+    /// Three rows (`float4x3`, 3 registers).
+    Three,
+    /// Four rows (`float4x4`, 4 registers).
+    #[default]
+    Four,
+}
+
+impl MatrixRows {
+    /// Returns the number of `vec4<f32>` registers occupied (`3` or `4`).
+    #[must_use]
+    pub const fn count(self) -> usize {
+        match self {
+            Self::Three => 3,
+            Self::Four => 4,
+        }
+    }
+}
+
+impl TryFrom<u8> for MatrixRows {
+    type Error = InvalidMatrixRows;
+
+    fn try_from(value: u8) -> Result<Self, Self::Error> {
+        match value {
+            3 => Ok(Self::Three),
+            4 => Ok(Self::Four),
+            other => Err(InvalidMatrixRows(other)),
+        }
+    }
+}
+
+/// Depth buffer comparison and write enables for a draw pipeline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct DepthState {
+    /// Depth buffer comparison enabled (`GreaterEqual` when `true`, `Always` when `false`).
+    pub test: bool,
+    /// Depth buffer writes enabled.
+    pub write: bool,
+}
+
+impl Default for DepthState {
+    fn default() -> Self {
+        Self {
+            test: true,
+            write: true,
+        }
+    }
+}
+
 /// Optional DX9 `c#` starting register indices for per-frame and per-object transform matrices.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct MatrixRegisterSlots {
@@ -19,8 +82,8 @@ pub struct MatrixRegisterSlots {
     pub proj: Option<u16>,
     /// Inverse-transpose world matrix (`fWorldInverseTranspose`, 3 or 4 registers).
     pub world_inverse_transpose: Option<u16>,
-    /// Number of `vec4<f32>` rows allocated for `world` (`0` or `4` writes 4 rows; `3` writes 3).
-    pub world_rows: u8,
+    /// Number of `vec4<f32>` rows allocated for `world` (3 or 4).
+    pub world_rows: MatrixRows,
     /// Optional `fScreenHalfPixelOffset` register (`c#`) forced to zero during constant packing.
     pub half_pixel_offset: Option<u16>,
 }

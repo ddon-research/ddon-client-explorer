@@ -212,8 +212,8 @@ fn create_pipeline(
         },
         depth_stencil: Some(DepthStencilState {
             format: DEPTH,
-            depth_write_enabled: Some(key.depth_write),
-            depth_compare: Some(if key.depth_test {
+            depth_write_enabled: Some(key.depth.write),
+            depth_compare: Some(if key.depth.test {
                 CompareFunction::GreaterEqual
             } else {
                 CompareFunction::Always

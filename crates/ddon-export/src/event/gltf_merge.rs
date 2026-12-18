@@ -1,6 +1,7 @@
 //! Merges glTF 2.0 / GLB sub-documents into a single [`Builder`] with one unified binary buffer.
 
-use crate::gltf_builder::Builder;
+use super::EventError;
+use crate::gltf_builder::{BufferError, Builder};
 use gltf::json::image::MimeType;
 use gltf::json::validation::USize64;
 use gltf::json::{Accessor, Buffer, Index, Material, Mesh, Node, Root, Skin, buffer};
@@ -38,9 +39,9 @@ fn shift_idx<T>(slot: &mut Option<Index<T>>, offset: usize) {
 }
 
 /// Parses a `.gltf` or `.glb` byte slice into its JSON [`Root`] and any embedded GLB blob.
-pub(crate) fn parse_document(bytes: &[u8]) -> Result<(Root, Option<Vec<u8>>), String> {
-    let chunks = crate::gltf_read::split_document(bytes).map_err(|e| e.to_string())?;
-    let root = Root::from_slice(chunks.json).map_err(|e| e.to_string())?;
+pub(crate) fn parse_document(bytes: &[u8]) -> Result<(Root, Option<Vec<u8>>), EventError> {
+    let chunks = crate::gltf_read::split_document(bytes)?;
+    let root = Root::from_slice(chunks.json)?;
     Ok((root, chunks.bin.map(<[u8]>::to_vec)))
 }
 
@@ -50,8 +51,8 @@ pub(crate) fn merge_document(
     builder: &mut Builder,
     prefix: &str,
     doc_bytes: &[u8],
-    read_buffer: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-) -> Result<MergedSubtree, String> {
+    read_buffer: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
+) -> Result<MergedSubtree, EventError> {
     let (mut child, blob) = parse_document(doc_bytes)?;
     let buffer_bases = append_child_buffers(builder, &child.buffers, blob.as_deref(), read_buffer)?;
     let offsets = compute_offsets(builder, &child, buffer_bases)?;
@@ -68,8 +69,8 @@ fn append_child_buffers(
     builder: &mut Builder,
     buffers: &[Buffer],
     blob: Option<&[u8]>,
-    read_buffer: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-) -> Result<Vec<usize>, String> {
+    read_buffer: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
+) -> Result<Vec<usize>, EventError> {
     let mut bases = Vec::with_capacity(buffers.len());
     for buffer in buffers {
         let owned;
@@ -78,7 +79,7 @@ fn append_child_buffers(
                 owned = read_buffer(uri)?;
                 &owned
             }
-            None => blob.ok_or_else(|| "GLB buffer missing binary chunk".to_owned())?,
+            None => blob.ok_or(EventError::MissingBinaryChunk)?,
         };
         while !builder.bin.len().is_multiple_of(4) {
             builder.bin.push(0);
@@ -93,9 +94,9 @@ fn compute_offsets(
     builder: &Builder,
     child: &Root,
     buffer_bases: Vec<usize>,
-) -> Result<Offsets, String> {
+) -> Result<Offsets, EventError> {
     if child.buffers.len() != buffer_bases.len() {
-        return Err("buffer count mismatch".to_owned());
+        return Err(EventError::BufferCountMismatch);
     }
     let variants = builder
         .root

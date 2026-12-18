@@ -7,6 +7,7 @@
 //! layer), and written once however many materials name it.
 
 use super::Source;
+use super::error::ModelTextureError;
 use super::sidecar::{MaterialMap, TextureMap, TextureOrigin};
 use crate::gltf_builder::Builder;
 use crate::texture::{GpuTexture, Pixels, encode_png, gpu_texture};
@@ -18,7 +19,7 @@ use sha2::{Digest as _, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, PoisonError, RwLock};
 
-type CachedPngs = HashMap<([u8; 32], Layout), Result<Arc<Vec<u8>>, String>>;
+type CachedPngs = HashMap<([u8; 32], Layout), Result<Arc<Vec<u8>>, ModelTextureError>>;
 
 /// Thread-safe cache of decoded and PNG-encoded `.tex` images shared across multiple model
 /// exports (such as a stage export).
@@ -38,8 +39,8 @@ impl TextureCache {
         &self,
         bytes: &[u8],
         layout: Layout,
-        encode: impl FnOnce() -> Result<Vec<u8>, String>,
-    ) -> Result<Vec<u8>, String> {
+        encode: impl FnOnce() -> Result<Vec<u8>, ModelTextureError>,
+    ) -> Result<Vec<u8>, ModelTextureError> {
         let key: ([u8; 32], Layout) = (Sha256::digest(bytes).into(), layout);
         {
             let guard = self.pngs.read().unwrap_or_else(PoisonError::into_inner);
@@ -117,8 +118,8 @@ impl Images {
         &mut self,
         key: &str,
         stem: &str,
-        make: impl FnOnce() -> Result<Vec<u8>, String>,
-    ) -> Result<String, String> {
+        make: impl FnOnce() -> Result<Vec<u8>, ModelTextureError>,
+    ) -> Result<String, ModelTextureError> {
         if let Some(file) = self.made.get(key) {
             return Ok(file.clone());
         }
@@ -133,8 +134,8 @@ impl Images {
         &mut self,
         key: &str,
         stem: &str,
-        make: impl FnOnce() -> Result<image::RgbaImage, String>,
-    ) -> Result<String, String> {
+        make: impl FnOnce() -> Result<image::RgbaImage, ModelTextureError>,
+    ) -> Result<String, ModelTextureError> {
         if let Some(file) = self.made.get(key) {
             return Ok(file.clone());
         }
@@ -162,11 +163,14 @@ impl Images {
         source: &Source<'_>,
         file: &str,
         fallback_path: Option<&str>,
-    ) -> Result<image::RgbaImage, String> {
+    ) -> Result<image::RgbaImage, ModelTextureError> {
         if let Some(png) = self.files.get(file) {
             return image::load_from_memory(png)
                 .map(image::DynamicImage::into_rgba8)
-                .map_err(|error| format!("{file}: {error}"));
+                .map_err(|error| ModelTextureError::ImageDecode {
+                    file: file.to_owned(),
+                    source: Arc::new(error),
+                });
         }
         if let Some(GpuTexture::Rgba8 {
             width,
@@ -175,13 +179,18 @@ impl Images {
             ..
         }) = self.gpu_files.get(file)
         {
-            return image::RgbaImage::from_raw(*width, *height, pixels.clone())
-                .ok_or_else(|| format!("{file}: invalid RGBA buffer dimensions"));
+            return image::RgbaImage::from_raw(*width, *height, pixels.clone()).ok_or_else(|| {
+                ModelTextureError::InvalidRgbaDimensions {
+                    file: file.to_owned(),
+                }
+            });
         }
         if let Some(path) = fallback_path {
             return rgba(source, path);
         }
-        Err(format!("{file}: image bytes unavailable"))
+        Err(ModelTextureError::UnavailableImageBytes {
+            file: file.to_owned(),
+        })
     }
 
     /// The texture at `path`, converted once: its file name or why there is none, and where
@@ -192,22 +201,25 @@ impl Images {
         }
         let lookup = (source.texture)(path);
         let stem = path.rsplit(['\\', '/']).next().unwrap_or(path);
-        let file = lookup.bytes.and_then(|bytes| match self.mode {
-            TextureMode::Png => {
-                let png = if let Some(cache) = &self.cache {
-                    cache.get_or_encode_png(&bytes, source.layout, || {
-                        encode_png(&rgba_of(&bytes, source)?)
-                    })?
-                } else {
-                    encode_png(&rgba_of(&bytes, source)?)?
-                };
-                Ok(self.add(stem, png))
-            }
-            TextureMode::Gpu { max_side } => {
-                let gpu = gpu_of(&bytes, source, max_side)?;
-                Ok(self.add_gpu(stem, gpu))
-            }
-        });
+        let file = lookup
+            .bytes
+            .map_err(|error| ModelTextureError::Lookup(Arc::new(error)))
+            .and_then(|bytes| match self.mode {
+                TextureMode::Png => {
+                    let png = if let Some(cache) = &self.cache {
+                        cache.get_or_encode_png(&bytes, source.layout, || {
+                            Ok(encode_png(&rgba_of(&bytes, source)?)?)
+                        })?
+                    } else {
+                        encode_png(&rgba_of(&bytes, source)?)?
+                    };
+                    Ok(self.add(stem, png))
+                }
+                TextureMode::Gpu { max_side } => {
+                    let gpu = gpu_of(&bytes, source, max_side)?;
+                    Ok(self.add_gpu(stem, gpu))
+                }
+            });
         let converted = Converted {
             file,
             origin: lookup.origin,
@@ -299,39 +311,44 @@ pub(super) struct ViewerImages {
     pub(super) files: Vec<(String, Vec<u8>)>,
 }
 
-fn gpu_of(bytes: &[u8], source: &Source<'_>, max_side: Option<u32>) -> Result<GpuTexture, String> {
-    let texture = Texture::read(bytes, source.layout).map_err(|error| error.to_string())?;
-    gpu_texture(&texture, source.layout, max_side).map_err(|error| error.to_string())
+fn gpu_of(
+    bytes: &[u8],
+    source: &Source<'_>,
+    max_side: Option<u32>,
+) -> Result<GpuTexture, ModelTextureError> {
+    let texture = Texture::read(bytes, source.layout).map_err(Arc::new)?;
+    Ok(gpu_texture(&texture, source.layout, max_side)?)
 }
 
 /// A texture converted: the PNG file it was written to or why it was not, and where the lookup
 /// found it.
 #[derive(Clone)]
 struct Converted {
-    file: Result<String, String>,
+    file: Result<String, ModelTextureError>,
     origin: Option<TextureOrigin>,
 }
 
 /// The texture at `path` as RGBA: its first mip level's first layer.
-pub(super) fn rgba(source: &Source<'_>, path: &str) -> Result<image::RgbaImage, String> {
-    rgba_of(&(source.texture)(path).bytes?, source)
+pub(super) fn rgba(source: &Source<'_>, path: &str) -> Result<image::RgbaImage, ModelTextureError> {
+    let bytes = (source.texture)(path).bytes.map_err(Arc::new)?;
+    rgba_of(&bytes, source)
 }
 
 /// The `.tex` file `bytes` as RGBA: its first mip level's first layer.
-fn rgba_of(bytes: &[u8], source: &Source<'_>) -> Result<image::RgbaImage, String> {
-    let texture = Texture::read(bytes, source.layout).map_err(|error| error.to_string())?;
+fn rgba_of(bytes: &[u8], source: &Source<'_>) -> Result<image::RgbaImage, ModelTextureError> {
+    let texture = Texture::read(bytes, source.layout).map_err(Arc::new)?;
     let image = match &texture {
         Texture::V209d(image) | Texture::Va09d(image) => image,
         Texture::Unknown { version, .. } => {
-            return Err(format!("texture version 0x{version:x} has no layout here"));
+            return Err(ModelTextureError::UnsupportedTextureVersion(*version));
         }
     };
-    let pixels = Pixels::of(image, source.layout).map_err(|error| error.to_string())?;
-    let images = pixels.images(0).map_err(|error| error.to_string())?;
+    let pixels = Pixels::of(image, source.layout)?;
+    let images = pixels.images(0)?;
     images
         .into_iter()
         .next()
-        .ok_or_else(|| "the texture has no image".to_owned())
+        .ok_or(ModelTextureError::EmptyTexture)
 }
 
 /// What the material file gives for the model's material `name`, its textures converted.
@@ -404,7 +421,7 @@ pub(super) fn material(source: &Source<'_>, name: &[u8], images: &mut Images) ->
 fn texture_map(slot: String, path: &str, converted: Converted) -> TextureMap {
     let (file, missing) = match converted.file {
         Ok(file) => (Some(file), None),
-        Err(why) => (None, Some(why)),
+        Err(why) => (None, Some(why.to_string())),
     };
     TextureMap {
         slot,

@@ -311,7 +311,7 @@ fn png_files(output: &Path, images: Vec<image::RgbaImage>) -> Vec<OutputFile> {
             let png = with_suffix(output, &suffix);
             let sidecar = recorded::sidecar_path(&png);
             [
-                (png, encode_png(&image)),
+                (png, encode_png(&image).map_err(|error| error.to_string())),
                 (sidecar, recorded::sidecar(&image)),
             ]
         })

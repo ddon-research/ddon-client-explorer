@@ -38,10 +38,10 @@ pub(super) fn held_once(root: &Root, rig: &RigMap) -> Result<(), MotionError> {
     for (_, name) in driven(rig) {
         let count = counts.get(name).copied().unwrap_or(0);
         if count > 1 {
-            return Err(MotionError(format!(
-                "the model document has {count} nodes named `{name}`, which an import finds \
-                 one by"
-            )));
+            return Err(MotionError::DuplicateDrivenNode {
+                name: name.to_owned(),
+                count,
+            });
         }
     }
     Ok(())
@@ -50,7 +50,6 @@ pub(super) fn held_once(root: &Root, rig: &RigMap) -> Result<(), MotionError> {
 /// The channels of `read`'s animations that `sidecar` exported, keyed by the export's node
 /// indices: each driven node found in the document by its name.
 pub(super) fn by_export_node(sidecar: &Sidecar, read: Read) -> Result<Channels, MotionError> {
-    let refused = |why: String| MotionError(format!("the document: {why}"));
     let mut by_name = BTreeMap::<&str, Vec<usize>>::new();
     for (index, name) in read.names.iter().enumerate() {
         if let Some(name) = name {
@@ -64,15 +63,15 @@ pub(super) fn by_export_node(sidecar: &Sidecar, read: Read) -> Result<Channels, 
                 export_node.insert(*found, node);
             }
             [] => {
-                return Err(refused(format!(
-                    "it has no node named `{name}`: a node renamed or removed is refused"
-                )));
+                return Err(MotionError::MissingDrivenNode {
+                    name: name.to_owned(),
+                });
             }
             many => {
-                return Err(refused(format!(
-                    "it has {} nodes named `{name}`: which one the export drove is not known",
-                    many.len()
-                )));
+                return Err(MotionError::DuplicateDocumentNode {
+                    name: name.to_owned(),
+                    count: many.len(),
+                });
             }
         }
     }
@@ -99,9 +98,10 @@ pub(super) fn by_export_node(sidecar: &Sidecar, read: Read) -> Result<Channels, 
                     .get(node)
                     .and_then(|name| name.as_deref())
                     .map_or_else(|| format!("node {node}"), |name| format!("`{name}`"));
-                return Err(refused(format!(
-                    "animation {animation} moves {name}, which the export has no joint for"
-                )));
+                return Err(MotionError::UnknownAnimatedNode {
+                    animation,
+                    node: name,
+                });
             };
             keyed.insert((*export, path), keys);
         }

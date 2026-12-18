@@ -5,11 +5,14 @@ use ddon_schema::Layout;
 use ddon_schema::Text;
 use ddon_schema::shader::{
     BLEND, Effect, EffectEditError, HANDLE_ID_SHIFT, INPUTLAYOUT, InputLayout, Kept, Object,
-    ObjectBody, Pass, PassStateIndices, object_id,
+    ObjectBody, ObjectHandle, PASS_TYPES, Pass, PassStateIndices, PassType, Stage as SourceStage,
+    object_id,
 };
-use ddon_schema::shader_package::program::{ProgramError, Stage};
+use ddon_schema::shader_package::program::{ProgramError, Stage, UnsupportedSourceStage};
 use ddon_schema::shader_package::synth::{ForkTarget, SynthError};
-use ddon_schema::shader_package::{Package, Program, Shader as PackageShader};
+use ddon_schema::shader_package::{
+    Package, Program, ProgramIndex, Shader as PackageShader, ShaderId,
+};
 use ddon_schema::texture::{TextureHeaderInfo, VERSION, VERSION_LINEAR, header_info};
 use rstest::rstest;
 
@@ -179,5 +182,50 @@ fn package_stage_and_fork_validation_helpers() {
     assert_eq!(
         pkg.validate_fork_target(3, ForkTarget::Shader(0)),
         Err(SynthError::UnsupportedStage(Stage::Geometry))
+    );
+}
+
+#[test]
+fn shader_domain_newtypes_and_stage_conversions() {
+    let sid = ShaderId::from(0x0123_4567_89ab_cdef);
+    assert_eq!(sid.raw(), 0x0123_4567_89ab_cdef);
+    assert_eq!(sid.to_string(), "0x0123456789abcdef");
+    assert_eq!(sid.bucket(), 0xdef);
+    assert!(!sid.is_null());
+    assert!(ShaderId::default().is_null());
+
+    let pidx = ProgramIndex::from(42);
+    assert_eq!(pidx.raw(), 42);
+    assert_eq!(pidx.to_string(), "42");
+
+    let handle = ObjectHandle::from_parts(0x1_2345, 0x678);
+    assert_eq!(handle.id(), 0x1_2345);
+    assert_eq!(handle.index(), 0x678);
+    assert_eq!(handle.index_usize(), 0x678);
+    assert!(!handle.is_null());
+    assert_eq!(handle.with_index(5).index(), 5);
+    assert_eq!(handle.with_index(5).id(), 0x1_2345);
+    assert!(ObjectHandle::default().is_null());
+
+    assert!(PassType(12).is_deferred());
+    assert!(PassType(13).is_deferred());
+    assert!(PassType(15).is_deferred());
+    assert!(PassType(17).is_deferred());
+    assert!(!PassType(0).is_deferred());
+    assert!(!PassType(1).is_deferred());
+    assert_eq!(PassType(12).raw(), 12);
+    assert_eq!(PassType(12).name(), Some(PASS_TYPES[12]));
+    assert_eq!(PassType(250).name(), None);
+
+    assert_eq!(Stage::from(SourceStage::Vertex), Stage::Vertex);
+    assert_eq!(Stage::from(SourceStage::Pixel), Stage::Pixel);
+    assert_eq!(
+        SourceStage::try_from(Stage::Vertex),
+        Ok(SourceStage::Vertex)
+    );
+    assert_eq!(SourceStage::try_from(Stage::Pixel), Ok(SourceStage::Pixel));
+    assert_eq!(
+        SourceStage::try_from(Stage::Geometry),
+        Err(UnsupportedSourceStage(Stage::Geometry))
     );
 }

@@ -61,7 +61,8 @@ pub fn screen(selected: &Selected, bytes: &[u8], records: &Records) -> Result<Pi
             texts: BTreeMap::new(),
             messages: BTreeMap::new(),
         };
-        let rendered = gui_raster::render(&resolver, &key, Some(&shader), &request, [0, 0, 0, 0])?;
+        let rendered = gui_raster::render(&resolver, &key, Some(&shader), &request, [0, 0, 0, 0])
+            .map_err(|e| e.to_string())?;
         let image = rendered.image;
         Ok(Rgba {
             width: image.width(),

@@ -18,7 +18,7 @@
 mod blend;
 mod screen;
 
-pub use screen::{Rendered, Sources, render, textures};
+pub use screen::{GuiRasterError, Rendered, Sources, render, textures};
 
 use ddon_client::gui_scene::{MaskKind, Quad, Scene, Step, TextureSource};
 use image::RgbaImage;

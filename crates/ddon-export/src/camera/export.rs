@@ -41,7 +41,7 @@ pub(super) fn export(
             let mut cuts = Vec::new();
             let mut frames = 0;
             for camera in &cameras.cameras {
-                let cut = cut(&mut accessors, &list.name, camera).map_err(failed)?;
+                let cut = cut(&mut accessors, &list.name, camera)?;
                 frames += u64::from(camera.frame_num);
                 nodes.extend([cut.camera_node, cut.target_node]);
                 cuts.push(cut);
@@ -72,7 +72,7 @@ pub(super) fn export(
     });
     root.scene = Some(scene);
     let (document, buffer) = gltf_io::finish(root, bin, options.container, &options.name)
-        .map_err(|error| CameraError(error.0))?;
+        .map_err(|error| CameraError(error.to_string()))?;
     Ok(Exported {
         document,
         buffer,
@@ -87,14 +87,17 @@ pub(super) fn export(
 }
 
 /// The cut of `camera`: its camera and target nodes and its animation.
-fn cut(accessors: &mut Accessors<'_>, list: &str, camera: &Camera) -> Result<CutMap, String> {
+fn cut(accessors: &mut Accessors<'_>, list: &str, camera: &Camera) -> Result<CutMap, CameraError> {
     let name = format!("{list}_{:03}", camera.slot);
-    let views = views(camera).map_err(|error| format!("camera {}: {error}", camera.slot))?;
+    let views =
+        views(camera).map_err(|error| CameraError(format!("camera {}: {error}", camera.slot)))?;
     let rotations: Vec<[f32; 4]> = views
         .iter()
         .map(|view| look_at(view.eye, view.target, view.up))
         .collect();
-    let first = views.first().ok_or("a camera of no frames")?;
+    let first = views
+        .first()
+        .ok_or_else(|| CameraError("a camera of no frames".to_owned()))?;
     let lens = accessors.root().push(gltf::json::Camera {
         name: Some(name.clone()),
         orthographic: None,

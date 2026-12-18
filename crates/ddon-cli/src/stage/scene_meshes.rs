@@ -111,8 +111,11 @@ pub(super) fn edited_in_scene(scene: &[u8], folder: &Path, drawn: &[DrawnFile]) 
     if wanted.is_empty() {
         return Vec::new();
     }
-    let read =
-        |uri: &str| std::fs::read(folder.join(uri)).map_err(|error| format!("{uri}: {error}"));
+    let read = |uri: &str| {
+        std::fs::read(folder.join(uri)).map_err(|error| {
+            ddon_export::gltf_builder::BufferError::Missing(format!("{uri}: {error}"))
+        })
+    };
     let scene_buffers = match buffers(&gltf, &read) {
         Ok(buffers) => buffers,
         Err(error) => return vec![format!("the scene's buffers do not read: {error}")],
@@ -449,7 +452,11 @@ fn own_positions(
         std::fs::read(at.join(&document)).map_err(|error| format!("{document}: {error}"))?;
     let gltf =
         crate::gltf_read::from_slice(&bytes).map_err(|error| format!("{document}: {error}"))?;
-    let read = |uri: &str| std::fs::read(at.join(uri)).map_err(|error| format!("{uri}: {error}"));
+    let read = |uri: &str| {
+        std::fs::read(at.join(uri)).map_err(|error| {
+            ddon_export::gltf_builder::BufferError::Missing(format!("{uri}: {error}"))
+        })
+    };
     let own_buffers = buffers(&gltf, &read).map_err(|error| error.to_string())?;
     let hierarchy = Hierarchy::of(&gltf.document);
     primitives

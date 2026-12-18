@@ -453,7 +453,7 @@ fn npc_inspect_and_export_build_scene_and_refuse_missing_look() {
     assert!(resolved.tree.children.iter().any(|c| c.edge.is_some()));
 
     let err = inspect(&index, &source_mem, &cipher, Layout::Pc, NPC, 9).expect_err("missing look");
-    assert!(err.0.contains("n0005_09"), "{err}");
+    assert!(err.to_string().contains("n0005_09"), "{err}");
 
     let eff = effect(&texcoord());
     let src = Source {

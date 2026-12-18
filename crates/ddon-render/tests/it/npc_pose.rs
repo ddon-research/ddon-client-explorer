@@ -3,10 +3,12 @@
 
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::plan::{BatchLimits, ScenePlan, VERTEX_BYTES};
-use ddon_render::{Image, Input, Scene};
+use ddon_render::{Image, Input, Scene, SceneError};
 
-fn decode_unused(_bytes: &[u8]) -> Result<Image, String> {
-    Err("no images in synthetic scene".to_owned())
+fn decode_unused(_bytes: &[u8]) -> Result<Image, SceneError> {
+    Err(SceneError::ImageDecode(
+        "no images in synthetic scene".to_owned(),
+    ))
 }
 
 fn push_vec3(bin: &mut Vec<u8>, v: [f32; 3]) {
@@ -187,7 +189,10 @@ fn multi_skin_npc_places_attachments_at_rest_and_deforms_all_skins_and_rigid_chi
         document: &json,
         file: &|uri| match uri {
             "npc.bin" => Ok(bin.clone()),
-            other => Err(other.to_owned()),
+            other => Err(SceneError::Resource {
+                uri: other.to_owned(),
+                reason: "no such file".to_owned(),
+            }),
         },
         decode: &decode_unused,
     })

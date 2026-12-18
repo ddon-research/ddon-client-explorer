@@ -3,6 +3,7 @@
 
 use ddon_client::Layout;
 use ddon_client::motion_list::codec::{self, ParamEx, TrackType};
+use ddon_export::gltf_builder::BufferError;
 use ddon_export::motion::{
     Container, ExportOptions, Exported, ImportSource, Imported, ListSource, ModelDocument,
     RigSource, RootChoice, export, import,
@@ -306,7 +307,7 @@ pub enum On {
 /// `lists` exported on `on`, `root` as the root choice, as a GLB file.
 pub fn exported(lists: &[(&str, &[u8])], on: On, root: RootChoice) -> Result<Exported, String> {
     let document = leg_document(None);
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| Err(BufferError::Missing(format!("no {uri}")));
     let rig = match on {
         On::Leg => RigSource::Model(ModelDocument {
             document: &document,
@@ -330,12 +331,12 @@ pub fn exported(lists: &[(&str, &[u8])], on: On, root: RootChoice) -> Result<Exp
         name: "out".to_owned(),
         uri_prefix: String::new(),
     };
-    export(&sources, &rig, &options).map_err(|error| error.0)
+    export(&sources, &rig, &options).map_err(|error| error.to_string())
 }
 
 /// The lists of `document` and `exported`'s sidecar.
 pub fn imported(document: &[u8], exported: &Exported) -> Imported {
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| Err(BufferError::Missing(format!("no {uri}")));
     import(&ImportSource {
         document,
         buffer: &no_buffer,

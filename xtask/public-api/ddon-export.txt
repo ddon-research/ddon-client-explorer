@@ -35,7 +35,7 @@ pub ddon_export::camera::Exported::document: alloc::vec::Vec<u8>
 pub ddon_export::camera::Exported::lists: alloc::vec::Vec<ddon_export::camera::ListSummary>
 pub ddon_export::camera::Exported::sidecar: ddon_export::camera::Sidecar
 pub struct ddon_export::camera::ImportSource<'a>
-pub ddon_export::camera::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_export::camera::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>
 pub ddon_export::camera::ImportSource::document: &'a [u8]
 pub ddon_export::camera::ImportSource::sidecar: &'a ddon_export::camera::Sidecar
 pub struct ddon_export::camera::Imported
@@ -106,7 +106,7 @@ pub ddon_export::collision::Exported::buffer: core::option::Option<alloc::vec::V
 pub ddon_export::collision::Exported::document: alloc::vec::Vec<u8>
 pub ddon_export::collision::Exported::summary: ddon_export::collision::Summary
 pub struct ddon_export::collision::ImportSource<'a>
-pub ddon_export::collision::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_export::collision::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>
 pub ddon_export::collision::ImportSource::document: &'a [u8]
 pub ddon_export::collision::ImportSource::kind: ddon_export::collision::Kind
 pub ddon_export::collision::ImportSource::layout: ddon_schema_api::Layout
@@ -122,7 +122,7 @@ pub ddon_export::collision::Summary::parts: usize
 pub ddon_export::collision::Summary::shapes: usize
 pub ddon_export::collision::Summary::triangles: usize
 pub ddon_export::collision::Summary::vertices: usize
-pub fn ddon_export::collision::distance(&ddon_export::collision::ImportSource<'_>, &[u8]) -> core::result::Result<ddon_export::collision::CollisionDistance, alloc::string::String>
+pub fn ddon_export::collision::distance(&ddon_export::collision::ImportSource<'_>, &[u8]) -> core::result::Result<ddon_export::collision::CollisionDistance, ddon_export::collision::CollisionError>
 pub fn ddon_export::collision::export(&ddon_export::collision::ExportSource<'_>) -> core::result::Result<ddon_export::collision::Exported, ddon_export::collision::CollisionError>
 pub fn ddon_export::collision::import(&ddon_export::collision::ImportSource<'_>) -> core::result::Result<ddon_export::collision::Imported, ddon_export::collision::CollisionError>
 pub mod ddon_export::convo_graph
@@ -363,6 +363,8 @@ pub enum ddon_export::enemy::ErosionState
 pub ddon_export::enemy::ErosionState::Active
 pub ddon_export::enemy::ErosionState::Idle
 pub struct ddon_export::enemy::EnemyError(pub alloc::string::String)
+impl core::convert::From<ddon_export::npc::FetchError> for ddon_export::enemy::EnemyError
+pub fn ddon_export::enemy::EnemyError::from(ddon_export::npc::FetchError) -> Self
 pub struct ddon_export::enemy::Exported
 pub ddon_export::enemy::Exported::colours_applied: core::option::Option<(alloc::string::String, alloc::vec::Vec<u32>)>
 pub ddon_export::enemy::Exported::drawn: core::option::Option<alloc::collections::btree::set::BTreeSet<u16>>
@@ -488,6 +490,35 @@ pub fn ddon_export::event::live::LiveLight::evaluate(&self, f32) -> ddon_export:
 pub enum ddon_export::event::AudioMode
 pub ddon_export::event::AudioMode::CueListOnly
 pub ddon_export::event::AudioMode::DecodeWav
+pub enum ddon_export::event::EventError
+pub ddon_export::event::EventError::Buffer(ddon_export::gltf_builder::BufferError)
+pub ddon_export::event::EventError::BufferCountMismatch
+pub ddon_export::event::EventError::Glb(ddon_export::gltf_read::GlbError)
+pub ddon_export::event::EventError::GltfJson(serde_json::error::Error)
+pub ddon_export::event::EventError::GltfWrite(ddon_export::gltf_builder::GltfWriteError)
+pub ddon_export::event::EventError::Lookup(ddon_client::resolve::error::LookupError)
+pub ddon_export::event::EventError::MissingBinaryChunk
+pub ddon_export::event::EventError::MissingEffectFile
+pub ddon_export::event::EventError::MissingStageNumber
+pub ddon_export::event::EventError::ModelExport(ddon_export::model::ExportError)
+pub ddon_export::event::EventError::NonPathStageModelKey
+pub ddon_export::event::EventError::NonPathStageModelKey::key: alloc::string::String
+pub ddon_export::event::EventError::Resolve(ddon_client::event::EventError)
+pub ddon_export::event::EventError::Scene(ddon_export::scene::SceneError)
+pub ddon_export::event::EventError::SchedulerSchema
+pub ddon_export::event::EventError::SchedulerSchema::key: alloc::string::String
+pub ddon_export::event::EventError::SchedulerSchema::source: ddon_schema_api::Error
+pub ddon_export::event::EventError::Schema(ddon_schema_api::Error)
+pub ddon_export::event::EventError::StageTree(ddon_client::index::stage_tree::StageTreeError)
+pub ddon_export::event::EventError::UnsupportedCameraListVersion
+pub ddon_export::event::EventError::UnsupportedCameraListVersion::version: u16
+pub ddon_export::event::EventError::UnsupportedMessageVersion
+pub ddon_export::event::EventError::UnsupportedMessageVersion::version: u32
+pub ddon_export::event::EventError::UnsupportedModelVersion
+pub ddon_export::event::EventError::UnsupportedModelVersion::version: u16
+pub ddon_export::event::EventError::UnsupportedSchedulerVersion
+pub ddon_export::event::EventError::UnsupportedSchedulerVersion::key: alloc::string::String
+pub ddon_export::event::EventError::UnsupportedSchedulerVersion::version: u16
 pub enum ddon_export::event::PlaceholderKind
 pub ddon_export::event::PlaceholderKind::ClothReset
 pub ddon_export::event::PlaceholderKind::Filter
@@ -547,7 +578,6 @@ pub ddon_export::event::AudioStreamRef::wav_file: core::option::Option<alloc::st
 pub struct ddon_export::event::DecodedAudio
 pub ddon_export::event::DecodedAudio::bytes: alloc::vec::Vec<u8>
 pub ddon_export::event::DecodedAudio::name: alloc::string::String
-pub struct ddon_export::event::EventError(pub alloc::string::String)
 pub struct ddon_export::event::ExportOptions
 pub ddon_export::event::ExportOptions::audio: ddon_export::event::AudioMode
 pub ddon_export::event::ExportOptions::container: ddon_export::model::Container
@@ -663,7 +693,7 @@ pub fn ddon_export::font::browser::counts(&ddon_export::font::Exported) -> core:
 pub fn ddon_export::font::browser::export(&[ddon_export::font::browser::BrowserFile<'_>], &str) -> core::result::Result<ddon_export::font::Exported, ddon_export::font::FontError>
 pub fn ddon_export::font::browser::file_index(&str) -> core::option::Option<u32>
 pub fn ddon_export::font::browser::import(&[u8], &[u8], &ddon_export::font::browser::PngReader<'_>, ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::font::browser::ImportedFile>, ddon_export::font::FontError>
-pub type ddon_export::font::browser::PngReader<'a> = (dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String> + 'a)
+pub type ddon_export::font::browser::PngReader<'a> = (dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::font::FontError> + 'a)
 pub enum ddon_export::font::FontError
 pub ddon_export::font::FontError::BrowserPages
 pub ddon_export::font::FontError::BrowserPages::files: usize
@@ -671,6 +701,9 @@ pub ddon_export::font::FontError::BrowserPages::pages: usize
 pub ddon_export::font::FontError::CodeSlot
 pub ddon_export::font::FontError::CodeSlot::code: u16
 pub ddon_export::font::FontError::CodeSlot::slot: u32
+pub ddon_export::font::FontError::CoverageSize
+pub ddon_export::font::FontError::CoverageSize::len: usize
+pub ddon_export::font::FontError::CoverageSize::side: u32
 pub ddon_export::font::FontError::Descents
 pub ddon_export::font::FontError::Descents::code: u32
 pub ddon_export::font::FontError::Descriptor(alloc::string::String)
@@ -745,7 +778,7 @@ pub ddon_export::font::ImportedPage::bytes: alloc::vec::Vec<u8>
 pub ddon_export::font::ImportedPage::fidelity: ddon_export::texture::Fidelity
 pub ddon_export::font::ImportedPage::file: alloc::string::String
 pub struct ddon_export::font::PageFiles<'a>
-pub ddon_export::font::PageFiles::png: &'a (dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String> + 'a)
+pub ddon_export::font::PageFiles::png: &'a (dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::font::FontError> + 'a)
 pub ddon_export::font::PageFiles::texture: &'a ddon_export::font::TextureReader<'a>
 pub struct ddon_export::font::PagePng
 pub ddon_export::font::PagePng::file: alloc::string::String
@@ -755,8 +788,15 @@ pub fn ddon_export::font::import(&[u8], &[u8], &ddon_export::font::PageFiles<'_>
 pub fn ddon_export::font::page_textures(&ddon_schema::gui_font::GuiFont) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, ddon_export::font::FontError>
 pub fn ddon_export::font::pages(&ddon_schema::gui_font::GuiFont, &[ddon_schema::texture::Texture], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::font::FontPage>, ddon_export::font::FontError>
 pub fn ddon_export::font::sidecar_class(&[u8]) -> core::result::Result<core::option::Option<alloc::string::String>, ddon_export::font::FontError>
-pub type ddon_export::font::TextureReader<'a> = (dyn core::ops::function::Fn(&str) -> core::result::Result<core::option::Option<alloc::vec::Vec<u8>>, alloc::string::String> + 'a)
+pub type ddon_export::font::TextureReader<'a> = (dyn core::ops::function::Fn(&str) -> core::result::Result<core::option::Option<alloc::vec::Vec<u8>>, ddon_export::font::FontError> + 'a)
 pub mod ddon_export::gltf_builder
+pub enum ddon_export::gltf_builder::BufferError
+pub ddon_export::gltf_builder::BufferError::Io(core::io::error::Error)
+pub ddon_export::gltf_builder::BufferError::Missing(alloc::string::String)
+pub enum ddon_export::gltf_builder::GltfWriteError
+pub ddon_export::gltf_builder::GltfWriteError::Glb(gltf::Error)
+pub ddon_export::gltf_builder::GltfWriteError::GlbTooLarge
+pub ddon_export::gltf_builder::GltfWriteError::Json(serde_json::error::Error)
 pub enum ddon_export::gltf_builder::Use
 pub ddon_export::gltf_builder::Use::Data
 pub ddon_export::gltf_builder::Use::Indices
@@ -767,7 +807,7 @@ pub ddon_export::gltf_builder::Builder::root: gltf_json::root::Root
 impl ddon_export::gltf_builder::Builder
 pub fn ddon_export::gltf_builder::Builder::accessor(&mut self, &ddon_export::gltf_builder::Stored<'_>, ddon_export::gltf_builder::Use) -> gltf_json::root::Index<gltf_json::accessor::Accessor>
 pub fn ddon_export::gltf_builder::Builder::new() -> Self
-pub fn ddon_export::gltf_builder::Builder::write(self, ddon_export::model::Container, &str) -> core::result::Result<ddon_export::gltf_builder::Written, alloc::string::String>
+pub fn ddon_export::gltf_builder::Builder::write(self, ddon_export::model::Container, &str) -> core::result::Result<ddon_export::gltf_builder::Written, ddon_export::gltf_builder::GltfWriteError>
 impl core::default::Default for ddon_export::gltf_builder::Builder
 pub fn ddon_export::gltf_builder::Builder::default() -> Self
 pub struct ddon_export::gltf_builder::Stored<'a>
@@ -786,9 +826,36 @@ pub fn ddon_export::gltf_builder::append(&mut gltf_json::root::Root, &mut alloc:
 pub fn ddon_export::gltf_builder::empty_root() -> gltf_json::root::Root
 pub fn ddon_export::gltf_builder::extras(&impl serde_core::ser::Serialize) -> core::option::Option<alloc::boxed::Box<serde_json::raw::RawValue>>
 pub fn ddon_export::gltf_builder::vector(usize) -> gltf_json::accessor::Type
-pub fn ddon_export::gltf_builder::write(gltf_json::root::Root, alloc::vec::Vec<u8>, ddon_export::model::Container, &str) -> core::result::Result<ddon_export::gltf_builder::Written, alloc::string::String>
+pub fn ddon_export::gltf_builder::write(gltf_json::root::Root, alloc::vec::Vec<u8>, ddon_export::model::Container, &str) -> core::result::Result<ddon_export::gltf_builder::Written, ddon_export::gltf_builder::GltfWriteError>
 pub mod ddon_export::gltf_read
+pub enum ddon_export::gltf_read::GlbError
+pub ddon_export::gltf_read::GlbError::ChunkPastEof
+pub ddon_export::gltf_read::GlbError::ChunkTooLarge
+pub ddon_export::gltf_read::GlbError::DuplicateBinChunk
+pub ddon_export::gltf_read::GlbError::DuplicateJsonChunk
+pub ddon_export::gltf_read::GlbError::FirstChunkNotJson(u32)
+pub ddon_export::gltf_read::GlbError::InvalidJsonUtf8
+pub ddon_export::gltf_read::GlbError::InvalidMagic
+pub ddon_export::gltf_read::GlbError::Json(serde_json::error::Error)
+pub ddon_export::gltf_read::GlbError::LengthMismatch
+pub ddon_export::gltf_read::GlbError::LengthMismatch::actual: usize
+pub ddon_export::gltf_read::GlbError::LengthMismatch::declared: u32
+pub ddon_export::gltf_read::GlbError::MissingJsonChunk
+pub ddon_export::gltf_read::GlbError::TruncatedHeader
+pub ddon_export::gltf_read::GlbError::UnalignedChunkLength(u32)
+pub ddon_export::gltf_read::GlbError::UnrecognizedContainer
+pub ddon_export::gltf_read::GlbError::UnsupportedVersion(u32)
+impl core::error::Error for ddon_export::gltf_read::GlbError
+pub fn ddon_export::gltf_read::GlbError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
+impl core::fmt::Display for ddon_export::gltf_read::GlbError
+pub fn ddon_export::gltf_read::GlbError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_export::gltf_read::GlbChunks<'a>
+pub ddon_export::gltf_read::GlbChunks::bin: core::option::Option<&'a [u8]>
+pub ddon_export::gltf_read::GlbChunks::json: &'a [u8]
+pub fn ddon_export::gltf_read::extract_gltf_json(&[u8]) -> core::result::Result<(serde_json::value::Value, core::option::Option<&[u8]>), ddon_export::gltf_read::GlbError>
 pub fn ddon_export::gltf_read::from_slice(&[u8]) -> core::result::Result<gltf::Gltf, gltf::Error>
+pub fn ddon_export::gltf_read::split_document(&[u8]) -> core::result::Result<ddon_export::gltf_read::GlbChunks<'_>, ddon_export::gltf_read::GlbError>
+pub fn ddon_export::gltf_read::split_glb_chunks(&[u8]) -> core::result::Result<ddon_export::gltf_read::GlbChunks<'_>, ddon_export::gltf_read::GlbError>
 pub mod ddon_export::gui
 pub enum ddon_export::gui::ExtendDoc
 pub ddon_export::gui::ExtendDoc::AnimControl(ddon_schema::gui::extend::AnimControl)
@@ -1108,6 +1175,13 @@ pub fn ddon_export::gui::import_document(&[u8], &ddon_export::gui::GuiDocument, 
 pub fn ddon_export::gui::need_counters(&ddon_schema::gui::Screen) -> ddon_export::gui::NeedCounters
 pub fn ddon_export::gui::resolved_paths(&ddon_client::resolve::Resolver<'_>, &ddon_client::deps::ResourceKey) -> ddon_export::gui::ResolvedPaths
 pub mod ddon_export::gui_raster
+pub enum ddon_export::gui_raster::GuiRasterError
+pub ddon_export::gui_raster::GuiRasterError::Convert(ddon_export::texture::ConvertError)
+pub ddon_export::gui_raster::GuiRasterError::EmptyImage
+pub ddon_export::gui_raster::GuiRasterError::Lookup(ddon_client::resolve::error::LookupError)
+pub ddon_export::gui_raster::GuiRasterError::Schema(ddon_schema_api::Error)
+pub ddon_export::gui_raster::GuiRasterError::UnsupportedGuiVersion
+pub ddon_export::gui_raster::GuiRasterError::UnsupportedGuiVersion::key: ddon_client::deps::ResourceKey
 pub struct ddon_export::gui_raster::Raster
 pub ddon_export::gui_raster::Raster::image: image::images::buffer::RgbaImage
 pub ddon_export::gui_raster::Raster::untextured: alloc::vec::Vec<(alloc::string::String, ddon_client::gui_scene::TextureSource)>
@@ -1120,7 +1194,7 @@ pub ddon_export::gui_raster::Sources::images: alloc::collections::btree::map::BT
 pub ddon_export::gui_raster::Sources::message_problems: alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>
 pub ddon_export::gui_raster::Sources::problems: alloc::collections::btree::map::BTreeMap<ddon_client::gui_scene::TextureSource, alloc::string::String>
 pub fn ddon_export::gui_raster::rasterise(&ddon_client::gui_scene::Scene, &alloc::collections::btree::map::BTreeMap<ddon_client::gui_scene::TextureSource, image::images::buffer::RgbaImage>, [u8; 4]) -> ddon_export::gui_raster::Raster
-pub fn ddon_export::gui_raster::render(&ddon_client::resolve::Resolver<'_>, &ddon_client::deps::ResourceKey, core::option::Option<&ddon_schema::shader::Shader>, &ddon_client::gui_scene::Request, [u8; 4]) -> core::result::Result<ddon_export::gui_raster::Rendered, alloc::string::String>
+pub fn ddon_export::gui_raster::render(&ddon_client::resolve::Resolver<'_>, &ddon_client::deps::ResourceKey, core::option::Option<&ddon_schema::shader::Shader>, &ddon_client::gui_scene::Request, [u8; 4]) -> core::result::Result<ddon_export::gui_raster::Rendered, ddon_export::gui_raster::GuiRasterError>
 pub fn ddon_export::gui_raster::textures(&ddon_client::resolve::Resolver<'_>, &ddon_client::deps::ResourceKey) -> ddon_export::gui_raster::Sources
 pub mod ddon_export::map_stitch
 pub enum ddon_export::map_stitch::MapScreen
@@ -1187,7 +1261,7 @@ pub mod ddon_export::modding::archive
 pub struct ddon_export::modding::archive::BuiltArchivesBundle
 pub ddon_export::modding::archive::BuiltArchivesBundle::archives: alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_export::modding::archive::PatchedArchive>
 impl ddon_export::modding::archive::BuiltArchivesBundle
-pub fn ddon_export::modding::archive::BuiltArchivesBundle::write_with(&self, impl core::ops::function::FnMut(&str, &[u8]) -> core::result::Result<(), alloc::string::String>) -> core::result::Result<usize, alloc::string::String>
+pub fn ddon_export::modding::archive::BuiltArchivesBundle::write_with<E>(&self, impl core::ops::function::FnMut(&str, &[u8]) -> core::result::Result<(), E>) -> core::result::Result<usize, E>
 pub struct ddon_export::modding::archive::EntryPatch<'a>
 pub ddon_export::modding::archive::EntryPatch::entry: &'a str
 pub ddon_export::modding::archive::EntryPatch::expected_base_sha256: &'a str
@@ -1199,7 +1273,7 @@ pub struct ddon_export::modding::archive::ModFolderBundle
 pub ddon_export::modding::archive::ModFolderBundle::files: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::vec::Vec<u8>>
 pub ddon_export::modding::archive::ModFolderBundle::manifest: ddon_export::mod_manifest::ModManifest
 impl ddon_export::modding::archive::ModFolderBundle
-pub fn ddon_export::modding::archive::ModFolderBundle::write_with(&self, impl core::ops::function::FnMut(&str, &[u8]) -> core::result::Result<(), alloc::string::String>) -> core::result::Result<usize, alloc::string::String>
+pub fn ddon_export::modding::archive::ModFolderBundle::write_with<E>(&self, impl core::ops::function::FnMut(&str, &[u8]) -> core::result::Result<(), E>) -> core::result::Result<usize, E>
 pub struct ddon_export::modding::archive::PatchedArchive
 pub ddon_export::modding::archive::PatchedArchive::bytes: alloc::vec::Vec<u8>
 pub ddon_export::modding::archive::PatchedArchive::replaced: usize
@@ -1215,7 +1289,7 @@ pub ddon_export::modding::archive::ReplaceArchivePlan::entries: alloc::vec::Vec<
 pub ddon_export::modding::archive::ReplaceArchivePlan::layout: ddon_schema_api::Layout
 pub ddon_export::modding::archive::ReplaceArchivePlan::target_path: alloc::string::String
 impl ddon_export::modding::archive::ReplaceArchivePlan
-pub fn ddon_export::modding::archive::ReplaceArchivePlan::apply_with(&self, impl core::ops::function::FnOnce() -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>, impl core::ops::function::FnOnce(&[u8]) -> core::result::Result<(), alloc::string::String>, impl core::ops::function::FnOnce(&[u8]) -> core::result::Result<(), alloc::string::String>, &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_export::modding::archive::ReplaceOutcome, alloc::string::String>
+pub fn ddon_export::modding::archive::ReplaceArchivePlan::apply_with<E>(&self, impl core::ops::function::FnOnce() -> core::result::Result<alloc::vec::Vec<u8>, E>, impl core::ops::function::FnOnce(&[u8]) -> core::result::Result<(), E>, impl core::ops::function::FnOnce(&[u8]) -> core::result::Result<(), E>, &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_export::modding::archive::ReplaceOutcome, ddon_export::modding::ApplyError<E>>
 pub struct ddon_export::modding::archive::ReplaceConfirmation
 pub ddon_export::modding::archive::ReplaceConfirmation::archive: alloc::string::String
 pub ddon_export::modding::archive::ReplaceConfirmation::create_backup: bool
@@ -1225,7 +1299,7 @@ pub ddon_export::modding::archive::ReplaceConfirmation::payloads: alloc::vec::Ve
 pub ddon_export::modding::archive::ReplaceConfirmation::preflight_errors: alloc::vec::Vec<alloc::string::String>
 pub ddon_export::modding::archive::ReplaceConfirmation::target_path: alloc::string::String
 impl ddon_export::modding::archive::ReplaceConfirmation
-pub fn ddon_export::modding::archive::ReplaceConfirmation::into_plan(self) -> core::result::Result<ddon_export::modding::archive::ReplaceArchivePlan, alloc::string::String>
+pub fn ddon_export::modding::archive::ReplaceConfirmation::into_plan(self) -> core::result::Result<ddon_export::modding::archive::ReplaceArchivePlan, ddon_export::modding::ModdingError>
 pub struct ddon_export::modding::archive::ReplaceEntryPayload
 pub ddon_export::modding::archive::ReplaceEntryPayload::entry: alloc::string::String
 pub ddon_export::modding::archive::ReplaceEntryPayload::expected_base_sha256: alloc::string::String
@@ -1243,18 +1317,18 @@ pub struct ddon_export::modding::archive::UnchangedResult
 pub ddon_export::modding::archive::UnchangedResult::findings: alloc::vec::Vec<(alloc::string::String, alloc::string::String)>
 pub ddon_export::modding::archive::UnchangedResult::same: usize
 pub ddon_export::modding::archive::UnchangedResult::total: usize
-pub fn ddon_export::modding::archive::build_and_verify_archive(&[u8], &[ddon_export::modding::archive::EntryPatch<'_>], &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, alloc::vec::Vec<alloc::string::String>>
-pub fn ddon_export::modding::archive::build_mod_folder_bundle(&str, &[&ddon_export::modding::buffer::BufferedEdit], ddon_schema_api::Layout, core::option::Option<&str>) -> core::result::Result<ddon_export::modding::archive::ModFolderBundle, alloc::vec::Vec<alloc::string::String>>
-pub fn ddon_export::modding::archive::build_replace_confirmation(&str, &str, &[&ddon_export::modding::buffer::BufferedEdit], core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> ddon_export::modding::archive::ReplaceConfirmation
-pub fn ddon_export::modding::archive::entry_named<'a>(&'a mut ddon_client::container::archive::ResourceArchive, &str) -> core::result::Result<&'a mut ddon_client::container::archive::Entry, alloc::string::String>
-pub fn ddon_export::modding::archive::entry_reads_back(&ddon_client::container::archive::Entry, ddon_schema_api::Layout) -> core::result::Result<(), alloc::string::String>
-pub fn ddon_export::modding::archive::export_mod_document_entry(&str, &str, &str, &str, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm) -> core::result::Result<ddon_export::modding::archive::ExportedModEntry, alloc::string::String>
-pub fn ddon_export::modding::archive::patch_archive(&[u8], &[ddon_export::modding::archive::EntryPatch<'_>], &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, alloc::vec::Vec<alloc::string::String>>
-pub fn ddon_export::modding::archive::patch_buffered_archive(&[u8], &[&ddon_export::modding::buffer::BufferedEdit], &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, alloc::vec::Vec<alloc::string::String>>
-pub fn ddon_export::modding::archive::read_resource_archive(&[u8], &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_client::container::archive::ResourceArchive, alloc::string::String>
+pub fn ddon_export::modding::archive::build_and_verify_archive(&[u8], &[ddon_export::modding::archive::EntryPatch<'_>], &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, ddon_export::modding::ModdingError>
+pub fn ddon_export::modding::archive::build_mod_folder_bundle(&str, &[&ddon_export::modding::buffer::BufferedEdit], ddon_schema_api::Layout, core::option::Option<&str>) -> core::result::Result<ddon_export::modding::archive::ModFolderBundle, ddon_export::modding::ModdingError>
+pub fn ddon_export::modding::archive::build_replace_confirmation<E: core::fmt::Display>(&str, &str, &[&ddon_export::modding::buffer::BufferedEdit], core::result::Result<alloc::vec::Vec<u8>, E>, &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> ddon_export::modding::archive::ReplaceConfirmation
+pub fn ddon_export::modding::archive::entry_named<'a>(&'a mut ddon_client::container::archive::ResourceArchive, &str) -> core::result::Result<&'a mut ddon_client::container::archive::Entry, ddon_export::modding::ModdingError>
+pub fn ddon_export::modding::archive::entry_reads_back(&ddon_client::container::archive::Entry, ddon_schema_api::Layout) -> core::result::Result<(), ddon_export::modding::ModdingError>
+pub fn ddon_export::modding::archive::export_mod_document_entry(&str, &str, &str, &str, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm) -> core::result::Result<ddon_export::modding::archive::ExportedModEntry, ddon_export::modding::ModdingError>
+pub fn ddon_export::modding::archive::patch_archive(&[u8], &[ddon_export::modding::archive::EntryPatch<'_>], &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, ddon_export::modding::ModdingError>
+pub fn ddon_export::modding::archive::patch_buffered_archive(&[u8], &[&ddon_export::modding::buffer::BufferedEdit], &ddon_client::container::cipher::Cipher, ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::archive::PatchedArchive, ddon_export::modding::ModdingError>
+pub fn ddon_export::modding::archive::read_resource_archive(&[u8], &ddon_client::container::cipher::Cipher) -> core::result::Result<ddon_client::container::archive::ResourceArchive, ddon_export::modding::ModdingError>
 pub fn ddon_export::modding::archive::verify_read_back(&ddon_client::container::archive::ResourceArchive, ddon_schema_api::Layout) -> ddon_export::modding::archive::ReadBackResult
 pub fn ddon_export::modding::archive::verify_unchanged(&ddon_client::container::archive::ResourceArchive, &ddon_client::container::archive::ResourceArchive, &alloc::collections::btree::set::BTreeSet<(alloc::string::String, u32)>) -> ddon_export::modding::archive::UnchangedResult
-pub fn ddon_export::modding::archive::write_resource_archive(&mut ddon_client::container::archive::ResourceArchive, &ddon_client::container::cipher::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ddon_export::modding::archive::write_resource_archive(&mut ddon_client::container::archive::ResourceArchive, &ddon_client::container::cipher::Cipher) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::modding::ModdingError>
 pub mod ddon_export::modding::buffer
 pub enum ddon_export::modding::buffer::EditPayload
 pub ddon_export::modding::buffer::EditPayload::Document
@@ -1324,7 +1398,7 @@ pub ddon_export::modding::diff::FieldChange::kind: ddon_export::modding::diff::C
 pub ddon_export::modding::diff::FieldChange::pointer: alloc::string::String
 impl ddon_export::modding::diff::FieldChange
 pub fn ddon_export::modding::diff::FieldChange::summary(&self) -> alloc::string::String
-pub fn ddon_export::modding::diff::diff_document_bytes(&ddon_schema::catalog::ClassInfo, &[u8], &[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::modding::diff::FieldChange>, alloc::string::String>
+pub fn ddon_export::modding::diff::diff_document_bytes(&ddon_schema::catalog::ClassInfo, &[u8], &[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::modding::diff::FieldChange>, ddon_export::modding::ModdingError>
 pub fn ddon_export::modding::diff::entry_key(&ddon_client::container::archive::Entry) -> (alloc::string::String, u32)
 pub fn ddon_export::modding::diff::entry_slashed(&ddon_client::container::archive::Entry) -> alloc::string::String
 pub fn ddon_export::modding::diff::json_diff(&serde_json::value::Value, &serde_json::value::Value) -> alloc::vec::Vec<ddon_export::modding::diff::FieldChange>
@@ -1343,8 +1417,8 @@ pub ddon_export::modding::references::MissingReference::reason: alloc::string::S
 pub ddon_export::modding::references::MissingReference::reference: ddon_client::deps::Reference
 impl ddon_export::modding::references::MissingReference
 pub fn ddon_export::modding::references::MissingReference::format_message(&self) -> alloc::string::String
-pub fn ddon_export::modding::references::added_references(&ddon_export::modding::references::ComparedEntry<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::deps::Reference>, alloc::string::String>
-pub fn ddon_export::modding::references::missing_references(&ddon_export::modding::references::ComparedEntry<'_>, &ddon_client::resolve::Resolver<'_>, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_export::modding::references::MissingReference>, alloc::string::String>
+pub fn ddon_export::modding::references::added_references(&ddon_export::modding::references::ComparedEntry<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::deps::Reference>, ddon_export::modding::ModdingError>
+pub fn ddon_export::modding::references::missing_references(&ddon_export::modding::references::ComparedEntry<'_>, &ddon_client::resolve::Resolver<'_>, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_export::modding::references::MissingReference>, ddon_export::modding::ModdingError>
 pub fn ddon_export::modding::references::resolve_missing(&[ddon_client::deps::Reference], &ddon_client::resolve::Resolver<'_>, &ddon_client::deps::Reading<'_>) -> alloc::vec::Vec<ddon_export::modding::references::MissingReference>
 pub mod ddon_export::modding::validate
 pub enum ddon_export::modding::validate::Measured
@@ -1395,16 +1469,48 @@ pub ddon_export::modding::validate::ValidationReport::errors: alloc::vec::Vec<dd
 pub ddon_export::modding::validate::ValidationReport::findings: alloc::vec::Vec<alloc::string::String>
 pub ddon_export::modding::validate::ValidationReport::layout: core::option::Option<ddon_schema_api::Layout>
 pub ddon_export::modding::validate::ValidationReport::valid: bool
-pub fn ddon_export::modding::validate::document_findings(&str, &[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, alloc::string::String>
+pub fn ddon_export::modding::validate::document_findings(&str, &[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<alloc::string::String>, ddon_export::modding::ModdingError>
 pub fn ddon_export::modding::validate::dot_path_to_json_pointer(&str) -> alloc::string::String
 pub fn ddon_export::modding::validate::error_from_document(&ddon_schema::document::DocumentError) -> ddon_export::modding::validate::ValidationError
 pub fn ddon_export::modding::validate::extract_texture_pixels(&str, &[u8], ddon_schema_api::Layout) -> core::io::error::Result<alloc::vec::Vec<u8>>
 pub fn ddon_export::modding::validate::judge(&ddon_export::modding::validate::Tolerances, &ddon_export::modding::validate::Measured) -> ddon_export::modding::validate::Judgment
-pub fn ddon_export::modding::validate::measure_document_round_trip(&str, &[u8], ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::validate::Measured, alloc::string::String>
+pub fn ddon_export::modding::validate::measure_document_round_trip(&str, &[u8], ddon_schema_api::Layout) -> core::result::Result<ddon_export::modding::validate::Measured, ddon_export::modding::ModdingError>
 pub fn ddon_export::modding::validate::sha256_hex(&[u8]) -> alloc::string::String
 pub fn ddon_export::modding::validate::validate_document(&[u8], ddon_schema::document::TextForm, core::option::Option<&str>, core::option::Option<ddon_schema_api::Layout>, impl core::ops::function::FnOnce(&str) -> core::io::error::Result<alloc::vec::Vec<u8>>) -> ddon_export::modding::validate::ValidationReport
 pub fn ddon_export::modding::validate::validate_edited_bytes(&ddon_export::modding::validate::EntryValidationContext<'_>, &[u8], core::option::Option<&ddon_client::resolve::Resolver<'_>>) -> ddon_export::modding::validate::EditValidation
 pub fn ddon_export::modding::validate::validate_edited_document(&ddon_export::modding::validate::EntryValidationContext<'_>, &str, ddon_schema::document::TextForm, core::option::Option<&ddon_client::resolve::Resolver<'_>>) -> (ddon_export::modding::validate::EditValidation, core::option::Option<alloc::vec::Vec<u8>>)
+pub enum ddon_export::modding::ApplyError<E>
+pub ddon_export::modding::ApplyError::Io(E)
+pub ddon_export::modding::ApplyError::Verify(alloc::vec::Vec<alloc::string::String>)
+impl<E: core::fmt::Display> ddon_export::modding::ApplyError<E>
+pub fn ddon_export::modding::ApplyError<E>::into_inner_io(self) -> core::option::Option<E>
+pub enum ddon_export::modding::ModdingError
+pub ddon_export::modding::ModdingError::ArcsArchiveHasIds
+pub ddon_export::modding::ModdingError::Container(ddon_client::container::ContainerError)
+pub ddon_export::modding::ModdingError::Document(ddon_schema::document::DocumentError)
+pub ddon_export::modding::ModdingError::Entry(ddon_client::index::EntryError)
+pub ddon_export::modding::ModdingError::EntryNotUnique
+pub ddon_export::modding::ModdingError::EntryNotUnique::name: alloc::string::String
+pub ddon_export::modding::ModdingError::InvalidPixelsName
+pub ddon_export::modding::ModdingError::InvalidRelativePath
+pub ddon_export::modding::ModdingError::InvalidRelativePath::label: &'static str
+pub ddon_export::modding::ModdingError::InvalidRelativePath::value: alloc::string::String
+pub ddon_export::modding::ModdingError::InvalidRelativePathSegment
+pub ddon_export::modding::ModdingError::InvalidRelativePathSegment::label: &'static str
+pub ddon_export::modding::ModdingError::InvalidRelativePathSegment::segment: alloc::string::String
+pub ddon_export::modding::ModdingError::InvalidRelativePathSegment::value: alloc::string::String
+pub ddon_export::modding::ModdingError::Json(serde_json::error::Error)
+pub ddon_export::modding::ModdingError::LoadFindings
+pub ddon_export::modding::ModdingError::LoadFindings::findings: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::modding::ModdingError::NoModifiedEntries
+pub ddon_export::modding::ModdingError::PreflightErrors(alloc::vec::Vec<alloc::string::String>)
+pub ddon_export::modding::ModdingError::Reference(ddon_client::deps::ReferenceError)
+pub ddon_export::modding::ModdingError::RoundTripMismatch
+pub ddon_export::modding::ModdingError::Schema(ddon_schema_api::Error)
+pub ddon_export::modding::ModdingError::UnknownDocumentClass
+pub ddon_export::modding::ModdingError::UnknownDocumentClass::class: alloc::string::String
+impl ddon_export::modding::ModdingError
+pub fn ddon_export::modding::ModdingError::messages(&self) -> alloc::vec::Vec<alloc::string::String>
 pub mod ddon_export::model
 pub use ddon_export::model::TextureLookup
 pub use ddon_export::model::TextureOrigin
@@ -1413,7 +1519,7 @@ pub enum ddon_export::model::resolved::Dependencies
 pub ddon_export::model::resolved::Dependencies::Direct
 pub ddon_export::model::resolved::Dependencies::Tree
 pub struct ddon_export::model::resolved::Found
-pub ddon_export::model::resolved::Found::bytes: core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_export::model::resolved::Found::bytes: core::result::Result<alloc::vec::Vec<u8>, ddon_client::resolve::error::LookupError>
 pub ddon_export::model::resolved::Found::shown: alloc::string::String
 pub struct ddon_export::model::resolved::Lookups<'a>
 pub ddon_export::model::resolved::Lookups::effect: &'a ddon_schema::shader::Effect
@@ -1434,12 +1540,169 @@ pub fn ddon_export::model::resolved::texture(&ddon_client::resolve::Resolver<'_>
 pub enum ddon_export::model::Container
 pub ddon_export::model::Container::Glb
 pub ddon_export::model::Container::Gltf
+pub enum ddon_export::model::EditPathError
+pub ddon_export::model::EditPathError::MissingEntry
+pub ddon_export::model::EditPathError::MissingEntry::id: ddon_schema::dti::ResPathId
+pub ddon_export::model::EditPathError::MissingIndex
+pub ddon_export::model::EditPathError::MissingIndex::id: ddon_schema::dti::ResPathId
+pub enum ddon_export::model::EditReadError
+pub ddon_export::model::EditReadError::ArchiveIndex
+pub ddon_export::model::EditReadError::ArchiveIndex::archive: alloc::string::String
+pub ddon_export::model::EditReadError::ArchiveIndex::why: alloc::string::String
+pub ddon_export::model::EditReadError::Cipher
+pub ddon_export::model::EditReadError::Cipher::archive: alloc::string::String
+pub ddon_export::model::EditReadError::Cipher::source: ddon_client::container::ContainerError
+pub ddon_export::model::EditReadError::EditSchema
+pub ddon_export::model::EditReadError::EditSchema::shown: alloc::string::String
+pub ddon_export::model::EditReadError::EditSchema::source: ddon_schema_api::Error
+pub ddon_export::model::EditReadError::MissingPaletteEntry
+pub ddon_export::model::EditReadError::MissingPaletteEntry::archive: alloc::string::String
+pub ddon_export::model::EditReadError::MissingPaletteEntry::class: &'static str
+pub ddon_export::model::EditReadError::MissingPaletteEntry::name: alloc::string::String
+pub ddon_export::model::EditReadError::PaletteBuild
+pub ddon_export::model::EditReadError::PaletteBuild::archive: alloc::string::String
+pub ddon_export::model::EditReadError::PaletteBuild::source: ddon_schema_api::Error
+pub ddon_export::model::EditReadError::PaletteEntryRead
+pub ddon_export::model::EditReadError::PaletteEntryRead::archive: alloc::string::String
+pub ddon_export::model::EditReadError::PaletteEntryRead::source: ddon_client::index::EntryError
+pub ddon_export::model::EditReadError::PaletteSchema
+pub ddon_export::model::EditReadError::PaletteSchema::archive: alloc::string::String
+pub ddon_export::model::EditReadError::PaletteSchema::name: alloc::string::String
+pub ddon_export::model::EditReadError::PaletteSchema::source: ddon_schema_api::Error
+pub ddon_export::model::EditReadError::UnsupportedEditVersion
+pub ddon_export::model::EditReadError::UnsupportedEditVersion::shown: alloc::string::String
+pub ddon_export::model::EditReadError::UnsupportedEditVersion::version: u32
+pub enum ddon_export::model::ExportError
+pub ddon_export::model::ExportError::GltfWrite(ddon_export::gltf_builder::GltfWriteError)
+pub ddon_export::model::ExportError::IndexOutOfRange
+pub ddon_export::model::ExportError::IndexOutOfRange::count: i64
+pub ddon_export::model::ExportError::IndexOutOfRange::stored: i64
+pub ddon_export::model::ExportError::IndexOverflow
+pub ddon_export::model::ExportError::IndicesOutOfBounds
+pub ddon_export::model::ExportError::MissingVertexAttribute
+pub ddon_export::model::ExportError::MissingVertexAttribute::semantic: alloc::string::String
+pub ddon_export::model::ExportError::MissingVertexAttribute::vertex: usize
+pub ddon_export::model::ExportError::MissingVertexColor
+pub ddon_export::model::ExportError::MissingVertexColor::vertex: usize
+pub ddon_export::model::ExportError::Schema(ddon_schema_api::Error)
+pub ddon_export::model::ExportError::TooManyInfluences
+pub ddon_export::model::ExportError::TooManyInfluences::count: usize
+pub ddon_export::model::ExportError::TooManyInfluences::max: usize
+pub ddon_export::model::ExportError::TooManyInfluences::vertex: usize
+pub ddon_export::model::ExportError::UnsupportedTopology
+pub ddon_export::model::ExportError::UnsupportedTopology::topology: u8
+pub ddon_export::model::ExportError::VertexInfluences
+pub ddon_export::model::ExportError::VertexInfluences::source: ddon_schema_api::Error
+pub ddon_export::model::ExportError::VertexInfluences::vertex: usize
+pub ddon_export::model::ExportError::VerticesOutOfBounds
 pub enum ddon_export::model::Hidden
 pub ddon_export::model::Hidden::LowerLod
 pub ddon_export::model::Hidden::NotDisplayed
 pub ddon_export::model::Hidden::NotInDefaultPass
 impl ddon_export::model::Hidden
 pub fn ddon_export::model::Hidden::why(self) -> &'static str
+pub enum ddon_export::model::ImportError
+pub ddon_export::model::ImportError::Buffer(ddon_export::gltf_builder::BufferError)
+pub ddon_export::model::ImportError::BufferFieldPastU32
+pub ddon_export::model::ImportError::BufferFieldPastU32::field: &'static str
+pub ddon_export::model::ImportError::BufferFieldPastU32::index: usize
+pub ddon_export::model::ImportError::DataUriDecode(base64::decode::DecodeError)
+pub ddon_export::model::ImportError::DigestMismatch
+pub ddon_export::model::ImportError::DuplicatePrimitive
+pub ddon_export::model::ImportError::DuplicatePrimitive::index: usize
+pub ddon_export::model::ImportError::ElementLayoutMismatch
+pub ddon_export::model::ImportError::Export(ddon_export::model::ExportError)
+pub ddon_export::model::ImportError::Gltf(gltf::Error)
+pub ddon_export::model::ImportError::HiddenBytesLength
+pub ddon_export::model::ImportError::HiddenBytesLength::count: usize
+pub ddon_export::model::ImportError::HiddenBytesLength::indices: usize
+pub ddon_export::model::ImportError::HiddenIndexOutOfRange
+pub ddon_export::model::ImportError::HiddenIndexOutOfRange::stored: u32
+pub ddon_export::model::ImportError::IndexOutOfRange
+pub ddon_export::model::ImportError::IndexOutOfRange::count: usize
+pub ddon_export::model::ImportError::IndexOutOfRange::index: usize
+pub ddon_export::model::ImportError::IndexOutOfRange::index_value: u32
+pub ddon_export::model::ImportError::IndexPastU16
+pub ddon_export::model::ImportError::IndexPastU16::index: usize
+pub ddon_export::model::ImportError::IndexPastU16::local: u32
+pub ddon_export::model::ImportError::MissingAttribute
+pub ddon_export::model::ImportError::MissingAttribute::name: alloc::string::String
+pub ddon_export::model::ImportError::MissingAttribute::option: alloc::string::String
+pub ddon_export::model::ImportError::MissingAttributeBuffer
+pub ddon_export::model::ImportError::MissingAttributeVertex
+pub ddon_export::model::ImportError::MissingAttributeVertex::name: alloc::string::String
+pub ddon_export::model::ImportError::MissingAttributeVertex::vertex: usize
+pub ddon_export::model::ImportError::MissingBinaryChunk
+pub ddon_export::model::ImportError::MissingBuiltPrimitive
+pub ddon_export::model::ImportError::MissingBuiltPrimitive::index: usize
+pub ddon_export::model::ImportError::MissingHiddenBytes
+pub ddon_export::model::ImportError::MissingHiddenBytes::index: usize
+pub ddon_export::model::ImportError::MissingHiddenBytes::why: &'static str
+pub ddon_export::model::ImportError::MissingJointNode
+pub ddon_export::model::ImportError::MissingJointNode::joint: usize
+pub ddon_export::model::ImportError::MissingJointsAttribute
+pub ddon_export::model::ImportError::MissingSecondJointSet
+pub ddon_export::model::ImportError::MissingSecondJointSet::stored: usize
+pub ddon_export::model::ImportError::MissingSecondJointSet::vertex: usize
+pub ddon_export::model::ImportError::MissingWeightedJoints
+pub ddon_export::model::ImportError::MissingWeightedJoints::vertex: usize
+pub ddon_export::model::ImportError::NonFloatCustomAttribute
+pub ddon_export::model::ImportError::NonFloatCustomAttribute::name: alloc::string::String
+pub ddon_export::model::ImportError::Primitive
+pub ddon_export::model::ImportError::Primitive::index: usize
+pub ddon_export::model::ImportError::Primitive::source: alloc::boxed::Box<ddon_export::model::ImportError>
+pub ddon_export::model::ImportError::PrimitiveInputLayoutMismatch
+pub ddon_export::model::ImportError::PrimitiveInputLayoutMismatch::index: usize
+pub ddon_export::model::ImportError::PrimitiveModeMismatch
+pub ddon_export::model::ImportError::PrimitiveModeMismatch::index: usize
+pub ddon_export::model::ImportError::PrimitiveModeMismatch::mode: gltf_json::mesh::Mode
+pub ddon_export::model::ImportError::PrimitiveModeMismatch::topology: u8
+pub ddon_export::model::ImportError::PrimitiveOutOfRange
+pub ddon_export::model::ImportError::PrimitiveOutOfRange::count: usize
+pub ddon_export::model::ImportError::PrimitiveOutOfRange::index: usize
+pub ddon_export::model::ImportError::PrimitivePartCount
+pub ddon_export::model::ImportError::PrimitivePartCount::count: usize
+pub ddon_export::model::ImportError::PrimitivePartCount::index: usize
+pub ddon_export::model::ImportError::PrimitiveVertexCountMismatch
+pub ddon_export::model::ImportError::PrimitiveVertexCountMismatch::built: usize
+pub ddon_export::model::ImportError::PrimitiveVertexCountMismatch::document: usize
+pub ddon_export::model::ImportError::PrimitiveVertexCountMismatch::index: usize
+pub ddon_export::model::ImportError::RcnRelayoutRefused
+pub ddon_export::model::ImportError::RefusedPrimitive
+pub ddon_export::model::ImportError::RefusedPrimitive::index: usize
+pub ddon_export::model::ImportError::RefusedPrimitive::why: alloc::string::String
+pub ddon_export::model::ImportError::Schema(ddon_schema_api::Error)
+pub ddon_export::model::ImportError::SidecarFormat
+pub ddon_export::model::ImportError::SidecarFormat::expected: &'static str
+pub ddon_export::model::ImportError::SidecarFormat::found: alloc::string::String
+pub ddon_export::model::ImportError::SkinJointOutOfRange
+pub ddon_export::model::ImportError::SkinJointOutOfRange::joint: u16
+pub ddon_export::model::ImportError::SkinJointOutOfRange::set: u32
+pub ddon_export::model::ImportError::TooManyVertices
+pub ddon_export::model::ImportError::TooManyVertices::count: usize
+pub ddon_export::model::ImportError::TooManyVertices::index: usize
+pub ddon_export::model::ImportError::TooManyVertices::max: usize
+pub ddon_export::model::ImportError::TooManyWeightedJoints
+pub ddon_export::model::ImportError::TooManyWeightedJoints::count: usize
+pub ddon_export::model::ImportError::TooManyWeightedJoints::slots: usize
+pub ddon_export::model::ImportError::TooManyWeightedJoints::vertex: usize
+pub ddon_export::model::ImportError::UnexpectedJointNode
+pub ddon_export::model::ImportError::UnexpectedJointNode::joint: usize
+pub ddon_export::model::ImportError::UnexpectedJointNode::joints: usize
+pub ddon_export::model::ImportError::UnknownElementFormat
+pub ddon_export::model::ImportError::UnknownElementFormat::format: u8
+pub ddon_export::model::ImportError::UnknownMaterial
+pub ddon_export::model::ImportError::UnknownMaterial::index: usize
+pub ddon_export::model::ImportError::UnknownMaterial::name: alloc::string::String
+pub ddon_export::model::ImportError::UnknownSkinJoint
+pub ddon_export::model::ImportError::UnknownSkinJoint::name: alloc::string::String
+pub ddon_export::model::ImportError::UnnamedPrimitiveNode
+pub ddon_export::model::ImportError::UnnamedPrimitiveNode::node: alloc::string::String
+pub ddon_export::model::ImportError::UnsupportedAttributeDimensions
+pub ddon_export::model::ImportError::UnsupportedAttributeDimensions::dimensions: gltf_json::accessor::Type
+pub ddon_export::model::ImportError::UnsupportedModelVersion
+pub ddon_export::model::ImportError::UnsupportedModelVersion::version: u16
+pub ddon_export::model::ImportError::VertexEncode(ddon_schema_api::Error)
 pub enum ddon_export::model::MaterialStatus
 pub ddon_export::model::MaterialStatus::Custom(ddon_export::model::MaterialCtrl)
 pub ddon_export::model::MaterialStatus::DetailFactor
@@ -1529,7 +1792,7 @@ pub ddon_export::model::EditTextureMap::row: core::option::Option<usize>
 pub ddon_export::model::EditTextureMap::target: alloc::string::String
 pub ddon_export::model::EditTextureMap::value: i32
 pub struct ddon_export::model::EditTextureSource<'a>
-pub ddon_export::model::EditTextureSource::path: &'a dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::result::Result<alloc::string::String, alloc::string::String>
+pub ddon_export::model::EditTextureSource::path: &'a dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::result::Result<alloc::string::String, ddon_export::model::EditPathError>
 pub ddon_export::model::EditTextureSource::set: ddon_schema::character_edit::textures::PaletteSet
 pub ddon_export::model::EditTextureSource::textures: &'a ddon_schema::character_edit::textures::EditTextures
 pub struct ddon_export::model::ElementMap
@@ -1540,7 +1803,6 @@ pub ddon_export::model::ElementMap::offset: u16
 pub ddon_export::model::ElementMap::sindex: u8
 pub ddon_export::model::ElementMap::sname: alloc::string::String
 pub ddon_export::model::ElementMap::start: u8
-pub struct ddon_export::model::ExportError(pub alloc::string::String)
 pub struct ddon_export::model::ExportOptions<'s, 'a>
 pub ddon_export::model::ExportOptions::colors: core::option::Option<&'s ddon_export::model::Colors<'a>>
 pub ddon_export::model::ExportOptions::edit: core::option::Option<&'s ddon_export::model::Edit<'a>>
@@ -1556,9 +1818,8 @@ pub fn ddon_export::model::Exported::write_to(&self, &str, ddon_export::model::C
 pub struct ddon_export::model::Gap
 pub ddon_export::model::Gap::bytes: alloc::vec::Vec<u8>
 pub ddon_export::model::Gap::offset: usize
-pub struct ddon_export::model::ImportError(pub alloc::string::String)
 pub struct ddon_export::model::ImportSource<'a>
-pub ddon_export::model::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_export::model::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>
 pub ddon_export::model::ImportSource::document: &'a [u8]
 pub ddon_export::model::ImportSource::effect: &'a ddon_schema::shader::Effect
 pub ddon_export::model::ImportSource::sidecar: &'a ddon_export::model::Sidecar
@@ -1619,7 +1880,7 @@ pub ddon_export::model::Quantisation::scale: f32
 pub struct ddon_export::model::ReadEdit
 impl ddon_export::model::ReadEdit
 pub const fn ddon_export::model::ReadEdit::edit<'a>(&'a self, core::option::Option<&'a ddon_export::model::EditTextureSource<'a>>) -> ddon_export::model::Edit<'a>
-pub fn ddon_export::model::ReadEdit::textures<'a>(&'a self, &'a dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::result::Result<alloc::string::String, alloc::string::String>) -> core::option::Option<ddon_export::model::EditTextureSource<'a>>
+pub fn ddon_export::model::ReadEdit::textures<'a>(&'a self, &'a dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::result::Result<alloc::string::String, ddon_export::model::EditPathError>) -> core::option::Option<ddon_export::model::EditTextureSource<'a>>
 pub struct ddon_export::model::Replaced
 pub ddon_export::model::Replaced::bits: alloc::vec::Vec<u32>
 pub ddon_export::model::Replaced::vertex: usize
@@ -1667,12 +1928,12 @@ pub ddon_export::model::ViewerExported::textures: alloc::collections::btree::map
 pub const ddon_export::model::FORMAT: &str
 pub const ddon_export::model::PALETTE_ARCHIVE: &str
 pub fn ddon_export::model::albedo_color([u8; 4], [f32; 3]) -> [u8; 4]
-pub fn ddon_export::model::buffers(&gltf::Gltf, &dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>) -> core::result::Result<alloc::vec::Vec<alloc::vec::Vec<u8>>, ddon_export::model::ImportError>
+pub fn ddon_export::model::buffers(&gltf::Gltf, &dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>) -> core::result::Result<alloc::vec::Vec<alloc::vec::Vec<u8>>, ddon_export::model::ImportError>
 pub fn ddon_export::model::burn([u8; 4], [u8; 4], &ddon_export::model::BurnConstants) -> [u8; 4]
 pub fn ddon_export::model::color_mask([u8; 4], [u8; 4], &ddon_export::model::MaskConstants) -> [u8; 4]
 pub fn ddon_export::model::detail_albedo([u8; 4], [u8; 4], f32) -> [u8; 4]
 pub fn ddon_export::model::detail_normal([u8; 4], [u8; 4], f32) -> [u8; 4]
-pub fn ddon_export::model::distance(&ddon_export::model::ImportSource<'_>, &[u8]) -> core::result::Result<ddon_export::model::Distance, alloc::string::String>
+pub fn ddon_export::model::distance(&ddon_export::model::ImportSource<'_>, &[u8]) -> core::result::Result<ddon_export::model::Distance, ddon_export::model::ImportError>
 pub fn ddon_export::model::edit_makeup([u8; 4], [u8; 4], &ddon_export::model::MakeupConstants) -> [u8; 4]
 pub fn ddon_export::model::edit_skin([u8; 4], [u8; 4], &ddon_export::model::SkinConstants) -> [u8; 4]
 pub fn ddon_export::model::export(&ddon_export::model::Source<'_>, ddon_export::model::Container, &str) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
@@ -1681,8 +1942,8 @@ pub fn ddon_export::model::export_edited(&ddon_export::model::Source<'_>, core::
 pub fn ddon_export::model::export_with_options(&ddon_export::model::Source<'_>, &ddon_export::model::ExportOptions<'_, '_>, ddon_export::model::Container, &str) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
 pub fn ddon_export::model::export_with_set(&ddon_export::model::Source<'_>, &[ddon_schema::montage::color::MaterialColor], ddon_export::model::Container, &str) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
 pub fn ddon_export::model::import(&ddon_export::model::ImportSource<'_>) -> core::result::Result<ddon_export::model::Imported, ddon_export::model::ImportError>
-pub fn ddon_export::model::path_of(core::option::Option<&ddon_client::index::ArchiveIndex>, ddon_schema::dti::ResPathId) -> core::result::Result<alloc::string::String, alloc::string::String>
-pub fn ddon_export::model::read_edit(&[u8], &ddon_export::model::EditRead<'_>) -> core::result::Result<ddon_export::model::ReadEdit, alloc::string::String>
+pub fn ddon_export::model::path_of(core::option::Option<&ddon_client::index::ArchiveIndex>, ddon_schema::dti::ResPathId) -> core::result::Result<alloc::string::String, ddon_export::model::EditPathError>
+pub fn ddon_export::model::read_edit(&[u8], &ddon_export::model::EditRead<'_>) -> core::result::Result<ddon_export::model::ReadEdit, ddon_export::model::EditReadError>
 pub fn ddon_export::model::roughness(f32) -> f32
 pub mod ddon_export::motion
 pub mod ddon_export::motion::frames
@@ -1715,11 +1976,11 @@ pub struct ddon_export::motion::gltf_io::Read
 pub ddon_export::motion::gltf_io::Read::animations: ddon_export::motion::gltf_io::Channels
 pub ddon_export::motion::gltf_io::Read::names: alloc::vec::Vec<core::option::Option<alloc::string::String>>
 pub const ddon_export::motion::gltf_io::ROOT_MOTION: &str
-pub fn ddon_export::motion::gltf_io::channels(&[u8], &dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>) -> core::result::Result<ddon_export::motion::gltf_io::Channels, ddon_export::motion::MotionError>
+pub fn ddon_export::motion::gltf_io::channels(&[u8], &dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>) -> core::result::Result<ddon_export::motion::gltf_io::Channels, ddon_export::motion::MotionError>
 pub fn ddon_export::motion::gltf_io::finish(gltf_json::root::Root, alloc::vec::Vec<u8>, ddon_export::model::Container, &str) -> core::result::Result<(alloc::vec::Vec<u8>, core::option::Option<alloc::vec::Vec<u8>>), ddon_export::motion::MotionError>
 pub fn ddon_export::motion::gltf_io::open(&ddon_export::motion::ModelDocument<'_>) -> core::result::Result<(gltf_json::root::Root, alloc::vec::Vec<u8>), ddon_export::motion::MotionError>
 pub fn ddon_export::motion::gltf_io::prefix_images(&mut gltf_json::root::Root, &str)
-pub fn ddon_export::motion::gltf_io::read(&[u8], &dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>) -> core::result::Result<ddon_export::motion::gltf_io::Read, ddon_export::motion::MotionError>
+pub fn ddon_export::motion::gltf_io::read(&[u8], &dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>) -> core::result::Result<ddon_export::motion::gltf_io::Read, ddon_export::motion::MotionError>
 pub fn ddon_export::motion::gltf_io::root_motion(&mut gltf_json::root::Root, &[usize]) -> usize
 pub fn ddon_export::motion::gltf_io::seconds(u32) -> f32
 pub type ddon_export::motion::gltf_io::Channels = alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<(usize, ddon_export::motion::gltf_io::PathKey), ddon_export::motion::gltf_io::Keys>>
@@ -1729,6 +1990,69 @@ pub ddon_export::motion::Compared::Poses
 pub enum ddon_export::motion::Container
 pub ddon_export::motion::Container::Glb
 pub ddon_export::motion::Container::Gltf
+pub enum ddon_export::motion::MotionError
+pub ddon_export::motion::MotionError::CodecStepExceeded
+pub ddon_export::motion::MotionError::DocumentBuffer(ddon_export::gltf_builder::BufferError)
+pub ddon_export::motion::MotionError::DuplicateDocumentNode
+pub ddon_export::motion::MotionError::DuplicateDocumentNode::count: usize
+pub ddon_export::motion::MotionError::DuplicateDocumentNode::name: alloc::string::String
+pub ddon_export::motion::MotionError::DuplicateDrivenNode
+pub ddon_export::motion::MotionError::DuplicateDrivenNode::count: usize
+pub ddon_export::motion::MotionError::DuplicateDrivenNode::name: alloc::string::String
+pub ddon_export::motion::MotionError::Gltf(gltf::Error)
+pub ddon_export::motion::MotionError::GltfJson(serde_json::error::Error)
+pub ddon_export::motion::MotionError::GltfWrite(ddon_export::gltf_builder::GltfWriteError)
+pub ddon_export::motion::MotionError::InvalidNodeMatrix
+pub ddon_export::motion::MotionError::InvalidNodeMatrix::name: alloc::string::String
+pub ddon_export::motion::MotionError::KeyCountMismatch
+pub ddon_export::motion::MotionError::KeyOffsetOverflow
+pub ddon_export::motion::MotionError::KeyOffsetOverflow::path: alloc::string::String
+pub ddon_export::motion::MotionError::ListSchema
+pub ddon_export::motion::MotionError::ListSchema::path: alloc::string::String
+pub ddon_export::motion::MotionError::ListSchema::source: ddon_schema_api::Error
+pub ddon_export::motion::MotionError::MissingDocumentBinaryChunk
+pub ddon_export::motion::MotionError::MissingDrivenNode
+pub ddon_export::motion::MotionError::MissingDrivenNode::name: alloc::string::String
+pub ddon_export::motion::MotionError::MissingJointExtras
+pub ddon_export::motion::MotionError::MissingJointExtras::name: alloc::string::String
+pub ddon_export::motion::MotionError::MissingModelBinaryChunk
+pub ddon_export::motion::MotionError::MissingPcV67Layout
+pub ddon_export::motion::MotionError::MissingPcV67Layout::path: alloc::string::String
+pub ddon_export::motion::MotionError::MissingSidecarList
+pub ddon_export::motion::MotionError::MissingSidecarList::list: alloc::string::String
+pub ddon_export::motion::MotionError::MissingSkin
+pub ddon_export::motion::MotionError::MissingSkinNode
+pub ddon_export::motion::MotionError::MissingSkinNode::node: usize
+pub ddon_export::motion::MotionError::MissingTrackValue
+pub ddon_export::motion::MotionError::ModelBuffer(ddon_export::gltf_builder::BufferError)
+pub ddon_export::motion::MotionError::ModelGlb(ddon_export::gltf_read::GlbError)
+pub ddon_export::motion::MotionError::ModelJson(serde_json::error::Error)
+pub ddon_export::motion::MotionError::MultipleModelBuffers
+pub ddon_export::motion::MotionError::NoTrackChannel
+pub ddon_export::motion::MotionError::OffFrameGrid
+pub ddon_export::motion::MotionError::Pose(ddon_client::pose::Error)
+pub ddon_export::motion::MotionError::Schema(ddon_schema_api::Error)
+pub ddon_export::motion::MotionError::SidecarFormat
+pub ddon_export::motion::MotionError::SidecarFormat::expected: &'static str
+pub ddon_export::motion::MotionError::SidecarFormat::found: alloc::string::String
+pub ddon_export::motion::MotionError::SidecarKeptOutOfRange
+pub ddon_export::motion::MotionError::SidecarKeptOutOfRange::path: alloc::string::String
+pub ddon_export::motion::MotionError::SidecarKeyOffsetOverflow
+pub ddon_export::motion::MotionError::SidecarKeyOffsetOverflow::path: alloc::string::String
+pub ddon_export::motion::MotionError::SidecarTrackHashMismatch
+pub ddon_export::motion::MotionError::SidecarTrackHashMismatch::path: alloc::string::String
+pub ddon_export::motion::MotionError::SidecarTrackKeysOutOfRange
+pub ddon_export::motion::MotionError::SidecarTrackKeysOutOfRange::path: alloc::string::String
+pub ddon_export::motion::MotionError::TooManyJoints
+pub ddon_export::motion::MotionError::UnbuiltRig
+pub ddon_export::motion::MotionError::UnknownAnimatedNode
+pub ddon_export::motion::MotionError::UnknownAnimatedNode::animation: alloc::string::String
+pub ddon_export::motion::MotionError::UnknownAnimatedNode::node: alloc::string::String
+pub ddon_export::motion::MotionError::UnnamedSkinNode
+pub ddon_export::motion::MotionError::UnnamedSkinNode::node: usize
+pub ddon_export::motion::MotionError::UnsupportedListVersion
+pub ddon_export::motion::MotionError::UnsupportedListVersion::path: alloc::string::String
+pub ddon_export::motion::MotionError::UnsupportedListVersion::version: u16
 pub enum ddon_export::motion::Outcome
 pub ddon_export::motion::Outcome::Kept
 pub ddon_export::motion::Outcome::NotApplied(alloc::string::String)
@@ -1778,7 +2102,7 @@ pub ddon_export::motion::Exported::document: alloc::vec::Vec<u8>
 pub ddon_export::motion::Exported::lists: alloc::vec::Vec<ddon_export::motion::ListSummary>
 pub ddon_export::motion::Exported::sidecar: ddon_export::motion::Sidecar
 pub struct ddon_export::motion::ImportSource<'a>
-pub ddon_export::motion::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_export::motion::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>
 pub ddon_export::motion::ImportSource::document: &'a [u8]
 pub ddon_export::motion::ImportSource::sidecar: &'a ddon_export::motion::Sidecar
 pub struct ddon_export::motion::Imported
@@ -1815,9 +2139,8 @@ pub ddon_export::motion::ListSummary::refused: alloc::vec::Vec<(usize, alloc::st
 pub ddon_export::motion::ListSummary::tracks: usize
 pub ddon_export::motion::ListSummary::unmatched: alloc::collections::btree::set::BTreeSet<u8>
 pub struct ddon_export::motion::ModelDocument<'a>
-pub ddon_export::motion::ModelDocument::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_export::motion::ModelDocument::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>
 pub ddon_export::motion::ModelDocument::document: &'a [u8]
-pub struct ddon_export::motion::MotionError(pub alloc::string::String)
 pub struct ddon_export::motion::MotionMap
 pub ddon_export::motion::MotionMap::animation: core::option::Option<usize>
 pub ddon_export::motion::MotionMap::attr: u16
@@ -1864,7 +2187,7 @@ pub ddon_export::motion::TrsMap::scale: [f32; 3]
 pub ddon_export::motion::TrsMap::translation: [f32; 3]
 pub const ddon_export::motion::FORMAT: &str
 pub fn ddon_export::motion::between(&ddon_export::motion::gltf_io::Read, &ddon_export::motion::gltf_io::Read, ddon_export::motion::Compared) -> ddon_export::motion::Distance
-pub fn ddon_export::motion::distance(&ddon_export::motion::ImportSource<'_>, &str, &[u8]) -> core::result::Result<ddon_export::motion::Distance, alloc::string::String>
+pub fn ddon_export::motion::distance(&ddon_export::motion::ImportSource<'_>, &str, &[u8]) -> core::result::Result<ddon_export::motion::Distance, ddon_export::motion::MotionError>
 pub fn ddon_export::motion::export(&[ddon_export::motion::ListSource<'_>], &ddon_export::motion::RigSource<'_>, &ddon_export::motion::ExportOptions) -> core::result::Result<ddon_export::motion::Exported, ddon_export::motion::MotionError>
 pub fn ddon_export::motion::import(&ddon_export::motion::ImportSource<'_>) -> core::result::Result<ddon_export::motion::Imported, ddon_export::motion::MotionError>
 pub fn ddon_export::motion::sha256(&[u8]) -> alloc::string::String
@@ -1896,7 +2219,7 @@ pub ddon_export::navmesh::Exported::sidecar: ddon_export::navmesh::Sidecar
 pub ddon_export::navmesh::Exported::summary: ddon_export::navmesh::Summary
 pub struct ddon_export::navmesh::ImportSource<'a>
 pub ddon_export::navmesh::ImportSource::base_nav: core::option::Option<&'a [u8]>
-pub ddon_export::navmesh::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_export::navmesh::ImportSource::buffer: &'a dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>
 pub ddon_export::navmesh::ImportSource::document: &'a [u8]
 pub ddon_export::navmesh::ImportSource::layout: ddon_schema_api::Layout
 pub ddon_export::navmesh::ImportSource::sidecar: core::option::Option<&'a ddon_export::navmesh::Sidecar>
@@ -1940,12 +2263,96 @@ pub const ddon_export::navmesh::FORMAT: &str
 pub fn ddon_export::navmesh::export(&ddon_export::navmesh::ExportSource<'_>) -> core::result::Result<ddon_export::navmesh::Exported, ddon_export::navmesh::NavmeshError>
 pub fn ddon_export::navmesh::import(&ddon_export::navmesh::ImportSource<'_>) -> core::result::Result<ddon_export::navmesh::Imported, ddon_export::navmesh::NavmeshError>
 pub mod ddon_export::npc
+pub enum ddon_export::npc::FetchError
+pub ddon_export::npc::FetchError::ExportModel
+pub ddon_export::npc::FetchError::ExportModel::name: alloc::string::String
+pub ddon_export::npc::FetchError::ExportModel::source: alloc::boxed::Box<ddon_export::model::ExportError>
+pub ddon_export::npc::FetchError::Lookup
+pub ddon_export::npc::FetchError::Lookup::edge: ddon_client::deps::Edge
+pub ddon_export::npc::FetchError::Lookup::shown: alloc::string::String
+pub ddon_export::npc::FetchError::Lookup::source: alloc::boxed::Box<ddon_client::resolve::error::LookupError>
+pub ddon_export::npc::FetchError::MissingIdKey
+pub ddon_export::npc::FetchError::MissingIdKey::edge: ddon_client::deps::Edge
+pub ddon_export::npc::FetchError::MissingIdKey::id: ddon_schema::dti::ResPathId
+pub ddon_export::npc::FetchError::ModelSchema
+pub ddon_export::npc::FetchError::ModelSchema::shown: alloc::string::String
+pub ddon_export::npc::FetchError::ModelSchema::source: ddon_schema_api::Error
+pub ddon_export::npc::FetchError::OriginAbsent
+pub ddon_export::npc::FetchError::OriginAbsent::edge: ddon_client::deps::Edge
+pub ddon_export::npc::FetchError::OriginAbsent::key: alloc::boxed::Box<ddon_client::deps::ResourceKey>
+pub ddon_export::npc::FetchError::OriginAbsent::why: alloc::string::String
+pub ddon_export::npc::FetchError::UnsupportedModelVersion
+pub ddon_export::npc::FetchError::UnsupportedModelVersion::shown: alloc::string::String
+pub ddon_export::npc::FetchError::UnsupportedModelVersion::version: u16
+impl core::convert::From<ddon_export::npc::FetchError> for ddon_export::enemy::EnemyError
+pub fn ddon_export::enemy::EnemyError::from(ddon_export::npc::FetchError) -> Self
+impl core::convert::From<ddon_export::npc::FetchError> for ddon_export::npc::NpcError
+pub fn ddon_export::npc::NpcError::from(ddon_export::npc::FetchError) -> Self
 pub enum ddon_export::npc::NpcBacking
 pub ddon_export::npc::NpcBacking::Character
 pub ddon_export::npc::NpcBacking::Character::looks: alloc::vec::Vec<u32>
 pub ddon_export::npc::NpcBacking::Enemy
 pub ddon_export::npc::NpcBacking::Enemy::enemy_id: u32
 pub ddon_export::npc::NpcBacking::Enemy::spawn_count: u32
+pub enum ddon_export::npc::NpcError
+pub ddon_export::npc::NpcError::BodyEdit(ddon_schema_api::Error)
+pub ddon_export::npc::NpcError::Enemy(ddon_export::enemy::EnemyError)
+pub ddon_export::npc::NpcError::EnemyArchiveLookup
+pub ddon_export::npc::NpcError::EnemyArchiveLookup::name: alloc::string::String
+pub ddon_export::npc::NpcError::EnemyArchiveLookup::source: alloc::boxed::Box<ddon_export::npc::FetchError>
+pub ddon_export::npc::NpcError::EnemyArchiveSchema
+pub ddon_export::npc::NpcError::EnemyArchiveSchema::name: alloc::string::String
+pub ddon_export::npc::NpcError::EnemyArchiveSchema::shown: alloc::string::String
+pub ddon_export::npc::NpcError::EnemyArchiveSchema::source: ddon_schema_api::Error
+pub ddon_export::npc::NpcError::EnemyArchiveVersion
+pub ddon_export::npc::NpcError::EnemyArchiveVersion::name: alloc::string::String
+pub ddon_export::npc::NpcError::EnemyArchiveVersion::shown: alloc::string::String
+pub ddon_export::npc::NpcError::EnemyLookOutOfRange
+pub ddon_export::npc::NpcError::EnemyLookOutOfRange::enemy_name: alloc::string::String
+pub ddon_export::npc::NpcError::EnemyLookOutOfRange::id: u32
+pub ddon_export::npc::NpcError::EnemyLookOutOfRange::look: u32
+pub ddon_export::npc::NpcError::EnemyLookOutOfRange::spawn_count: u32
+pub ddon_export::npc::NpcError::FaceEdit(ddon_schema_api::Error)
+pub ddon_export::npc::NpcError::FacePresetCount
+pub ddon_export::npc::NpcError::Fetch(alloc::boxed::Box<ddon_export::npc::FetchError>)
+pub ddon_export::npc::NpcError::MissingDtiId
+pub ddon_export::npc::NpcError::MissingDtiId::class: alloc::string::String
+pub ddon_export::npc::NpcError::MissingEnemyArchive
+pub ddon_export::npc::NpcError::MissingEnemyArchive::name: alloc::string::String
+pub ddon_export::npc::NpcError::MissingEnemyArchive::tag_id: u32
+pub ddon_export::npc::NpcError::MissingEnemyTag
+pub ddon_export::npc::NpcError::MissingEnemyTag::name: alloc::string::String
+pub ddon_export::npc::NpcError::MissingEnemyTag::shown: alloc::string::String
+pub ddon_export::npc::NpcError::MissingEnemyTag::tag_id: u32
+pub ddon_export::npc::NpcError::MissingLedgerNpc
+pub ddon_export::npc::NpcError::MissingLedgerNpc::id: u32
+pub ddon_export::npc::NpcError::MissingLedgerNpc::shown: alloc::string::String
+pub ddon_export::npc::NpcError::MissingLook
+pub ddon_export::npc::NpcError::MissingLook::id: u32
+pub ddon_export::npc::NpcError::MissingLook::look: u32
+pub ddon_export::npc::NpcError::MissingLook::name: alloc::string::String
+pub ddon_export::npc::NpcError::MissingWeaponRow
+pub ddon_export::npc::NpcError::MissingWeaponRow::item: u32
+pub ddon_export::npc::NpcError::MissingWeaponRow::sex: u8
+pub ddon_export::npc::NpcError::MissingWeaponRow::slot: &'static str
+pub ddon_export::npc::NpcError::MissingWeaponRow::tag: u32
+pub ddon_export::npc::NpcError::PartsDisplay
+pub ddon_export::npc::NpcError::PartsDisplay::name: alloc::string::String
+pub ddon_export::npc::NpcError::PartsDisplay::source: ddon_schema_api::Error
+pub ddon_export::npc::NpcError::Scene(ddon_export::scene::SceneError)
+pub ddon_export::npc::NpcError::Schema
+pub ddon_export::npc::NpcError::Schema::shown: alloc::string::String
+pub ddon_export::npc::NpcError::Schema::source: ddon_schema_api::Error
+pub ddon_export::npc::NpcError::UnsupportedFacePresetVersion
+pub ddon_export::npc::NpcError::UnsupportedFacePresetVersion::shown: alloc::string::String
+pub ddon_export::npc::NpcError::UnsupportedFacePresetVersion::version: u32
+pub ddon_export::npc::NpcError::UnsupportedMontageVersion
+pub ddon_export::npc::NpcError::UnsupportedMontageVersion::shown: alloc::string::String
+pub ddon_export::npc::NpcError::UnsupportedMontageVersion::version: u32
+pub ddon_export::npc::NpcError::UnsupportedVersion
+pub ddon_export::npc::NpcError::UnsupportedVersion::shown: alloc::string::String
+impl core::convert::From<ddon_export::npc::FetchError> for ddon_export::npc::NpcError
+pub fn ddon_export::npc::NpcError::from(ddon_export::npc::FetchError) -> Self
 pub struct ddon_export::npc::Exported
 pub ddon_export::npc::Exported::name: alloc::string::String
 pub ddon_export::npc::Exported::notes: alloc::vec::Vec<alloc::string::String>
@@ -1958,7 +2365,6 @@ pub ddon_export::npc::ExportedPart::drawn: core::option::Option<alloc::collectio
 pub ddon_export::npc::ExportedPart::label: alloc::string::String
 pub ddon_export::npc::ExportedPart::model: ddon_export::model::Exported
 pub ddon_export::npc::ExportedPart::shown: alloc::string::String
-pub struct ddon_export::npc::NpcError(pub alloc::string::String)
 pub struct ddon_export::npc::NpcMotionEntry
 pub ddon_export::npc::NpcMotionEntry::archive: alloc::string::String
 pub ddon_export::npc::NpcMotionEntry::label: alloc::string::String
@@ -2012,6 +2418,7 @@ pub mod ddon_export::shader
 pub use ddon_export::shader::SpkgChannelTransform
 pub use ddon_export::shader::SpkgEngineSlot
 pub use ddon_export::shader::SpkgEngineUniformSlots
+pub use ddon_export::shader::SpkgMatrixRows
 pub use ddon_export::shader::SpkgMatrixSlots
 pub use ddon_export::shader::SpkgOutputEncode
 pub use ddon_export::shader::SpkgStageSlot
@@ -2054,6 +2461,20 @@ pub ddon_export::shader::SpkgTextureDimension::D3
 pub enum ddon_export::shader::TechniqueSelector<'a>
 pub ddon_export::shader::TechniqueSelector::Hash(u32)
 pub ddon_export::shader::TechniqueSelector::Name(&'a str)
+pub struct ddon_export::shader::MaterialTextureSlots
+pub ddon_export::shader::MaterialTextureSlots::albedo: core::option::Option<usize>
+pub ddon_export::shader::MaterialTextureSlots::albedo_blend: core::option::Option<usize>
+pub ddon_export::shader::MaterialTextureSlots::albedo_ex: core::option::Option<usize>
+pub ddon_export::shader::MaterialTextureSlots::emissive: core::option::Option<usize>
+pub ddon_export::shader::MaterialTextureSlots::lightmap: core::option::Option<usize>
+pub ddon_export::shader::MaterialTextureSlots::normal: core::option::Option<usize>
+pub ddon_export::shader::MaterialTextureSlots::normal_ex: core::option::Option<usize>
+pub ddon_export::shader::MaterialTextureSlots::specular: core::option::Option<usize>
+pub struct ddon_export::shader::OrderedMaterialMeta
+pub ddon_export::shader::OrderedMaterialMeta::attr_weights: u8
+pub ddon_export::shader::OrderedMaterialMeta::explicit_weight_num: core::option::Option<u8>
+pub ddon_export::shader::OrderedMaterialMeta::gltf_idx: core::option::Option<usize>
+pub ddon_export::shader::OrderedMaterialMeta::inputlayout: u32
 pub struct ddon_export::shader::ResolvedSpkgBinding
 pub ddon_export::shader::ResolvedSpkgBinding::bool_constants: alloc::vec::Vec<(u8, u32)>
 pub ddon_export::shader::ResolvedSpkgBinding::draw_pass: u8
@@ -2089,11 +2510,24 @@ pub ddon_export::shader::Translation::module: naga::ir::Module
 pub ddon_export::shader::Translation::stage: ddon_schema::shader_package::program::Stage
 impl ddon_export::shader::Translation
 pub fn ddon_export::shader::Translation::wgsl(&self) -> core::result::Result<alloc::string::String, ddon_export::shader::ShaderError>
+pub struct ddon_export::shader::UnresolvedMaterialBinding
+pub ddon_export::shader::UnresolvedMaterialBinding::draw_pass: u8
+pub ddon_export::shader::UnresolvedMaterialBinding::reason: alloc::string::String
+pub ddon_export::shader::UnresolvedMaterialBinding::technique: alloc::string::String
+pub fn ddon_export::shader::collect_material_texture_formats(&ddon_schema::material::named::NamedMaterial, impl core::ops::function::FnMut(&str) -> core::option::Option<ddon_export::shader::SpkgTextureFormat>) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_export::shader::SpkgTextureFormat>
+pub fn ddon_export::shader::collect_ordered_materials(&serde_json::value::Value, usize) -> alloc::vec::Vec<ddon_export::shader::OrderedMaterialMeta>
+pub fn ddon_export::shader::collect_slot_images(&ddon_export::shader::MaterialTextureSlots) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
 pub const fn ddon_export::shader::draw_state_for_material_info(&ddon_schema::material::MaterialInfo, u32, u32) -> ddon_schema::shader_package::key::draw::DrawState
+pub const fn ddon_export::shader::effective_skin_weights(ddon_export::shader::OrderedMaterialMeta, u8) -> u8
+pub fn ddon_export::shader::find_material_by_name(&[serde_json::value::Value], core::option::Option<&str>) -> core::option::Option<ddon_export::shader::OrderedMaterialMeta>
 pub const fn ddon_export::shader::location(u32, u32) -> core::option::Option<u32>
+pub fn ddon_export::shader::probe_spkg_binding(&ddon_schema::shader::Effect, &ddon_schema::shader_package::ShaderPackage, &str, &ddon_schema::material::named::NamedMaterial, &mut ddon_schema::shader_package::key::draw::DrawState, impl core::ops::function::FnMut(&str) -> core::option::Option<ddon_export::shader::SpkgTextureFormat>) -> core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::ResolveSpkgError>
+pub fn ddon_export::shader::probe_spkg_binding_with_textures(&ddon_schema::shader::Effect, &ddon_schema::shader_package::ShaderPackage, &str, &ddon_schema::material::named::NamedMaterial, &mut ddon_schema::shader_package::key::draw::DrawState, &alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_export::shader::SpkgTextureFormat>) -> core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::ResolveSpkgError>
+pub fn ddon_export::shader::resolve_gltf_material_binding(&ddon_schema::shader::Effect, &ddon_schema::shader_package::ShaderPackage, &serde_json::value::Value, core::option::Option<&str>, u32, u8, impl core::ops::function::FnMut(&str) -> core::option::Option<ddon_export::shader::SpkgTextureFormat>) -> core::option::Option<core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::UnresolvedMaterialBinding>>
 pub fn ddon_export::shader::resolve_program_pair(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, u64, &ddon_schema::shader_package::shader::Shader, &ddon_schema::material::named::NamedMaterial, &str, u8) -> core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::ResolveSpkgError>
 pub fn ddon_export::shader::resolve_spkg_binding(&ddon_schema::shader::Effect, &ddon_schema::shader_package::ShaderPackage, ddon_export::shader::TechniqueSelector<'_>, &ddon_schema::material::named::NamedMaterial, &ddon_schema::shader_package::key::draw::DrawState) -> core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::ResolveSpkgError>
 pub fn ddon_export::shader::resolve_spkg_binding_with_textures(&ddon_schema::shader::Effect, &ddon_schema::shader_package::ShaderPackage, ddon_export::shader::TechniqueSelector<'_>, &ddon_schema::material::named::NamedMaterial, &ddon_schema::shader_package::key::draw::DrawState, &alloc::collections::btree::map::BTreeMap<alloc::string::String, ddon_export::shader::SpkgTextureFormat>) -> core::result::Result<ddon_export::shader::ResolvedSpkgBinding, ddon_export::shader::ResolveSpkgError>
+pub fn ddon_export::shader::spkg_texture_format_from_header(&[u8]) -> core::option::Option<ddon_export::shader::SpkgTextureFormat>
 pub fn ddon_export::shader::translate(&[u8]) -> core::result::Result<ddon_export::shader::Translation, ddon_export::shader::ShaderError>
 pub type ddon_export::shader::SpkgSamplerRole = ddon_render_api::SamplerRole<()>
 pub mod ddon_export::sink
@@ -2216,7 +2650,7 @@ pub ddon_export::stage::lights::StageLight::kind: ddon_export::stage::lights::St
 pub ddon_export::stage::lights::StageLight::name: alloc::string::String
 impl ddon_export::stage::lights::StageLight
 pub fn ddon_export::stage::lights::StageLight::scaled(&self, f32) -> Self
-pub fn ddon_export::stage::lights::extract_scheduler_lights(&[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::stage::lights::StageLight>, alloc::string::String>
+pub fn ddon_export::stage::lights::extract_scheduler_lights(&[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::stage::lights::StageLight>, ddon_export::stage::StageError>
 pub fn ddon_export::stage::lights::scheduler_model_units(&[u8], ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_export::stage::lights::SchedulerModelUnit>
 pub mod ddon_export::stage::place
 pub struct ddon_export::stage::place::Changed
@@ -2248,6 +2682,13 @@ pub enum ddon_export::stage::PlacementSkipKind
 pub ddon_export::stage::PlacementSkipKind::AuxiliaryNonGeometry
 pub ddon_export::stage::PlacementSkipKind::DeferredCategory
 pub ddon_export::stage::PlacementSkipKind::MissingFile
+pub enum ddon_export::stage::StageError
+pub ddon_export::stage::StageError::Lookup(ddon_client::resolve::error::LookupError)
+pub ddon_export::stage::StageError::Schema(ddon_schema_api::Error)
+pub ddon_export::stage::StageError::Skipped(alloc::string::String)
+pub ddon_export::stage::StageError::UnsupportedVersion
+pub ddon_export::stage::StageError::UnsupportedVersion::kind: &'static str
+pub ddon_export::stage::StageError::UnsupportedVersion::version: u32
 pub enum ddon_export::stage::StageLightKind
 pub ddon_export::stage::StageLightKind::Ambient
 pub ddon_export::stage::StageLightKind::Ambient::day_color: [f32; 3]
@@ -2303,18 +2744,18 @@ pub ddon_export::stage::StageSector::archive: alloc::string::String
 pub ddon_export::stage::StageSector::index: u32
 pub const ddon_export::stage::NOT_PLACED: &str
 pub fn ddon_export::stage::assemble(&[ddon_export::scene::Part<'_>], ddon_export::scene::Pose<'_>, ddon_export::scene::Frame) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::scene::SceneError>
-pub fn ddon_export::stage::extract_scheduler_lights(&[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::stage::lights::StageLight>, alloc::string::String>
+pub fn ddon_export::stage::extract_scheduler_lights(&[u8], ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<ddon_export::stage::lights::StageLight>, ddon_export::stage::StageError>
 pub fn ddon_export::stage::mark(&mut ddon_client::resolve::node::Node, &ddon_client::deps::ResourceKey, &str)
 pub fn ddon_export::stage::path_text(&ddon_client::deps::ResourceKey) -> alloc::string::String
 pub fn ddon_export::stage::plan<T>(&mut ddon_client::resolve::node::Node, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> ddon_export::stage::LayoutRead<T>) -> ddon_export::stage::Planned<T>
 pub fn ddon_export::stage::plan_with_draw_modes<T>(&mut ddon_client::resolve::node::Node, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> ddon_export::stage::LayoutRead<T>, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> alloc::collections::btree::map::BTreeMap<alloc::string::String, u32>) -> ddon_export::stage::Planned<T>
 pub fn ddon_export::stage::plan_with_schedulers<T>(&mut ddon_client::resolve::node::Node, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> ddon_export::stage::LayoutRead<T>, &dyn core::ops::function::Fn(&ddon_client::deps::ResourceKey) -> core::option::Option<alloc::vec::Vec<u8>>) -> ddon_export::stage::Planned<T>
-pub fn ddon_export::stage::records(&[u8]) -> core::result::Result<alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, alloc::string::String>
+pub fn ddon_export::stage::records(&[u8]) -> core::result::Result<alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, ddon_export::stage::StageError>
 pub fn ddon_export::stage::scheduler_model_units(&[u8], ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_export::stage::lights::SchedulerModelUnit>
 pub fn ddon_export::stage::stage_sectors(&ddon_client::index::ArchiveIndex, &str) -> alloc::vec::Vec<ddon_export::stage::sectors::StageSector>
 pub fn ddon_export::stage::stand_for(&mut ddon_client::resolve::node::Node, &ddon_client::deps::ResourceKey, &ddon_client::resolve::node::Node)
 pub fn ddon_export::stage::stem(&ddon_client::deps::ResourceKey) -> alloc::string::String
-pub type ddon_export::stage::LayoutRead<T> = core::result::Result<(alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, T), alloc::string::String>
+pub type ddon_export::stage::LayoutRead<T> = core::result::Result<(alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, T), ddon_export::stage::StageError>
 pub type ddon_export::stage::Plan = alloc::collections::btree::map::BTreeMap<(ddon_export::stage::Layer, ddon_client::deps::ResourceKey), ddon_export::stage::Drawn>
 pub mod ddon_export::texture
 pub enum ddon_export::texture::BcFormat
@@ -2354,6 +2795,9 @@ pub ddon_export::texture::ConvertError::PngSize::layer: usize
 pub ddon_export::texture::ConvertError::Ps4Block
 pub ddon_export::texture::ConvertError::Ps4Block::gnm: &'static str
 pub ddon_export::texture::ConvertError::Ps4Block::name: &'static str
+pub ddon_export::texture::ConvertError::RgbaLength
+pub ddon_export::texture::ConvertError::RgbaLength::height: u32
+pub ddon_export::texture::ConvertError::RgbaLength::width: u32
 pub ddon_export::texture::ConvertError::Size
 pub ddon_export::texture::ConvertError::Size::expected: usize
 pub ddon_export::texture::ConvertError::Size::found: usize
@@ -2425,8 +2869,8 @@ pub ddon_export::texture::Pngs::recorded: &'a [core::option::Option<ddon_export:
 pub fn ddon_export::texture::codec(impl core::fmt::Display) -> ddon_export::texture::ConvertError
 pub fn ddon_export::texture::decode_bc_to_rgba8(u32, u32, ddon_export::texture::BcFormat, &[u8]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::decode_png(&[u8]) -> core::result::Result<image::images::buffer::RgbaImage, ddon_export::texture::ConvertError>
-pub fn ddon_export::texture::encode_png(&image::images::buffer::RgbaImage) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
-pub fn ddon_export::texture::encode_rgba_png(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub fn ddon_export::texture::encode_png(&image::images::buffer::RgbaImage) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::encode_rgba_png(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::gpu_texture(&ddon_schema::texture::Texture, ddon_schema_api::Layout, core::option::Option<u32>) -> core::result::Result<ddon_export::texture::GpuTexture, ddon_export::texture::ConvertError>
 pub const fn ddon_export::texture::image_of(&ddon_schema::texture::Texture) -> core::result::Result<&ddon_schema::texture::Image, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::import(ddon_export::texture::Picture<'_>, &ddon_schema::texture::Texture, ddon_schema_api::Layout) -> core::result::Result<ddon_export::texture::Imported, ddon_export::texture::ConvertError>

@@ -100,8 +100,10 @@ pub(super) fn run_import(
     out: &mut impl Write,
 ) -> Result<(), Failure> {
     let png = |name: &str| {
-        let path = pngs.join(plain(name)?);
-        std::fs::read(&path).map_err(|error| format!("{}: not read: {error}", path.display()))
+        let path = pngs.join(plain(name).map_err(ddon_export::font::FontError::File)?);
+        std::fs::read(&path).map_err(|error| {
+            ddon_export::font::FontError::File(format!("{}: not read: {error}", path.display()))
+        })
     };
     let files =
         import(descriptor, sidecar, &png, args.layout).map_err(refused(&args.descriptor))?;

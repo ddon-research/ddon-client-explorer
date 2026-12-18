@@ -36,7 +36,7 @@ mod translator;
 
 pub use crate::shader_bind::{
     MaterialTextureSlots, OrderedMaterialMeta, ResolveSpkgError, ResolvedSpkgBinding,
-    SpkgChannelTransform, SpkgEngineSlot, SpkgEngineUniformSlots, SpkgMatrixSlots,
+    SpkgChannelTransform, SpkgEngineSlot, SpkgEngineUniformSlots, SpkgMatrixRows, SpkgMatrixSlots,
     SpkgOutputEncode, SpkgSamplerBinding, SpkgSamplerRole, SpkgStageSlot, SpkgTextureDimension,
     SpkgTextureFormat, SpkgVertexAttr, SpkgVertexAttrKind, SpkgVertexChannel, SpkgVertexLayout,
     SpkgVertexSlot, TechniqueSelector, UnresolvedMaterialBinding, collect_material_texture_formats,

@@ -255,7 +255,7 @@ fn build_export(
                 map.node = Some(node.value());
                 scene_nodes.push(node);
             }
-            Err(why) => map.refused = Some(why),
+            Err(why) => map.refused = Some(why.to_string()),
         }
         primitives.push(map);
     }
@@ -285,9 +285,7 @@ fn build_export(
         edit: sidecar.edit.as_ref(),
     });
     let named = named_files(&builder.root, &sidecar.materials);
-    let written = builder
-        .write(container, name)
-        .map_err(|why| ExportError(format!("the glTF document does not write: {why}")))?;
+    let written = builder.write(container, name)?;
     Ok((written, images, named, sidecar))
 }
 
@@ -516,18 +514,15 @@ fn mesh(
     index: usize,
     map: &mut PrimitiveMap,
     positions: &mut Vec<[f32; 3]>,
-) -> Result<(Index<Mesh>, bool), String> {
+) -> Result<(Index<Mesh>, bool), ExportError> {
     let model = source.model;
     let primitive = &model.primitives[index];
-    let mode = mode(primitive.topology)
-        .ok_or_else(|| format!("topology {} has no glTF mode", primitive.topology))?;
-    let vertices = model
-        .vertices(index, source.effect, source.layout)
-        .map_err(|error| error.to_string())?;
+    let mode = mode(primitive.topology).ok_or(ExportError::UnsupportedTopology {
+        topology: primitive.topology,
+    })?;
+    let vertices = model.vertices(index, source.effect, source.layout)?;
     let mapped = attributes::attributes(&vertices, model)?;
-    let layout = primitive
-        .input_layout(source.effect)
-        .map_err(|error| error.to_string())?;
+    let layout = primitive.input_layout(source.effect)?;
     let target = Target {
         layout,
         client: source.layout,
@@ -535,13 +530,11 @@ fn mesh(
         model,
         count: vertices.count,
     };
-    let range = primitive
-        .vertex_range()
-        .map_err(|error| error.to_string())?;
+    let range = primitive.vertex_range()?;
     let stored = model
         .vertices
         .get(range)
-        .ok_or("its vertices lie past the vertex buffer")?;
+        .ok_or(ExportError::VerticesOutOfBounds)?;
     for attribute in &mapped.attributes {
         if let (Semantic::Positions, attributes::Values::F32 { values, .. }) =
             (&attribute.semantic, &attribute.values)
@@ -692,11 +685,11 @@ fn index_range(primitive: &Primitive) -> Range<usize> {
 }
 
 /// `primitive`'s indices as indices of its own vertices.
-fn local_indices(model: &Model, primitive: &Primitive) -> Result<Vec<u32>, String> {
+fn local_indices(model: &Model, primitive: &Primitive) -> Result<Vec<u32>, ExportError> {
     let bytes = model
         .indices
         .get(index_range(primitive))
-        .ok_or("its indices lie past the index buffer")?;
+        .ok_or(ExportError::IndicesOutOfBounds)?;
     let offset = i64::from(primitive.vertex_ofs);
     let count = i64::from(primitive.vertex_num);
     bytes
@@ -707,11 +700,9 @@ fn local_indices(model: &Model, primitive: &Primitive) -> Result<Vec<u32>, Strin
             let stored = i64::from(u16::from_le_bytes(*pair));
             let local = stored - offset;
             if (0..count).contains(&local) {
-                u32::try_from(local).map_err(|_| "an index past u32".to_owned())
+                u32::try_from(local).map_err(|_| ExportError::IndexOverflow)
             } else {
-                Err(format!(
-                    "index {stored} names no vertex of the primitive's {count}"
-                ))
+                Err(ExportError::IndexOutOfRange { stored, count })
             }
         })
         .collect()

@@ -252,7 +252,7 @@ pub(crate) fn build_with_loaded(
         resolver.loaded = loaded.to_vec();
     }
     let lookup = resolver.lookup(&file.key);
-    let bytes = lookup.bytes?;
+    let bytes = lookup.bytes.map_err(|e| e.to_string())?;
     let path = match &file.key {
         ResourceKey::Id(id) => records
             .id_path(*id, lookup.origin.as_ref())

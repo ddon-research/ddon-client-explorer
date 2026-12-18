@@ -232,7 +232,7 @@ fn export_batch_texture_png(
         } else {
             format!("{base_stem}.png")
         };
-        let png_bytes = texture::encode_png(&rgba)?;
+        let png_bytes = texture::encode_png(&rgba).map_err(|e| e.to_string())?;
         let sidecar = serde_json::to_vec(&PngPixelSidecar {
             pixels_sha256: PixelHash::of(&rgba),
         })

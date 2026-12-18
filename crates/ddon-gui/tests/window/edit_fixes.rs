@@ -104,7 +104,7 @@ fn platform_replace_preserves_existing_bak_and_writes_atomically() {
         ARCHIVE,
         &dir.path().display().to_string(),
         &[state1.edits.entries().get(&key).expect("staged 1")],
-        Ok(orig_arc_bytes.clone()),
+        Ok::<_, String>(orig_arc_bytes.clone()),
         &Cipher::pc().expect("cipher"),
         Layout::Pc,
     );

@@ -74,28 +74,45 @@ pub struct MessageRef {
     pub key: String,
 }
 
+/// Why looking up a message in an `rGUIMessage` package failed.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum GuiMessageError {
+    /// No index entry matched the requested key name.
+    #[error("no key {0}")]
+    MissingKey(String),
+    /// The matched index entry pointed past the package's message list.
+    #[error("key {key} names message {index}, past the package's")]
+    IndexOutOfBounds {
+        /// Key name looked up.
+        key: String,
+        /// Out-of-range message index.
+        index: u32,
+    },
+    /// The message bytes were not valid UTF-8.
+    #[error("key {0}'s message is not UTF-8")]
+    InvalidUtf8(String),
+}
+
 /// The message the key `key` names in `package`, as `cGUIObjMessage::setMessageIndexName` finds
 /// it: the key by its name, then the message at its `index`.
 ///
 /// # Errors
 ///
 /// Why there is none: no key of that name, an index past the messages, a message not UTF-8.
-pub fn message_of<'p>(package: &'p Package, key: &str) -> Result<&'p str, String> {
+pub fn message_of<'p>(package: &'p Package, key: &str) -> Result<&'p str, GuiMessageError> {
     let index = package
         .indices
         .iter()
         .find(|index| index.name.as_bytes() == key.as_bytes())
-        .ok_or_else(|| format!("no key {key}"))?;
+        .ok_or_else(|| GuiMessageError::MissingKey(key.to_owned()))?;
     let text = usize::try_from(index.index)
         .ok()
         .and_then(|at| package.messages.get(at))
-        .ok_or_else(|| {
-            format!(
-                "key {key} names message {}, past the package's",
-                index.index
-            )
+        .ok_or_else(|| GuiMessageError::IndexOutOfBounds {
+            key: key.to_owned(),
+            index: index.index,
         })?;
-    std::str::from_utf8(text.as_bytes()).map_err(|_| format!("key {key}'s message is not UTF-8"))
+    std::str::from_utf8(text.as_bytes()).map_err(|_| GuiMessageError::InvalidUtf8(key.to_owned()))
 }
 
 /// What a screen's records load that its scene reads, by record id.

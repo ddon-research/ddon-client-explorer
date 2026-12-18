@@ -3,30 +3,26 @@
 //! document's animation channels read back.
 
 use super::{Container, ModelDocument, MotionError};
-use crate::gltf_builder::{self, Stored, Use};
+use crate::gltf_builder::{self, BufferError, Stored, Use};
 use gltf::json::animation::{Animation, Channel, Interpolation, Property, Sampler, Target};
 use gltf::json::validation::Checked;
 use gltf::json::{Accessor, Index, Node, Root, Scene};
 use std::collections::BTreeMap;
 
-fn refused(why: impl std::fmt::Display) -> MotionError {
-    MotionError(format!("the model document: {why}"))
-}
-
 /// The model document and its one buffer's bytes.
 pub fn open(model: &ModelDocument<'_>) -> Result<(Root, Vec<u8>), MotionError> {
-    let chunks = crate::gltf_read::split_document(model.document).map_err(refused)?;
-    let mut root = Root::from_slice(chunks.json).map_err(refused)?;
+    let chunks = crate::gltf_read::split_document(model.document).map_err(MotionError::ModelGlb)?;
+    let mut root = Root::from_slice(chunks.json).map_err(MotionError::ModelJson)?;
     let bin = match root.buffers.as_slice() {
         [] => Vec::new(),
         [buffer] => match &buffer.uri {
-            Some(uri) => (model.buffer)(uri).map_err(refused)?,
+            Some(uri) => (model.buffer)(uri).map_err(MotionError::ModelBuffer)?,
             None => chunks
                 .bin
                 .map(<[u8]>::to_vec)
-                .ok_or_else(|| refused("its buffer has no URI and no GLB chunk"))?,
+                .ok_or(MotionError::MissingModelBinaryChunk)?,
         },
-        _ => return Err(refused("it has more than one buffer")),
+        _ => return Err(MotionError::MultipleModelBuffers),
     };
     root.buffers.clear();
     Ok((root, bin))
@@ -190,8 +186,8 @@ pub fn finish(
     container: Container,
     name: &str,
 ) -> Result<(Vec<u8>, Option<Vec<u8>>), MotionError> {
-    let written = gltf_builder::write(root, bin, container, name)
-        .map_err(|why| MotionError(format!("the document: {why}")))?;
+    let written =
+        gltf_builder::write(root, bin, container, name).map_err(MotionError::GltfWrite)?;
     Ok((written.document, written.buffer))
 }
 
@@ -263,7 +259,7 @@ impl PathKey {
 /// The animations of the document `bytes`, its buffers by URI from `buffer`.
 pub fn channels(
     bytes: &[u8],
-    buffer: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    buffer: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
 ) -> Result<Channels, MotionError> {
     read(bytes, buffer).map(|read| read.animations)
 }
@@ -277,18 +273,17 @@ pub struct Read {
 /// The node names and animations of the document `bytes`, its buffers by URI from `buffer`.
 pub fn read(
     bytes: &[u8],
-    buffer: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    buffer: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
 ) -> Result<Read, MotionError> {
-    let failed = |why: String| MotionError(format!("the document: {why}"));
-    let gltf = gltf::Gltf::from_slice(bytes).map_err(|error| failed(error.to_string()))?;
+    let gltf = gltf::Gltf::from_slice(bytes).map_err(MotionError::Gltf)?;
     let mut buffers = Vec::new();
     for source in gltf.buffers() {
         buffers.push(match source.source() {
             gltf::buffer::Source::Bin => gltf
                 .blob
                 .clone()
-                .ok_or_else(|| failed("its GLB file has no binary chunk".to_owned()))?,
-            gltf::buffer::Source::Uri(uri) => buffer(uri).map_err(failed)?,
+                .ok_or(MotionError::MissingDocumentBinaryChunk)?,
+            gltf::buffer::Source::Uri(uri) => buffer(uri).map_err(MotionError::DocumentBuffer)?,
         });
     }
     let mut animations = Channels::new();

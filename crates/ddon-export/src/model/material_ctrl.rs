@@ -453,25 +453,27 @@ pub(super) fn check_ex_uv(
     named: &NamedMaterial,
     ex_uv_fn: &str,
     base_uv_fn: &str,
-    slot: &str,
-    base_slot: &str,
-) -> Result<(), String> {
+    slot: &'static str,
+    base_slot: &'static str,
+) -> Result<(), super::error::ModelTextureError> {
     let Some(ex_uv) = named.functions.get(ex_uv_fn).map(String::as_str) else {
         return Ok(());
     };
     if ex_uv == VIEW_NORMAL_UV {
-        return Err(format!(
-            "{slot}: read at the view-space normal ({VIEW_NORMAL_UV}), so it depends on the view \
-             and is not baked"
-        ));
+        return Err(super::error::ModelTextureError::ExViewNormal {
+            slot: slot.to_owned(),
+            view_normal_uv: VIEW_NORMAL_UV,
+        });
     }
     if let Some(base_uv) = named.functions.get(base_uv_fn).map(String::as_str)
         && ex_uv != base_uv
     {
-        return Err(format!(
-            "{slot} is read at {ex_uv:?}, {base_slot} at {base_uv:?}, so the detail layer is not \
-             baked"
-        ));
+        return Err(super::error::ModelTextureError::ExUvMismatch {
+            ex_slot: slot,
+            base_slot,
+            ex_uv: Some(ex_uv.to_owned()),
+            base_uv: Some(base_uv.to_owned()),
+        });
     }
     Ok(())
 }
@@ -480,7 +482,7 @@ pub(super) fn check_ex_uv(
 /// present with a positive factor and valid UV placement.
 pub(super) fn detail_albedo_layer(
     named: &NamedMaterial,
-) -> Result<Option<(String, f32, UvTransform)>, String> {
+) -> Result<Option<(String, f32, UvTransform)>, super::error::ModelTextureError> {
     let factor = dd_albedo_factor(named);
     if factor <= 0.0 {
         return Ok(None);

@@ -8,6 +8,7 @@
 //! texture coordinate in the texture's texels; the quad's colour is the object's first corner
 //! colour, which `draw` passes as a constant.
 
+use super::error::WalkSkipError;
 use super::{Walk, vertex_colors};
 use crate::gui::extend::Extend;
 use crate::gui::records::Object;
@@ -44,7 +45,7 @@ impl Walk<'_> {
                     self.steps.push(Step::Draw(quad));
                 }
             }
-            Err(why) => self.skip(node, &why),
+            Err(why) => self.skip(node, &why.to_string()),
         }
     }
 
@@ -54,13 +55,13 @@ impl Walk<'_> {
         props: &Props,
         frame: &Frame,
         node: &str,
-    ) -> Result<Vec<Quad>, String> {
+    ) -> Result<Vec<Quad>, WalkSkipError> {
         let Some(Extend::TextureSet(set)) = self.sections.extend(object.extend_data_offset) else {
-            return Err("no extend data".to_owned());
+            return Err(WalkSkipError::MissingExtendData);
         };
         let count = set.rects.len();
         let first = usize::try_from(set.vertex_buffer_offset)
-            .map_err(|_| "its first vertex is past the screen's vertices")?;
+            .map_err(|_| WalkSkipError::VertexOffsetOutOfBounds)?;
         let record = self.texture_record(props)?;
         let [iu, iv] = record.inv_size;
         let id = record.id;
@@ -77,7 +78,7 @@ impl Walk<'_> {
                     .into_iter()
                     .collect::<Option<Vec<_>>>()
                     .and_then(|vertices| vertices.try_into().ok())
-                    .ok_or_else(|| format!("its quad {quad} is past the screen's vertices"))?;
+                    .ok_or(WalkSkipError::QuadOutOfBounds(quad))?;
                 Ok(Quad {
                     node: format!("{node}#{quad}"),
                     corners: corners.each_ref().map(|vertex| frame.point(vertex.place)),

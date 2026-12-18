@@ -129,8 +129,7 @@ pub(crate) fn export(
             Dependencies::Tree,
         ),
     };
-    let mut exported =
-        exported.map_err(|error| Failure::Refused(format!("{name}: {}", error.0)))?;
+    let mut exported = exported.map_err(|error| Failure::Refused(format!("{name}: {error}")))?;
     let mut tree = exported.sidecar.dependencies.take();
     if let (Some(tree), Some(why)) = (&mut tree, edit_refused) {
         tree.not_applied

@@ -3,7 +3,7 @@
 //! writes a document without it; where the sidecar holds none, the import is refused. Any
 //! other primitive is left out of the model. Each gives a note.
 
-use super::{Read, refused};
+use super::Read;
 use crate::model::invert::{self, Target};
 use crate::model::sidecar::{PrimitiveMap, StoredBytes};
 use crate::model::{ImportError, ImportSource};
@@ -36,14 +36,12 @@ pub(super) fn read(
     };
     let why = hidden.why();
     let Some(stored) = &map.stored else {
-        return Err(refused(format!(
-            "primitive {index} ({why}, which the normal view does not draw) has no mesh in the \
-             document, and the sidecar holds no bytes of it: export the model again and import \
-             with that sidecar"
-        )));
+        return Err(ImportError::MissingHiddenBytes { index, why });
     };
-    let read = stored_read(source, index, stored)
-        .map_err(|error| refused(format!("primitive {index}: {error}")))?;
+    let read = stored_read(source, index, stored).map_err(|err| ImportError::Primitive {
+        index,
+        source: Box::new(err),
+    })?;
     notes.push(format!(
         "primitive {index} ({why}, which the normal view does not draw) has no mesh in the \
          document: kept as the model stores it"
@@ -56,20 +54,16 @@ fn stored_read(
     source: &ImportSource<'_>,
     index: usize,
     stored: &StoredBytes,
-) -> Result<Read, String> {
+) -> Result<Read, ImportError> {
     let sidecar = source.sidecar;
     let primitive = &sidecar.model.primitives[index];
-    let layout = primitive
-        .input_layout(source.effect)
-        .map_err(|error| error.to_string())?;
+    let layout = primitive.input_layout(source.effect)?;
     let count = usize::from(primitive.vertex_num);
     let indices = usize::try_from(primitive.index_num).unwrap_or(usize::MAX);
     if stored.vertices.len() != count * usize::from(layout.stride)
         || stored.indices.len() / 2 != indices
     {
-        return Err(format!(
-            "the sidecar's bytes of it are not its {count} vertices and {indices} indices"
-        ));
+        return Err(ImportError::HiddenBytesLength { count, indices });
     }
     let target = Target {
         layout,
@@ -89,9 +83,9 @@ fn stored_read(
             stored
                 .checked_sub(primitive.vertex_ofs)
                 .filter(|local| usize::try_from(*local).is_ok_and(|local| local < count))
-                .ok_or_else(|| format!("the sidecar's index {stored} names none of its vertices"))
+                .ok_or(ImportError::HiddenIndexOutOfRange { stored })
         })
-        .collect::<Result<Vec<u32>, String>>()?;
+        .collect::<Result<Vec<u32>, ImportError>>()?;
     Ok(Read {
         tables,
         indices,

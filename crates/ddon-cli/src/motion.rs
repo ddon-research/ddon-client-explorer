@@ -101,9 +101,14 @@ pub(crate) fn read(path: &Path) -> Result<Vec<u8>, Failure> {
 }
 
 /// A buffer's bytes by its URI, under `folder`.
-pub(crate) fn buffer_under(folder: &Path, uri: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn buffer_under(
+    folder: &Path,
+    uri: &str,
+) -> Result<Vec<u8>, ddon_export::gltf_builder::BufferError> {
     let file = folder.join(uri.split(['\\', '/']).collect::<PathBuf>());
-    std::fs::read(&file).map_err(|error| format!("{}: {error}", file.display()))
+    std::fs::read(&file).map_err(|error| {
+        ddon_export::gltf_builder::BufferError::Missing(format!("{}: {error}", file.display()))
+    })
 }
 
 pub(crate) fn stem(path: &Path) -> String {
@@ -197,7 +202,8 @@ fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Res
         name: name.clone(),
         uri_prefix,
     };
-    let exported = export(&lists, &rig, &options).map_err(|error| Failure::Refused(error.0))?;
+    let exported =
+        export(&lists, &rig, &options).map_err(|error| Failure::Refused(error.to_string()))?;
     let sidecar = serde_json::to_vec(&exported.sidecar)
         .map_err(|error| Failure::Refused(format!("the sidecar does not write: {error}")))?;
     let mut written = vec![(args.out.clone(), exported.document.as_slice())];
@@ -275,7 +281,10 @@ impl<S: serde::de::DeserializeOwned> ImportFiles<S> {
     }
 
     /// A buffer's bytes by its URI, beside the document.
-    pub(crate) fn buffer(&self, uri: &str) -> Result<Vec<u8>, String> {
+    pub(crate) fn buffer(
+        &self,
+        uri: &str,
+    ) -> Result<Vec<u8>, ddon_export::gltf_builder::BufferError> {
         buffer_under(&self.folder, uri)
     }
 }
@@ -288,7 +297,7 @@ pub(crate) fn import_files(files: &ImportFiles<Sidecar>) -> Result<Imported, Fai
         buffer: &buffer,
         sidecar: &files.sidecar,
     };
-    import(&source).map_err(|error| Failure::Refused(error.0))
+    import(&source).map_err(|error| Failure::Refused(error.to_string()))
 }
 
 fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {

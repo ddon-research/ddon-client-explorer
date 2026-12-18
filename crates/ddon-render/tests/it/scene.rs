@@ -236,6 +236,7 @@ fn a_document_that_does_not_read_is_refused(#[case] document: Vec<u8>, #[case] m
         matches!(refused, SceneError::Document(_) | SceneError::Buffer { .. }),
         "{refused:?}"
     );
+    assert!(std::error::Error::source(&refused).is_some(), "{refused:?}");
     assert!(refused.to_string().starts_with(message), "{refused}");
 }
 
@@ -434,7 +435,10 @@ fn tangents_are_read_and_mirrored_determinant_flips_handedness() {
         document: json.as_bytes(),
         file: &|uri| match uri {
             "mesh.bin" => Ok(bin.clone()),
-            other => Err(other.to_owned()),
+            other => Err(SceneError::Resource {
+                uri: other.to_owned(),
+                reason: "no such file".to_owned(),
+            }),
         },
         decode: &support::decode,
     })
@@ -578,7 +582,10 @@ fn skinning_reads_joints_and_ibm_and_deforms_by_lbs() {
         document: &json,
         file: &|uri| match uri {
             "mesh.bin" => Ok(bin.clone()),
-            other => Err(other.to_owned()),
+            other => Err(SceneError::Resource {
+                uri: other.to_owned(),
+                reason: "no such file".to_owned(),
+            }),
         },
         decode: &support::decode,
     })

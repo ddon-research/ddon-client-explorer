@@ -108,13 +108,19 @@ pub struct SchedulerModelUnit {
 /// # Errors
 ///
 /// The scheduler does not read or has a version with no layout here.
-pub fn extract_scheduler_lights(bytes: &[u8], layout: Layout) -> Result<Vec<StageLight>, String> {
+pub fn extract_scheduler_lights(
+    bytes: &[u8],
+    layout: Layout,
+) -> Result<Vec<StageLight>, super::StageError> {
     let schedule = match Scheduler::read(bytes, layout) {
         Ok(Scheduler::V22(schedule)) => schedule,
         Ok(Scheduler::Unknown { version, .. }) => {
-            return Err(format!("rScheduler version {version} has no layout here"));
+            return Err(super::StageError::UnsupportedVersion {
+                kind: "rScheduler",
+                version: u32::from(version),
+            });
         }
-        Err(error) => return Err(error.to_string()),
+        Err(error) => return Err(super::StageError::Schema(error)),
     };
     let mut lights = Vec::new();
     for unit in schedule.units() {

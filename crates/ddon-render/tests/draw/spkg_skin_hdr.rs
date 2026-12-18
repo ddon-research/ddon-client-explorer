@@ -4,10 +4,11 @@
 use super::{BLUE, SIZE, center, renderer, sub_quad, view};
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::{
-    DrawSkin, EngineRegisterSlot, Look, Material, MatrixRegisterSlots, NativeChannelTransform,
-    NativeEngineUniformSlots, NativeOutputEncode, NativeSamplerRole, NativeShaderBinding,
-    NativeVertexAttr, NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout,
-    NativeVertexSlot, Renderer, Scene, Shading, ShadingTier, Skin, SkinVertex, View,
+    DepthState, DrawSkin, EngineRegisterSlot, Look, Material, MatrixRegisterSlots,
+    NativeChannelTransform, NativeEngineUniformSlots, NativeOutputEncode, NativeSamplerRole,
+    NativeShaderBinding, NativeVertexAttr, NativeVertexAttrKind, NativeVertexChannel,
+    NativeVertexLayout, NativeVertexSlot, Renderer, Scene, Shading, ShadingTier, Skin, SkinVertex,
+    View,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -502,7 +503,10 @@ fn canary_a1_mixed_hdr_0x6_opaque_and_raw_alpha_blend_in_same_batch() {
                 base_color: [0.0, 1.0, 0.0, 0.5],
                 alpha: Alpha::Blend,
                 blend_mode: BlendMode::AlphaBlend,
-                depth_write: false,
+                depth: DepthState {
+                    test: true,
+                    write: false,
+                },
                 ..Material::default()
             },
         ],

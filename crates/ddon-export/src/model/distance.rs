@@ -6,10 +6,13 @@
 //! model stored it has no mesh in the document and is not compared; one it left out is in
 //! neither.
 
+use super::error::ImportError;
 use super::import::{absent, buffers, primitive_meshes};
 use super::{Container, ImportSource, Sidecar, Source, TextureLookup};
+use crate::gltf_builder::BufferError;
 use ddon_client::core::Resource;
 use ddon_client::model::ModelFile;
+use ddon_client::resolve::LookupError;
 use glam::Vec3;
 
 /// A model beside the document it was built from.
@@ -27,13 +30,12 @@ pub struct Distance {
 /// Each sidecar primitive's positions in a document, `None` where it has no mesh of it.
 fn positions(
     document: &[u8],
-    file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    file: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
     sidecar: &Sidecar,
-) -> Result<Vec<Option<Vec<[f32; 3]>>>, String> {
-    let gltf = crate::gltf_read::from_slice(document)
-        .map_err(|error| format!("the glTF document does not read: {error}"))?;
-    let buffers = buffers(&gltf, file).map_err(|error| error.0)?;
-    let meshes = primitive_meshes(&gltf.document, sidecar).map_err(|error| error.0)?;
+) -> Result<Vec<Option<Vec<[f32; 3]>>>, ImportError> {
+    let gltf = crate::gltf_read::from_slice(document)?;
+    let buffers = buffers(&gltf, file)?;
+    let meshes = primitive_meshes(&gltf.document, sidecar)?;
     Ok(meshes
         .iter()
         .map(|mesh| {
@@ -49,15 +51,16 @@ fn positions(
 /// # Errors
 ///
 /// Why the model or the document does not read, or a primitive is missing from either.
-pub fn distance(files: &ImportSource<'_>, built: &[u8]) -> Result<Distance, String> {
+pub fn distance(files: &ImportSource<'_>, built: &[u8]) -> Result<Distance, ImportError> {
     let sidecar = files.sidecar;
-    let model = match ModelFile::read(built, sidecar.layout).map_err(|error| error.to_string())? {
+    let model = match ModelFile::read(built, sidecar.layout)? {
         ModelFile::V210(model) => model,
         ModelFile::Unknown { version, .. } => {
-            return Err(format!("model version {version} has no layout here"));
+            return Err(ImportError::UnsupportedModelVersion { version });
         }
     };
-    let no_texture = |path: &str| TextureLookup::from(Err(format!("no {path}.tex")));
+    let no_texture =
+        |path: &str| TextureLookup::from(Err(LookupError::Missing(format!("no {path}.tex"))));
     let source = Source {
         model: &model,
         layout: sidecar.layout,
@@ -65,9 +68,9 @@ pub fn distance(files: &ImportSource<'_>, built: &[u8]) -> Result<Distance, Stri
         materials: None,
         texture: &no_texture,
     };
-    let exported = super::export(&source, Container::Glb, "built").map_err(|error| error.0)?;
+    let exported = super::export(&source, Container::Glb, "built")?;
     let edited = positions(files.document, files.buffer, sidecar)?;
-    let no_file = |uri: &str| Err(format!("no {uri}"));
+    let no_file = |uri: &str| Err(BufferError::Missing(format!("no {uri}")));
     let again = positions(&exported.document, &no_file, &exported.sidecar)?;
     let mut distance = Distance {
         primitives: 0,
@@ -85,14 +88,14 @@ pub fn distance(files: &ImportSource<'_>, built: &[u8]) -> Result<Distance, Stri
         let found = again
             .get(built_index)
             .and_then(Option::as_ref)
-            .ok_or_else(|| format!("primitive {index} of the document is not in the model"))?;
+            .ok_or(ImportError::MissingBuiltPrimitive { index })?;
         built_index += 1;
         if found.len() != wanted.len() {
-            return Err(format!(
-                "primitive {index} has {} vertices in the document and {} in the model",
-                wanted.len(),
-                found.len()
-            ));
+            return Err(ImportError::PrimitiveVertexCountMismatch {
+                index,
+                document: wanted.len(),
+                built: found.len(),
+            });
         }
         distance.primitives += 1;
         distance.vertices += wanted.len();

@@ -2,21 +2,26 @@
 //! and unchanged-entry byte-for-byte comparison.
 
 use super::diff::{entry_key, entry_slashed, normalize_entry_name};
+use super::error::{ApplyError, ModdingError};
 use super::validate::sha256_hex;
 use ddon_client::container::{Archive, Cipher, Entry, ResourceArchive};
 use ddon_client::dti::class_of;
 use ddon_client::{Layout, catalog};
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 /// Reads an ARC or ARCC resource archive from `bytes` under `cipher`.
 ///
 /// # Errors
 ///
 /// The bytes do not parse as an archive, or hold an ARCS id list rather than entries.
-pub fn read_resource_archive(bytes: &[u8], cipher: &Cipher) -> Result<ResourceArchive, String> {
-    match Archive::read(bytes, cipher).map_err(|error| error.to_string())? {
+pub fn read_resource_archive(
+    bytes: &[u8],
+    cipher: &Cipher,
+) -> Result<ResourceArchive, ModdingError> {
+    match Archive::read(bytes, cipher)? {
         Archive::Resources(resources) => Ok(resources),
-        Archive::Ids(_) => Err("an ARCS file holds ids, not entries".to_owned()),
+        Archive::Ids(_) => Err(ModdingError::ArcsArchiveHasIds),
     }
 }
 
@@ -28,11 +33,9 @@ pub fn read_resource_archive(bytes: &[u8], cipher: &Cipher) -> Result<ResourceAr
 pub fn write_resource_archive(
     archive: &mut ResourceArchive,
     cipher: &Cipher,
-) -> Result<Vec<u8>, String> {
-    archive.relayout().map_err(|error| error.to_string())?;
-    Archive::Resources(archive.clone())
-        .write(cipher)
-        .map_err(|error| error.to_string())
+) -> Result<Vec<u8>, ModdingError> {
+    archive.relayout()?;
+    Ok(Archive::Resources(archive.clone()).write(cipher)?)
 }
 
 /// Finds the unique entry of `archive` whose `<path>.<extension>` matches `name` (with `/` or
@@ -44,7 +47,7 @@ pub fn write_resource_archive(
 pub fn entry_named<'a>(
     archive: &'a mut ResourceArchive,
     name: &str,
-) -> Result<&'a mut Entry, String> {
+) -> Result<&'a mut Entry, ModdingError> {
     let wanted = normalize_entry_name(name);
     let mut matching = archive
         .entries
@@ -52,9 +55,9 @@ pub fn entry_named<'a>(
         .filter(|entry| normalize_entry_name(&entry_slashed(entry)) == wanted);
     match (matching.next(), matching.next()) {
         (Some(entry), None) => Ok(entry),
-        _ => Err(format!(
-            "no single entry is `{name}`; `extract` names each entry's file"
-        )),
+        _ => Err(ModdingError::EntryNotUnique {
+            name: name.to_owned(),
+        }),
     }
 }
 
@@ -90,8 +93,8 @@ pub fn patch_archive(
     archive_bytes: &[u8],
     patches: &[EntryPatch<'_>],
     cipher: &Cipher,
-) -> Result<PatchedArchive, Vec<String>> {
-    let mut archive = read_resource_archive(archive_bytes, cipher).map_err(|err| vec![err])?;
+) -> Result<PatchedArchive, ModdingError> {
+    let mut archive = read_resource_archive(archive_bytes, cipher)?;
     let mut errors = Vec::new();
     let mut seen = BTreeSet::new();
     let mut replaced = 0;
@@ -132,10 +135,10 @@ pub fn patch_archive(
     }
 
     if !errors.is_empty() {
-        return Err(errors);
+        return Err(ModdingError::PreflightErrors(errors));
     }
     let total_entries = archive.entries.len();
-    let bytes = write_resource_archive(&mut archive, cipher).map_err(|err| vec![err])?;
+    let bytes = write_resource_archive(&mut archive, cipher)?;
     Ok(PatchedArchive {
         bytes,
         replaced,
@@ -163,7 +166,7 @@ pub fn verify_read_back(built: &ResourceArchive, layout: Layout) -> ReadBackResu
     for entry in &built.entries {
         match entry_reads_back(entry, layout) {
             Ok(()) => read_ok += 1,
-            Err(what) => findings.push((entry_slashed(entry), what)),
+            Err(what) => findings.push((entry_slashed(entry), what.to_string())),
         }
     }
     ReadBackResult {
@@ -178,24 +181,21 @@ pub fn verify_read_back(built: &ResourceArchive, layout: Layout) -> ReadBackResu
 /// # Errors
 ///
 /// Inflation fails, the class fails to round-trip byte for byte, or class findings are non-empty.
-pub fn entry_reads_back(entry: &Entry, layout: Layout) -> Result<(), String> {
-    let content = entry.inflate().map_err(|error| error.to_string())?.data;
+pub fn entry_reads_back(entry: &Entry, layout: Layout) -> Result<(), ModdingError> {
+    let content = entry.inflate()?.data;
     let class = class_of(entry.info().type_id).and_then(|class| catalog::by_class(class.name));
     let Some(class) = class else {
         return Ok(());
     };
-    match class.round_trip(&content, layout) {
-        Ok(written) if written == content => {}
-        Ok(_) => return Err("it does not write back to its own bytes".to_owned()),
-        Err(error) => return Err(error.to_string()),
+    match class.round_trip(&content, layout)? {
+        written if written == content => {}
+        _ => return Err(ModdingError::RoundTripMismatch),
     }
-    let findings = class
-        .findings(&content, layout)
-        .map_err(|error| error.to_string())?;
+    let findings = class.findings(&content, layout)?;
     if findings.is_empty() {
         Ok(())
     } else {
-        Err(findings.join("; "))
+        Err(ModdingError::LoadFindings { findings })
     }
 }
 
@@ -269,10 +269,10 @@ pub fn build_and_verify_archive(
     patches: &[EntryPatch<'_>],
     cipher: &Cipher,
     layout: Layout,
-) -> Result<PatchedArchive, Vec<String>> {
+) -> Result<PatchedArchive, ModdingError> {
     let patched = patch_archive(archive_bytes, patches, cipher)?;
-    let client = read_resource_archive(archive_bytes, cipher).map_err(|err| vec![err])?;
-    let built = read_resource_archive(&patched.bytes, cipher).map_err(|err| vec![err])?;
+    let client = read_resource_archive(archive_bytes, cipher)?;
+    let built = read_resource_archive(&patched.bytes, cipher)?;
     let mut named = BTreeSet::new();
     let mut client_for_lookup = client.clone();
     for patch in patches {
@@ -292,7 +292,7 @@ pub fn build_and_verify_archive(
     if errors.is_empty() {
         Ok(patched)
     } else {
-        Err(errors)
+        Err(ModdingError::PreflightErrors(errors))
     }
 }
 
@@ -341,14 +341,14 @@ impl ReplaceArchivePlan {
     /// # Errors
     ///
     /// Reading fails, `base_sha256` or read-back verification fails, or writing fails.
-    pub fn apply_with(
+    pub fn apply_with<E>(
         &self,
-        read_target: impl FnOnce() -> Result<Vec<u8>, String>,
-        write_backup: impl FnOnce(&[u8]) -> Result<(), String>,
-        write_target: impl FnOnce(&[u8]) -> Result<(), String>,
+        read_target: impl FnOnce() -> Result<Vec<u8>, E>,
+        write_backup: impl FnOnce(&[u8]) -> Result<(), E>,
+        write_target: impl FnOnce(&[u8]) -> Result<(), E>,
         cipher: &Cipher,
-    ) -> Result<ReplaceOutcome, String> {
-        let current = read_target()?;
+    ) -> Result<ReplaceOutcome, ApplyError<E>> {
+        let current = read_target().map_err(ApplyError::Io)?;
         let patches: Vec<EntryPatch<'_>> = self
             .entries
             .iter()
@@ -359,11 +359,11 @@ impl ReplaceArchivePlan {
             })
             .collect();
         let patched = build_and_verify_archive(&current, &patches, cipher, self.layout)
-            .map_err(|errors| errors.join("; "))?;
+            .map_err(|err| ApplyError::Verify(err.messages()))?;
         if self.create_backup {
-            write_backup(&current)?;
+            write_backup(&current).map_err(ApplyError::Io)?;
         }
-        write_target(&patched.bytes)?;
+        write_target(&patched.bytes).map_err(ApplyError::Io)?;
         Ok(ReplaceOutcome {
             archive: self.archive.clone(),
             entries_replaced: patched.replaced,
@@ -388,10 +388,10 @@ impl ModFolderBundle {
     /// # Errors
     ///
     /// Returns the first write error.
-    pub fn write_with(
+    pub fn write_with<E>(
         &self,
-        mut write: impl FnMut(&str, &[u8]) -> Result<(), String>,
-    ) -> Result<usize, String> {
+        mut write: impl FnMut(&str, &[u8]) -> Result<(), E>,
+    ) -> Result<usize, E> {
         for (path, bytes) in &self.files {
             write(path, bytes)?;
         }
@@ -412,10 +412,10 @@ impl BuiltArchivesBundle {
     /// # Errors
     ///
     /// Returns the first write error.
-    pub fn write_with(
+    pub fn write_with<E>(
         &self,
-        mut write: impl FnMut(&str, &[u8]) -> Result<(), String>,
-    ) -> Result<usize, String> {
+        mut write: impl FnMut(&str, &[u8]) -> Result<(), E>,
+    ) -> Result<usize, E> {
         for (archive, patched) in &self.archives {
             write(archive, &patched.bytes)?;
         }
@@ -432,15 +432,20 @@ pub struct ExportedModEntry {
     pub emitted: Vec<(String, Vec<u8>)>,
 }
 
-fn validate_mod_relative_path(label: &str, value: &str) -> Result<(), String> {
+fn validate_mod_relative_path(label: &'static str, value: &str) -> Result<(), ModdingError> {
     if value.is_empty() || value.starts_with(['/', '\\']) {
-        return Err(format!("invalid {label} path `{value}`: must be relative"));
+        return Err(ModdingError::InvalidRelativePath {
+            label,
+            value: value.to_owned(),
+        });
     }
     for part in value.split(['/', '\\']) {
         if part.is_empty() || part == "." || part == ".." || part.contains(':') {
-            return Err(format!(
-                "invalid {label} path `{value}`: escaping or empty segment `{part}`"
-            ));
+            return Err(ModdingError::InvalidRelativePathSegment {
+                label,
+                value: value.to_owned(),
+                segment: part.to_owned(),
+            });
         }
     }
     Ok(())
@@ -461,20 +466,21 @@ pub fn export_mod_document_entry(
     compiled_bytes: &[u8],
     layout: Layout,
     form: crate::document::TextForm,
-) -> Result<ExportedModEntry, String> {
+) -> Result<ExportedModEntry, ModdingError> {
     validate_mod_relative_path("archive", archive)?;
     validate_mod_relative_path("entry", entry)?;
     let class_info =
-        catalog::by_class(class).ok_or_else(|| format!("no document form reads `{class}`"))?;
+        catalog::by_class(class).ok_or_else(|| ModdingError::UnknownDocumentClass {
+            class: class.to_owned(),
+        })?;
     let archive_stem = archive.strip_suffix(".arc").unwrap_or(archive);
     let doc_rel = format!("{archive_stem}/{entry}.{}", form.extension());
     let pixels_rel = format!("{doc_rel}.pixels");
     let pixels_name = pixels_rel
         .rsplit('/')
         .next()
-        .ok_or_else(|| "invalid pixels sidecar name".to_owned())?;
-    let exported = crate::document::export(class_info, compiled_bytes, layout, form, pixels_name)
-        .map_err(|error| error.to_string())?;
+        .ok_or(ModdingError::InvalidPixelsName)?;
+    let exported = crate::document::export(class_info, compiled_bytes, layout, form, pixels_name)?;
     let mut emitted = vec![(doc_rel.clone(), exported.document)];
     if let Some(pixels) = exported.pixels {
         emitted.push((pixels_rel, pixels));
@@ -529,9 +535,9 @@ impl ReplaceConfirmation {
     /// # Errors
     ///
     /// Pre-flight verification reported errors.
-    pub fn into_plan(self) -> Result<ReplaceArchivePlan, String> {
+    pub fn into_plan(self) -> Result<ReplaceArchivePlan, ModdingError> {
         if !self.preflight_errors.is_empty() {
-            return Err(self.preflight_errors.join("; "));
+            return Err(ModdingError::PreflightErrors(self.preflight_errors));
         }
         Ok(ReplaceArchivePlan {
             archive: self.archive,
@@ -554,9 +560,9 @@ pub fn build_mod_folder_bundle(
     edits: &[&super::buffer::BufferedEdit],
     layout: Layout,
     exclude_archive: Option<&str>,
-) -> Result<ModFolderBundle, Vec<String>> {
+) -> Result<ModFolderBundle, ModdingError> {
     if edits.is_empty() {
-        return Err(vec!["no modified entries to save".to_owned()]);
+        return Err(ModdingError::NoModifiedEntries);
     }
     let mut mod_files = Vec::new();
     let mut files = BTreeMap::new();
@@ -600,13 +606,13 @@ pub fn build_mod_folder_bundle(
         }
     }
     if !errors.is_empty() {
-        return Err(errors);
+        return Err(ModdingError::PreflightErrors(errors));
     }
     let manifest = crate::mod_manifest::ModManifest {
         client: client_version.to_owned(),
         files: mod_files,
     };
-    let manifest_json = manifest.to_json_pretty().map_err(|e| vec![e.to_string()])?;
+    let manifest_json = manifest.to_json_pretty()?;
     files.insert("mod.json".to_owned(), manifest_json.into_bytes());
     Ok(ModFolderBundle { manifest, files })
 }
@@ -622,7 +628,7 @@ pub fn patch_buffered_archive(
     staged: &[&super::buffer::BufferedEdit],
     cipher: &Cipher,
     layout: Layout,
-) -> Result<PatchedArchive, Vec<String>> {
+) -> Result<PatchedArchive, ModdingError> {
     let compiled: Vec<(String, String, Vec<u8>)> = staged
         .iter()
         .map(|edit| {
@@ -646,11 +652,11 @@ pub fn patch_buffered_archive(
 
 /// Constructs a [`ReplaceConfirmation`] with atomic in-memory pre-flight verification.
 #[must_use]
-pub fn build_replace_confirmation(
+pub fn build_replace_confirmation<E: fmt::Display>(
     archive: &str,
     rom_dir: &str,
     staged: &[&super::buffer::BufferedEdit],
-    archive_bytes: Result<Vec<u8>, String>,
+    archive_bytes: Result<Vec<u8>, E>,
     cipher: &Cipher,
     layout: Layout,
 ) -> ReplaceConfirmation {
@@ -663,7 +669,7 @@ pub fn build_replace_confirmation(
         match archive_bytes {
             Ok(bytes) => {
                 if let Err(found) = patch_buffered_archive(&bytes, staged, cipher, layout) {
-                    preflight_errors.extend(found);
+                    preflight_errors.extend(found.messages());
                 }
             }
             Err(error) => preflight_errors.push(format!("{archive}: {error}")),

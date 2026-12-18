@@ -120,7 +120,7 @@ pub fn npc_files(
         npc_id,
         chosen,
     )
-    .map_err(|e| e.0)?;
+    .map_err(|e| e.to_string())?;
     let root_label = if enemy_backed {
         format!("look n{npc_id:04}_{chosen:02}")
     } else {
@@ -153,6 +153,7 @@ pub fn stage_with(
         .archives
         .ok_or_else(|| "the client has no archives".to_owned())?;
     stage_tree_with(archives, resolver.native, effect, number, layouts_mode)
+        .map_err(|e| e.to_string())
 }
 
 /// Every node of `root` but the root itself, each file once.

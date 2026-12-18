@@ -285,7 +285,7 @@ pub struct ImportedFile {
 }
 
 /// A PNG file's bytes by the name the descriptor gives it.
-pub type PngReader<'a> = dyn Fn(&str) -> Result<Vec<u8>, String> + 'a;
+pub type PngReader<'a> = dyn Fn(&str) -> Result<Vec<u8>, FontError> + 'a;
 
 /// The files of a browser font from a descriptor (text or XML), its sidecar and its pages from
 /// `png`, in file order.
@@ -329,7 +329,7 @@ pub fn import(
         let mut read = Vec::with_capacity(PAGES);
         for (page, values) in coverage.iter_mut().enumerate() {
             let file = &descriptor.pages[position * PAGES + page];
-            let bytes = png(file).map_err(FontError::File)?;
+            let bytes = png(file)?;
             let image = pages::decoded(&bytes, file, SIDE_U32)?;
             *values = pages::coverage_values(&image, file)?;
             let change = if record.coverage_sha256.get(page) == Some(&sha256(values)) {

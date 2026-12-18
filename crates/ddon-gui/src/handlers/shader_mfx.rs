@@ -3,7 +3,7 @@
 use super::shader::ShaderState;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::shader::{self as mfx, Effect, ObjectBody, PASS_TYPES, Shader};
+use ddon_client::shader::{self as mfx, Effect, ObjectBody, ObjectHandle, PassType, Shader};
 use eframe::egui::{self, ScrollArea, TextEdit, Ui};
 use std::collections::BTreeMap;
 
@@ -174,9 +174,10 @@ fn decode_raw_pass(
                 |t| String::from_utf8_lossy(t.as_bytes()).into_owned(),
             )
     };
-    let pass_type = PASS_TYPES
-        .get(usize::from(pass.technique))
-        .map_or_else(|| format!("pass {}", pass.technique), |s| (*s).to_owned());
+    let pass_type = u8::try_from(pass.technique).map_or_else(
+        |_| format!("pass {}", pass.technique),
+        |p| PassType(p).to_string(),
+    );
     MfxPassInfo {
         index,
         name: name.unwrap_or_else(|| format!("Pass {index}")),
@@ -192,7 +193,7 @@ fn resolve_handle_name(effect: &Effect, handle: u32) -> String {
     let obj = effect
         .object_by_handle(handle)
         .ok()
-        .or_else(|| effect.object((handle & 0xfff) as usize));
+        .or_else(|| effect.object(ObjectHandle(handle).index_usize()));
     obj.and_then(|o| o.name.as_ref()).map_or_else(
         || format!("0x{handle:08x}"),
         |t| String::from_utf8_lossy(t.as_bytes()).into_owned(),

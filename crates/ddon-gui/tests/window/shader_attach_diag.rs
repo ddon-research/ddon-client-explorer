@@ -362,7 +362,7 @@ fn deferred_lighting_with_light_accum_resolves_as_active_and_finds_uber_fog_ambi
         },
         None,
     );
-    assert_eq!(diag.status_label, "Active");
+    assert_eq!(diag.status_label(), "Active");
     assert!(diag.uses_light_accum);
 
     let uber_ds = ddon_client::shader_package::key::DrawState {

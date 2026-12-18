@@ -67,7 +67,7 @@ pub struct ImportSource<'a> {
     /// Bytes of the `.gltf` or `.glb` document.
     pub document: &'a [u8],
     /// Loader for external buffer URIs referenced by a `.gltf` document.
-    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, crate::gltf_builder::BufferError>,
     /// Optional `.ddon-navmesh.json` sidecar template.
     pub sidecar: Option<&'a Sidecar>,
     /// Optional base `.nav` bytes used as template when `--like` is supplied.

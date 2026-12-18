@@ -3,7 +3,7 @@
 mod uniforms;
 
 pub use ddon_render_api::{
-    ChannelTransform as NativeChannelTransform, MatrixRegisterSlots,
+    ChannelTransform as NativeChannelTransform, DepthState, MatrixRegisterSlots, MatrixRows,
     VertexAttr as NativeVertexAttr, VertexAttrKind as NativeVertexAttrKind,
     VertexChannel as NativeVertexChannel, VertexLayout as NativeVertexLayout,
     VertexSlot as NativeVertexSlot,
@@ -142,6 +142,28 @@ pub enum NativeShaderStatus {
         ps_index: u32,
         reason: String,
     },
+}
+
+impl NativeShaderStatus {
+    /// Short diagnostic status label (`"Ready"`, `"Fallback"`, or `"Unbound"`).
+    #[must_use]
+    pub const fn label(&self) -> &'static str {
+        match self {
+            Self::Ready { .. } => "Ready",
+            Self::Fallback { .. } => "Fallback",
+            Self::Unbound => "Unbound",
+        }
+    }
+
+    /// Short diagnostic status label under `tier`, returning `"Active"` when [`Self::Ready`]
+    /// is executing on [`ShadingTier::NativeSpkg`].
+    #[must_use]
+    pub const fn tier_label(&self, tier: ShadingTier) -> &'static str {
+        match (self, tier) {
+            (Self::Ready { .. }, ShadingTier::NativeSpkg) => "Active",
+            _ => self.label(),
+        }
+    }
 }
 
 impl NativeShaderBinding {

@@ -14,7 +14,7 @@
 
 use super::FontError;
 use super::sidecar::{CoverageName, PageRecord};
-use crate::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs, image_of};
+use crate::texture::{self, ConvertError, Coverage, Fidelity, Picture, PixelHash, Pngs, image_of};
 use crate::texture::{Pixels, codec};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
@@ -46,7 +46,7 @@ pub(super) fn shown(page: &Texture, file: &str, layout: Layout) -> Result<Shown,
 }
 
 /// `shown` padded to `width` by `height` with clear pixels, as a PNG file.
-pub(super) fn padded_png(shown: &Shown, width: u32, height: u32) -> Result<Vec<u8>, String> {
+pub(super) fn padded_png(shown: &Shown, width: u32, height: u32) -> Result<Vec<u8>, ConvertError> {
     let clear = match shown.coverage {
         Coverage::Alpha => Rgba([u8::MAX, u8::MAX, u8::MAX, 0]),
         Coverage::Colour => Rgba([0, 0, 0, 0]),
@@ -64,13 +64,15 @@ const LEVEL: u8 = 17;
 
 /// A coverage page, `side` by `side` values from 0 to 15, as a white image with the coverage
 /// in alpha, `value * 17`.
-pub(super) fn coverage_image(values: &[u8], side: u32) -> Result<RgbaImage, String> {
+pub(super) fn coverage_image(values: &[u8], side: u32) -> Result<RgbaImage, FontError> {
     let mut pixels = vec![u8::MAX; values.len() * 4];
     for (pixel, value) in pixels.as_chunks_mut::<4>().0.iter_mut().zip(values) {
         pixel[3] = value.saturating_mul(LEVEL);
     }
-    RgbaImage::from_raw(side, side, pixels)
-        .ok_or_else(|| format!("{} coverage values for {side} by {side}", values.len()))
+    RgbaImage::from_raw(side, side, pixels).ok_or(FontError::CoverageSize {
+        len: values.len(),
+        side,
+    })
 }
 
 /// A coverage page's values from its image's alpha, `alpha / 17`, refused at the first pixel
@@ -173,7 +175,7 @@ pub(super) fn page(input: &PageInput<'_>, layout: Layout) -> Result<ImportedPage
         }
     };
     let png = match &cut {
-        Some(cut) => texture::encode_png(cut).map_err(|why| FontError::page(file, codec(why)))?,
+        Some(cut) => texture::encode_png(cut).map_err(|why| FontError::page(file, why))?,
         None => input.png.to_vec(),
     };
     let recorded = [input.recorded.map(|record| record.pixels_sha256.clone())];

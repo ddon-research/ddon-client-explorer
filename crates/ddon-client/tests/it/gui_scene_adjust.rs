@@ -197,7 +197,10 @@ fn package() -> Package {
 #[case::past_the_messages("KEY_B", Err("key KEY_B names message 5, past the package's"))]
 fn a_key_names_its_message(#[case] key: &str, #[case] expected: Result<&str, &str>) {
     let package = package();
-    assert_eq!(message_of(&package, key), expected.map_err(str::to_owned));
+    assert_eq!(
+        message_of(&package, key).map_err(|error| error.to_string()),
+        expected.map_err(str::to_owned)
+    );
 }
 
 /// A text object `m` whose message the caller names by `MESSAGE` record `id` and `key`, the

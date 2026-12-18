@@ -71,7 +71,7 @@ fn read_content_reads_first_holder_without_scanning_duplicates() {
     };
 
     let fast = resolver.read_content(&key);
-    assert_eq!(fast.bytes.as_deref(), Ok(&b"first"[..]));
+    assert_eq!(fast.bytes.as_deref().ok(), Some(&b"first"[..]));
     assert_eq!(
         fast.origin,
         Some(Origin::Indexed {
@@ -100,7 +100,7 @@ fn read_content_reads_first_holder_without_scanning_duplicates() {
     );
 
     let compared = resolver.lookup(&key);
-    assert_eq!(compared.bytes.as_deref(), Ok(&b"first"[..]));
+    assert_eq!(compared.bytes.as_deref().ok(), Some(&b"first"[..]));
     assert_eq!(
         compared.origin,
         Some(Origin::Indexed {

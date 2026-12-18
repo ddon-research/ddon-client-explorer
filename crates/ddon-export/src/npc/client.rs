@@ -2,20 +2,81 @@
 
 use crate::model::resolved::{Dependencies, Lookups, export as export_resolved};
 use crate::model::{
-    Applied, Colors, Container, EditRead, Exported, PALETTE_ARCHIVE, PaletteVariants, path_of,
-    read_edit,
+    Applied, Colors, Container, EditPathError, EditRead, ExportError, Exported, PALETTE_ARCHIVE,
+    PaletteVariants, path_of, read_edit,
 };
 use ddon_client::Layout;
 use ddon_client::character_edit::colors::EditPart;
 use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, ResourceKey};
+use ddon_client::dti::ResPathId;
 use ddon_client::index::{ArchiveIndex, ByteSource, SourceName};
 use ddon_client::model::{Model, ModelFile};
 use ddon_client::montage::Montage;
 use ddon_client::montage::color::{ItemColor, MaterialColor};
-use ddon_client::resolve::{ClientArchives, Node, Origin, Resolver};
+use ddon_client::resolve::{ClientArchives, LookupError, Node, Origin, Resolver};
 use ddon_client::shader::Effect;
+
+/// Why reading or exporting a client resource failed.
+#[derive(Debug, thiserror::Error)]
+pub enum FetchError {
+    /// A resource id has no matching archive entry.
+    #[error("{edge}: no entry of the client's archives has the resource id 0x{:016x}", id.0)]
+    MissingIdKey {
+        /// Dependency edge that named the resource.
+        edge: Edge,
+        /// Missing resource path id.
+        id: ResPathId,
+    },
+    /// A resource origin exists without readable bytes.
+    #[error("{edge}: {key}: {why}")]
+    OriginAbsent {
+        /// Dependency edge that named the resource.
+        edge: Edge,
+        /// Resource key that failed.
+        key: Box<ResourceKey>,
+        /// Reason the origin was absent.
+        why: String,
+    },
+    /// Looking up a resource failed.
+    #[error("{edge}: {shown}: {source}")]
+    Lookup {
+        /// Dependency edge that named the resource.
+        edge: Edge,
+        /// Displayed path or archive location.
+        shown: String,
+        /// Underlying lookup error.
+        #[source]
+        source: Box<LookupError>,
+    },
+    /// A model file uses a version without a layout here.
+    #[error("{shown}: model version {version} has no layout here")]
+    UnsupportedModelVersion {
+        /// Displayed path or archive location.
+        shown: String,
+        /// Model version found.
+        version: u16,
+    },
+    /// Parsing a model file failed.
+    #[error("{shown}: {source}")]
+    ModelSchema {
+        /// Displayed path or archive location.
+        shown: String,
+        /// Underlying schema error.
+        #[source]
+        source: ddon_client::Error,
+    },
+    /// Exporting a model failed.
+    #[error("{name}: {source}")]
+    ExportModel {
+        /// Model name.
+        name: String,
+        /// Underlying export error.
+        #[source]
+        source: Box<ExportError>,
+    },
+}
 
 /// The client's archives and effect file an export reads.
 pub(crate) struct Client<'a> {
@@ -70,7 +131,7 @@ pub(crate) fn export_model(
     client: &Client<'_>,
     part: &ClientModel<'_>,
     name: &str,
-) -> Result<(Exported, Option<Node>), String> {
+) -> Result<(Exported, Option<Node>), FetchError> {
     let resolver = resolver(
         client.index,
         client.source,
@@ -104,7 +165,7 @@ pub(crate) fn export_model(
         Some(Err(why)) => (None, Some(why)),
         None => (None, None),
     };
-    let texture_path = |id| path_of(Some(client.index), id);
+    let texture_path = |id| -> Result<String, EditPathError> { path_of(Some(client.index), id) };
     let edit_textures = edit.as_ref().and_then(|edit| edit.textures(&texture_path));
     let edit = edit.as_ref().map(|edit| edit.edit(edit_textures.as_ref()));
     let applied = Applied {
@@ -120,7 +181,10 @@ pub(crate) fn export_model(
         name,
         Dependencies::Tree,
     )
-    .map_err(|error| format!("{name}: {}", error.0))?;
+    .map_err(|source| FetchError::ExportModel {
+        name: name.to_owned(),
+        source: Box::new(source),
+    })?;
     let mut tree = exported.sidecar.dependencies.take();
     if let (Some(tree), Some(why)) = (&mut tree, edit_refused) {
         tree.not_applied
@@ -163,7 +227,7 @@ pub(crate) fn fetch(
     index: &ArchiveIndex,
     edge: &Edge,
     key: &ResourceKey,
-) -> Result<Found, String> {
+) -> Result<Found, FetchError> {
     let key = resolve_id_key(index, edge, key)?;
     let lookup = resolver.lookup(&key);
     let origin = lookup.origin.unwrap_or_else(|| Origin::Absent {
@@ -171,9 +235,11 @@ pub(crate) fn fetch(
         held_as: Vec::new(),
     });
     let (archive, shown) = origin_shown(edge, &key, &origin)?;
-    let bytes = lookup
-        .bytes
-        .map_err(|why| format!("{edge}: {shown}: {why}"))?;
+    let bytes = lookup.bytes.map_err(|source| FetchError::Lookup {
+        edge: edge.clone(),
+        shown: shown.clone(),
+        source: Box::new(source),
+    })?;
     let path = match &key {
         ResourceKey::Path { path, .. } => path.clone(),
         _ => String::new(),
@@ -193,15 +259,17 @@ fn resolve_id_key(
     index: &ArchiveIndex,
     edge: &Edge,
     key: &ResourceKey,
-) -> Result<ResourceKey, String> {
+) -> Result<ResourceKey, FetchError> {
     match key {
         ResourceKey::Id(id) => {
-            let holder = index.holders_of_key(*id).first().ok_or_else(|| {
-                format!(
-                    "{edge}: no entry of the client's archives has the resource id 0x{:016x}",
-                    id.0
-                )
-            })?;
+            let holder =
+                index
+                    .holders_of_key(*id)
+                    .first()
+                    .ok_or_else(|| FetchError::MissingIdKey {
+                        edge: edge.clone(),
+                        id: *id,
+                    })?;
             Ok(ResourceKey::Path {
                 type_id: holder.info.type_id,
                 path: holder.info.path_text(),
@@ -215,7 +283,7 @@ fn origin_shown(
     edge: &Edge,
     key: &ResourceKey,
     origin: &Origin,
-) -> Result<(Option<String>, String), String> {
+) -> Result<(Option<String>, String), FetchError> {
     match origin {
         Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. } => {
             Ok((Some(archive.clone()), format!("{archive}: {key}")))
@@ -232,19 +300,26 @@ fn origin_shown(
             }
             .why()
             .unwrap_or_default();
-            Err(format!("{edge}: {key}: {why}"))
+            Err(FetchError::OriginAbsent {
+                edge: edge.clone(),
+                key: Box::new(key.clone()),
+                why,
+            })
         }
     }
 }
 
 /// The model of `found`, refused by its file where it does not read.
-pub(crate) fn read_model(found: &Found, layout: Layout) -> Result<Model, String> {
+pub(crate) fn read_model(found: &Found, layout: Layout) -> Result<Model, FetchError> {
     match ModelFile::read(&found.bytes, layout) {
         Ok(ModelFile::V210(model)) => Ok(model),
-        Ok(ModelFile::Unknown { version, .. }) => Err(format!(
-            "{}: model version {version} has no layout here",
-            found.shown
-        )),
-        Err(error) => Err(format!("{}: {error}", found.shown)),
+        Ok(ModelFile::Unknown { version, .. }) => Err(FetchError::UnsupportedModelVersion {
+            shown: found.shown.clone(),
+            version,
+        }),
+        Err(source) => Err(FetchError::ModelSchema {
+            shown: found.shown.clone(),
+            source,
+        }),
     }
 }

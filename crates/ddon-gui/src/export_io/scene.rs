@@ -192,7 +192,7 @@ pub fn export_collision(state: &State, container: ModelContainer) -> Result<Expo
         container: container.into(),
         name: &stem,
     })
-    .map_err(|error| error.0)?;
+    .map_err(|error| error.to_string())?;
     if container == ModelContainer::Glb {
         return Ok(ExportPayload::SingleFile {
             title: "Export Collision GLB".to_owned(),
@@ -432,7 +432,7 @@ pub fn export_npc(state: &State, id: u32, look: u32) -> Result<ExportPayload, St
         effect: &effect,
         layout: state.client_build().layout(),
     };
-    let exported = npc::export(&source, id, look).map_err(|error| error.0)?;
+    let exported = npc::export(&source, id, look).map_err(|error| error.to_string())?;
     let mut files = BTreeMap::new();
     for part in &exported.parts {
         collect_model_files(
@@ -582,7 +582,7 @@ pub fn render_screenshot_png(
     let image = renderer
         .draw_shot(scene, shot, width, height)
         .map_err(|error| error.to_string())?;
-    texture::encode_rgba_png(image.width, image.height, image.pixels)
+    texture::encode_rgba_png(image.width, image.height, image.pixels).map_err(|e| e.to_string())
 }
 
 struct StagePart {
@@ -700,7 +700,7 @@ pub(super) fn export_resolved_model(
         stem,
         Dependencies::Direct,
     )
-    .map_err(|error| error.0)
+    .map_err(|error| error.to_string())
 }
 
 pub(super) fn collect_model_files(

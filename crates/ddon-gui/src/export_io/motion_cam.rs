@@ -59,17 +59,19 @@ pub fn export_motion_with_model(
         let (model_doc, model_bin) =
             export_bound_model(state, records, model_idx, layout, container, &mut files)?;
         let buf_cb = |_uri: &str| {
-            model_bin
-                .clone()
-                .ok_or_else(|| "bound model has no external buffer".to_owned())
+            model_bin.clone().ok_or_else(|| {
+                ddon_export::gltf_builder::BufferError::Missing(
+                    "bound model has no external buffer".to_owned(),
+                )
+            })
         };
         let rig = RigSource::Model(ModelDocument {
             document: &model_doc,
             buffer: &buf_cb,
         });
-        motion::export(&[list], &rig, &options).map_err(|error| error.0)?
+        motion::export(&[list], &rig, &options).map_err(|error| error.to_string())?
     } else {
-        motion::export(&[list], &RigSource::None, &options).map_err(|error| error.0)?
+        motion::export(&[list], &RigSource::None, &options).map_err(|error| error.to_string())?
     };
     let sidecar = serde_json::to_vec_pretty(&exported.sidecar)
         .map_err(|error| format!("motion sidecar failed to serialize: {error}"))?;
@@ -223,12 +225,14 @@ pub fn import_motion_files(
 ) -> Result<StagedImport, String> {
     let sidecar: motion::Sidecar = serde_json::from_slice(sidecar_bytes)
         .map_err(|error| format!("invalid motion sidecar: {error}"))?;
+    let buf_cb =
+        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
     let imported = motion::import(&motion::ImportSource {
         document,
-        buffer: buffer_reader,
+        buffer: &buf_cb,
         sidecar: &sidecar,
     })
-    .map_err(|error| error.0)?;
+    .map_err(|error| error.to_string())?;
     let not_applied: Vec<String> = imported
         .report
         .iter()
@@ -294,9 +298,11 @@ pub fn import_camera_files(
 ) -> Result<StagedImport, String> {
     let sidecar: camera::Sidecar = serde_json::from_slice(sidecar_bytes)
         .map_err(|error| format!("invalid camera sidecar: {error}"))?;
+    let buf_cb =
+        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
     let imported = camera::import(&camera::ImportSource {
         document,
-        buffer: buffer_reader,
+        buffer: &buf_cb,
         sidecar: &sidecar,
     })
     .map_err(|error| error.0)?;
@@ -381,7 +387,7 @@ pub fn export_event(
         effect: effect.as_ref(),
         layout: state.client_build().layout(),
     };
-    let exported = event::export(&src, &request, &options).map_err(|err| err.0)?;
+    let exported = event::export(&src, &request, &options).map_err(|err| err.to_string())?;
     let mut files = BTreeMap::new();
     let stem = &exported.name;
     if let Some(scene) = &exported.scene {

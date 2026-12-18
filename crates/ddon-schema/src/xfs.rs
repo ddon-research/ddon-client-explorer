@@ -32,6 +32,7 @@ pub use classes::{
     TexDetailEdit,
 };
 pub use readable::{Readability, Refusal, readability, readability_of};
+pub use scalar::ScalarBytesError;
 pub use start_pos::StartPos;
 pub use typed::{TypedClass, TypedValues, TypedXfs};
 pub use values::{Class, PropertyRef, PropertyTarget, Root, Values};

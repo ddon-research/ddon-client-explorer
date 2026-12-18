@@ -2,8 +2,11 @@
 //! order, emitting the draw list.
 
 mod color_adjust;
+mod error;
 mod text;
 mod texture_set;
+
+use error::WalkSkipError;
 
 use super::blend::BlendStates;
 use super::place::{Frame, InstanceAnchor, Local, View, child};
@@ -447,7 +450,7 @@ impl<'a> Walk<'a> {
             match self.quad(props, frame, is(dti, OBJ_TEXTURE), node) {
                 Ok(quad) => self.drawable(quad, props.int("Mask", 0), children),
                 Err(why) => {
-                    self.skip(node, &why);
+                    self.skip(node, &why.to_string());
                     children(self);
                 }
             }
@@ -558,11 +561,11 @@ impl<'a> Walk<'a> {
         frame: &Frame,
         textured: bool,
         node: &str,
-    ) -> Result<Quad, String> {
+    ) -> Result<Quad, WalkSkipError> {
         let size = props
             .get("Size")
             .and_then(super::state::Prop::vector)
-            .ok_or("no Size")?;
+            .ok_or(WalkSkipError::MissingSize)?;
         let point = props.int("ControlPoint", 0);
         let (w, h) = (size[0], size[1]);
         let x0 = -w * control_fraction(point & 3);
@@ -592,11 +595,11 @@ impl<'a> Walk<'a> {
 
     /// The blend of `BlendState` `mode`, noting a state drawn in another's place and a constant
     /// factor taken as 1.
-    fn blend(&mut self, mode: i64) -> Result<super::blend::Blend, String> {
+    fn blend(&mut self, mode: i64) -> Result<super::blend::Blend, WalkSkipError> {
         let blend = self
             .blends
             .blend(mode)
-            .ok_or("the effect file's BSBlendAlpha is not read")?;
+            .ok_or(WalkSkipError::MissingBlendAlpha)?;
         if let Some(why) = &blend.substituted {
             self.report.unread(why.clone());
         }
@@ -619,22 +622,25 @@ impl<'a> Walk<'a> {
     }
 
     /// The `TEXTURE` record the property `Texture` names.
-    fn texture_record(&self, props: &Props) -> Result<&'a crate::gui::resources::Texture, String> {
+    fn texture_record(
+        &self,
+        props: &Props,
+    ) -> Result<&'a crate::gui::resources::Texture, WalkSkipError> {
         let id = props.int("Texture", -1);
         let sections = self.sections;
         sections
             .textures
             .iter()
             .find(|texture| i64::from(texture.id) == id)
-            .ok_or_else(|| format!("its Texture {id} names no TEXTURE record"))
+            .ok_or(WalkSkipError::MissingTextureRecord(id))
     }
 
-    fn texture(&mut self, props: &Props, node: &str) -> Result<TextureUv, String> {
+    fn texture(&mut self, props: &Props, node: &str) -> Result<TextureUv, WalkSkipError> {
         let record = self.texture_record(props)?;
         let rect = props
             .get("mTextureRect")
             .and_then(super::state::Prop::vector)
-            .ok_or("no mTextureRect")?;
+            .ok_or(WalkSkipError::MissingTextureRect)?;
         if props.get("SamplerState").is_some() {
             self.report.unread("SamplerState (drawn nearest)");
         }

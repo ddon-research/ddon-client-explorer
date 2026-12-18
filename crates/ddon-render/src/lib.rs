@@ -41,14 +41,15 @@ pub use gpu::{
 pub use plan::InstanceInput;
 pub use scene::{
     Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, CompressedFormat, CompressedImage,
-    DecodedImage, Draw, EngineRegisterSlot, EvaluatedPose, ExtendedMaterialParams, FallbackDecoder,
-    Image, ImageDecoder, Input, Material, MaterialPatch, MaterialRole, MatrixRegisterSlots,
-    NativeChannelTransform, NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms,
-    NativeOutputEncode, NativeSamplerRole, NativeShaderBinding, NativeShaderStatus,
-    NativeVertexAttr, NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout,
-    NativeVertexSlot, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES,
-    Sampler, Scene, SceneError, SceneNode, ShadingTier, StageRegisterSlot, TechniqueFamily,
-    TechniqueKind, Texture, UvTransform, Vertex, WaterParams, Wrap, encode_matrix_map_texels,
+    DecodedImage, DepthState, Draw, EngineRegisterSlot, EvaluatedPose, ExtendedMaterialParams,
+    ExtendedSurfaceKind, FallbackDecoder, Image, ImageDecoder, Input, Material, MaterialPatch,
+    MaterialRole, MatrixRegisterSlots, MatrixRows, NativeChannelTransform,
+    NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,
+    NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
+    NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot,
+    SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, Sampler, Scene,
+    SceneError, SceneNode, ShadingTier, StageRegisterSlot, TechniqueFamily, TechniqueKind, Texture,
+    UvTransform, Vertex, WaterParams, Wrap, encode_matrix_map_texels,
 };
 pub use skinning::{
     DrawSkin, MAX_INFLUENCES, Skin, SkinVertex, deform_vertices, transform_rigid_vertices,

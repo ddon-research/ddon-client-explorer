@@ -64,6 +64,8 @@ pub enum FontError {
     },
     #[error("page {0}: no texture to keep or to take the format from")]
     MissingTexture(String),
+    #[error("{len} coverage values for {side} by {side}")]
+    CoverageSize { len: usize, side: u32 },
     #[error("{0}")]
     File(String),
     #[error("file {0}: a browser font's slots fill files 0 and 1")]
@@ -294,14 +296,14 @@ fn png_name(texture: &str) -> String {
 /// Where [`import`] reads a font's pages from.
 pub struct PageFiles<'a> {
     /// A page's PNG file, by the name the descriptor gives it.
-    pub png: &'a (dyn Fn(&str) -> Result<Vec<u8>, String> + 'a),
+    pub png: &'a (dyn Fn(&str) -> Result<Vec<u8>, FontError> + 'a),
     /// A page's texture as it was, by the file name the font gives it; `None` when there is
     /// none.
     pub texture: &'a TextureReader<'a>,
 }
 
 /// A reader of a page's texture by its file name: its bytes, or `None` when there is none.
-pub type TextureReader<'a> = dyn Fn(&str) -> Result<Option<Vec<u8>>, String> + 'a;
+pub type TextureReader<'a> = dyn Fn(&str) -> Result<Option<Vec<u8>>, FontError> + 'a;
 
 /// A font [`import`] wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -362,8 +364,8 @@ pub fn import(
     let mut pages = Vec::with_capacity(textures.len());
     let mut first = None;
     for (index, (texture, png)) in textures.iter().zip(&descriptor.pages).enumerate() {
-        let original = (files.texture)(texture).map_err(FontError::File)?;
-        let png = (files.png)(png).map_err(FontError::File)?;
+        let original = (files.texture)(texture)?;
+        let png = (files.png)(png)?;
         let input = pages::PageInput {
             file: texture,
             png: &png,

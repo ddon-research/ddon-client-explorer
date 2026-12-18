@@ -193,7 +193,7 @@ pub fn to_png(
     Pixels::decode_mip(image_of(texture)?, layout, mip, coverage)?
         .1
         .iter()
-        .map(|image| encode_png(image).map_err(ConvertError::Codec))
+        .map(encode_png)
         .collect()
 }
 
@@ -224,12 +224,12 @@ pub const fn image_of(texture: &Texture) -> Result<&Image, ConvertError> {
 ///
 /// # Errors
 ///
-/// The encoder's error, as text.
-pub fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, String> {
+/// [`ConvertError::Codec`] if PNG encoding fails.
+pub fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, ConvertError> {
     let mut bytes = std::io::Cursor::new(Vec::new());
     image
         .write_to(&mut bytes, image::ImageFormat::Png)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| ConvertError::Codec(error.to_string()))?;
     Ok(bytes.into_inner())
 }
 
@@ -251,9 +251,10 @@ pub fn gpu_texture(
 ///
 /// # Errors
 ///
-/// The pixel buffer length does not match `width × height × 4`, or PNG encoding fails.
-pub fn encode_rgba_png(width: u32, height: u32, rgba: Vec<u8>) -> Result<Vec<u8>, String> {
+/// [`ConvertError::RgbaLength`] if the pixel buffer length does not match `width × height × 4`,
+/// or [`ConvertError::Codec`] if PNG encoding fails.
+pub fn encode_rgba_png(width: u32, height: u32, rgba: Vec<u8>) -> Result<Vec<u8>, ConvertError> {
     let image = RgbaImage::from_raw(width, height, rgba)
-        .ok_or_else(|| format!("RGBA buffer length does not match {width}×{height}"))?;
+        .ok_or(ConvertError::RgbaLength { width, height })?;
     encode_png(&image)
 }

@@ -105,9 +105,10 @@ pub(super) fn export(
         let lookup = resolver.lookup(key);
         let bytes = lookup.bytes?;
         let entry = match &lookup.origin {
-            Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => {
-                Some(ClientEntry::of(key, Path::new(archive), &bytes)?)
-            }
+            Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => Some(
+                ClientEntry::of(key, Path::new(archive), &bytes)
+                    .map_err(stage_plan::StageError::Skipped)?,
+            ),
             _ => None,
         };
         Ok((stage_plan::records(&bytes)?, entry))

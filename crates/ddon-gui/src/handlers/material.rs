@@ -22,7 +22,7 @@ use ddon_client::deps::ResourceKey;
 use ddon_client::material::{
     EffectNames, Material, MaterialClass, MaterialInfo, Materials, TextureData, TextureRef,
 };
-use ddon_client::shader::{Effect, PASS_TYPES};
+use ddon_client::shader::{Effect, PassType};
 use eframe::egui::{self, ScrollArea, Ui};
 use std::collections::BTreeMap;
 
@@ -226,9 +226,7 @@ fn inspect_one(
     if info.polygon_offset != 0 {
         flags.push(format!("polygon_offset={}", info.polygon_offset));
     }
-    let draw_pass = PASS_TYPES
-        .get(usize::from(info.draw_pass))
-        .map_or_else(|| format!("pass {}", info.draw_pass), |s| (*s).to_owned());
+    let draw_pass = PassType(info.draw_pass).to_string();
     MaterialEntry {
         index,
         class_label,

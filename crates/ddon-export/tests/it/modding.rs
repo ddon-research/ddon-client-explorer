@@ -576,5 +576,5 @@ fn export_mod_document_entry_rejects_escaping_paths(#[case] archive: &str, #[cas
         TextForm::Json,
     )
     .expect_err("escaping path must be refused");
-    assert!(err.contains("invalid"), "{err}");
+    assert!(err.to_string().contains("invalid"), "{err}");
 }

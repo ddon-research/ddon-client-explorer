@@ -31,8 +31,10 @@ const EMPTY: PartSpec = PartSpec {
     triangles: &[],
 };
 
-fn no_buffer(_: &str) -> Result<Vec<u8>, String> {
-    Err("no external buffer".to_owned())
+fn no_buffer(_: &str) -> Result<Vec<u8>, ddon_export::gltf_builder::BufferError> {
+    Err(ddon_export::gltf_builder::BufferError::Missing(
+        "no external buffer".to_owned(),
+    ))
 }
 
 fn export_glb(bytes: &[u8], kind: Kind, stem: &str) -> Vec<u8> {

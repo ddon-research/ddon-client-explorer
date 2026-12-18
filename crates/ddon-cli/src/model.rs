@@ -340,7 +340,12 @@ impl ImportFiles {
     }
 
     /// The document's bytes and, by its URI, each file its buffers name.
-    pub(crate) fn document(&self) -> (&[u8], impl Fn(&str) -> Result<Vec<u8>, String>) {
+    pub(crate) fn document(
+        &self,
+    ) -> (
+        &[u8],
+        impl Fn(&str) -> Result<Vec<u8>, ddon_export::gltf_builder::BufferError>,
+    ) {
         (&self.document, |uri: &str| {
             crate::motion::buffer_under(&self.folder, uri)
         })
@@ -355,7 +360,7 @@ impl ImportFiles {
             effect: self.effect().map_err(|failure| failure.to_string())?,
             buffer: &buffer,
         };
-        distance(&source, built)
+        distance(&source, built).map_err(|error| error.to_string())
     }
 
     /// The model file the document and its sidecar build, and what the import changed beyond
@@ -368,7 +373,7 @@ impl ImportFiles {
             effect: self.effect()?,
             buffer: &buffer,
         };
-        let imported = import(&source).map_err(|error| Failure::Refused(error.0))?;
+        let imported = import(&source).map_err(|error| Failure::Refused(error.to_string()))?;
         let bytes = ModelFile::V210(imported.model)
             .write(self.sidecar.layout)
             .map_err(|error| Failure::Refused(format!("the model does not write: {error}")))?;
@@ -553,7 +558,7 @@ pub(crate) fn exported(
         (None, Some(colors), None) => export_colored(&source, colors, container, name),
         (None, None, None) => export(&source, container, name),
     };
-    let mut exported = exported.map_err(|error| refused(error.0))?;
+    let mut exported = exported.map_err(|error| refused(error.to_string()))?;
     if client.is_some() && dependencies == resolved::Dependencies::Tree {
         exported.sidecar.dependencies = lookups.tree(&exported.sidecar);
     }

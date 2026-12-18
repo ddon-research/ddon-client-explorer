@@ -3,7 +3,7 @@
 //! `mOffsetPos` / `mPos` / `mAngle` / `mScale`.
 
 use super::gltf_merge::{add_scene_roots, merge_document, parse_document, push_nonempty_animation};
-use crate::gltf_builder::{self, Builder};
+use crate::gltf_builder::{self, BufferError, Builder};
 use crate::model::resolved::{Dependencies, Lookups, export as export_resolved};
 use crate::model::{Applied, Container};
 use crate::motion::gltf_io::{Accessors, Keyed};
@@ -378,7 +378,7 @@ fn merge_npc_export(
         part_buffers
             .get(uri)
             .cloned()
-            .ok_or_else(|| format!("missing NPC part buffer {uri}"))
+            .ok_or_else(|| BufferError::Missing(format!("missing NPC part buffer {uri}")))
     };
     if let Err(why) = merge_document(&mut builder, "", &exported.scene, &read_buffer) {
         notes.push(format!("{unit_name}: NPC scene merge: {why}"));
@@ -415,7 +415,9 @@ fn merge_enemy_export(
         if uri == buf_uri {
             Ok(model_buf.clone())
         } else {
-            Err(format!("unexpected enemy buffer {uri}"))
+            Err(BufferError::Missing(format!(
+                "unexpected enemy buffer {uri}"
+            )))
         }
     };
     if let Err(why) = merge_document(&mut builder, "", &exported.scene, &read_buffer) {

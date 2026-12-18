@@ -1,7 +1,7 @@
 //! The vertex and index buffers an import writes: in place as the sidecar lays them out, or
 //! laid out again.
 
-use super::{Read, refused};
+use super::Read;
 use crate::model::ImportError;
 use crate::model::sidecar::Sidecar;
 use ddon_client::model::{Model, Primitive};
@@ -12,9 +12,10 @@ fn stored_indices(read: &Read, vertex_ofs: u32, index: usize) -> Result<Vec<u8>,
     let mut bytes = Vec::with_capacity(read.indices.len() * 2);
     for local in &read.indices {
         let stored = u16::try_from(u64::from(*local) + u64::from(vertex_ofs)).map_err(|_| {
-            refused(format!(
-                "primitive {index}'s index {local} plus vertex_ofs passes a u16"
-            ))
+            ImportError::IndexPastU16 {
+                index,
+                local: *local,
+            }
         })?;
         bytes.extend(stored.to_le_bytes());
     }
@@ -65,7 +66,10 @@ pub(super) fn write_in_place(
         };
         let range = primitive
             .vertex_range()
-            .map_err(|error| refused(format!("primitive {index}: {error}")))?;
+            .map_err(|source| ImportError::Primitive {
+                index,
+                source: Box::new(ImportError::Schema(source)),
+            })?;
         place(&mut vertices, range, bytes);
         let stored = stored_indices(read, primitive.vertex_ofs, index)?;
         place(&mut indices, index_range(primitive), &stored);
@@ -88,7 +92,7 @@ pub(super) fn lay_out(
             continue;
         };
         let mut primitive = primitive.clone();
-        let too_far = |what: &str| refused(format!("primitive {index}'s {what} passes a u32"));
+        let too_far = |field: &'static str| ImportError::BufferFieldPastU32 { index, field };
         primitive.vertex_base =
             u32::try_from(vertices.len()).map_err(|_| too_far("vertex_base"))?;
         primitive.vertex_ofs = 0;

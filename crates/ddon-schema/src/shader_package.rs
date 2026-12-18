@@ -45,7 +45,7 @@ use crate::core::{
 use crate::shader::{count_at, expect_at, read_bytes};
 use crate::{Error, FieldRow, Layout, SEASON2, VersionInfo, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
-pub use shader::{Shader, TABLE_PAST_THE_LISTS, UNKNOWN_SHADER_ID};
+pub use shader::{ProgramIndex, Shader, ShaderId, TABLE_PAST_THE_LISTS, UNKNOWN_SHADER_ID};
 use std::io::{Read, Seek, Write};
 
 /// `magic`, `SPK\0`.
@@ -162,6 +162,13 @@ pub struct ShaderTable {
     pub index: u32,
     /// `conflict`, 1 bit: two requests share the id.
     pub conflict: bool,
+}
+
+impl ShaderTable {
+    /// Returns the typed [`ShaderId`] for this table entry.
+    pub const fn shader_id(&self) -> ShaderId {
+        ShaderId(self.id)
+    }
 }
 
 /// The core's seven list pointers, in the file's order.

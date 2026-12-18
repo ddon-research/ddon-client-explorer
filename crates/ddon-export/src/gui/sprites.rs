@@ -169,7 +169,7 @@ fn collect_object_sprites(
         let size = [cropped.width(), cropped.height()];
         let png = encode_png(&cropped).map_err(|why| GuiError::SpriteEncode {
             name: file.clone(),
-            why,
+            why: why.to_string(),
         })?;
         sprites.push(SpriteEntry {
             file,

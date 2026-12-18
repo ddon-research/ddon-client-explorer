@@ -724,7 +724,10 @@ fn stage_combine_remaps_extended_texture_indices_and_preserves_state() {
         technique_kind: ddon_render::TechniqueKind::TerrainVertexAlphaBlend,
         technique_family: ddon_render::TechniqueFamily::Stage,
         blend_mode: ddon_render::BlendMode::Additive,
-        depth_write: false,
+        depth: ddon_render::DepthState {
+            test: true,
+            write: false,
+        },
         draw_pass: Some(15),
         ..Material::default()
     };
@@ -786,6 +789,6 @@ fn stage_combine_remaps_extended_texture_indices_and_preserves_state() {
         mesh.scene.materials[0].blend_mode,
         ddon_render::BlendMode::Additive
     );
-    assert!(!mesh.scene.materials[0].depth_write);
+    assert!(!mesh.scene.materials[0].depth.write);
     assert_eq!(mesh.scene.materials[0].draw_pass, Some(15));
 }

@@ -16,7 +16,8 @@ use std::collections::BTreeMap;
 /// The document's buffers, by index.
 struct Buffers(Vec<Vec<u8>>);
 
-type ImageDecodeFn<'a> = &'a dyn Fn(Option<&str>, Option<&[u8]>) -> Result<DecodedImage, String>;
+type ImageDecodeFn<'a> =
+    &'a dyn Fn(Option<&str>, Option<&[u8]>) -> Result<DecodedImage, SceneError>;
 
 /// The scene being built, and the document's materials and images already converted, by their
 /// index in the document.
@@ -39,14 +40,14 @@ struct BuiltPrimitive {
 }
 
 pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
-    let decode = |uri: Option<&str>, embedded: Option<&[u8]>| -> Result<DecodedImage, String> {
+    let decode = |uri: Option<&str>, embedded: Option<&[u8]>| -> Result<DecodedImage, SceneError> {
         let decoded = match (uri, embedded) {
             (Some(uri), _) => {
                 let bytes = (input.file)(uri)?;
                 (input.decode)(&bytes)?
             }
             (None, Some(bytes)) => (input.decode)(bytes)?,
-            (None, None) => return Err("the image has neither URI nor buffer view".to_owned()),
+            (None, None) => return Err(SceneError::MissingImageSource),
         };
         Ok(DecodedImage::Rgba8(decoded))
     };
@@ -55,11 +56,10 @@ pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
 
 pub(super) fn read_decoded(
     document: &[u8],
-    file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    file: &dyn Fn(&str) -> Result<Vec<u8>, SceneError>,
     decode_image: ImageDecodeFn<'_>,
 ) -> Result<Scene, SceneError> {
-    let mut gltf =
-        Gltf::from_slice(document).map_err(|error| SceneError::Document(error.to_string()))?;
+    let mut gltf = Gltf::from_slice(document)?;
     let buffers = buffers(&gltf.document, gltf.blob.take(), file)?;
     let node_count = gltf.document.nodes().len();
     let has_skins = gltf.document.skins().len() > 0;
@@ -133,7 +133,7 @@ pub(super) fn read_decoded(
 fn buffers(
     document: &gltf::Document,
     mut blob: Option<Vec<u8>>,
-    file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    file: &dyn Fn(&str) -> Result<Vec<u8>, SceneError>,
 ) -> Result<Buffers, SceneError> {
     document
         .buffers()
@@ -142,20 +142,22 @@ fn buffers(
             let bytes = match buffer.source() {
                 gltf::buffer::Source::Bin => blob.take().ok_or_else(|| SceneError::Buffer {
                     index,
-                    reason: "the document has no binary chunk".to_owned(),
+                    source: Box::new(SceneError::MissingBinaryChunk),
                 })?,
                 gltf::buffer::Source::Uri(uri) => {
-                    file(uri).map_err(|reason| SceneError::Buffer { index, reason })?
+                    file(uri).map_err(|error| SceneError::Buffer {
+                        index,
+                        source: Box::new(error),
+                    })?
                 }
             };
             if bytes.len() < buffer.length() {
                 return Err(SceneError::Buffer {
                     index,
-                    reason: format!(
-                        "{} bytes where the document names {}",
-                        bytes.len(),
-                        buffer.length()
-                    ),
+                    source: Box::new(SceneError::ShortBuffer {
+                        actual: bytes.len(),
+                        expected: buffer.length(),
+                    }),
                 });
             }
             Ok(bytes)
@@ -255,17 +257,19 @@ impl Builder<'_> {
         mesh: usize,
         transform: Mat4,
         skin_index: Option<usize>,
-    ) -> Result<Option<BuiltPrimitive>, String> {
+    ) -> Result<Option<BuiltPrimitive>, SceneError> {
         let buffers = self.buffers;
         let reader = primitive.reader(|buffer| buffers.0.get(buffer.index()).map(Vec::as_slice));
-        let positions = reader.read_positions().ok_or("no POSITION attribute")?;
+        let positions = reader
+            .read_positions()
+            .ok_or(SceneError::MissingPositionAttribute)?;
         let count = positions.len();
         let indices = read_triangles(primitive.mode(), reader.read_indices(), count)?;
-        if let Some(index) = indices
+        if let Some(&index) = indices
             .iter()
             .find(|index| usize::try_from(**index).map_or(true, |index| index >= count))
         {
-            return Err(format!("index {index} past its {count} vertices"));
+            return Err(SceneError::IndexOutOfRange { index, count });
         }
         if indices.is_empty() {
             return Ok(None);
@@ -388,8 +392,7 @@ impl Builder<'_> {
             blend_mode: parsed.blend_mode,
             blend_equation: parsed.blend_equation,
             alpha_blend_equation: parsed.alpha_blend_equation,
-            depth_test: parsed.depth_test,
-            depth_write: parsed.depth_write,
+            depth: parsed.depth,
             draw_pass: parsed.draw_pass,
             role: parsed.role,
             extended: parsed.extended,
@@ -455,11 +458,11 @@ impl Builder<'_> {
                     .buffers
                     .0
                     .get(view.buffer().index())
-                    .ok_or_else(|| "its buffer is missing".to_owned())
+                    .ok_or(SceneError::MissingImageBuffer)
                     .and_then(|buffer| {
                         buffer
                             .get(view.offset()..view.offset() + view.length())
-                            .ok_or_else(|| "its buffer view is past its buffer".to_owned())
+                            .ok_or(SceneError::ImageBufferViewOutOfBounds)
                     });
                 bytes.and_then(|slice| (self.decode_image)(None, Some(slice)))
             }
@@ -510,35 +513,28 @@ fn read_triangles(
     mode: Mode,
     indices: Option<gltf::mesh::util::ReadIndices<'_>>,
     count: usize,
-) -> Result<Vec<u32>, String> {
+) -> Result<Vec<u32>, SceneError> {
+    let end = || u32::try_from(count).map_err(|_| SceneError::TooManyVertices);
     match mode {
         Mode::Points | Mode::Lines | Mode::LineLoop | Mode::LineStrip => {
-            Err(format!("drawn as {mode:?}, which has no triangle"))
+            Err(SceneError::UnsupportedPrimitiveMode(mode))
         }
         Mode::Triangles => {
             let mut out: Vec<u32> = match indices {
                 Some(indices) => indices.into_u32().collect(),
-                None => (0..u32::try_from(count).map_err(|_| "too many vertices")?).collect(),
+                None => (0..end()?).collect(),
             };
             out.truncate(out.len() - out.len() % 3);
             Ok(out)
         }
-        Mode::TriangleStrip => {
-            if let Some(indices) = indices {
-                Ok(strip_triangles(indices.into_u32()))
-            } else {
-                let end = u32::try_from(count).map_err(|_| "too many vertices")?;
-                Ok(strip_triangles(0..end))
-            }
-        }
-        Mode::TriangleFan => {
-            if let Some(indices) = indices {
-                Ok(fan_triangles(indices.into_u32()))
-            } else {
-                let end = u32::try_from(count).map_err(|_| "too many vertices")?;
-                Ok(fan_triangles(0..end))
-            }
-        }
+        Mode::TriangleStrip => match indices {
+            Some(indices) => Ok(strip_triangles(indices.into_u32())),
+            None => Ok(strip_triangles(0..end()?)),
+        },
+        Mode::TriangleFan => match indices {
+            Some(indices) => Ok(fan_triangles(indices.into_u32())),
+            None => Ok(fan_triangles(0..end()?)),
+        },
     }
 }
 

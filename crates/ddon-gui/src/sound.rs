@@ -375,7 +375,7 @@ fn sound_request(bytes: &[u8], own: Option<&str>, records: &Records) -> Result<V
             (_, Err(why)) => {
                 clips.push(Clip {
                     name: path,
-                    sound: Err(why),
+                    sound: Err(why.to_string()),
                 });
                 continue;
             }
@@ -531,7 +531,7 @@ fn element_sound(
             let noun = if class == STREAM { "stream" } else { "wave" };
             return Err(format!("the client holds no such {noun}"));
         }
-        (_, Err(why)) => return Err(why),
+        (_, Err(why)) => return Err(why.to_string()),
     };
     decoded(class, &bytes)
 }

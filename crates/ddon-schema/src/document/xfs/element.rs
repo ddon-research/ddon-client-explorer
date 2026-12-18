@@ -10,6 +10,7 @@
 //!
 //! A value whose JSON does not read back as its bytes has none, and stays raw.
 
+use super::XfsDocumentError;
 use crate::float;
 use crate::xfs::Values;
 use crate::xfs::scalar::{Element, Field, Scalar};
@@ -32,7 +33,7 @@ pub(super) fn read(element: Element, count: u32, bytes: &[u8]) -> Option<Vec<Val
 }
 
 /// The property's values from its readable value: one value bare, any other count an array.
-pub(super) fn write(element: Element, value: &Value) -> Result<Values, String> {
+pub(super) fn write(element: Element, value: &Value) -> Result<Values, XfsDocumentError> {
     let many = match (element, value) {
         (Element::Floats(_), Value::Array(items)) => items.iter().all(Value::is_array),
         (_, value) => value.is_array(),
@@ -43,14 +44,17 @@ pub(super) fn write(element: Element, value: &Value) -> Result<Values, String> {
     };
     let mut bytes = Vec::with_capacity(items.len() * element.width());
     for (index, item) in items.iter().enumerate() {
-        let scalar = of_json(element, item).map_err(|error| format!("[{index}]: {error}"))?;
+        let scalar = of_json(element, item).map_err(|error| XfsDocumentError::ElementItem {
+            index,
+            source: Box::new(error),
+        })?;
         bytes.extend(
             element
                 .bytes(&scalar)
-                .map_err(|error| format!("[{index}]: {error}"))?,
+                .map_err(|source| XfsDocumentError::ElementItemBytes { index, source })?,
         );
     }
-    let count = u32::try_from(items.len()).map_err(|_| "too many values")?;
+    let count = u32::try_from(items.len()).map_err(|_| XfsDocumentError::TooManyValues)?;
     Ok(Values::Raw { count, bytes })
 }
 
@@ -74,27 +78,31 @@ fn to_json(element: Element, scalar: &Scalar) -> Option<Value> {
     })
 }
 
-fn of_json(element: Element, value: &Value) -> Result<Scalar, String> {
+fn of_json(element: Element, value: &Value) -> Result<Scalar, XfsDocumentError> {
     Ok(match element {
-        Element::Bool => Scalar::Bool(value.as_bool().ok_or("a bool is `true` or `false`")?),
-        Element::Unsigned(_) => Scalar::Unsigned(value.as_u64().ok_or("an unsigned integer")?),
-        Element::Signed(_) => Scalar::Signed(value.as_i64().ok_or("an integer")?),
+        Element::Bool => Scalar::Bool(value.as_bool().ok_or(XfsDocumentError::ExpectedBool)?),
+        Element::Unsigned(_) => {
+            Scalar::Unsigned(value.as_u64().ok_or(XfsDocumentError::ExpectedUnsigned)?)
+        }
+        Element::Signed(_) => {
+            Scalar::Signed(value.as_i64().ok_or(XfsDocumentError::ExpectedSigned)?)
+        }
         Element::F32 => Scalar::F32(f32_of(value)?),
-        Element::F64 => Scalar::F64(value.as_f64().ok_or("a number")?),
+        Element::F64 => Scalar::F64(value.as_f64().ok_or(XfsDocumentError::ExpectedNumber)?),
         Element::Color => {
             let digits = value
                 .as_str()
                 .and_then(|text| text.strip_prefix('#'))
                 .filter(|digits| digits.len() == 8)
-                .ok_or("a colour is `\"#rrggbbaa\"`")?;
-            Scalar::Color(u32::from_str_radix(digits, 16).map_err(|error| error.to_string())?)
+                .ok_or(XfsDocumentError::ExpectedColor)?;
+            Scalar::Color(u32::from_str_radix(digits, 16)?)
         }
         Element::Struct(fields) => Scalar::Floats(struct_floats(fields, value)?),
         Element::Floats(count) => {
             let items = value
                 .as_array()
                 .filter(|items| items.len() == count)
-                .ok_or_else(|| format!("a vector of {count} floats"))?;
+                .ok_or(XfsDocumentError::FloatVectorLength { count })?;
             Scalar::Floats(items.iter().map(f32_of).collect::<Result<_, _>>()?)
         }
     })
@@ -113,8 +121,8 @@ fn f32_value(value: f32) -> Option<Value> {
     }
 }
 
-fn f32_of(value: &Value) -> Result<f32, String> {
-    float::deserialize(value).map_err(|error| error.to_string())
+fn f32_of(value: &Value) -> Result<f32, XfsDocumentError> {
+    Ok(float::deserialize(value)?)
 }
 
 /// A struct's floats as a map of its fields.
@@ -138,17 +146,19 @@ fn struct_json(fields: &[Field], values: &[f32]) -> Option<Value> {
 }
 
 /// A struct's floats from its map of fields, each named once.
-fn struct_floats(fields: &[Field], value: &Value) -> Result<Vec<f32>, String> {
-    let map = value.as_object().ok_or("a struct is a map of its fields")?;
+fn struct_floats(fields: &[Field], value: &Value) -> Result<Vec<f32>, XfsDocumentError> {
+    let map = value
+        .as_object()
+        .ok_or(XfsDocumentError::ExpectedStructMap)?;
     if map.len() != fields.len() {
-        let names: Vec<&str> = fields.iter().map(|(name, _)| *name).collect();
-        return Err(format!("a struct holds the fields {names:?}"));
+        let names: Vec<&'static str> = fields.iter().map(|(name, _)| *name).collect();
+        return Err(XfsDocumentError::StructFieldCount { fields: names });
     }
     let mut floats = Vec::new();
     for &(name, count) in fields {
         let field = map
             .get(name)
-            .ok_or_else(|| format!("the struct holds its field `{name}`"))?;
+            .ok_or(XfsDocumentError::MissingStructField { field: name })?;
         match (count, field) {
             (1, one) if !one.is_array() => floats.push(f32_of(one)?),
             (_, Value::Array(items)) if items.len() == count => {
@@ -156,7 +166,9 @@ fn struct_floats(fields: &[Field], value: &Value) -> Result<Vec<f32>, String> {
                     floats.push(f32_of(item)?);
                 }
             }
-            _ => return Err(format!("`{name}` holds {count} floats")),
+            _ => {
+                return Err(XfsDocumentError::StructFieldFloatCount { field: name, count });
+            }
         }
     }
     Ok(floats)

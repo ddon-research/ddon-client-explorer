@@ -560,7 +560,9 @@ pub fn references(
 ) -> Result<Vec<Dependency>, String> {
     let reading = records.reading_for(key, layout);
     let resolver = records.resolver_for(own);
-    let referenced = resolver.references(key, &reading)?;
+    let referenced = resolver
+        .references(key, &reading)
+        .map_err(|e| e.to_string())?;
     Ok(referenced
         .into_iter()
         .map(|found| dependency(found.reference, found.origin))

@@ -5,7 +5,7 @@ use super::ResolvedResource;
 use super::ShaderDescInfo;
 use super::features::{EffectIndex, PackageExtracted, ProgramExtracted, ShaderExtracted, Sm3Flags};
 use super::features_stage::canonical_vs_semantic;
-use crate::shader::{Effect, HANDLE_ID_SHIFT, Object, ObjectBody};
+use crate::shader::{Effect, Object, ObjectBody, ObjectHandle};
 use crate::shader_package::program::{self, Stage};
 use crate::shader_package::sm3::{self, opcode, register_type};
 use crate::shader_package::{Package, Program};
@@ -184,12 +184,13 @@ fn resolve_shader_resources(
     let mut res_set = BTreeSet::new();
     let mut resolved = 0usize;
     for &raw in slice {
-        let resolved_idx = if (raw >> 12) == 0 {
+        let handle = ObjectHandle(raw);
+        let resolved_idx = if handle.id() == 0 {
             usize::try_from(raw)
                 .ok()
                 .filter(|&i| effect.object(i).is_some())
         } else {
-            eff.by_id.get(&(raw >> HANDLE_ID_SHIFT)).copied()
+            eff.by_id.get(&handle.id()).copied()
         };
         if let Some(obj_idx) = resolved_idx
             && let Some(obj) = effect.object(obj_idx)
@@ -347,7 +348,7 @@ fn extract_playout_semantics(
         if handle == 0 {
             continue;
         }
-        let Some(&idx) = eff.by_id.get(&(handle >> HANDLE_ID_SHIFT)) else {
+        let Some(&idx) = eff.by_id.get(&ObjectHandle(handle).id()) else {
             continue;
         };
         let Some(Object {

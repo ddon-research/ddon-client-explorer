@@ -102,9 +102,11 @@ pub fn import_navmesh_files(
                 .map_err(|error| format!("invalid .ddon-navmesh.json sidecar: {error}"))
         })
         .transpose()?;
+    let buf_cb =
+        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
     let imported = navmesh::import(&ImportSource {
         document,
-        buffer: buffer_reader,
+        buffer: &buf_cb,
         sidecar: parsed_sidecar.as_ref(),
         base_nav: Some(original),
         layout,

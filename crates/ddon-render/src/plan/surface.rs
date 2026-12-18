@@ -1,8 +1,8 @@
 //! Image mipmap planning, sampler slot deduplication, and 240-byte surface uniform packing.
 
 use crate::scene::{
-    Alpha, CompressedFormat, CompressedImage, Material, Sampler, TechniqueKind, Texture,
-    UvTransform, Wrap, downsample_rgba,
+    Alpha, CompressedFormat, CompressedImage, ExtendedSurfaceKind, Material, Sampler,
+    TechniqueKind, Texture, UvTransform, Wrap, downsample_rgba,
 };
 use std::collections::BTreeSet;
 
@@ -569,10 +569,12 @@ fn pack_extended_surface_floats(material: &Material, slots: SurfaceTextureSlots)
     let ext = &material.extended;
     let is_water = ext.water.is_some() || material.technique_kind == TechniqueKind::Water;
     let water = ext.water.unwrap_or_default();
-    let is_vtx_blend = ext.is_vertex_alpha_blend
+    let is_vtx_blend = ext.surface_kind == ExtendedSurfaceKind::VertexAlphaBlend
         || material.technique_kind == TechniqueKind::TerrainVertexAlphaBlend;
-    let is_foliage = ext.is_foliage || material.technique_kind == TechniqueKind::Grass;
-    let is_tattoo = ext.is_tattoo || material.technique_kind == TechniqueKind::Tattoo;
+    let is_foliage = ext.surface_kind == ExtendedSurfaceKind::Foliage
+        || material.technique_kind == TechniqueKind::Grass;
+    let is_tattoo = ext.surface_kind == ExtendedSurfaceKind::Tattoo
+        || material.technique_kind == TechniqueKind::Tattoo;
     [
         ext.tint_color[0],
         ext.tint_color[1],

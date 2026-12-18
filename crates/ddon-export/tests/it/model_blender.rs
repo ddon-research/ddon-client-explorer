@@ -101,8 +101,11 @@ fn a_model_written_back_by_blender_imports_whole(#[case] moved: f32) {
         ];
     }
     let layouts = effect(&vertex);
-    let no_texture =
-        |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
+    let no_texture = |path: &str| {
+        ddon_export::model::TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(
+            format!("no {path}.tex"),
+        )))
+    };
     let source = Source {
         model: &original,
         layout: Layout::Pc,
@@ -128,7 +131,11 @@ fn a_model_written_back_by_blender_imports_whole(#[case] moved: f32) {
         String::from_utf8_lossy(&status.stderr)
     );
     let document = std::fs::read(&back).expect("blender's document reads");
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+            "no {uri}"
+        )))
+    };
     let imported = import(&ImportSource {
         document: &document,
         sidecar: &exported.sidecar,

@@ -9,7 +9,7 @@ use crate::gltf_builder::Builder;
 use ddon_client::Text;
 use ddon_client::material::NamedMaterial;
 use ddon_client::shader::{
-    BlendDesc, BlendEquation, ComparisonFunc, DepthStencilDesc, Object, PASS_TYPES,
+    BlendDesc, BlendEquation, ComparisonFunc, DepthStencilDesc, Object, PassType,
 };
 use gltf::json::{Index, Texture};
 use serde::Serialize;
@@ -129,7 +129,7 @@ pub(super) fn build_draw_extras<'a>(
 ) -> DrawExtras<'a> {
     DrawExtras {
         draw_pass,
-        pass: PASS_TYPES.get(usize::from(draw_pass)).copied(),
+        pass: PassType(draw_pass).name(),
         blend: blend.map(|(object, desc)| {
             let blends = desc.blends(0);
             let wm = desc.wmask[0];

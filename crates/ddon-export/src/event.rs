@@ -5,6 +5,7 @@
 mod actors;
 mod audio;
 mod camera;
+mod error;
 mod gltf_merge;
 mod lights;
 pub mod live;
@@ -13,6 +14,7 @@ mod subtitles;
 mod timeline;
 
 pub use audio::{AudioCue, AudioExport, AudioManifest, AudioMode, AudioStreamRef, DecodedAudio};
+pub use error::EventError;
 pub use subtitles::{SubtitleCue, Subtitles, format_timestamp_ms, format_vtt};
 pub use timeline::{
     KeyEntry, PlaceholderEntry, PlaceholderKind, ResourceValue, TimelineCompleteness,
@@ -83,11 +85,6 @@ pub struct Source<'a> {
     pub layout: Layout,
 }
 
-/// Why an event could not be exported.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct EventError(pub String);
-
 /// Exported glTF / GLB scene for an event (present for cutscenes, lit scenes, or when stage
 /// geometry is included).
 #[derive(Clone, Debug)]
@@ -142,8 +139,7 @@ pub fn export(
         cipher: src.cipher,
         own: None,
     };
-    let resolution = resolve_event_request(archives, Some(src.source), src.effect, request)
-        .map_err(EventError)?;
+    let resolution = resolve_event_request(archives, Some(src.source), src.effect, request)?;
 
     let own_archive = resolution.own_archive.clone();
     let resolver = Resolver {
@@ -217,16 +213,21 @@ fn read_schedules(
 ) -> Result<Vec<(String, Schedule)>, EventError> {
     let mut schedules = Vec::with_capacity(resolution.timelines.len());
     for timeline in &resolution.timelines {
-        let bytes = resolver.lookup(&timeline.key).bytes.map_err(EventError)?;
+        let bytes = resolver.lookup(&timeline.key).bytes?;
         let schedule = match Scheduler::read(&bytes, layout) {
             Ok(Scheduler::V22(schedule)) => schedule,
             Ok(Scheduler::Unknown { version, .. }) => {
-                return Err(EventError(format!(
-                    "{}: unsupported rScheduler version {version}",
-                    timeline.key
-                )));
+                return Err(EventError::UnsupportedSchedulerVersion {
+                    key: timeline.key.to_string(),
+                    version,
+                });
             }
-            Err(error) => return Err(EventError(format!("{}: {error}", timeline.key))),
+            Err(source) => {
+                return Err(EventError::SchedulerSchema {
+                    key: timeline.key.to_string(),
+                    source,
+                });
+            }
         };
         schedules.push((timeline.key.to_string(), schedule));
     }
@@ -264,12 +265,8 @@ fn build_scene(
     let lights = lights::export_lights(&mut builder, schedules);
 
     let stage_parts = if options.stage == StageContext::Include {
-        let stage_no = infer_stage_no(request, resolution).ok_or_else(|| {
-            EventError("cannot determine stage number for --stage without event name".to_owned())
-        })?;
-        let effect = src.effect.ok_or_else(|| {
-            EventError("stage geometry export requires an effect file".to_owned())
-        })?;
+        let stage_no = infer_stage_no(request, resolution).ok_or(EventError::MissingStageNumber)?;
+        let effect = src.effect.ok_or(EventError::MissingEffectFile)?;
         let stage_src = StageSource {
             index: src.index,
             source: src.source,
@@ -277,8 +274,7 @@ fn build_scene(
             effect,
             layout: src.layout,
         };
-        stage_context::include_stage(&mut builder, &stage_src, stage_no, &mut images, notes)
-            .map_err(EventError)?
+        stage_context::include_stage(&mut builder, &stage_src, stage_no, &mut images, notes)?
     } else {
         0
     };
@@ -294,7 +290,7 @@ fn build_scene(
         images.into_iter().collect()
     };
 
-    let written = builder.write(options.container, name).map_err(EventError)?;
+    let written = builder.write(options.container, name)?;
 
     Ok(Some(SceneExport {
         document: written.document,

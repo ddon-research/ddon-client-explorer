@@ -5,7 +5,7 @@ use super::material::{MaterialEntry, MaterialInspect};
 use crate::content::Records;
 use ddon_client::core::Resource;
 use ddon_client::material::{Material, Materials, StateKind, TextureData, name_hash};
-use ddon_client::shader::Effect;
+use ddon_client::shader::{Effect, ObjectHandle};
 use ddon_client::texture::Texture;
 use ddon_client::{Layout, Text};
 use ddon_export::texture::{Coverage, Pixels, image_of};
@@ -85,7 +85,7 @@ pub fn update_constant_member(
         if state.kind != StateKind::ConstantBuffer {
             continue;
         }
-        let obj_idx = usize::try_from(state.handle & 0xfff).unwrap_or(usize::MAX);
+        let obj_idx = ObjectHandle(state.handle).index_usize();
         let Some(obj) = effect.object(obj_idx) else {
             continue;
         };
@@ -192,7 +192,7 @@ pub fn update_material_texture_slot(
             continue;
         }
         let resolved = effect
-            .and_then(|e| e.object(usize::try_from(state.handle & 0xfff).unwrap_or(usize::MAX)))
+            .and_then(|e| e.object(ObjectHandle(state.handle).index_usize()))
             .and_then(|obj| obj.name.as_ref())
             .map_or_else(
                 || format!("slot 0x{:08x}", state.handle),

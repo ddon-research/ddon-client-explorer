@@ -95,7 +95,7 @@ pub(crate) fn run(
         layout: Layout::Pc,
     };
     let exported =
-        event::export(&src, &request, &options).map_err(|err| Failure::Refused(err.0))?;
+        event::export(&src, &request, &options).map_err(|err| Failure::Refused(err.to_string()))?;
     write_outputs(&target, &exported, out)?;
     write_completeness(&exported.resolution, out)?;
     match exported

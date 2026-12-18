@@ -19,7 +19,11 @@ use motion_gltf::edit_channel;
 use rstest::rstest;
 
 fn imported(document: &[u8], exported: &Exported) -> Imported {
-    let buffer = |uri: &str| Err(format!("no buffer {uri}"));
+    let buffer = |uri: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+            "no buffer {uri}"
+        )))
+    };
     camera::import(&ImportSource {
         document,
         buffer: &buffer,

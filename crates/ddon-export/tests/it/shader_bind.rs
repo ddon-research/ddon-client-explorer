@@ -516,7 +516,10 @@ fn resolves_forward_spkg_binding_with_constants_matrices_and_samplers() {
 
     assert_eq!(resolved.matrix_slots.world_view_proj, Some(0));
     assert_eq!(resolved.matrix_slots.world, Some(4));
-    assert_eq!(resolved.matrix_slots.world_rows, 3);
+    assert_eq!(
+        resolved.matrix_slots.world_rows,
+        ddon_export::shader::SpkgMatrixRows::Three
+    );
     assert_eq!(resolved.matrix_slots.view_proj, Some(8));
 
     // Packed Globals__packed0: fAlphaRef=0.5 (default) + fRimScale=2.25 (NamedMaterial override).

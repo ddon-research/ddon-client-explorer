@@ -19,7 +19,7 @@ pub struct ImportSource<'a> {
     /// Bytes of the `.gltf` or `.glb` document.
     pub document: &'a [u8],
     /// Loader for external buffer URIs referenced by a `.gltf` document.
-    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, crate::gltf_builder::BufferError>,
 }
 
 /// The result of importing a collision glTF/GLB document.
@@ -66,11 +66,14 @@ pub fn import(source: &ImportSource<'_>) -> Result<Imported, CollisionError> {
 ///
 /// # Errors
 ///
-/// Returns a description if either side fails to parse or their part/shape counts disagree.
-pub fn distance(source: &ImportSource<'_>, built: &[u8]) -> Result<CollisionDistance, String> {
+/// Returns [`CollisionError`] if either side fails to parse or their part/shape counts disagree.
+pub fn distance(
+    source: &ImportSource<'_>,
+    built: &[u8],
+) -> Result<CollisionDistance, CollisionError> {
     match source.kind {
-        Kind::Mesh => super::import_mesh::distance_mesh(source, built).map_err(|err| err.0),
-        Kind::Object => super::import_object::distance_object(source, built).map_err(|err| err.0),
+        Kind::Mesh => super::import_mesh::distance_mesh(source, built),
+        Kind::Object => super::import_object::distance_object(source, built),
     }
 }
 
@@ -128,13 +131,13 @@ pub(super) fn parse_gltf(document: &[u8]) -> Result<gltf::Gltf, CollisionError> 
 
 pub(super) fn parse_extras<T: serde::de::DeserializeOwned>(
     extras: &gltf::json::Extras,
-) -> Result<Option<T>, String> {
+) -> Result<Option<T>, CollisionError> {
     let Some(raw) = extras.as_ref() else {
         return Ok(None);
     };
     serde_json::from_str::<T>(raw.get())
         .map(Some)
-        .map_err(|error| error.to_string())
+        .map_err(|error| CollisionError(error.to_string()))
 }
 
 pub(super) fn parse_json_extras(extras: &gltf::json::Extras) -> Option<serde_json::Value> {

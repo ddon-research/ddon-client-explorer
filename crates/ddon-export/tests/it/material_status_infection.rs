@@ -252,7 +252,9 @@ fn detail_albedo_ex_bakes_with_factor_and_uv_transform(
     let textures = |path: &str| match path {
         ALBEDO => TextureLookup::from(Ok(solid_tex([255, 0, 0, 255]))),
         ALBEDO_EX => TextureLookup::from(Ok(ex_map.clone())),
-        _ => TextureLookup::from(Err(format!("missing {path}"))),
+        _ => TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "missing {path}"
+        )))),
     };
     let source = Source {
         model: &model,
@@ -330,7 +332,9 @@ fn detail_normal_ex_blends_with_factor_and_standard_detail(
         NORMAL => TextureLookup::from(Ok(solid_tex([127, 127, 255, 255]))),
         DETAIL_NM => TextureLookup::from(Ok(solid_tex([127, 255, 255, 255]))),
         NORMAL_EX => TextureLookup::from(Ok(solid_tex([255, 127, 255, 255]))),
-        _ => TextureLookup::from(Err(format!("missing {path}"))),
+        _ => TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "missing {path}"
+        )))),
     };
     let source = Source {
         model: &model,
@@ -411,7 +415,9 @@ fn material_status_options_override_burn_material_without_not_baked_error(
     let textures = |path: &str| match path {
         ALBEDO | BURN => TextureLookup::from(Ok(solid_tex([255, 255, 255, 255]))),
         ALBEDO_EX => TextureLookup::from(Ok(solid_tex([0, 255, 0, 255]))),
-        _ => TextureLookup::from(Err(format!("missing {path}"))),
+        _ => TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "missing {path}"
+        )))),
     };
     let source = Source {
         model: &model,
@@ -468,7 +474,9 @@ fn thin_map_translates_opacity_and_alpha_mode_preserving_extras(
     let textures = |path: &str| match path {
         ALBEDO => TextureLookup::from(Ok(solid_tex([255, 255, 255, 255]))),
         THIN => TextureLookup::from(Ok(solid_tex(thin_px))),
-        _ => TextureLookup::from(Err(format!("missing {path}"))),
+        _ => TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "missing {path}"
+        )))),
     };
     let source = Source {
         model: &model,
@@ -556,7 +564,9 @@ fn burn_and_emissive_growth_materials_translate_emissive_and_mask(
         ALBEDO => TextureLookup::from(Ok(solid_tex([200, 200, 200, 255]))),
         BURN => TextureLookup::from(Ok(solid_tex([0, 64, 0, 255]))), // m = 64/255 ≈ 0.25 (> clip 0.2, < threshold 0.6)
         EMISSION => TextureLookup::from(Ok(solid_tex([255, 255, 255, 255]))),
-        _ => TextureLookup::from(Err(format!("missing {path}"))),
+        _ => TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "missing {path}"
+        )))),
     };
     let source = Source {
         model: &model,
@@ -650,7 +660,9 @@ fn disabled_emission_and_inactive_burn_leave_emissive_zero_and_specular_disabled
     let textures = |path: &str| match path {
         ALBEDO => TextureLookup::from(Ok(solid_tex([200, 200, 200, 255]))),
         BURN => TextureLookup::from(Ok(solid_tex([0, 64, 0, 255]))),
-        _ => TextureLookup::from(Err(format!("missing {path}"))),
+        _ => TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "missing {path}"
+        )))),
     };
     let source = Source {
         model: &model,
@@ -699,7 +711,9 @@ fn color_variants_inherit_surface_map_emissive_factor_before_cloning() {
     let materials = mat_info(&[ALBEDO, BURN, EMISSION], states, vec![0.0, 0.0, 0.0]);
     let textures = |path: &str| match path {
         ALBEDO | BURN | EMISSION => TextureLookup::from(Ok(solid_tex([255, 255, 255, 255]))),
-        _ => TextureLookup::from(Err(format!("missing {path}"))),
+        _ => TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "missing {path}"
+        )))),
     };
     let source = Source {
         model: &model,

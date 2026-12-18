@@ -22,8 +22,8 @@ use ddon_client::texture::Texture;
 use ddon_export::texture::{Coverage, Pixels, image_of};
 use ddon_render::glam::Vec3;
 use ddon_render::{
-    Alpha, BillboardBatch, BlendMode, Draw, Image, Material, Scene, TechniqueFamily, TechniqueKind,
-    Vertex,
+    Alpha, BillboardBatch, BlendMode, DepthState, Draw, Image, Material, Scene, TechniqueFamily,
+    TechniqueKind, Vertex,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -487,7 +487,10 @@ fn populate_strip_scene(strip: &Strip, t: f32, scene: &mut Scene) {
         base_color: [0.35, 0.85, 1.0, 0.75],
         alpha: Alpha::Blend,
         blend_mode: BlendMode::AlphaBlend,
-        depth_write: false,
+        depth: DepthState {
+            test: true,
+            write: false,
+        },
         double_sided: true,
         technique_family: TechniqueFamily::Vfx,
         technique_kind: TechniqueKind::Particle,

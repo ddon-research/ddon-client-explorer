@@ -352,7 +352,9 @@ fn the_skin_is_baked_with_the_edit_s_constants(
         (ALBEDO, _) | (MASK, BlendMap::Reads) => {
             ddon_export::model::TextureLookup::from(Ok(texture()))
         }
-        _ => ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex"))),
+        _ => ddon_export::model::TextureLookup::from(Err(
+            ddon_client::resolve::LookupError::Missing(format!("no {path}.tex")),
+        )),
     };
     let source = Source {
         model: &model,
@@ -487,7 +489,9 @@ fn detail_normal_texel(power: f32) -> ([u8; 4], String) {
     let textures = |path: &str| match path {
         NORMAL => ddon_export::model::TextureLookup::from(Ok(rgba_texture([127, 127, 255, 255]))),
         DETAIL => ddon_export::model::TextureLookup::from(Ok(rgba_texture([255, 127, 255, 255]))),
-        _ => ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex"))),
+        _ => ddon_export::model::TextureLookup::from(Err(
+            ddon_client::resolve::LookupError::Missing(format!("no {path}.tex")),
+        )),
     };
     let source = Source {
         model: &model,

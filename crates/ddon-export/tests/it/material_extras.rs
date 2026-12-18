@@ -188,7 +188,9 @@ fn exported_gltf_exposes_blend_depth_technique_slot_textures_and_texcoord_1() {
     let textures = |path: &str| match path {
         ALBEDO => TextureLookup::from(Ok(solid_tex([255, 0, 0, 255]))),
         ALBEDO_EX => TextureLookup::from(Ok(solid_tex([0, 255, 0, 255]))),
-        _ => TextureLookup::from(Err(format!("missing {path}"))),
+        _ => TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "missing {path}"
+        )))),
     };
     let source = Source {
         model: &model,

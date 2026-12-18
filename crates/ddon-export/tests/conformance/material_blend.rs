@@ -36,7 +36,11 @@ fn exported(rom: &Path, stem: &str, effect: &Effect) -> Exported {
         _ => None,
     }
     .expect("a version 34 material file");
-    let no_texture = |_: &str| TextureLookup::from(Err("not read here".to_owned()));
+    let no_texture = |_: &str| {
+        TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(
+            "not read here".to_owned(),
+        )))
+    };
     let source = Source {
         model: &model,
         layout: Layout::Pc,

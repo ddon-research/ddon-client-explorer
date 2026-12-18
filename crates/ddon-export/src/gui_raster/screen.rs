@@ -11,11 +11,34 @@ use ddon_client::gui_font::GuiFont;
 use ddon_client::gui_message::GuiMessage;
 use ddon_client::gui_scene::blend::BlendStates;
 use ddon_client::gui_scene::{Assets, FontFace, Report, Request, Skipped, TextureSource, scene};
-use ddon_client::resolve::{Node, Resolver};
+use ddon_client::resolve::{LookupError, Node, Resolver};
 use ddon_client::shader::Shader;
 use ddon_client::texture::Texture;
 use image::RgbaImage;
 use std::collections::BTreeMap;
+
+/// Why rendering a GUI screen to an RGBA image failed.
+#[derive(Debug, thiserror::Error)]
+pub enum GuiRasterError {
+    /// Looking up the screen or texture resource failed.
+    #[error("{0}")]
+    Lookup(#[from] LookupError),
+    /// Reading the screen or texture resource failed.
+    #[error("{0}")]
+    Schema(#[from] ddon_client::Error),
+    /// The `rGUI` file uses a version without a layout.
+    #[error("{key}: a version with no layout here")]
+    UnsupportedGuiVersion {
+        /// Resource key of the screen.
+        key: ResourceKey,
+    },
+    /// Converting a texture to RGBA pixels failed.
+    #[error("{0}")]
+    Convert(#[from] crate::texture::ConvertError),
+    /// Decoding a texture yielded no mip 0 image.
+    #[error("no image")]
+    EmptyImage,
+}
 
 /// A screen drawn, and its report: the scene's, with each texture that did not resolve or
 /// decode among the skipped nodes.
@@ -61,11 +84,11 @@ pub fn render(
     shader: Option<&Shader>,
     request: &Request,
     background: [u8; 4],
-) -> Result<Rendered, String> {
+) -> Result<Rendered, GuiRasterError> {
     let bytes = resolver.lookup(key).bytes?;
-    let gui = Gui::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
+    let gui = Gui::read(&bytes, Layout::Pc)?;
     let Gui::V21f13(screen) = gui else {
-        return Err(format!("{key}: a version with no layout here"));
+        return Err(GuiRasterError::UnsupportedGuiVersion { key: key.clone() });
     };
     let blends = shader.map(BlendStates::of).unwrap_or_default();
     let sources = textures(resolver, key);
@@ -121,16 +144,20 @@ pub fn textures(resolver: &Resolver<'_>, key: &ResourceKey) -> Sources {
                         sources.images.insert(source, image);
                     }
                     Err(why) => {
-                        sources.problems.insert(source, why);
+                        sources.problems.insert(source, why.to_string());
                     }
                 }
             }
             Some(Edge::GuiFont { id }) => font(resolver, node, id, &mut sources),
             Some(Edge::GuiMessage { id }) => {
-                let read = resolver.lookup(&node.key).bytes.and_then(|bytes| {
-                    GuiMessage::read(&bytes, Layout::Pc).map_err(|error| error.to_string())
-                });
-                match read {
+                let bytes = match resolver.lookup(&node.key).bytes {
+                    Ok(bytes) => bytes,
+                    Err(why) => {
+                        sources.message_problems.insert(id, why.to_string());
+                        continue;
+                    }
+                };
+                match GuiMessage::read(&bytes, Layout::Pc) {
                     Ok(GuiMessage::V10302(package)) => {
                         sources.assets.messages.insert(id, package);
                     }
@@ -140,7 +167,7 @@ pub fn textures(resolver: &Resolver<'_>, key: &ResourceKey) -> Sources {
                             .insert(id, format!("a message package of version {version:#x}"));
                     }
                     Err(why) => {
-                        sources.message_problems.insert(id, why);
+                        sources.message_problems.insert(id, why.to_string());
                     }
                 }
             }
@@ -153,11 +180,14 @@ pub fn textures(resolver: &Resolver<'_>, key: &ResourceKey) -> Sources {
 /// The font `node` names as `FONT` record `id`, and its pages.
 fn font(resolver: &Resolver<'_>, node: &Node, id: u32, sources: &mut Sources) {
     let first = TextureSource::FontPage { font: id, page: 0 };
-    let read = resolver
-        .lookup(&node.key)
-        .bytes
-        .and_then(|bytes| GuiFont::read(&bytes, Layout::Pc).map_err(|error| error.to_string()));
-    let font = match read {
+    let bytes = match resolver.lookup(&node.key).bytes {
+        Ok(bytes) => bytes,
+        Err(why) => {
+            sources.problems.insert(first, why.to_string());
+            return;
+        }
+    };
+    let font = match GuiFont::read(&bytes, Layout::Pc) {
         Ok(GuiFont::V10C06(font)) => font,
         Ok(GuiFont::Unknown { version, .. }) => {
             sources
@@ -166,7 +196,7 @@ fn font(resolver: &Resolver<'_>, node: &Node, id: u32, sources: &mut Sources) {
             return;
         }
         Err(why) => {
-            sources.problems.insert(first, why);
+            sources.problems.insert(first, why.to_string());
             return;
         }
     };
@@ -192,7 +222,7 @@ fn font(resolver: &Resolver<'_>, node: &Node, id: u32, sources: &mut Sources) {
                 sources.images.insert(source, image);
             }
             Err(why) => {
-                sources.problems.insert(source, why);
+                sources.problems.insert(source, why.to_string());
             }
         }
     }
@@ -207,14 +237,13 @@ fn texture_image(
     resolver: &Resolver<'_>,
     key: &ResourceKey,
     coverage: Coverage,
-) -> Result<RgbaImage, String> {
+) -> Result<RgbaImage, GuiRasterError> {
     let bytes = resolver.lookup(key).bytes?;
-    let texture = Texture::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
-    let image = image_of(&texture).map_err(|error| error.to_string())?;
+    let texture = Texture::read(&bytes, Layout::Pc)?;
+    let image = image_of(&texture)?;
     Pixels::of(image, Layout::Pc)
-        .and_then(|pixels| pixels.images_as(0, coverage))
-        .map_err(|error| error.to_string())?
+        .and_then(|pixels| pixels.images_as(0, coverage))?
         .into_iter()
         .next()
-        .ok_or_else(|| "no image".to_owned())
+        .ok_or(GuiRasterError::EmptyImage)
 }

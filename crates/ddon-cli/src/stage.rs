@@ -145,7 +145,7 @@ fn resolve(
         effect,
         number,
     )
-    .map_err(Failure::Refused)
+    .map_err(|error| Failure::Refused(error.to_string()))
 }
 
 /// Resolves the client folder and opens the PC archive cipher.

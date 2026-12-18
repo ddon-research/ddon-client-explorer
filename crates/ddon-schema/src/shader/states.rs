@@ -73,6 +73,120 @@ pub const PASS_TYPES: [&str; 25] = [
     "PASS_END",
 ];
 
+/// A packed `SO_HANDLE`: 20-bit object id in the high bits and 12-bit table index in the low bits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ObjectHandle(pub u32);
+
+impl ObjectHandle {
+    /// Mask of the 12-bit object table index in the low bits.
+    pub const INDEX_MASK: u32 = 0xfff;
+    /// Mask of the 20-bit object id in the high bits.
+    pub const ID_BITS: u32 = !Self::INDEX_MASK;
+
+    /// Constructs a handle from a 20-bit object `id` and 12-bit table `index`.
+    pub const fn from_parts(id: u32, index: u32) -> Self {
+        Self(((id & ID_MASK) << HANDLE_ID_SHIFT) | (index & Self::INDEX_MASK))
+    }
+
+    /// Constructs a handle for `id` with table index `0`.
+    pub const fn from_id(id: u32) -> Self {
+        Self((id & ID_MASK) << HANDLE_ID_SHIFT)
+    }
+
+    /// Returns the packed 32-bit `SO_HANDLE` value.
+    pub const fn raw(self) -> u32 {
+        self.0
+    }
+
+    /// Returns the 20-bit object id (`raw >> 12`), matching [`object_id`].
+    pub const fn id(self) -> u32 {
+        self.0 >> HANDLE_ID_SHIFT
+    }
+
+    /// Returns the 12-bit object table index (`raw & 0xfff`).
+    pub const fn index(self) -> u32 {
+        self.0 & Self::INDEX_MASK
+    }
+
+    /// Returns the 12-bit object table index as `usize`.
+    pub const fn index_usize(self) -> usize {
+        let low = (self.0 & Self::INDEX_MASK) as u16;
+        low as usize
+    }
+
+    /// Returns `true` when the handle is zero (unset).
+    pub const fn is_null(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Returns a copy of this handle with its low 12 index bits replaced by `index`.
+    #[must_use]
+    pub const fn with_index(self, index: u32) -> Self {
+        Self((self.0 & Self::ID_BITS) | (index & Self::INDEX_MASK))
+    }
+}
+
+impl From<u32> for ObjectHandle {
+    fn from(value: u32) -> Self {
+        Self(value)
+    }
+}
+
+impl From<ObjectHandle> for u32 {
+    fn from(value: ObjectHandle) -> Self {
+        value.0
+    }
+}
+
+impl std::fmt::Display for ObjectHandle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "0x{:08x}", self.0)
+    }
+}
+
+/// Scene render pass type (`nDraw::PASS_TYPE`, `nDraw.h`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PassType(pub u8);
+
+impl PassType {
+    /// Returns the raw `nDraw::PASS_TYPE` index.
+    pub const fn raw(self) -> u8 {
+        self.0
+    }
+
+    /// Returns `true` when `nDraw::MaterialStd::setDeferredLightingState` lights this pass with
+    /// the deferred lights (`PASS_SOLID`, `PASS_ALPHA_MASK`, `PASS_OVERLAP`, `PASS_TRANSPARENT`).
+    pub const fn is_deferred(self) -> bool {
+        matches!(self.0, 12 | 13 | 15 | 17)
+    }
+
+    /// Returns the `PASS_*` constant name when in range of [`PASS_TYPES`].
+    pub fn name(self) -> Option<&'static str> {
+        PASS_TYPES.get(usize::from(self.0)).copied()
+    }
+}
+
+impl From<u8> for PassType {
+    fn from(value: u8) -> Self {
+        Self(value)
+    }
+}
+
+impl From<PassType> for u8 {
+    fn from(value: PassType) -> Self {
+        value.0
+    }
+}
+
+impl std::fmt::Display for PassType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.name() {
+            Some(name) => f.write_str(name),
+            None => write!(f, "pass {}", self.0),
+        }
+    }
+}
+
 /// A blend factor, by its `blend_src`, `blend_dest`, `blend_asrc` or `blend_adest` value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum BlendFactor {
@@ -479,7 +593,7 @@ impl Effect {
     /// The index in the table of the object `handle` names, found as [`Self::object_by_handle`]
     /// finds it: the handle `sShader2::remapObjectHandle` makes is the id with this index.
     pub fn object_index_by_handle(&self, handle: u32) -> Result<usize, Error> {
-        let id = handle >> HANDLE_ID_SHIFT;
+        let id = ObjectHandle(handle).id();
         self.objects
             .iter()
             .position(|object| {

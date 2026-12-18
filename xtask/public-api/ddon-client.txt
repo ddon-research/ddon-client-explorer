@@ -493,6 +493,19 @@ pub fn ddon_client::enrich::normal_skill_names_for_job(u32) -> alloc::string::St
 pub fn ddon_client::enrich::quest_names(u32) -> alloc::string::String
 pub type ddon_client::enrich::Resources = alloc::boxed::Box<(dyn core::ops::function::Fn(ddon_schema::dti::ResPathId) -> core::option::Option<ddon_client::enrich::ResourceFile> + core::marker::Send + core::marker::Sync)>
 pub mod ddon_client::event
+pub enum ddon_client::event::EventError
+pub ddon_client::event::EventError::EmptyRequest
+pub ddon_client::event::EventError::Lookup(ddon_client::resolve::LookupError)
+pub ddon_client::event::EventError::MissingArchive(alloc::string::String)
+pub ddon_client::event::EventError::MissingDtiId
+pub ddon_client::event::EventError::MissingDtiId::class: &'static str
+pub ddon_client::event::EventError::SchedulerRead
+pub ddon_client::event::EventError::SchedulerRead::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::EventError::SchedulerRead::source: ddon_schema_api::Error
+pub ddon_client::event::EventError::UnsupportedSchedulerVersion
+pub ddon_client::event::EventError::UnsupportedSchedulerVersion::class: &'static str
+pub ddon_client::event::EventError::UnsupportedSchedulerVersion::key: ddon_client::deps::ResourceKey
+pub ddon_client::event::EventError::UnsupportedSchedulerVersion::version: u16
 pub enum ddon_client::event::ResolutionSource
 pub ddon_client::event::ResolutionSource::Indexed
 pub ddon_client::event::ResolutionSource::Loose
@@ -625,8 +638,8 @@ pub struct ddon_client::event::UnrecognizedUnit
 pub ddon_client::event::UnrecognizedUnit::dti_id: u32
 pub ddon_client::event::UnrecognizedUnit::name: alloc::string::String
 pub ddon_client::event::UnrecognizedUnit::timeline: alloc::string::String
-pub fn ddon_client::event::resolve_event(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, ddon_schema::event_list::EventName) -> core::result::Result<ddon_client::event::EventResolution, alloc::string::String>
-pub fn ddon_client::event::resolve_event_request(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, &ddon_client::event::EventRequest) -> core::result::Result<ddon_client::event::EventResolution, alloc::string::String>
+pub fn ddon_client::event::resolve_event(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, ddon_schema::event_list::EventName) -> core::result::Result<ddon_client::event::EventResolution, ddon_client::event::EventError>
+pub fn ddon_client::event::resolve_event_request(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, &ddon_client::event::EventRequest) -> core::result::Result<ddon_client::event::EventResolution, ddon_client::event::EventError>
 pub mod ddon_client::gui_scene
 pub mod ddon_client::gui_scene::blend
 pub struct ddon_client::gui_scene::blend::Blend
@@ -690,6 +703,12 @@ pub fn ddon_client::gui_scene::state::Props::set(&mut self, &str, ddon_client::g
 pub struct ddon_client::gui_scene::state::Unread(pub alloc::vec::Vec<alloc::string::String>)
 pub fn ddon_client::gui_scene::state::apply_init(&ddon_schema::gui::sections::Sections, &[ddon_schema::gui::records::InitParam], &mut ddon_client::gui_scene::state::Props)
 pub fn ddon_client::gui_scene::state::apply_keyed(&ddon_schema::gui::sections::Sections, &[ddon_schema::gui::records::Param], f32, &mut ddon_client::gui_scene::state::Props, &mut ddon_client::gui_scene::state::Unread)
+pub enum ddon_client::gui_scene::GuiMessageError
+pub ddon_client::gui_scene::GuiMessageError::IndexOutOfBounds
+pub ddon_client::gui_scene::GuiMessageError::IndexOutOfBounds::index: u32
+pub ddon_client::gui_scene::GuiMessageError::IndexOutOfBounds::key: alloc::string::String
+pub ddon_client::gui_scene::GuiMessageError::InvalidUtf8(alloc::string::String)
+pub ddon_client::gui_scene::GuiMessageError::MissingKey(alloc::string::String)
 pub enum ddon_client::gui_scene::MaskKind
 pub ddon_client::gui_scene::MaskKind::Alpha
 pub ddon_client::gui_scene::MaskKind::AlphaAdd
@@ -766,7 +785,7 @@ pub ddon_client::gui_scene::Skipped::why: alloc::string::String
 pub struct ddon_client::gui_scene::TextureUv
 pub ddon_client::gui_scene::TextureUv::source: ddon_client::gui_scene::TextureSource
 pub ddon_client::gui_scene::TextureUv::uv: [[f32; 2]; 4]
-pub fn ddon_client::gui_scene::message_of<'p>(&'p ddon_schema::gui_message::Package, &str) -> core::result::Result<&'p str, alloc::string::String>
+pub fn ddon_client::gui_scene::message_of<'p>(&'p ddon_schema::gui_message::Package, &str) -> core::result::Result<&'p str, ddon_client::gui_scene::GuiMessageError>
 pub fn ddon_client::gui_scene::scene(&ddon_schema::gui::Screen, &ddon_client::gui_scene::Request, &ddon_client::gui_scene::blend::BlendStates, &ddon_client::gui_scene::Assets) -> ddon_client::gui_scene::Scene
 pub mod ddon_client::index
 pub use ddon_client::index::ByteSource
@@ -789,9 +808,32 @@ pub ddon_client::index::EntryError::Io::error: core::io::error::Error
 pub enum ddon_client::index::Held
 pub ddon_client::index::Held::Loose(alloc::string::String)
 pub ddon_client::index::Held::Record(ddon_client::index::Holder)
+pub enum ddon_client::index::ObjectTableError
+pub ddon_client::index::ObjectTableError::Lookup(ddon_client::resolve::LookupError)
+pub ddon_client::index::ObjectTableError::MissingDtiId
+pub ddon_client::index::ObjectTableError::MissingDtiId::class: &'static str
+pub ddon_client::index::ObjectTableError::Parse
+pub ddon_client::index::ObjectTableError::Parse::key: ddon_client::deps::ResourceKey
+pub ddon_client::index::ObjectTableError::Parse::source: ddon_schema_api::Error
+pub ddon_client::index::ObjectTableError::UnsupportedVersion
+pub ddon_client::index::ObjectTableError::UnsupportedVersion::key: ddon_client::deps::ResourceKey
+pub ddon_client::index::ObjectTableError::UnsupportedVersion::version: u16
 pub enum ddon_client::index::StageLayouts
 pub ddon_client::index::StageLayouts::Include
 pub ddon_client::index::StageLayouts::Skip
+pub enum ddon_client::index::StageTreeError
+pub ddon_client::index::StageTreeError::MissingDtiId
+pub ddon_client::index::StageTreeError::MissingDtiId::class: &'static str
+pub ddon_client::index::StageTreeError::MissingStageInList(u32)
+pub ddon_client::index::StageTreeError::MissingStageInfo(u32)
+pub ddon_client::index::StageTreeError::ObjectTable(ddon_client::index::ObjectTableError)
+pub ddon_client::index::StageTreeError::StageListLookup(ddon_client::resolve::LookupError)
+pub ddon_client::index::StageTreeError::StageListParse(ddon_schema_api::Error)
+pub ddon_client::index::StageTreeError::UnsupportedStageListVersion
+pub ddon_client::index::StageTreeError::UnsupportedStageListVersion::version: u32
+pub enum ddon_client::index::TableError
+pub ddon_client::index::TableError::Container(ddon_client::container::ContainerError)
+pub ddon_client::index::TableError::Io(core::io::error::Error)
 pub struct ddon_client::index::ArchiveIndex
 impl ddon_client::index::ArchiveIndex
 pub fn ddon_client::index::ArchiveIndex::archive_count(&self) -> usize
@@ -803,7 +845,7 @@ pub const fn ddon_client::index::ArchiveIndex::client_build(&self) -> ddon_schem
 pub fn ddon_client::index::ArchiveIndex::collisions(&self) -> &[ddon_client::index::KeyCollision]
 pub fn ddon_client::index::ArchiveIndex::entries(&self) -> impl core::iter::traits::iterator::Iterator<Item = &ddon_client::index::Holder>
 pub fn ddon_client::index::ArchiveIndex::find_file(&self, &str, u32) -> core::option::Option<&ddon_client::index::Holder>
-pub fn ddon_client::index::ArchiveIndex::from_tables(ddon_schema_api::build::ClientBuild, alloc::vec::Vec<alloc::string::String>, alloc::vec::Vec<core::result::Result<ddon_client::container::ArchiveTable, alloc::string::String>>, alloc::vec::Vec<alloc::string::String>) -> Self
+pub fn ddon_client::index::ArchiveIndex::from_tables(ddon_schema_api::build::ClientBuild, alloc::vec::Vec<alloc::string::String>, alloc::vec::Vec<core::result::Result<ddon_client::container::ArchiveTable, ddon_client::index::TableError>>, alloc::vec::Vec<alloc::string::String>) -> Self
 pub fn ddon_client::index::ArchiveIndex::holders(&self, &str, u32) -> &[ddon_client::index::Holder]
 pub fn ddon_client::index::ArchiveIndex::holders_of_key(&self, ddon_schema::dti::ResPathId) -> &[ddon_client::index::Holder]
 pub fn ddon_client::index::ArchiveIndex::holders_of_path(&self, &str) -> alloc::vec::Vec<&ddon_client::index::Holder>
@@ -878,13 +920,13 @@ pub const ddon_client::index::STAGE_NAMES: &str
 pub fn ddon_client::index::is_loose_extension(&str) -> bool
 pub fn ddon_client::index::layouts(&ddon_client::index::ArchiveIndex, &str) -> alloc::vec::Vec<ddon_client::deps::Reference>
 pub fn ddon_client::index::loose_name(&str, &str) -> core::option::Option<alloc::string::String>
-pub fn ddon_client::index::object_table(&ddon_client::resolve::Resolver<'_>) -> core::result::Result<ddon_schema::om_param::Table, alloc::string::String>
-pub fn ddon_client::index::read_table(&dyn ddon_client_api::ByteSource, &str, &ddon_client::container::Cipher) -> core::result::Result<ddon_client::index::TableRead, alloc::string::String>
-pub fn ddon_client::index::resolve_stage_layouts(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, &mut ddon_client::index::StageTree) -> core::result::Result<(), alloc::string::String>
+pub fn ddon_client::index::object_table(&ddon_client::resolve::Resolver<'_>) -> core::result::Result<ddon_schema::om_param::Table, ddon_client::index::ObjectTableError>
+pub fn ddon_client::index::read_table(&dyn ddon_client_api::ByteSource, &str, &ddon_client::container::Cipher) -> core::result::Result<ddon_client::index::TableRead, ddon_client::index::TableError>
+pub fn ddon_client::index::resolve_stage_layouts(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, &mut ddon_client::index::StageTree) -> core::result::Result<(), ddon_client::index::StageTreeError>
 pub fn ddon_client::index::stage_infos(&ddon_client::index::ArchiveIndex) -> alloc::vec::Vec<&ddon_client::index::Holder>
 pub fn ddon_client::index::stage_layout_count(&ddon_client::index::ArchiveIndex, &str) -> usize
-pub fn ddon_client::index::stage_tree(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, u32) -> core::result::Result<ddon_client::index::StageTree, alloc::string::String>
-pub fn ddon_client::index::stage_tree_with(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, u32, ddon_client::index::StageLayouts) -> core::result::Result<ddon_client::index::StageTree, alloc::string::String>
+pub fn ddon_client::index::stage_tree(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, u32) -> core::result::Result<ddon_client::index::StageTree, ddon_client::index::StageTreeError>
+pub fn ddon_client::index::stage_tree_with(ddon_client::resolve::ClientArchives<'_>, core::option::Option<&dyn ddon_client_api::ByteSource>, core::option::Option<&ddon_schema::shader::Effect>, u32, ddon_client::index::StageLayouts) -> core::result::Result<ddon_client::index::StageTree, ddon_client::index::StageTreeError>
 pub mod ddon_client::names
 pub enum ddon_client::names::Difference
 pub ddon_client::names::Difference::Absent
@@ -1000,6 +1042,22 @@ pub fn ddon_client::pose::Trs::matrix(&self) -> glam::f32::sse2::mat4::Mat4
 pub const ddon_client::pose::FRAMES_PER_SECOND: f32
 pub fn ddon_client::pose::evaluate(&ddon_client::pose::Skeleton, &ddon_schema::motion_list::track::Motion<'_>, f32, &ddon_client::pose::PoseOptions) -> core::result::Result<ddon_client::pose::Pose, ddon_client::pose::Error>
 pub mod ddon_client::resolve
+pub enum ddon_client::resolve::LookupError
+pub ddon_client::resolve::LookupError::Absent
+pub ddon_client::resolve::LookupError::Absent::held: alloc::string::String
+pub ddon_client::resolve::LookupError::Absent::key: ddon_client::deps::ResourceKey
+pub ddon_client::resolve::LookupError::Absent::routes: alloc::string::String
+pub ddon_client::resolve::LookupError::Entry(ddon_client::index::EntryError)
+pub ddon_client::resolve::LookupError::LooseIo
+pub ddon_client::resolve::LookupError::LooseIo::path: alloc::string::String
+pub ddon_client::resolve::LookupError::LooseIo::source: core::io::error::Error
+pub ddon_client::resolve::LookupError::Missing(alloc::string::String)
+pub ddon_client::resolve::LookupError::MissingDtiId
+pub ddon_client::resolve::LookupError::MissingDtiId::class: &'static str
+pub ddon_client::resolve::LookupError::NotRead
+pub ddon_client::resolve::LookupError::RunTimeOnly
+pub ddon_client::resolve::LookupError::RunTimeOnly::holder: alloc::string::String
+pub ddon_client::resolve::LookupError::RunTimeOnly::path: alloc::string::String
 pub enum ddon_client::resolve::Origin
 pub ddon_client::resolve::Origin::Absent
 pub ddon_client::resolve::Origin::Absent::held_as: alloc::vec::Vec<alloc::string::String>
@@ -1018,6 +1076,12 @@ pub ddon_client::resolve::Origin::RunTimeOnly
 pub ddon_client::resolve::Origin::RunTimeOnly::holder: alloc::string::String
 impl ddon_client::resolve::Origin
 pub fn ddon_client::resolve::Origin::found(&self) -> bool
+pub enum ddon_client::resolve::ReferencesError
+pub ddon_client::resolve::ReferencesError::Lookup(ddon_client::resolve::LookupError)
+pub ddon_client::resolve::ReferencesError::MissingRecord
+pub ddon_client::resolve::ReferencesError::MissingRecord::id: i64
+pub ddon_client::resolve::ReferencesError::MissingRecord::table: ddon_client::deps::ResourceKey
+pub ddon_client::resolve::ReferencesError::Reference(ddon_client::deps::ReferenceError)
 pub enum ddon_client::resolve::Status
 pub ddon_client::resolve::Status::Absent
 pub ddon_client::resolve::Status::NotApplied
@@ -1045,10 +1109,10 @@ pub fn ddon_client::resolve::Completeness::findings(&self, ddon_client::resolve:
 impl core::fmt::Display for ddon_client::resolve::Completeness
 pub fn ddon_client::resolve::Completeness::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_client::resolve::Lookup
-pub ddon_client::resolve::Lookup::bytes: core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>
+pub ddon_client::resolve::Lookup::bytes: core::result::Result<alloc::vec::Vec<u8>, ddon_client::resolve::LookupError>
 pub ddon_client::resolve::Lookup::origin: core::option::Option<ddon_client::resolve::Origin>
-impl core::convert::From<core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>> for ddon_client::resolve::Lookup
-pub fn ddon_client::resolve::Lookup::from(core::result::Result<alloc::vec::Vec<u8>, alloc::string::String>) -> Self
+impl core::convert::From<core::result::Result<alloc::vec::Vec<u8>, ddon_client::resolve::LookupError>> for ddon_client::resolve::Lookup
+pub fn ddon_client::resolve::Lookup::from(core::result::Result<alloc::vec::Vec<u8>, ddon_client::resolve::LookupError>) -> Self
 pub struct ddon_client::resolve::Node
 pub ddon_client::resolve::Node::children: alloc::vec::Vec<ddon_client::resolve::Node>
 pub ddon_client::resolve::Node::edge: core::option::Option<ddon_client::deps::Edge>
@@ -1084,7 +1148,7 @@ pub fn ddon_client::resolve::Resolver<'_>::append_children(&self, &mut ddon_clie
 pub fn ddon_client::resolve::Resolver<'_>::locate(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Origin
 pub fn ddon_client::resolve::Resolver<'_>::lookup(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Lookup
 pub fn ddon_client::resolve::Resolver<'_>::read_content(&self, &ddon_client::deps::ResourceKey) -> ddon_client::resolve::Lookup
-pub fn ddon_client::resolve::Resolver<'_>::references(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::resolve::Referenced>, alloc::string::String>
+pub fn ddon_client::resolve::Resolver<'_>::references(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> core::result::Result<alloc::vec::Vec<ddon_client::resolve::Referenced>, ddon_client::resolve::ReferencesError>
 pub fn ddon_client::resolve::Resolver<'_>::tree(&self, &ddon_client::deps::ResourceKey, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
 pub fn ddon_client::resolve::Resolver<'_>::tree_with(&self, &ddon_client::deps::ResourceKey, alloc::vec::Vec<ddon_client::deps::Reference>, &ddon_client::deps::Reading<'_>) -> ddon_client::resolve::Node
 pub mod ddon_client::savedata
@@ -1340,20 +1404,26 @@ pub const ddon_client::shader_enum::TIER1_TECHNIQUES: [&str; 7]
 pub const ddon_client::shader_enum::TIER2_TECHNIQUES: [&str; 5]
 pub fn ddon_client::shader_enum::enumerate_package(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, &ddon_client::shader_enum::EnumConfig) -> core::result::Result<ddon_client::shader_enum::EnumReport, ddon_client::shader_enum::EnumError>
 pub mod ddon_client::shader_reach
+pub enum ddon_client::shader_reach::PackageReadError
+pub ddon_client::shader_reach::PackageReadError::Entry(ddon_client::index::EntryError)
+pub ddon_client::shader_reach::PackageReadError::Io(core::io::error::Error)
+pub ddon_client::shader_reach::PackageReadError::Parse(ddon_schema_api::Error)
 pub enum ddon_client::shader_reach::ReachError
 pub ddon_client::shader_reach::ReachError::Client(ddon_schema_api::Error)
 pub ddon_client::shader_reach::ReachError::EffectIo
 pub ddon_client::shader_reach::ReachError::EffectIo::path: alloc::string::String
-pub ddon_client::shader_reach::ReachError::EffectIo::why: alloc::string::String
+pub ddon_client::shader_reach::ReachError::EffectIo::source: core::io::error::Error
 pub ddon_client::shader_reach::ReachError::EffectParse
 pub ddon_client::shader_reach::ReachError::EffectParse::path: alloc::string::String
-pub ddon_client::shader_reach::ReachError::EffectParse::why: alloc::string::String
+pub ddon_client::shader_reach::ReachError::EffectParse::source: ddon_schema_api::Error
+pub ddon_client::shader_reach::ReachError::EffectUnsupportedVersion
+pub ddon_client::shader_reach::ReachError::EffectUnsupportedVersion::path: alloc::string::String
 pub ddon_client::shader_reach::ReachError::MissingObject
 pub ddon_client::shader_reach::ReachError::MissingObject::name: &'static str
 pub ddon_client::shader_reach::ReachError::MissingRootPackage
 pub ddon_client::shader_reach::ReachError::PackageRead
 pub ddon_client::shader_reach::ReachError::PackageRead::path: alloc::string::String
-pub ddon_client::shader_reach::ReachError::PackageRead::why: alloc::string::String
+pub ddon_client::shader_reach::ReachError::PackageRead::source: ddon_client::shader_reach::PackageReadError
 pub struct ddon_client::shader_reach::MaterialHit
 pub ddon_client::shader_reach::MaterialHit::draw: ddon_schema::shader_package::key::draw::DrawState
 pub ddon_client::shader_reach::MaterialHit::encode_targets: u32
@@ -1481,7 +1551,7 @@ pub enum ddon_client::stage_events::StageEventsError
 pub ddon_client::stage_events::StageEventsError::Entry(ddon_client::index::EntryError)
 pub ddon_client::stage_events::StageEventsError::EventRegister
 pub ddon_client::stage_events::StageEventsError::EventRegister::path: alloc::string::String
-pub ddon_client::stage_events::StageEventsError::EventRegister::why: alloc::string::String
+pub ddon_client::stage_events::StageEventsError::EventRegister::source: ddon_client::resolve::LookupError
 pub ddon_client::stage_events::StageEventsError::NoStage(u32)
 pub ddon_client::stage_events::StageEventsError::Read
 pub ddon_client::stage_events::StageEventsError::Read::error: ddon_schema_api::Error

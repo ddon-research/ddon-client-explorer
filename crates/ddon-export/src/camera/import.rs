@@ -40,8 +40,8 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, CameraError>
             super::sidecar::FORMAT
         )));
     }
-    let channels =
-        gltf_io::channels(source.document, source.buffer).map_err(|error| CameraError(error.0))?;
+    let channels = gltf_io::channels(source.document, source.buffer)
+        .map_err(|error| CameraError(error.to_string()))?;
     let fovs = yfovs(source.document)?;
     let mut imported = Imported {
         lists: Vec::new(),

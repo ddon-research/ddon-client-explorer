@@ -7,6 +7,7 @@
 //! of a track at every frame becomes the fewest keys whose interpolation gives each frame's
 //! value within half a step of the track's codec.
 
+use super::MotionError;
 use ddon_client::motion_list::codec::{self, TrackType};
 use ddon_client::motion_list::relayout::{Change, FrameValue, RelaidTrack, fit};
 use ddon_client::motion_list::track::{Track, Usage};
@@ -50,11 +51,11 @@ pub(super) fn channel_change(
     track: &Track<'_>,
     times: &[f32],
     values: &[[f32; 4]],
-) -> Result<Change, String> {
+) -> Result<Change, MotionError> {
     let rotation = is_rotation(track);
     let mut keys = Vec::new();
     for (&time, &value) in times.iter().zip(values) {
-        let frame = frame_at(time).ok_or_else(|| OFF_GRID.to_owned())?;
+        let frame = frame_at(time).ok_or(MotionError::OffFrameGrid)?;
         let value = if rotation {
             value
         } else {

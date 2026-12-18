@@ -393,24 +393,37 @@ pub fn model_scene_with(
         name,
         max_texture_side,
     )
-    .map_err(|error| error.0)?;
-    let no_external = |uri: &str| Err(format!("{uri}: unexpected external buffer"));
-    let decode_image =
-        |uri: Option<&str>, embedded: Option<&[u8]>| -> Result<DecodedImage, String> {
-            if let Some(uri) = uri {
-                if let Some(gpu) = exported.textures.get(uri) {
-                    return Ok(gpu_to_decoded(gpu));
-                }
-                if let Some((_, png)) = exported.images.iter().find(|(n, _)| n == uri) {
-                    return decode(png).map(DecodedImage::Rgba8);
-                }
-                return Err(format!("{uri}: the export wrote no such image"));
+    .map_err(|error| error.to_string())?;
+    let no_external = |uri: &str| {
+        Err(ddon_render::SceneError::Resource {
+            uri: uri.to_owned(),
+            reason: "unexpected external buffer".to_owned(),
+        })
+    };
+    let decode_image = |uri: Option<&str>,
+                        embedded: Option<&[u8]>|
+     -> Result<DecodedImage, ddon_render::SceneError> {
+        if let Some(uri) = uri {
+            if let Some(gpu) = exported.textures.get(uri) {
+                return Ok(gpu_to_decoded(gpu));
             }
-            if let Some(bytes) = embedded {
-                return decode(bytes).map(DecodedImage::Rgba8);
+            if let Some((_, png)) = exported.images.iter().find(|(n, _)| n == uri) {
+                return decode(png)
+                    .map(DecodedImage::Rgba8)
+                    .map_err(ddon_render::SceneError::ImageDecode);
             }
-            Err("image has neither URI nor buffer view".to_owned())
-        };
+            return Err(ddon_render::SceneError::Resource {
+                uri: uri.to_owned(),
+                reason: "the export wrote no such image".to_owned(),
+            });
+        }
+        if let Some(bytes) = embedded {
+            return decode(bytes)
+                .map(DecodedImage::Rgba8)
+                .map_err(ddon_render::SceneError::ImageDecode);
+        }
+        Err(ddon_render::SceneError::MissingImageSource)
+    };
     let mut scene = Scene::read_decoded(&exported.document, &no_external, &decode_image)
         .map_err(|error| error.to_string())?;
     crate::handlers::shader_diag::attach_native_shaders(&mut scene, &exported.document, records);
@@ -442,7 +455,8 @@ pub(crate) fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
             };
             let mip0 = mips.first().cloned().unwrap_or_default();
             let fallback = Arc::new(move || {
-                let pixels = decode_bc_to_rgba8(w, h, fmt, &mip0).map_err(|e| e.to_string())?;
+                let pixels = decode_bc_to_rgba8(w, h, fmt, &mip0)
+                    .map_err(|e| ddon_render::SceneError::ImageDecode(e.to_string()))?;
                 Ok(Image {
                     width: w,
                     height: h,
@@ -522,10 +536,17 @@ fn collision_scene_with(
 }
 
 fn read(document: &[u8], file: &dyn Fn(&str) -> Result<Vec<u8>, String>) -> Result<Scene, String> {
+    let file_cb = |uri: &str| {
+        file(uri).map_err(|reason| ddon_render::SceneError::Resource {
+            uri: uri.to_owned(),
+            reason,
+        })
+    };
+    let decode_cb = |bytes: &[u8]| decode(bytes).map_err(ddon_render::SceneError::ImageDecode);
     Scene::read(&Input {
         document,
-        file,
-        decode: &decode,
+        file: &file_cb,
+        decode: &decode_cb,
     })
     .map_err(|error| error.to_string())
 }

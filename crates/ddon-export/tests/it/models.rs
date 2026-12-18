@@ -112,7 +112,9 @@ fn exported(
         if textures && path == ALBEDO {
             ddon_export::model::TextureLookup::from(Ok(texture()))
         } else {
-            ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")))
+            ddon_export::model::TextureLookup::from(Err(
+                ddon_client::resolve::LookupError::Missing(format!("no {path}.tex")),
+            ))
         }
     };
     let source = Source {

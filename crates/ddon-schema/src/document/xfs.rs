@@ -24,8 +24,10 @@
 
 mod element;
 mod embedded;
+mod error;
 
 pub(super) use embedded::ClassData;
+pub use error::XfsDocumentError;
 
 use crate::catalog::AnyResource;
 use crate::xfs::readable::{Plan, names};
@@ -139,18 +141,21 @@ fn graph_mut(value: &mut Value) -> Option<&mut Map<String, Value>> {
 fn field<T: for<'de> Deserialize<'de>>(
     graph: &Map<String, Value>,
     name: &str,
-) -> Result<T, String> {
+) -> Result<T, XfsDocumentError> {
     let value = graph
         .get(name)
         .cloned()
-        .ok_or_else(|| format!("the graph has no `{name}`"))?;
-    from_value(value).map_err(|error| format!("{name}: {error}"))
+        .ok_or_else(|| XfsDocumentError::MissingGraphField(name.to_owned()))?;
+    from_value(value).map_err(|source| XfsDocumentError::FieldDeserialize {
+        field: name.to_owned(),
+        source,
+    })
 }
 
 /// The graph's root in the readable form, or as its model holds it where the readable form
 /// cannot hold it.
-fn readable(graph: &mut Map<String, Value>) -> Result<(), String> {
-    let model: Xfs = from_value(Value::Object(graph.clone())).map_err(|error| error.to_string())?;
+fn readable(graph: &mut Map<String, Value>) -> Result<(), XfsDocumentError> {
+    let model: Xfs = from_value(Value::Object(graph.clone()))?;
     let Ok(plan) = Plan::of(&model) else {
         return Ok(());
     };
@@ -169,7 +174,7 @@ fn readable(graph: &mut Map<String, Value>) -> Result<(), String> {
 }
 
 /// The graph's root as its model holds it, from either form.
-fn model_form(graph: &mut Map<String, Value>) -> Result<(), String> {
+fn model_form(graph: &mut Map<String, Value>) -> Result<(), XfsDocumentError> {
     if !graph.contains_key("root") {
         // A graph with no root is refused for it, whichever form leaves out its `max_object_id`.
         graph.entry("max_object_id").or_insert(Value::from(0));
@@ -184,14 +189,12 @@ fn model_form(graph: &mut Map<String, Value>) -> Result<(), String> {
         return Ok(());
     }
     let objects: Vec<ObjectType> = field(graph, "objects")?;
-    let (names, keys) = names(&objects).map_err(|refusal| {
-        format!(
-            "the readable form names each type and property once, but the graph has a {}",
-            refusal.name()
-        )
-    })?;
+    let (names, keys) =
+        names(&objects).map_err(|refusal| XfsDocumentError::NonUniqueReadableNames {
+            name: refusal.name(),
+        })?;
     let explicit = match graph.get("max_object_id") {
-        Some(value) => Some(from_value::<u32>(value.clone()).map_err(|error| error.to_string())?),
+        Some(value) => Some(from_value::<u32>(value.clone())?),
         None => None,
     };
     let mut reader = Reader {
@@ -211,23 +214,18 @@ fn model_form(graph: &mut Map<String, Value>) -> Result<(), String> {
     targets(&mut class, &reader.seen)?;
     let max_object_id = match explicit {
         Some(max) => max,
-        None => u32::try_from(reader.next).map_err(|_| "too many objects")?,
+        None => u32::try_from(reader.next).map_err(|_| XfsDocumentError::TooManyObjects)?,
     };
-    graph.insert(
-        "root".to_owned(),
-        to_value(class).map_err(|error| error.to_string())?,
-    );
+    graph.insert("root".to_owned(), to_value(class)?);
     graph.insert("max_object_id".to_owned(), Value::from(max_object_id));
     Ok(())
 }
 
 /// Each reference's type, its target's: a reference may name an object after it.
-fn targets(class: &mut Class, seen: &BTreeMap<u16, u16>) -> Result<(), String> {
+fn targets(class: &mut Class, seen: &BTreeMap<u16, u16>) -> Result<(), XfsDocumentError> {
     match class {
         Class::Reference { object, id } => {
-            *object = *seen
-                .get(id)
-                .ok_or_else(|| format!("$ref: no object of the graph has the id {id}"))?;
+            *object = *seen.get(id).ok_or(XfsDocumentError::UnknownRefId(*id))?;
         }
         Class::Instance { properties, .. } => {
             for values in properties {
@@ -251,13 +249,11 @@ struct Writer<'a> {
 
 impl Writer<'_> {
     /// An object's node; `None` where its type is not in the database.
-    fn class(&self, class: &Class) -> Result<Option<Value>, String> {
+    fn class(&self, class: &Class) -> Result<Option<Value>, XfsDocumentError> {
         let (object, id, properties) = match class {
             Class::Null { inst: false, id: 0 } => return Ok(Some(Value::Null)),
             Class::Null { .. } => {
-                return Ok(Some(
-                    json!({ NULL: to_value(class).map_err(|e| e.to_string())?["null"] }),
-                ));
+                return Ok(Some(json!({ NULL: to_value(class)?["null"] })));
             }
             Class::Reference { id, .. } => return Ok(Some(json!({ REF: id }))),
             Class::Instance {
@@ -302,7 +298,11 @@ impl Writer<'_> {
         Ok(Some(Value::Object(node)))
     }
 
-    fn values(&self, values: &Values, property: &Property) -> Result<Option<Value>, String> {
+    fn values(
+        &self,
+        values: &Values,
+        property: &Property,
+    ) -> Result<Option<Value>, XfsDocumentError> {
         Ok(Some(match values {
             Values::Classes(classes) => {
                 let mut nodes = Vec::with_capacity(classes.len());
@@ -335,8 +335,8 @@ impl Writer<'_> {
 }
 
 /// A serializable value as JSON.
-fn to_json<T: Serialize>(value: &T) -> Result<Value, String> {
-    to_value(value).map_err(|error| error.to_string())
+fn to_json<T: Serialize>(value: &T) -> Result<Value, XfsDocumentError> {
+    Ok(to_value(value)?)
 }
 
 /// One value bare, any other count of them an array.
@@ -363,69 +363,66 @@ struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    fn class(&mut self, value: &Value, at: &str) -> Result<Class, String> {
+    fn class(&mut self, value: &Value, at: &str) -> Result<Class, XfsDocumentError> {
         let map = match value {
             Value::Null => return Ok(Class::Null { inst: false, id: 0 }),
             Value::Object(map) => map,
             _ => {
-                return Err(format!(
-                    "{at}: an object is a map, `null` or `{{\"$ref\": id}}`"
-                ));
+                return Err(XfsDocumentError::ExpectedObject { at: at.to_owned() });
             }
         };
         if let Some(word) = map.get(NULL) {
-            return from_value(json!({ "null": word })).map_err(|error| format!("{at}: {error}"));
+            return from_value(json!({ "null": word })).map_err(|source| {
+                XfsDocumentError::AtDeserialize {
+                    at: at.to_owned(),
+                    source,
+                }
+            });
         }
         if let Some(id) = map.get(REF) {
-            let id: u16 = from_value(id.clone()).map_err(|error| format!("{at}.$ref: {error}"))?;
+            let id: u16 =
+                from_value(id.clone()).map_err(|source| XfsDocumentError::FieldDeserialize {
+                    field: format!("{at}.$ref"),
+                    source,
+                })?;
             // Its type is its target's, which may come after it ([`targets`]).
             return Ok(Class::Reference { object: 0, id });
         }
         let name = map
             .get(CLASS)
             .and_then(Value::as_str)
-            .ok_or_else(|| format!("{at}: an object names its `$class`"))?;
+            .ok_or_else(|| XfsDocumentError::MissingClassName { at: at.to_owned() })?;
         let index = *self
             .by_name
             .get(name)
-            .ok_or_else(|| format!("{at}: no type of the graph is the class `{name}`"))?;
-        let object = u16::try_from(index).map_err(|_| format!("{at}: too many types"))?;
-        let given = match map.get(ID) {
-            Some(id) => {
-                Some(from_value::<u16>(id.clone()).map_err(|error| format!("{at}.$id: {error}"))?)
-            }
-            None => None,
-        };
-        let place = u16::try_from(self.next).map_err(|_| format!("{at}: too many objects"))?;
-        let id = match (self.explicit, given) {
-            (true, Some(id)) => id,
-            (true, None) => {
-                return Err(format!(
-                    "{at}: a graph with `max_object_id` gives each object its `$id`"
-                ));
-            }
-            (false, Some(id)) if id != place => {
-                return Err(format!(
-                    "{at}.$id: {id} is not the object's place in the write order, {place}"
-                ));
-            }
-            (false, _) => place,
-        };
-        self.next += 1;
-        self.seen.insert(id, object);
+            .ok_or_else(|| XfsDocumentError::UnknownClassName {
+                at: at.to_owned(),
+                class: name.to_owned(),
+            })?;
+        let object = u16::try_from(index)
+            .map_err(|_| XfsDocumentError::TooManyTypes { at: at.to_owned() })?;
+        let id = self.resolve_id(map, object, at)?;
         let (Some(object_type), Some(keys)) = (self.objects.get(index), self.keys.get(index))
         else {
-            return Err(format!("{at}: no type {index}"));
+            return Err(XfsDocumentError::MissingObjectType {
+                at: at.to_owned(),
+                index,
+            });
         };
         let records = &object_type.properties;
         let distinct = keys.iter().collect::<std::collections::BTreeSet<_>>().len();
         let known = distinct + 1 + usize::from(map.contains_key(ID));
         if map.len() != known {
-            let unknown: Vec<&String> = map
+            let unknown: Vec<String> = map
                 .keys()
                 .filter(|key| !matches!(key.as_str(), CLASS | ID) && !keys.contains(key))
+                .cloned()
                 .collect();
-            return Err(format!("{at}: `{name}` has no property {unknown:?}"));
+            return Err(XfsDocumentError::UnknownProperties {
+                at: at.to_owned(),
+                class: name.to_owned(),
+                unknown,
+            });
         }
         let properties = self.properties(map, records, keys, (at, name))?;
         Ok(Class::Instance {
@@ -433,6 +430,42 @@ impl Reader<'_> {
             id,
             properties,
         })
+    }
+
+    fn resolve_id(
+        &mut self,
+        map: &Map<String, Value>,
+        object: u16,
+        at: &str,
+    ) -> Result<u16, XfsDocumentError> {
+        let given = match map.get(ID) {
+            Some(id) => Some(from_value::<u16>(id.clone()).map_err(|source| {
+                XfsDocumentError::FieldDeserialize {
+                    field: format!("{at}.$id"),
+                    source,
+                }
+            })?),
+            None => None,
+        };
+        let place = u16::try_from(self.next)
+            .map_err(|_| XfsDocumentError::TooManyObjectsAt { at: at.to_owned() })?;
+        let id = match (self.explicit, given) {
+            (true, Some(id)) => id,
+            (true, None) => {
+                return Err(XfsDocumentError::MissingObjectId { at: at.to_owned() });
+            }
+            (false, Some(id)) if id != place => {
+                return Err(XfsDocumentError::UnexpectedObjectId {
+                    at: at.to_owned(),
+                    id,
+                    place,
+                });
+            }
+            (false, _) => place,
+        };
+        self.next += 1;
+        self.seen.insert(id, object);
+        Ok(id)
     }
 
     /// An object's values, each property's from its key, a key more than one property gives
@@ -443,25 +476,36 @@ impl Reader<'_> {
         records: &[Property],
         keys: &[String],
         (at, name): (&str, &str),
-    ) -> Result<Vec<Values>, String> {
+    ) -> Result<Vec<Values>, XfsDocumentError> {
         let shared = shared(keys);
         let mut properties = Vec::with_capacity(records.len());
         let mut taken: BTreeMap<&str, usize> = BTreeMap::new();
         for (record, key) in records.iter().zip(keys) {
             let held = map
                 .get(key)
-                .ok_or_else(|| format!("{at}: `{name}` holds its property `{key}`"))?;
+                .ok_or_else(|| XfsDocumentError::MissingProperty {
+                    at: at.to_owned(),
+                    class: name.to_owned(),
+                    property: key.clone(),
+                })?;
             let (value, place) = match shared.get(key.as_str()) {
                 Some(&count) => {
-                    let items = held.as_array().filter(|items| items.len() == count).ok_or_else(|| {
-                        format!(
-                            "{at}.{key}: the file holds `{key}` {count} times, at fixed places; its list keeps {count} values"
-                        )
-                    })?;
+                    let items = held
+                        .as_array()
+                        .filter(|items| items.len() == count)
+                        .ok_or_else(|| XfsDocumentError::SharedPropertyCount {
+                            at: at.to_owned(),
+                            key: key.clone(),
+                            count,
+                        })?;
                     let next = taken.entry(key.as_str()).or_insert(0);
-                    let item = items
-                        .get(*next)
-                        .ok_or_else(|| format!("{at}.{key}: too few values"))?;
+                    let item =
+                        items
+                            .get(*next)
+                            .ok_or_else(|| XfsDocumentError::TooFewSharedValues {
+                                at: at.to_owned(),
+                                key: key.clone(),
+                            })?;
                     *next += 1;
                     (item, format!("{at}.{key}[{}]", *next - 1))
                 }
@@ -472,7 +516,12 @@ impl Reader<'_> {
         Ok(properties)
     }
 
-    fn values(&mut self, value: &Value, record: &Property, at: &str) -> Result<Values, String> {
+    fn values(
+        &mut self,
+        value: &Value,
+        record: &Property,
+        at: &str,
+    ) -> Result<Values, XfsDocumentError> {
         let wrapped = |key: &str| value.as_object().and_then(|map| map.get(key));
         let parse = |what: &'static str, inner| Parse { at, what, inner };
         match record.kind {
@@ -504,7 +553,7 @@ impl Reader<'_> {
                 parse(
                     PROPERTIES,
                     wrapped(PROPERTIES).ok_or_else(|| {
-                        format!("{at}: a property reference list is `{{\"$properties\": […]}}`")
+                        XfsDocumentError::ExpectedPropertiesWrapper { at: at.to_owned() }
                     })?,
                 )
                 .get()?,
@@ -512,8 +561,8 @@ impl Reader<'_> {
             128 => Ok(Values::Custom(
                 parse(
                     CUSTOM,
-                    wrapped(CUSTOM).ok_or_else(|| {
-                        format!("{at}: a custom value list is `{{\"$custom\": […]}}`")
+                    wrapped(CUSTOM).ok_or_else(|| XfsDocumentError::ExpectedCustomWrapper {
+                        at: at.to_owned(),
                     })?,
                 )
                 .get()?,
@@ -523,10 +572,11 @@ impl Reader<'_> {
                     let kind: u8 =
                         parse("$raw.type", raw.get("type").unwrap_or(&Value::Null)).get()?;
                     if kind != record.kind {
-                        return Err(format!(
-                            "{at}.$raw.type: {kind} is not the property's type, {}",
-                            record.kind
-                        ));
+                        return Err(XfsDocumentError::RawTypeMismatch {
+                            at: at.to_owned(),
+                            given: kind,
+                            expected: record.kind,
+                        });
                     }
                     let count =
                         parse("$raw.count", raw.get("count").unwrap_or(&Value::Null)).get()?;
@@ -534,13 +584,15 @@ impl Reader<'_> {
                         parse("$raw.bytes", raw.get("bytes").unwrap_or(&Value::Null)).get()?;
                     return Ok(Values::Raw { count, bytes });
                 }
-                let element = Element::of(record).ok_or_else(|| {
-                    format!(
-                        "{at}: a value of the type {} is `{{\"$raw\": …}}`",
-                        record.kind
-                    )
-                })?;
-                element::write(element, value).map_err(|error| format!("{at}: {error}"))
+                let element =
+                    Element::of(record).ok_or_else(|| XfsDocumentError::ExpectedRawWrapper {
+                        at: at.to_owned(),
+                        kind: record.kind,
+                    })?;
+                element::write(element, value).map_err(|error| XfsDocumentError::ElementAt {
+                    at: at.to_owned(),
+                    source: Box::new(error),
+                })
             }
         }
     }
@@ -554,9 +606,11 @@ struct Parse<'a> {
 }
 
 impl Parse<'_> {
-    fn get<T: for<'de> Deserialize<'de>>(self) -> Result<T, String> {
-        from_value(self.inner.clone())
-            .map_err(|error| format!("{}.{}: {error}", self.at, self.what))
+    fn get<T: for<'de> Deserialize<'de>>(self) -> Result<T, XfsDocumentError> {
+        from_value(self.inner.clone()).map_err(|source| XfsDocumentError::FieldDeserialize {
+            field: format!("{}.{}", self.at, self.what),
+            source,
+        })
     }
 }
 

@@ -1,8 +1,8 @@
 //! Parsing `ddon` and `draw` glTF material `extras` into pure [`Material`] render-state fields.
 
 use super::super::{
-    Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, ExtendedMaterialParams, MaterialRole,
-    TechniqueFamily, TechniqueKind, WaterParams,
+    Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, DepthState, ExtendedMaterialParams,
+    ExtendedSurfaceKind, MaterialRole, TechniqueFamily, TechniqueKind, WaterParams,
 };
 use gltf::json::Value;
 use std::collections::BTreeMap;
@@ -15,8 +15,7 @@ pub(super) struct ParsedMaterialExtras {
     pub(super) blend_mode: BlendMode,
     pub(super) blend_equation: Option<BlendEquation>,
     pub(super) alpha_blend_equation: Option<BlendEquation>,
-    pub(super) depth_test: bool,
-    pub(super) depth_write: bool,
+    pub(super) depth: DepthState,
     pub(super) draw_pass: Option<u8>,
     pub(super) role: MaterialRole,
     pub(super) is_helper: bool,
@@ -43,8 +42,7 @@ pub(super) fn parse_material_extras(
         blend_mode: default_blend,
         blend_equation: None,
         alpha_blend_equation: None,
-        depth_test: true,
-        depth_write: true,
+        depth: DepthState::default(),
         draw_pass: None,
         role: MaterialRole::Standard,
         is_helper: base_color[3] < 0.001,
@@ -64,10 +62,12 @@ pub(super) fn parse_material_extras(
         }
     }
 
-    parsed.extended.is_vertex_alpha_blend =
-        parsed.technique_kind == TechniqueKind::TerrainVertexAlphaBlend;
-    parsed.extended.is_foliage = parsed.technique_kind == TechniqueKind::Grass;
-    parsed.extended.is_tattoo = parsed.technique_kind == TechniqueKind::Tattoo;
+    parsed.extended.surface_kind = match parsed.technique_kind {
+        TechniqueKind::TerrainVertexAlphaBlend => ExtendedSurfaceKind::VertexAlphaBlend,
+        TechniqueKind::Grass => ExtendedSurfaceKind::Foliage,
+        TechniqueKind::Tattoo => ExtendedSurfaceKind::Tattoo,
+        _ => ExtendedSurfaceKind::Standard,
+    };
     if parsed.technique_kind == TechniqueKind::Water && parsed.extended.water.is_none() {
         parsed.extended.water = Some(WaterParams::default());
     }
@@ -108,9 +108,9 @@ fn parse_draw_extras(
         }
     }
     if let Some(depth) = draw.get("depth") {
-        parsed.depth_test = depth.get("test").is_some_and(|v| !v.is_null());
+        parsed.depth.test = depth.get("test").is_some_and(|v| !v.is_null());
         if let Some(write) = depth.get("write").and_then(Value::as_bool) {
-            parsed.depth_write = write;
+            parsed.depth.write = write;
         }
     }
     color_write

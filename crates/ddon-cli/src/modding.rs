@@ -240,7 +240,7 @@ fn replace_entry(
 pub(crate) fn read_resources(path: &Path) -> Result<ResourceArchive, String> {
     let bytes = std::fs::read(path).map_err(|error| format!("not read: {error}"))?;
     let cipher = Cipher::pc().map_err(|error| error.to_string())?;
-    read_resource_archive(&bytes, &cipher)
+    read_resource_archive(&bytes, &cipher).map_err(|error| error.to_string())
 }
 
 /// The mod's manifest in `folder`: `mod.json` or `mod.yaml`, exactly one of them.

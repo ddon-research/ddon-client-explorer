@@ -7,7 +7,7 @@ use super::{
     resolve_spkg_binding_with_textures,
 };
 use ddon_client::material::{MaterialClass, NamedMaterial, TextureRef};
-use ddon_client::shader::Effect;
+use ddon_client::shader::{Effect, PassType};
 use ddon_client::shader_package::ShaderPackage;
 use ddon_client::shader_package::key::{
     AlphaTest, AmbientMask, ColorSpace, DeferredLight, Dissolve, DrawState, Fog, Instancing,
@@ -16,7 +16,6 @@ use ddon_client::shader_package::key::{
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-const DEFERRED_PASSES: [u32; 4] = [12, 13, 15, 17];
 const ENCODE_TARGETS_ORDER: [u32; 4] = [0x6, 0x0, 0x5, 0x7];
 const DISSOLVE_ORDER: [Dissolve; 2] = [Dissolve::Texture, Dissolve::Own];
 
@@ -180,7 +179,7 @@ pub fn resolve_gltf_material_binding(
         Some(func) => AlphaTest::Compare(func),
         None => AlphaTest::Off,
     };
-    let lighting = if DEFERRED_PASSES.contains(&u32::from(draw_pass)) {
+    let lighting = if PassType(draw_pass).is_deferred() {
         Lighting::Deferred(DeferredLight::ApproximateSpecular)
     } else {
         Lighting::Forward
@@ -269,16 +268,17 @@ pub fn probe_spkg_binding_with_textures(
             (0, Lambert::Half),
         ]
     };
-    let lighting_attempts: &[Lighting] = if DEFERRED_PASSES.contains(&orig.scene_pass) {
-        &[
-            Lighting::Deferred(DeferredLight::ApproximateSpecular),
-            Lighting::Deferred(DeferredLight::Monochrome),
-            Lighting::Deferred(DeferredLight::SeparateSpecular),
-            Lighting::Forward,
-        ]
-    } else {
-        &[Lighting::Forward]
-    };
+    let lighting_attempts: &[Lighting] =
+        if u8::try_from(orig.scene_pass).is_ok_and(|p| PassType(p).is_deferred()) {
+            &[
+                Lighting::Deferred(DeferredLight::ApproximateSpecular),
+                Lighting::Deferred(DeferredLight::Monochrome),
+                Lighting::Deferred(DeferredLight::SeparateSpecular),
+                Lighting::Forward,
+            ]
+        } else {
+            &[Lighting::Forward]
+        };
     let ctx = ProbeContext {
         effect,
         package,

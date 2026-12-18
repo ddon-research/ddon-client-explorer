@@ -32,6 +32,7 @@ use super::detail_normal;
 use super::edit_colors::{self, Edit, EditExtras};
 use super::edit_textures;
 use super::edit_variants::{self, RowMaterials, RowSource};
+use super::error::ModelTextureError;
 use super::material_ctrl::{self, MaterialCtrl};
 use super::material_extras::{
     AlphaTest, DdonExtras, DrawExtras, MaterialExtras, build_draw_extras, collect_slot_textures,
@@ -57,14 +58,16 @@ use gltf::json::{Index, Material};
 /// handle names no state read field by field.
 pub(super) struct DrawStates<'a> {
     draw_pass: u8,
-    blend: Result<(&'a Object, &'a BlendDesc), String>,
-    depth: Result<(&'a Object, &'a DepthStencilDesc), String>,
+    blend: Result<(&'a Object, &'a BlendDesc), ModelTextureError>,
+    depth: Result<(&'a Object, &'a DepthStencilDesc), ModelTextureError>,
 }
 
 /// The states `info`'s `bsstate` and `dsstate` name in `effect`.
 pub(super) fn draw_states<'a>(effect: &'a Effect, info: &MaterialInfo) -> DrawStates<'a> {
-    let blend = state(effect, "bsstate", info.bsstate, |object| object.blend());
-    let depth = state(effect, "dsstate", info.dsstate, |object| {
+    let blend = state(effect, "bsstate", "blend", info.bsstate, |object| {
+        object.blend()
+    });
+    let depth = state(effect, "dsstate", "depth", info.dsstate, |object| {
         object.depth_stencil()
     });
     DrawStates {
@@ -78,23 +81,27 @@ pub(super) fn draw_states<'a>(effect: &'a Effect, info: &MaterialInfo) -> DrawSt
 /// is not a state of the kind read field by field.
 fn state<'a, T>(
     effect: &'a Effect,
-    field: &str,
+    field: &'static str,
+    kind: &'static str,
     handle: u32,
     read: impl Fn(&'a Object) -> Option<&'a T>,
-) -> Result<(&'a Object, &'a T), String> {
-    let object = effect
-        .object_by_handle(handle)
-        .map_err(|why| format!("{field} {handle:#010x}: {why}"))?;
+) -> Result<(&'a Object, &'a T), ModelTextureError> {
+    let object = effect.object_by_handle(handle).map_err(|source| {
+        ModelTextureError::EffectObjectLookup {
+            field,
+            handle,
+            source: std::sync::Arc::new(source),
+        }
+    })?;
     read(object).map(|desc| (object, desc)).ok_or_else(|| {
-        format!(
-            "{field} {handle:#010x}: its object {} is no {} state read field by field",
-            object
-                .name
-                .as_ref()
-                .map_or_else(String::new, |name| String::from_utf8_lossy(name.as_bytes())
-                    .into_owned()),
-            if field == "bsstate" { "blend" } else { "depth" },
-        )
+        ModelTextureError::WrongEffectObjectKind {
+            field,
+            handle,
+            object: object.name.as_ref().map_or_else(String::new, |name| {
+                String::from_utf8_lossy(name.as_bytes()).into_owned()
+            }),
+            kind,
+        }
     })
 }
 
@@ -353,11 +360,11 @@ fn bake(
     let mut baked = Baked::default();
     match edit_colors::bake(builder, images, source, named) {
         Ok(texture) => baked.base_color = texture,
-        Err(why) => not_applied.push(why),
+        Err(why) => not_applied.push(why.to_string()),
     }
     match detail_normal::bake(builder, images, source, named) {
         Ok(texture) => baked.normal = texture,
-        Err(why) => not_applied.push(why),
+        Err(why) => not_applied.push(why.to_string()),
     }
     baked
 }
@@ -637,7 +644,7 @@ impl SlotContext<'_, '_, '_> {
         };
         match colors::colour(self.builder, self.images, &colouring, named, gltf) {
             Ok(found) => self.built.colors.push((slot, found)),
-            Err(why) => material.color_warnings.push(why),
+            Err(why) => material.color_warnings.push(why.to_string()),
         }
         let rows = RowSource {
             edit: self.options.edit,
@@ -648,7 +655,7 @@ impl SlotContext<'_, '_, '_> {
         };
         match edit_variants::rows(self.builder, self.images, self.source, &rows) {
             Ok(found) => self.built.rows.push((slot, found)),
-            Err(why) => material.color_warnings.push(why),
+            Err(why) => material.color_warnings.push(why.to_string()),
         }
     }
 }

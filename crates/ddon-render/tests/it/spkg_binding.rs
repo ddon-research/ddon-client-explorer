@@ -4,14 +4,14 @@
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::plan::{DrawList, MeshSlice, SceneLight, ScenePlan, TechniqueShaderKind};
 use ddon_render::{
-    Alpha, BlendMode, Camera, Draw, DrawSkin, EngineRegisterSlot, Look, Material, MaterialRole,
-    MatrixRegisterSlots, NativeChannelTransform, NativeEngineUniformSlots, NativeFrameMatrices,
-    NativeFrameUniforms, NativeOutputEncode, NativeShaderBinding, NativeShaderStatus,
-    NativeVertexAttr, NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout,
-    NativeVertexSlot, Projection, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
-    SPKG_INT_UNIFORM_BYTES, Scene, Shading, ShadingTier, Shot, SkinVertex, StageRegisterSlot,
-    TechniqueFamily, TechniqueKind, Vertex, View, encode_matrix_map_texels,
-    pack_co_packed_vertices,
+    Alpha, BlendMode, Camera, DepthState, Draw, DrawSkin, EngineRegisterSlot, Look, Material,
+    MaterialRole, MatrixRegisterSlots, MatrixRows, NativeChannelTransform,
+    NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,
+    NativeShaderBinding, NativeShaderStatus, NativeVertexAttr, NativeVertexAttrKind,
+    NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, Projection, SPKG_BOOL_UNIFORM_BYTES,
+    SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, Scene, Shading, ShadingTier, Shot,
+    SkinVertex, StageRegisterSlot, TechniqueFamily, TechniqueKind, Vertex, View,
+    encode_matrix_map_texels, pack_co_packed_vertices,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -39,7 +39,7 @@ fn sample_binding(forward_compatible: bool) -> NativeShaderBinding {
             view: Some(14),
             proj: Some(18),
             world_inverse_transpose: Some(22),
-            world_rows: 3,
+            world_rows: MatrixRows::Three,
             half_pixel_offset: None,
         },
         engine_slots: NativeEngineUniformSlots::default(),
@@ -236,12 +236,13 @@ fn standard_tier_routes_techniques_to_fs_main_while_preserving_blend_depth_and_r
         edge_first: 0,
         edge_indices: 6,
         material: 0,
-        blend: true,
         double_sided: true,
         is_helper: false,
         blend_mode: BlendMode::Additive,
-        depth_test: true,
-        depth_write: false,
+        depth: DepthState {
+            test: true,
+            write: false,
+        },
         alpha_to_coverage: false,
         technique_shader: TechniqueShaderKind::Water,
         role: MaterialRole::Standard,
@@ -254,7 +255,7 @@ fn standard_tier_routes_techniques_to_fs_main_while_preserving_blend_depth_and_r
     let standard = slice.pipeline_key_for_tier(false, ShadingTier::Standard);
     assert_eq!(standard.technique_shader, TechniqueShaderKind::Standard);
     assert_eq!(standard.blend, BlendMode::Additive);
-    assert!(!standard.depth_write);
+    assert!(!standard.depth.write);
     assert!(standard.is_double_sided());
 
     // Build a full DrawList under ShadingTier::Standard and verify Water + Sky route to Standard.
@@ -263,7 +264,10 @@ fn standard_tier_routes_techniques_to_fs_main_while_preserving_blend_depth_and_r
         technique_family: TechniqueFamily::Stage,
         blend_mode: BlendMode::Additive,
         alpha: Alpha::Blend,
-        depth_write: false,
+        depth: DepthState {
+            test: true,
+            write: false,
+        },
         ..Material::default()
     });
     let scene = Scene {
@@ -278,7 +282,10 @@ fn standard_tier_routes_techniques_to_fs_main_while_preserving_blend_depth_and_r
             technique_family: TechniqueFamily::Stage,
             blend_mode: BlendMode::Additive,
             alpha: Alpha::Blend,
-            depth_write: false,
+            depth: DepthState {
+                test: true,
+                write: false,
+            },
             ..Material::default()
         }],
         ..Scene::default()
@@ -569,7 +576,7 @@ fn write_matrix_places_4x4_translation_in_c_base_plus_3_and_keeps_3row_world_tra
         view: Some(12),
         proj: Some(16),
         world_inverse_transpose: Some(20),
-        world_rows: 4,
+        world_rows: MatrixRows::Four,
         half_pixel_offset: None,
     };
     binding.engine_slots = NativeEngineUniformSlots {
@@ -616,7 +623,7 @@ fn write_matrix_places_4x4_translation_in_c_base_plus_3_and_keeps_3row_world_tra
     }
 
     // 3-row fWorld keeps row-major packing for dot3/dot4 shaders.
-    binding.matrix_slots.world_rows = 3;
+    binding.matrix_slots.world_rows = MatrixRows::Three;
     let c_bytes_3 = binding.pack_float_constants_with_frame(&frame);
     assert_eq!(read_f32_reg(&c_bytes_3, 8), [1.0, 0.0, 0.0, 3.0]);
     assert_eq!(read_f32_reg(&c_bytes_3, 9), [0.0, 1.0, 0.0, -4.0]);

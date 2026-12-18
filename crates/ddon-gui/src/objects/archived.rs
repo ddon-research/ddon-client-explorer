@@ -82,7 +82,11 @@ impl<'r> ArchiveLists<'r> {
 fn read_list(records: &Records, list: &str) -> Result<BTreeMap<u32, Tagged>, String> {
     let key = ResourceKey::of_class(ArchiveListArray::CLASS, list)
         .ok_or_else(|| format!("{} has no DTI id", ArchiveListArray::CLASS))?;
-    let bytes = records.resolver().lookup(&key).bytes?;
+    let bytes = records
+        .resolver()
+        .lookup(&key)
+        .bytes
+        .map_err(|e| e.to_string())?;
     let read = ArchiveListArray::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
     let found = read
         .list()

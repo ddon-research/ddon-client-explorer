@@ -59,8 +59,8 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
         effect: files.effect,
         layout: files.layout,
     };
-    let exported =
-        npc::export(&source, args.id, args.look).map_err(|error| Failure::Refused(error.0))?;
+    let exported = npc::export(&source, args.id, args.look)
+        .map_err(|error| Failure::Refused(error.to_string()))?;
     for line in &exported.report {
         writeln!(out, "{line}")?;
     }

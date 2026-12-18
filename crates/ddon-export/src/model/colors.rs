@@ -22,6 +22,7 @@
 //! material's own constants where it picks none; each set is a variant.
 
 use super::Colors;
+use super::error::ModelTextureError;
 use super::sidecar::ColorMap;
 use super::textures::{Images, rgba};
 use super::{Source, materials};
@@ -31,6 +32,7 @@ use ddon_client::material::NamedMaterial;
 use ddon_client::montage::color::ColorChoice;
 use gltf::json::Material;
 use image::RgbaImage;
+use std::sync::Arc;
 
 /// The `FAlbedo` choice that applies the colour mask.
 const COLOR_MASK_ALBEDO: &str = "FAlbedoMapAddColorMask";
@@ -152,7 +154,7 @@ pub(super) fn colour(
     colouring: &Colouring<'_, '_>,
     named: &NamedMaterial,
     material: &mut Material,
-) -> Result<Variants, String> {
+) -> Result<Variants, ModelTextureError> {
     let Some(own) = constants(named) else {
         return Ok(Variants::default());
     };
@@ -160,7 +162,9 @@ pub(super) fn colour(
         Some(ddon_client::material::TextureRef::Path(path)) => {
             Ok(String::from_utf8_lossy(path.as_bytes()).into_owned())
         }
-        _ => Err(format!("{slot} holds no texture path")),
+        _ => Err(ModelTextureError::MissingTexturePath {
+            slot: slot.to_owned(),
+        }),
     };
     let albedo_path = path("tAlbedoMap")?;
     let mask_path = path("tColorMaskMap")?;
@@ -171,7 +175,7 @@ pub(super) fn colour(
         .next()
         .unwrap_or(&albedo_path);
     let SlotColorSets { default, all: sets } = sets(colouring);
-    let mut bake = |set: Option<u32>, colors: [[f32; 3]; 3]| -> Result<_, String> {
+    let mut bake = |set: Option<u32>, colors: [[f32; 3]; 3]| -> Result<_, ModelTextureError> {
         let constants = MaskConstants { colors, ..own };
         let key = match &detail {
             Some((ex_path, factor, uv)) => {
@@ -186,21 +190,19 @@ pub(super) fn colour(
             |set| format!("{stem}.color{set}"),
         );
         let file = images.made(&key, &name, || {
-            if maps.is_none() {
-                let ex = detail
-                    .as_ref()
-                    .map(|(ex_path, _, _)| {
-                        rgba(colouring.source, ex_path)
-                            .map_err(|why| format!("tDDMaterialAlbedoMapEx {ex_path}: {why}"))
-                    })
-                    .transpose()?;
-                maps = Some((
+            let (albedo, mask, ex) = if let Some(loaded) = &maps {
+                loaded
+            } else {
+                let ex = load_detail_albedo(
+                    colouring.source,
+                    detail.as_ref().map(|(path, _, _)| path.as_str()),
+                )?;
+                maps.insert((
                     rgba(colouring.source, &albedo_path)?,
                     rgba(colouring.source, &mask_path)?,
                     ex,
-                ));
-            }
-            let (albedo, mask, ex) = maps.as_ref().ok_or("the maps do not read")?;
+                ))
+            };
             let masked = baked(albedo, mask, |texel, mask| {
                 color_mask(texel, mask, &constants)
             });
@@ -210,7 +212,7 @@ pub(super) fn colour(
                 }
                 _ => masked,
             };
-            encode_png(&final_img)
+            Ok(encode_png(&final_img)?)
         })?;
         Ok(images.texture(builder, &file))
     };
@@ -238,6 +240,21 @@ pub(super) fn colour(
         variants.materials.push((set, Some(copy)));
     }
     Ok(variants)
+}
+
+fn load_detail_albedo(
+    source: &Source<'_>,
+    ex_path: Option<&str>,
+) -> Result<Option<RgbaImage>, ModelTextureError> {
+    ex_path
+        .map(|ex_path| {
+            rgba(source, ex_path).map_err(|source| ModelTextureError::TextureAt {
+                slot: "tDDMaterialAlbedoMapEx".to_owned(),
+                path: ex_path.to_owned(),
+                source: Arc::new(source),
+            })
+        })
+        .transpose()
 }
 
 struct SlotColorSets {

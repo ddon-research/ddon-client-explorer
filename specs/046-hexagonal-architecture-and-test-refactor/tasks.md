@@ -21,8 +21,8 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 
 ## Wave C: Domain Newtypes, Semantic Naming & Typed Library Errors (`US3`)
 
-- [ ] T005 [US3] Introduce semantic domain types (`ShaderId`, `ObjectHandle`, `ProgramIndex`, `OutputEncode`, `PassType`, `MatrixRows`, unified `ShaderStage`, `DepthState`, typed `MaterialShaderDiag`) resolving `struct_excessive_bools` and naming collisions (`B2990`)
-- [ ] T006 [US3] Replace `Result<_, String>` across library crates (`ddon-schema`, `ddon-client`, `ddon-export`, `ddon-render`) with typed `thiserror` error enums + `WAVEC-REV-1` adversarial review (`B2991`)
+- [x] T005 [US3] Introduce semantic domain types (`ShaderId`, `ObjectHandle`, `ProgramIndex`, `OutputEncode`, `PassType`, `MatrixRows`, unified `ShaderStage`, `DepthState`, typed `MaterialShaderDiag`) resolving `struct_excessive_bools` and naming collisions (`B2990`)
+- [x] T006 [US3] Replace `Result<_, String>` across library crates (`ddon-schema`, `ddon-client`, `ddon-export`, `ddon-render`) with typed `thiserror` error enums + `WAVEC-REV-1` adversarial review (`B2991`)
 
 ## Wave D: God-File Separation of Concerns (`US4`)
 
@@ -42,8 +42,8 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 - [x] B2987 [high] ARCH-IDIOMS-A (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-a` Wave A, T002): `BridgeEmitCtx`, `ClientFlag`, `ConstantAccumulator`, `HlslCacheKey`, `probe_spkg_binding`.
 - [x] B2988 [high] ARCH-RENDER-API (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T003): `ddon-render-api` shared pure contract eliminating 13 mirrored DTOs & 203-line `model3d.rs` glue.
 - [x] B2989 [high] ARCH-ADAPTERS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T004): Shared `FxcRunner` in `ddon-client-fs`, centralized GLB/`probe_spkg_binding` in `ddon-export`.
-- [ ] B2990 [high] ARCH-NEWTYPES (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T005): Semantic newtypes/enums & `struct_excessive_bools` elimination.
-- [ ] B2991 [high] ARCH-TYPED-ERRORS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T006): Replace library `Result<_, String>` with typed `thiserror` enums.
+- [x] B2990 [high] ARCH-NEWTYPES (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T005): Semantic newtypes/enums & `struct_excessive_bools` elimination.
+- [x] B2991 [high] ARCH-TYPED-ERRORS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T006): Replace library `Result<_, String>` with typed `thiserror` enums.
 - [ ] B2992 [medium] ARCH-GUI-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T007): Separate pure domain cores from egui views in `ddon-gui` god-files.
 - [ ] B2993 [medium] ARCH-RENDER-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T008): Decompose `ddon-render/src/gpu/frame.rs` & `scene/build.rs`.
 - [ ] B2994 [high] TEST-EQUIV-CONSOL (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-e` Wave E, T009): `ddon-client-test` shader/event fixtures, real SPKG GPU conformance, `rstest` equivalence-class tables.

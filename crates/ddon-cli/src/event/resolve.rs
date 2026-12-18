@@ -133,7 +133,7 @@ fn resolve(
         effect,
         request,
     )
-    .map_err(Failure::Refused)
+    .map_err(|err| Failure::Refused(err.to_string()))
 }
 
 fn write_text(resolved: &EventResolution, out: &mut impl Write) -> Result<(), Failure> {

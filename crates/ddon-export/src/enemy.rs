@@ -7,11 +7,14 @@ mod erosion;
 
 pub use erosion::{DEFAULT_EROSION_ACTIVE_SCALE, ErosionState};
 
+use crate::gltf_builder::BufferError;
 use crate::model::{Container, Exported as ModelExported};
 use crate::motion::{
     self, ExportOptions, ListSource, ListSummary, ModelDocument, RigSource, RootChoice, Sidecar,
 };
-use crate::npc::client::{Client, ClientModel, Found, export_model, fetch, read_model, resolver};
+use crate::npc::client::{
+    Client, ClientModel, FetchError, Found, export_model, fetch, read_model, resolver,
+};
 use crate::scene::{self, Part, Placement};
 use ddon_client::Layout;
 use ddon_client::archive_list::{ArchiveList, ArchiveListArray, ArchiveListTag};
@@ -139,6 +142,12 @@ fn same_archive(archive: &str, arc_path: &str) -> bool {
     shown.eq_ignore_ascii_case(&format!("{}.arc", arc_path.replace('\\', "/")))
 }
 
+impl From<FetchError> for EnemyError {
+    fn from(error: FetchError) -> Self {
+        Self(error.to_string())
+    }
+}
+
 /// Inspects enemy `id`'s spawn montage table and motion lists without needing an effect file.
 pub fn inspect(
     index: &ArchiveIndex,
@@ -147,7 +156,7 @@ pub fn inspect(
     layout: Layout,
     id: u32,
 ) -> Result<MontageSummary, EnemyError> {
-    inspect_inner(index, source, cipher, layout, id).map_err(EnemyError)
+    inspect_inner(index, source, cipher, layout, id)
 }
 
 fn inspect_inner(
@@ -156,7 +165,7 @@ fn inspect_inner(
     cipher: &Cipher,
     layout: Layout,
     id: u32,
-) -> Result<MontageSummary, String> {
+) -> Result<MontageSummary, EnemyError> {
     let (_, _, arc_path, read) = read_enemy(index, source, cipher, layout, id, ErosionState::Idle)?;
     let _ = arc_path;
     let montage = read
@@ -207,7 +216,7 @@ pub fn export_with_erosion(
         effect: source.effect,
         layout: source.layout,
     };
-    export_inner(&client, id, montage, erosion, Motions::Include).map_err(EnemyError)
+    export_inner(&client, id, montage, erosion, Motions::Include)
 }
 
 /// Exports enemy `id` at spawn montage `montage` without baking the enemy's own combat motion
@@ -224,7 +233,7 @@ pub(crate) fn export_model_only(
         effect: source.effect,
         layout: source.layout,
     };
-    export_inner(&client, id, montage, ErosionState::Idle, Motions::Skip).map_err(EnemyError)
+    export_inner(&client, id, montage, ErosionState::Idle, Motions::Skip)
 }
 
 #[derive(Clone, Copy)]
@@ -239,7 +248,7 @@ fn export_inner(
     spawn_montage: u32,
     erosion: ErosionState,
     motions: Motions,
-) -> Result<Exported, String> {
+) -> Result<Exported, EnemyError> {
     let layout = client.layout;
     let name = enemy::archive_name(id);
     let tag_id = enemy::tag(id);
@@ -252,10 +261,10 @@ fn export_inner(
         erosion,
     )?;
     let Some(model_file) = read.model.take() else {
-        return Err(format!(
+        return Err(EnemyError(format!(
             "{name}: tag 0x{tag_id:08x} names no RES_ID_MODEL in {arc_path}: an enemy drawn \
              through an equipment preset, which enemy export does not follow"
-        ));
+        )));
     };
     let model = read_model(&model_file, layout)?;
     let montage = read
@@ -328,30 +337,33 @@ fn read_enemy(
     layout: Layout,
     id: u32,
     erosion: ErosionState,
-) -> Result<(Found, ArchiveListTag, String, Read), String> {
+) -> Result<(Found, ArchiveListTag, String, Read), EnemyError> {
     let name = enemy::archive_name(id);
     let tag_id = enemy::tag(id);
     let list_path = enemy::list_path(tag_id);
     let any = resolver(index, source, cipher, None);
     let list_key = ResourceKey::of_class(ArchiveListArray::CLASS, &list_path)
-        .ok_or_else(|| "rArchiveListArray has no DTI id".to_owned())?;
+        .ok_or_else(|| EnemyError("rArchiveListArray has no DTI id".to_owned()))?;
     let list_file = fetch(&any, index, &Edge::ArchiveList, &list_key)
-        .map_err(|why| format!("{name}: no enemy of this id: {why}"))?;
+        .map_err(|why| EnemyError(format!("{name}: no enemy of this id: {why}")))?;
     let list = ArchiveListArray::read(&list_file.bytes, layout)
-        .map_err(|error| format!("{name}: {}: {error}", list_file.shown))?;
-    let list = list
-        .list()
-        .ok_or_else(|| format!("{name}: {}: a version with no layout", list_file.shown))?;
+        .map_err(|error| EnemyError(format!("{name}: {}: {error}", list_file.shown)))?;
+    let list = list.list().ok_or_else(|| {
+        EnemyError(format!(
+            "{name}: {}: a version with no layout",
+            list_file.shown
+        ))
+    })?;
     let tag = list.tag(tag_id).ok_or_else(|| {
-        format!(
+        EnemyError(format!(
             "{name}: no enemy of this id: {} holds no tag 0x{tag_id:08x}",
             list_file.shown
-        )
+        ))
     })?;
     let arc_path = list
         .arc_path(tag)
         .map(|path| String::from_utf8_lossy(path.as_bytes()).into_owned())
-        .ok_or_else(|| format!("{name}: tag 0x{tag_id:08x} names no archive"))?;
+        .ok_or_else(|| EnemyError(format!("{name}: tag 0x{tag_id:08x} names no archive")))?;
     let arc_file = format!("{arc_path}.arc");
     let own = resolver(index, source, cipher, Some(&arc_file));
     let read = read_resources(index, &own, list, tag, &arc_path, erosion);
@@ -447,7 +459,7 @@ fn build_model(
     model: &Model,
     drawn: Option<&BTreeSet<u16>>,
     colours: &ColourSet,
-) -> Result<WrittenModel, String> {
+) -> Result<WrittenModel, EnemyError> {
     let label = model_file
         .path
         .rsplit('\\')
@@ -478,8 +490,8 @@ fn build_model(
     let rest = |joints: &[SkeletonJoint]| -> Vec<Mat4> {
         joints.iter().map(|joint| joint.local).collect()
     };
-    let scene =
-        scene::assemble(&[scene_part], &rest).map_err(|error| format!("{label}: {}", error.0))?;
+    let scene = scene::assemble(&[scene_part], &rest)
+        .map_err(|error| EnemyError(format!("{label}: {}", error.0)))?;
     Ok(WrittenModel {
         label,
         model_shown: model_file.shown.clone(),
@@ -489,14 +501,14 @@ fn build_model(
     })
 }
 
-fn read_montage(found: &Found, layout: Layout) -> Result<MontageEm, String> {
+fn read_montage(found: &Found, layout: Layout) -> Result<MontageEm, EnemyError> {
     match ModelMontageEm::read(&found.bytes, layout) {
         Ok(ModelMontageEm::V2(montage)) => Ok(montage),
-        Ok(ModelMontageEm::Unknown { version, .. }) => Err(format!(
+        Ok(ModelMontageEm::Unknown { version, .. }) => Err(EnemyError(format!(
             "{}: montage version {version} has no layout here",
             found.shown
-        )),
-        Err(error) => Err(format!("{}: {error}", found.shown)),
+        ))),
+        Err(error) => Err(EnemyError(format!("{}: {error}", found.shown))),
     }
 }
 
@@ -507,24 +519,24 @@ fn drawn_parts(
     montage: Option<&MontageEm>,
     read: &Read,
     report: &mut Vec<String>,
-) -> Result<Option<BTreeSet<u16>>, String> {
+) -> Result<Option<BTreeSet<u16>>, EnemyError> {
     let Some(montage) = montage else {
         report.push(format!("note\t{name}\tno RES_ID_MONTAGE: every part drawn"));
         return Ok(None);
     };
     let table = u32::try_from(montage.mindex.len()).unwrap_or(u32::MAX);
     if spawn_montage >= SPAWN_MONTAGES.min(table) {
-        return Err(format!(
+        return Err(EnemyError(format!(
             "{name}: montage {spawn_montage} is past the montage table: montage_max {table}, and \
              the spawn montage is taken modulo {SPAWN_MONTAGES}"
-        ));
+        )));
     }
     let changes = read
         .changes
         .as_ref()
         .map(|found| {
             EnemyStatusChange::read(&found.bytes, Layout::Pc)
-                .map_err(|error| format!("{name}: {}: {error}", found.shown))
+                .map_err(|error| EnemyError(format!("{name}: {}: {error}", found.shown)))
         })
         .transpose()?;
     let bits = read
@@ -532,11 +544,11 @@ fn drawn_parts(
         .as_ref()
         .map(|found| {
             BitTable::read(&found.bytes, Layout::Pc)
-                .map_err(|error| format!("{name}: {}: {error}", found.shown))
+                .map_err(|error| EnemyError(format!("{name}: {}: {error}", found.shown)))
         })
         .transpose()?;
     let spawn = enemy::spawn_bits(spawn_montage, changes.as_ref(), bits.as_ref())
-        .map_err(|error| format!("{name}: {error}"))?;
+        .map_err(|error| EnemyError(format!("{name}: {error}")))?;
     report.push(format!(
         "inferred\t{name}\tthe spawn montage {spawn_montage}: the server's m_ucMontageFixNo, or \
          mMontageRandom with the layout's set number, gives it at run time"
@@ -556,11 +568,15 @@ fn drawn_parts(
     report.push(format!("montages\t{name}\t{montages:?}"));
     let visible = montage
         .visible(spawn.bits)
-        .map_err(|error| format!("{name}: {error}"))?;
+        .map_err(|error| EnemyError(format!("{name}: {error}")))?;
     Ok(Some(visible.drawn()))
 }
 
-fn build_scene(name: &str, written: &WrittenModel, lists: &[Found]) -> Result<SceneOutput, String> {
+fn build_scene(
+    name: &str,
+    written: &WrittenModel,
+    lists: &[Found],
+) -> Result<SceneOutput, EnemyError> {
     if lists.is_empty() {
         return Ok(SceneOutput {
             scene: written.scene.clone(),
@@ -583,17 +599,18 @@ fn build_scene(name: &str, written: &WrittenModel, lists: &[Found]) -> Result<Sc
         })
         .collect();
     let expected_uri = format!("{}/{}.bin", written.label, written.label);
-    let buffer = |uri: &str| {
-        if uri == expected_uri {
-            written
-                .exported
-                .buffer
-                .clone()
-                .ok_or_else(|| format!("{uri}: the model wrote no buffer"))
-        } else {
-            Err(format!("{uri}: unexpected buffer URI"))
-        }
-    };
+    let buffer =
+        |uri: &str| {
+            if uri == expected_uri {
+                written.exported.buffer.clone().ok_or_else(|| {
+                    BufferError::Missing(format!("{uri}: the model wrote no buffer"))
+                })
+            } else {
+                Err(BufferError::Missing(format!(
+                    "{uri}: unexpected buffer URI"
+                )))
+            }
+        };
     let rig = RigSource::Model(ModelDocument {
         document: &written.scene,
         buffer: &buffer,
@@ -607,7 +624,7 @@ fn build_scene(name: &str, written: &WrittenModel, lists: &[Found]) -> Result<Sc
         uri_prefix: String::new(),
     };
     let exported = motion::export(&sources, &rig, &options)
-        .map_err(|error| format!("{name}: the motions: {}", error.0))?;
+        .map_err(|error| EnemyError(format!("{name}: the motions: {error}")))?;
     Ok(SceneOutput {
         scene: exported.document,
         scene_buffer: exported.buffer,

@@ -276,7 +276,7 @@ fn plan_with_draw_modes_separates_shadow_proxies_from_scenery() {
     };
     let planned = stage::plan_with_draw_modes(
         &mut tree,
-        &|_| -> stage::LayoutRead<()> { Err("no layout".to_owned()) },
+        &|_| -> stage::LayoutRead<()> { Err(stage::StageError::Skipped("no layout".to_owned())) },
         &|_| BTreeMap::from([("shadow_unit".to_owned(), 0x2008)]),
     );
     assert!(planned.drawn.contains_key(&(Layer::Scenery, visible_key)));

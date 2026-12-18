@@ -5,7 +5,7 @@
 //! [`DEFAULT_EROSION_ACTIVE_SCALE`] (`1.14`) when no table overrides it, and wraps the scene's
 //! root nodes under a scaled root node.
 
-use super::Found;
+use super::{EnemyError, Found};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::tbl2::{ErosionSmallInfoRes, ErosionSuperInfoRes};
@@ -34,7 +34,7 @@ pub(super) fn resolve_scale(
     erosion_super: Option<&Found>,
     layout: Layout,
     report: &mut Vec<String>,
-) -> Result<Option<f32>, String> {
+) -> Result<Option<f32>, EnemyError> {
     if erosion == ErosionState::Idle {
         return Ok(None);
     }
@@ -42,7 +42,7 @@ pub(super) fn resolve_scale(
     if let Some(found) = erosion_super {
         match ErosionSuperInfoRes::read(&found.bytes, layout) {
             Ok(ErosionSuperInfoRes::V4(_) | ErosionSuperInfoRes::Unknown { .. }) => {}
-            Err(error) => return Err(format!("{name}: {}: {error}", found.shown)),
+            Err(error) => return Err(EnemyError(format!("{name}: {}: {error}", found.shown))),
         }
     }
 
@@ -70,7 +70,7 @@ pub(super) fn resolve_scale(
                 ));
                 return Ok(Some(DEFAULT_EROSION_ACTIVE_SCALE));
             }
-            Err(error) => return Err(format!("{name}: {}: {error}", found.shown)),
+            Err(error) => return Err(EnemyError(format!("{name}: {}: {error}", found.shown))),
         }
     }
 
@@ -95,9 +95,9 @@ pub(super) fn apply_root_scale(
     scene_bytes: Vec<u8>,
     scene_name: &str,
     scale: f32,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, EnemyError> {
     let mut root: Map<String, Value> = serde_json::from_slice(&scene_bytes)
-        .map_err(|error| format!("{scene_name}: the scene does not read: {error}"))?;
+        .map_err(|error| EnemyError(format!("{scene_name}: the scene does not read: {error}")))?;
     let scene_index = root
         .get("scene")
         .and_then(Value::as_u64)
@@ -120,7 +120,7 @@ pub(super) fn apply_root_scale(
         root.insert("nodes".to_owned(), Value::Array(Vec::new()));
         root.get_mut("nodes")
             .and_then(Value::as_array_mut)
-            .ok_or_else(|| format!("{scene_name}: nodes array unavailable"))?
+            .ok_or_else(|| EnemyError(format!("{scene_name}: nodes array unavailable")))?
     };
     let root_node_index = nodes.len();
     nodes.push(json!({
@@ -137,5 +137,5 @@ pub(super) fn apply_root_scale(
         scene.insert("nodes".to_owned(), json!([root_node_index]));
     }
     serde_json::to_vec_pretty(&Value::Object(root))
-        .map_err(|error| format!("{scene_name}: the scene does not write: {error}"))
+        .map_err(|error| EnemyError(format!("{scene_name}: the scene does not write: {error}")))
 }

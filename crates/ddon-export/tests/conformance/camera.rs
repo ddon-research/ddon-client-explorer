@@ -57,7 +57,11 @@ fn every_camera_list_comes_back_through_gltf() {
             name: "camera".to_owned(),
         };
         let exported = camera::export(&[list], &options).expect("exports");
-        let buffer = |uri: &str| Err(format!("no buffer {uri}"));
+        let buffer = |uri: &str| {
+            Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+                "no buffer {uri}"
+            )))
+        };
         let imported = camera::import(&ImportSource {
             document: &exported.document,
             buffer: &buffer,

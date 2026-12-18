@@ -85,7 +85,7 @@ impl Loaded {
                     page.map(|page| &page.png)
                 })
                 .cloned()
-                .ok_or_else(|| format!("{name}: none"))
+                .ok_or_else(|| ddon_export::font::FontError::File(format!("{name}: none")))
         };
         let texture = |name: &str| Ok(self.pages.get(name).cloned());
         let files = PageFiles {
@@ -412,7 +412,8 @@ fn the_browser_font_comes_back_from_its_bmfont_byte_for_byte() {
     let codes = sidecar["codes"].as_array().expect("codes");
     let png = |name: &str| {
         let page = exported.pages.iter().find(|page| page.file == name);
-        page.map(|page| page.png.clone()).ok_or_else(|| format!("{name}: none"))
+        page.map(|page| page.png.clone())
+            .ok_or_else(|| ddon_export::font::FontError::File(format!("{name}: none")))
     };
     for descriptor in [&exported.text, &exported.xml] {
         let back = browser::import(descriptor, &exported.sidecar, &png, Layout::Pc)

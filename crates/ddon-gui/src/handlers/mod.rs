@@ -10,6 +10,7 @@ pub mod convo_graph_ui;
 pub mod effects;
 pub mod effects_3d;
 pub mod event_3d;
+mod event_3d_paint;
 pub mod geom3d;
 pub mod gui_edit;
 pub(crate) mod gui_overlay;

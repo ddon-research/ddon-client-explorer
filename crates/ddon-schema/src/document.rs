@@ -42,6 +42,7 @@ mod schema;
 mod xfs;
 
 pub use schema::json_schemas;
+pub use xfs::XfsDocumentError;
 
 use crate::catalog::{self, AnyResource, ClassInfo, Kind, ResourceId};
 use crate::core::ReadContext;

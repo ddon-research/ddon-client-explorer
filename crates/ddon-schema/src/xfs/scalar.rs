@@ -75,6 +75,39 @@ const HERMITE_CURVE: &[Field] = &[("x", 8), ("y", 8)];
 /// `MtQuaternion`: `x`, `y`, `z` and `w`.
 const QUATERNION: &[Field] = &[("x", 1), ("y", 1), ("z", 1), ("w", 1)];
 
+/// Why converting a scalar value to its binary representation failed.
+#[derive(Debug, thiserror::Error)]
+pub enum ScalarBytesError {
+    /// An unsigned integer exceeded the property's byte width.
+    #[error("{value} is past {width} bytes")]
+    UnsignedOverflow {
+        /// The supplied unsigned value.
+        value: u64,
+        /// Byte width of the target property.
+        width: usize,
+    },
+    /// A signed integer exceeded the property's byte width.
+    #[error("{value} is past {width} bytes")]
+    SignedOverflow {
+        /// The supplied signed value.
+        value: i64,
+        /// Byte width of the target property.
+        width: usize,
+    },
+    /// A float vector had the wrong number of elements.
+    #[error("a vector of {count} floats")]
+    FloatCount {
+        /// Required float count.
+        count: usize,
+    },
+    /// The scalar value's kind did not match the target element type.
+    #[error("not a value of {element}")]
+    TypeMismatch {
+        /// Description of the expected element type.
+        element: String,
+    },
+}
+
 impl Element {
     /// The reading of `property`'s values, when its type has one and its record its width.
     pub(crate) fn of(property: &Property) -> Option<Self> {
@@ -171,7 +204,7 @@ impl Element {
     }
 
     /// One value's bytes; why not where the value is not of this element or past its width.
-    pub(crate) fn bytes(self, value: &Scalar) -> Result<Vec<u8>, String> {
+    pub(crate) fn bytes(self, value: &Scalar) -> Result<Vec<u8>, ScalarBytesError> {
         let width = self.width();
         let integer = |value: u64| value.to_le_bytes().get(..width).map(<[u8]>::to_vec);
         Ok(match (self, value) {
@@ -180,7 +213,10 @@ impl Element {
                 || number >> (8 * width) == 0)
                 .then(|| integer(*number))
                 .flatten()
-                .ok_or_else(|| format!("{number} is past {width} bytes"))?,
+                .ok_or(ScalarBytesError::UnsignedOverflow {
+                    value: *number,
+                    width,
+                })?,
             (Self::Signed(_), Scalar::Signed(number)) => {
                 let shift = 64 - 8 * width;
                 #[expect(
@@ -191,7 +227,10 @@ impl Element {
                 (width == 8 || (number << shift) >> shift == *number)
                     .then(|| integer(bits))
                     .flatten()
-                    .ok_or_else(|| format!("{number} is past {width} bytes"))?
+                    .ok_or(ScalarBytesError::SignedOverflow {
+                        value: *number,
+                        width,
+                    })?
             }
             (Self::F32, Scalar::F32(value)) => value.to_le_bytes().to_vec(),
             (Self::F64, Scalar::F64(value)) => value.to_le_bytes().to_vec(),
@@ -205,9 +244,13 @@ impl Element {
                 .flat_map(|value| value.to_le_bytes())
                 .collect(),
             (Self::Floats(count), Scalar::Floats(_)) => {
-                return Err(format!("a vector of {count} floats"));
+                return Err(ScalarBytesError::FloatCount { count });
             }
-            (element, _) => return Err(format!("not a value of {element:?}")),
+            (element, _) => {
+                return Err(ScalarBytesError::TypeMismatch {
+                    element: format!("{element:?}"),
+                });
+            }
         })
     }
 }

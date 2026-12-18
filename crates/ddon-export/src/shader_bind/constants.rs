@@ -1,7 +1,7 @@
 //! `CTAB` constant table + `Effect` `CBUFFER` extraction and DX9 sampler mapping.
 
 use super::uniforms::{SpkgEngineUniformSlots, classify_sampler_role, record_engine_var};
-use super::{SpkgMatrixSlots, SpkgSamplerBinding, SpkgTextureDimension, text_of};
+use super::{SpkgMatrixRows, SpkgMatrixSlots, SpkgSamplerBinding, SpkgTextureDimension, text_of};
 use ddon_client::material::NamedMaterial;
 use ddon_client::shader::{CBUFFER, ConstantBuffer, Effect, Variable};
 use ddon_client::shader_package::program::{
@@ -316,7 +316,10 @@ fn record_matrix_slot(name: &str, index: u16, count: u16, slots: &mut SpkgMatrix
         "fViewProj" | "g_mViewProj" => slots.view_proj = Some(index),
         "fWorld" | "g_mWorld" => {
             slots.world = Some(index);
-            slots.world_rows = u8::try_from(count).unwrap_or(4).clamp(1, 4);
+            slots.world_rows = match count {
+                3 => SpkgMatrixRows::Three,
+                _ => SpkgMatrixRows::Four,
+            };
         }
         "fView" | "g_mView" => slots.view = Some(index),
         "fProj" | "fProjection" | "g_mProj" => slots.proj = Some(index),

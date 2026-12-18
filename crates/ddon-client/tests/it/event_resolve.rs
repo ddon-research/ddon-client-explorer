@@ -225,5 +225,5 @@ fn resolve_event_refuses_missing_or_empty_inputs(
     };
     let err = resolve_event_request(archives, Some(&source as &dyn ByteSource), None, &request)
         .expect_err("expected refusal");
-    assert!(err.contains(expected), "{err}");
+    assert!(err.to_string().contains(expected), "{err}");
 }

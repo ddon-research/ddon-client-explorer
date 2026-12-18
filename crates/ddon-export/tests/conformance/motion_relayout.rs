@@ -449,7 +449,11 @@ fn through_a_document(
         &values,
     );
     let document = nodes(&document);
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+            "no {uri}"
+        )))
+    };
     let back = motion::import(&ImportSource {
         document: &document,
         buffer: &no_buffer,

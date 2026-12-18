@@ -82,7 +82,7 @@ fn imported(
                 page.map(|page| &page.png)
             })
             .cloned()
-            .ok_or_else(|| format!("{name}: none"))
+            .ok_or_else(|| FontError::File(format!("{name}: none")))
     };
     browser::import(descriptor, sidecar, &png, Layout::Pc)
 }

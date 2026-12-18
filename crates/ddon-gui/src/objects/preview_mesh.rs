@@ -121,7 +121,7 @@ pub fn build_equip_mesh(
     };
     let stem = entry.path.rsplit('\\').next().unwrap_or(&entry.path);
     let exported = resolved::export_viewer(&lookups, &model, &applied, Container::Glb, stem, None)
-        .map_err(|error| error.0)?;
+        .map_err(|error| error.to_string())?;
     let mut scene = read_viewer_scene(&exported)?;
     crate::handlers::shader_diag::attach_native_shaders(&mut scene, &exported.document, records);
     let triangles: usize = scene.draws.iter().map(|draw| draw.indices.len() / 3).sum();
@@ -168,23 +168,36 @@ fn resolve_equip_montage(
 }
 
 fn read_viewer_scene(exported: &ViewerExported) -> Result<Scene, String> {
-    let no_external = |uri: &str| Err(format!("{uri}: unexpected external buffer"));
-    let decode_image =
-        |uri: Option<&str>, embedded: Option<&[u8]>| -> Result<DecodedImage, String> {
-            if let Some(uri) = uri {
-                if let Some(gpu) = exported.textures.get(uri) {
-                    return Ok(model3d::gpu_to_decoded(gpu));
-                }
-                if let Some((_, png)) = exported.images.iter().find(|(n, _)| n == uri) {
-                    return decode_png(png).map(DecodedImage::Rgba8);
-                }
-                return Err(format!("{uri}: the export wrote no such image"));
+    let no_external = |uri: &str| {
+        Err(ddon_render::SceneError::Resource {
+            uri: uri.to_owned(),
+            reason: "unexpected external buffer".to_owned(),
+        })
+    };
+    let decode_image = |uri: Option<&str>,
+                        embedded: Option<&[u8]>|
+     -> Result<DecodedImage, ddon_render::SceneError> {
+        if let Some(uri) = uri {
+            if let Some(gpu) = exported.textures.get(uri) {
+                return Ok(model3d::gpu_to_decoded(gpu));
             }
-            if let Some(bytes) = embedded {
-                return decode_png(bytes).map(DecodedImage::Rgba8);
+            if let Some((_, png)) = exported.images.iter().find(|(n, _)| n == uri) {
+                return decode_png(png)
+                    .map(DecodedImage::Rgba8)
+                    .map_err(ddon_render::SceneError::ImageDecode);
             }
-            Err("image has neither URI nor buffer view".to_owned())
-        };
+            return Err(ddon_render::SceneError::Resource {
+                uri: uri.to_owned(),
+                reason: "the export wrote no such image".to_owned(),
+            });
+        }
+        if let Some(bytes) = embedded {
+            return decode_png(bytes)
+                .map(DecodedImage::Rgba8)
+                .map_err(ddon_render::SceneError::ImageDecode);
+        }
+        Err(ddon_render::SceneError::MissingImageSource)
+    };
     Scene::read_decoded(&exported.document, &no_external, &decode_image)
         .map_err(|error| error.to_string())
 }
@@ -203,7 +216,7 @@ pub fn build_npc_mesh(records: &Records, id: u32, look: u32) -> Result<Mesh, Str
         effect: &effect,
         layout: Layout::Pc,
     };
-    let exported = npc::export(&source, id, look).map_err(|error| error.0)?;
+    let exported = npc::export(&source, id, look).map_err(|error| error.to_string())?;
     let file = |uri: &str| {
         let Some((folder, rest)) = uri.split_once('/') else {
             return Err(format!("{uri}: unexpected NPC asset URI"));
@@ -303,10 +316,17 @@ fn read_scene(
     document: &[u8],
     file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<Scene, String> {
+    let file_cb = |uri: &str| {
+        file(uri).map_err(|reason| ddon_render::SceneError::Resource {
+            uri: uri.to_owned(),
+            reason,
+        })
+    };
+    let decode_cb = |bytes: &[u8]| decode_png(bytes).map_err(ddon_render::SceneError::ImageDecode);
     Scene::read(&Input {
         document,
-        file,
-        decode: &decode_png,
+        file: &file_cb,
+        decode: &decode_cb,
     })
     .map_err(|error| error.to_string())
 }

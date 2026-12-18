@@ -9,9 +9,9 @@ use ddon_render::plan::{
     pack_surface_uniform,
 };
 use ddon_render::{
-    Alpha, BlendMode, Camera, Draw, Look, Material, MaterialRole, Projection, Sampler, Scene,
-    Shading, ShadowProxies, Shot, TechniqueKind, Texture, UvTransform, Vertex, View, WaterParams,
-    Wrap,
+    Alpha, BlendMode, Camera, DepthState, Draw, Look, Material, MaterialRole, Projection, Sampler,
+    Scene, Shading, ShadowProxies, Shot, TechniqueKind, Texture, UvTransform, Vertex, View,
+    WaterParams, Wrap,
 };
 use rstest::rstest;
 
@@ -153,13 +153,16 @@ fn pipeline_key_resolves_blend_and_depth_write(
     let mat = Material {
         alpha,
         blend_mode,
-        depth_write: mat_depth_write,
+        depth: DepthState {
+            test: true,
+            write: mat_depth_write,
+        },
         double_sided,
         ..Material::default()
     };
     let key = PipelineKey::from_material(&mat, false);
     assert_eq!(key.is_blended(), expect_blended);
-    assert_eq!(key.depth_write, !expect_blended && mat_depth_write);
+    assert_eq!(key.depth.write, !expect_blended && mat_depth_write);
     assert_eq!(
         key.cull_mode,
         if double_sided {
@@ -276,7 +279,10 @@ fn draw_list_sorts_opaque_before_back_to_front_additive_and_alpha() {
             Material {
                 technique_kind: TechniqueKind::Particle,
                 blend_mode: BlendMode::Additive,
-                depth_write: false,
+                depth: DepthState {
+                    test: true,
+                    write: false,
+                },
                 ..Material::default()
             },
             Material {
@@ -290,7 +296,10 @@ fn draw_list_sorts_opaque_before_back_to_front_additive_and_alpha() {
                 ..Material::default()
             },
             Material {
-                depth_write: false,
+                depth: DepthState {
+                    test: true,
+                    write: false,
+                },
                 ..Material::default()
             },
         ],
@@ -323,7 +332,7 @@ fn draw_list_sorts_opaque_before_back_to_front_additive_and_alpha() {
     assert_eq!(
         list.steps
             .iter()
-            .map(|s| (s.pass, s.material, s.pipeline.depth_write))
+            .map(|s| (s.pass, s.material, s.pipeline.depth.write))
             .collect::<Vec<_>>(),
         vec![
             (DrawPass::Opaque, 2, true),

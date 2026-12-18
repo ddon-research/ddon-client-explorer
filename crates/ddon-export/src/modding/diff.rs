@@ -1,5 +1,6 @@
 //! Field-level JSON diffing for resource documents and archive entry naming helpers.
 
+use super::ModdingError;
 use crate::document::{self, TextForm};
 use ddon_client::Layout;
 use ddon_client::catalog::ClassInfo;
@@ -113,15 +114,11 @@ pub fn diff_document_bytes(
     before: &[u8],
     after: &[u8],
     layout: Layout,
-) -> Result<Vec<FieldChange>, String> {
-    let left = document::export(class, before, layout, TextForm::Json, "pixels")
-        .map_err(|error| error.to_string())?;
-    let right = document::export(class, after, layout, TextForm::Json, "pixels")
-        .map_err(|error| error.to_string())?;
-    let left_val: Value =
-        serde_json::from_slice(&left.document).map_err(|error| error.to_string())?;
-    let right_val: Value =
-        serde_json::from_slice(&right.document).map_err(|error| error.to_string())?;
+) -> Result<Vec<FieldChange>, ModdingError> {
+    let left = document::export(class, before, layout, TextForm::Json, "pixels")?;
+    let right = document::export(class, after, layout, TextForm::Json, "pixels")?;
+    let left_val: Value = serde_json::from_slice(&left.document)?;
+    let right_val: Value = serde_json::from_slice(&right.document)?;
     Ok(json_diff_document(&left_val, &right_val))
 }
 

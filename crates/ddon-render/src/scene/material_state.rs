@@ -381,12 +381,22 @@ impl Default for WaterParams {
     }
 }
 
+/// Specialized extended material surface mode.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ExtendedSurfaceKind {
+    /// Standard surface shading.
+    #[default]
+    Standard,
+    /// Vertex-alpha multi-layer terrain blending (`TDDMaterialStdScrVtxAlpBld`).
+    VertexAlphaBlend,
+    /// Foliage / grass technique (`TGrass*`).
+    Foliage,
+    /// Tattoo overlay technique (`TTattoo`).
+    Tattoo,
+}
+
 /// Extended shader parameters and secondary texture slots for terrain splatting, detail/status
 /// layers, skin subsurface scattering, foliage, tattoo overlays, and water.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent shader render-state and technique feature flags"
-)]
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExtendedMaterialParams {
     /// Detail or secondary albedo texture (`tDDMaterialAlbedoMapEx` or `tAlbedoMap2`).
@@ -412,12 +422,8 @@ pub struct ExtendedMaterialParams {
     pub sss_color: [f32; 3],
     /// Alpha-to-coverage enabled on hardware blend state (`BLEND_DESC::atc_enable`).
     pub alpha_to_coverage: bool,
-    /// Vertex-alpha multi-layer terrain blending (`TDDMaterialStdScrVtxAlpBld`).
-    pub is_vertex_alpha_blend: bool,
-    /// Foliage / grass technique (`TGrass*`).
-    pub is_foliage: bool,
-    /// Tattoo overlay technique (`TTattoo`).
-    pub is_tattoo: bool,
+    /// Specialized extended surface mode (terrain vertex-alpha blend, foliage, or tattoo).
+    pub surface_kind: ExtendedSurfaceKind,
     /// Water parameters when the material uses a water technique.
     pub water: Option<WaterParams>,
 }
@@ -436,9 +442,7 @@ impl Default for ExtendedMaterialParams {
             sss_factor: 0.0,
             sss_color: [0.0; 3],
             alpha_to_coverage: false,
-            is_vertex_alpha_blend: false,
-            is_foliage: false,
-            is_tattoo: false,
+            surface_kind: ExtendedSurfaceKind::Standard,
             water: None,
         }
     }

@@ -142,24 +142,27 @@ impl Quad<'_> {
 }
 
 /// The bytes of the files a test document names.
-pub(crate) fn file(uri: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn file(uri: &str) -> Result<Vec<u8>, SceneError> {
     match uri {
         "mesh.bin" => Ok(buffer()),
         "red.png" => Ok(b"red".to_vec()),
         "broken.png" => Ok(b"broken".to_vec()),
-        other => Err(format!("{other}: no such file")),
+        other => Err(SceneError::Resource {
+            uri: other.to_owned(),
+            reason: "no such file".to_owned(),
+        }),
     }
 }
 
 /// The test images: `red.png`'s bytes as two by two red pixels.
-pub(crate) fn decode(bytes: &[u8]) -> Result<Image, String> {
+pub(crate) fn decode(bytes: &[u8]) -> Result<Image, SceneError> {
     match bytes {
         b"red" => Ok(Image {
             width: 2,
             height: 2,
             pixels: [255, 0, 0, 255].repeat(4),
         }),
-        _ => Err("not an image".to_owned()),
+        _ => Err(SceneError::ImageDecode("not an image".to_owned())),
     }
 }
 

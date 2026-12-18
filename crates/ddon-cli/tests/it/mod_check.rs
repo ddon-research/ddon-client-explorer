@@ -209,7 +209,11 @@ enum Kind {
 fn triangle_document(by: f32) -> (Vec<u8>, Vec<u8>) {
     let fixture = extra(vec![], &[]);
     let (model, effect) = (model_fixture::model(&fixture, 0), effect(&fixture));
-    let no_texture = |path: &str| TextureLookup::from(Err(format!("no {path}.tex")));
+    let no_texture = |path: &str| {
+        TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(format!(
+            "no {path}.tex"
+        ))))
+    };
     let source = Source {
         model: &model,
         layout: Layout::Pc,

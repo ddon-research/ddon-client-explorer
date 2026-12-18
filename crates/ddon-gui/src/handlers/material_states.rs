@@ -5,7 +5,7 @@ use super::material::{DecodedBlend, DecodedDepthStencil, DecodedRasterizer};
 use ddon_client::Layout;
 use ddon_client::shader::{
     BlendDesc, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect, Object, ObjectBody,
-    Rasterizer,
+    ObjectHandle, Rasterizer,
 };
 
 pub(super) fn decode_blend(handle: u32, effect: Option<&Effect>) -> DecodedBlend {
@@ -134,7 +134,7 @@ fn resolve_state_object(effect: &Effect, handle: u32) -> Option<&Object> {
     effect
         .object_by_handle(handle)
         .ok()
-        .or_else(|| effect.object((handle & 0xfff) as usize))
+        .or_else(|| effect.object(ObjectHandle(handle).index_usize()))
 }
 
 fn obj_name(obj: &Object, handle: u32) -> String {

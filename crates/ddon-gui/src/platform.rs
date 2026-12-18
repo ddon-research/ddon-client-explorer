@@ -220,6 +220,7 @@ pub(crate) fn replace_archive_plan_on_disk(
         |patched| write_atomic(&target, patched),
         &cipher,
     )
+    .map_err(|e| e.to_string())
 }
 
 fn write_backup_if_absent(backup: &Path, orig: &[u8]) -> Result<(), String> {

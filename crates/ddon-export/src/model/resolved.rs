@@ -15,7 +15,7 @@ use ddon_client::core::Resource;
 use ddon_client::deps::{Edge, Reading, ResourceKey};
 use ddon_client::material::{Material, Materials};
 use ddon_client::model::{Model, ModelFile};
-use ddon_client::resolve::{Lookup, Node, Referenced, Resolver};
+use ddon_client::resolve::{Lookup, LookupError, Node, Referenced, Resolver};
 use ddon_client::shader::Effect;
 
 /// Where a model's files are found: the routes, the model's path in the archives, the layout
@@ -47,7 +47,7 @@ pub struct Found {
     /// The file, or the archive and the model's path, as a refusal names it.
     pub shown: String,
     /// The file's bytes, or why there are none.
-    pub bytes: Result<Vec<u8>, String>,
+    pub bytes: Result<Vec<u8>, LookupError>,
 }
 
 impl Lookups<'_> {
@@ -120,7 +120,7 @@ impl Lookups<'_> {
 pub fn texture(resolver: &Resolver<'_>, path: &str) -> Lookup {
     match ResourceKey::of_class("rTexture", path) {
         Some(key) => resolver.lookup(&key),
-        None => Lookup::from(Err("rTexture has no DTI id".to_owned())),
+        None => Lookup::from(Err(LookupError::MissingDtiId { class: "rTexture" })),
     }
 }
 

@@ -377,7 +377,7 @@ fn capture_frame(
     drop(renderer);
 
     let pixels = readback_target_pixels(render_state, &target, encoder, user_buffers)?;
-    let png = encode_rgba_png(SHOT_WIDTH, SHOT_HEIGHT, pixels)?;
+    let png = encode_rgba_png(SHOT_WIDTH, SHOT_HEIGHT, pixels).map_err(|e| e.to_string())?;
     std::fs::write(dest, png).map_err(|err| format!("write {}: {err}", dest.display()))?;
     eprintln!("captured {}", dest.display());
     Ok(())

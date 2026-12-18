@@ -1,6 +1,6 @@
 //! Pure pipeline descriptors and deterministic MFX technique-to-shader mapping.
 
-use crate::scene::{Alpha, BlendMode, Material, MaterialRole, TechniqueKind};
+use crate::scene::{Alpha, BlendMode, DepthState, Material, MaterialRole, TechniqueKind};
 
 /// Hardware face culling mode derived from material double-sided and foliage state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -106,10 +106,8 @@ impl TechniqueShaderKind {
 pub struct PipelineKey {
     /// Hardware color blend equation.
     pub blend: BlendMode,
-    /// Depth buffer comparison enabled (`GreaterEqual` when `true`, `Always` when `false`).
-    pub depth_test: bool,
-    /// Depth buffer writes enabled.
-    pub depth_write: bool,
+    /// Depth buffer comparison and write enables.
+    pub depth: DepthState,
     /// Triangle face culling mode.
     pub cull_mode: CullMode,
     /// Multisample alpha-to-coverage enabled (`BLEND_DESC::atc_enable`).
@@ -122,8 +120,10 @@ impl PipelineKey {
     /// Wireframe triangle-edge pipeline key.
     pub const EDGES: Self = Self {
         blend: BlendMode::Opaque,
-        depth_test: true,
-        depth_write: true,
+        depth: DepthState {
+            test: true,
+            write: true,
+        },
         cull_mode: CullMode::None,
         alpha_to_coverage: false,
         technique_shader: TechniqueShaderKind::Edges,
@@ -138,8 +138,10 @@ impl PipelineKey {
             } else {
                 BlendMode::Opaque
             },
-            depth_test: true,
-            depth_write: !blend,
+            depth: DepthState {
+                test: true,
+                write: !blend,
+            },
             cull_mode: if double_sided {
                 CullMode::None
             } else {
@@ -207,14 +209,16 @@ impl PipelineKey {
         };
         let technique_shader = TechniqueShaderKind::of(material.technique_kind);
         let transparent = Self::is_transparent_blend(blend);
-        let depth_write = material.depth_write && !transparent;
+        let depth_write = material.depth.write && !transparent;
         let two_sided = material.double_sided
             || double_sided_override
             || matches!(technique_shader, TechniqueShaderKind::Foliage);
         Self {
             blend,
-            depth_test: material.depth_test,
-            depth_write,
+            depth: DepthState {
+                test: material.depth.test,
+                write: depth_write,
+            },
             cull_mode: if two_sided {
                 CullMode::None
             } else {
@@ -230,12 +234,12 @@ impl PipelineKey {
     #[must_use]
     pub const fn face_index(self) -> Option<usize> {
         if !matches!(self.technique_shader, TechniqueShaderKind::Standard)
-            || !self.depth_test
+            || !self.depth.test
             || self.alpha_to_coverage
         {
             return None;
         }
-        match (self.blend, self.depth_write, self.cull_mode) {
+        match (self.blend, self.depth.write, self.cull_mode) {
             (BlendMode::Opaque | BlendMode::Mask, true, CullMode::Back) => Some(0),
             (BlendMode::Opaque | BlendMode::Mask, true, CullMode::None) => Some(1),
             (BlendMode::AlphaBlend, false, CullMode::Back) => Some(2),
@@ -269,10 +273,10 @@ impl PipelineKey {
             return "edges";
         }
         if matches!(self.technique_shader, TechniqueShaderKind::Standard)
-            && self.depth_test
+            && self.depth.test
             && !self.alpha_to_coverage
         {
-            match (self.blend, self.depth_write, self.cull_mode) {
+            match (self.blend, self.depth.write, self.cull_mode) {
                 (BlendMode::Opaque | BlendMode::Mask, true, CullMode::Back) => {
                     return "opaque-single";
                 }

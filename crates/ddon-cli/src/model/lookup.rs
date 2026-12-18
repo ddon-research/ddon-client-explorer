@@ -219,14 +219,18 @@ pub(super) fn montage(
             })
             .map(|file| Found {
                 shown: file.display().to_string(),
-                bytes: read(&file).map_err(|error| error.to_string()),
+                bytes: read(&file)
+                    .map_err(|error| ddon_client::resolve::LookupError::Missing(error.to_string())),
             })
     };
     let Some(found) = found else {
         return Ok(None);
     };
     let shown = &found.shown;
-    match ModelMontage::read(&found.bytes.map_err(Failure::Refused)?, args.layout) {
+    match ModelMontage::read(
+        &found.bytes.map_err(|e| Failure::Refused(e.to_string()))?,
+        args.layout,
+    ) {
         Ok(ModelMontage::V10(montage)) => Ok(Some(montage)),
         Ok(ModelMontage::Unknown { version, .. }) => Err(Failure::Refused(format!(
             "{shown}: montage version {version} has no layout here"

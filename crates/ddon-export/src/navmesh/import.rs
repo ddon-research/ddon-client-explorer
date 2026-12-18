@@ -28,7 +28,8 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, NavmeshError
 
     let gltf = crate::gltf_read::from_slice(source.document)
         .map_err(|error| NavmeshError(format!("the glTF document does not read: {error}")))?;
-    let loaded_buffers = buffers(&gltf, source.buffer).map_err(|error| NavmeshError(error.0))?;
+    let loaded_buffers =
+        buffers(&gltf, source.buffer).map_err(|error| NavmeshError(error.to_string()))?;
     let data = |buffer: gltf::Buffer<'_>| loaded_buffers.get(buffer.index()).map(Vec::as_slice);
     let world_mats = hierarchy_world(&gltf.document)?;
     let primitives = read_mesh_primitives(&gltf.document, &world_mats, data)?;

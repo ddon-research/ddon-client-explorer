@@ -130,7 +130,10 @@ fn package_messages(
         .unwrap_or_else(|| package.clone());
         let resource = ResourceKey::of_class(GuiMessage::CLASS, &path)
             .ok_or_else(|| refused("not a path".to_owned()))?;
-        let bytes = resolver.lookup(&resource).bytes.map_err(refused)?;
+        let bytes = resolver
+            .lookup(&resource)
+            .bytes
+            .map_err(|error| refused(error.to_string()))?;
         let read =
             GuiMessage::read(&bytes, Layout::Pc).map_err(|error| refused(error.to_string()))?;
         let GuiMessage::V10302(read) = read else {
@@ -138,7 +141,7 @@ fn package_messages(
                 "a message package of a version with no layout here".to_owned(),
             ));
         };
-        let text = message_of(&read, key).map_err(refused)?;
+        let text = message_of(&read, key).map_err(|error| refused(error.to_string()))?;
         texts.insert(object.clone(), text.to_owned());
     }
     Ok(texts)
@@ -185,8 +188,8 @@ pub(super) fn run(
         &request,
         args.background,
     )
-    .map_err(Failure::Refused)?;
-    let png = encode_png(&rendered.image).map_err(Failure::Refused)?;
+    .map_err(|error| Failure::Refused(error.to_string()))?;
+    let png = encode_png(&rendered.image).map_err(|error| Failure::Refused(error.to_string()))?;
     std::fs::write(&args.out, png).map_err(Failure::Output)?;
     let mut report_path = args.out.clone().into_os_string();
     report_path.push(".report.json");

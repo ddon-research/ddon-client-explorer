@@ -12,22 +12,18 @@ use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::index::Held;
 use ddon_client::material::{EffectNames, Material as ClientMaterial, MaterialClass};
-use ddon_client::shader::PASS_TYPES;
+use ddon_client::shader::PassType;
 use ddon_export::shader::{draw_state_for_material_info, probe_spkg_binding};
 use ddon_render::plan::{CullMode, PipelineKey, TechniqueShaderKind};
 use ddon_render::{
-    BlendMode, Look, Material, NativeOutputEncode, NativeSamplerRole, NativeShaderStatus,
-    ShadingTier, TechniqueFamily, TechniqueKind,
+    BlendMode, DepthState, Look, Material, NativeOutputEncode, NativeSamplerRole,
+    NativeShaderStatus, ShadingTier, TechniqueFamily, TechniqueKind,
 };
 use eframe::egui::{self, ScrollArea, Ui};
 use std::collections::BTreeMap;
 
 /// Pure diagnostic readout for one 3D scene material under the active [`Look`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "diagnostic readout flags for depth, culling, skinning, and light accumulation"
-)]
 pub struct MaterialShaderDiag {
     /// Material index inside the scene or `.mrl` table.
     pub index: usize,
@@ -45,10 +41,8 @@ pub struct MaterialShaderDiag {
     pub draw_pass_name: Option<&'static str>,
     /// Resolved hardware blend mode.
     pub blend_mode: BlendMode,
-    /// Depth comparison enabled.
-    pub depth_test: bool,
-    /// Depth write enabled.
-    pub depth_write: bool,
+    /// Depth buffer comparison and write enables.
+    pub depth: DepthState,
     /// Double-sided material or override active.
     pub double_sided: bool,
     /// Effective face culling mode.
@@ -61,8 +55,8 @@ pub struct MaterialShaderDiag {
     pub vs_index: Option<u32>,
     /// Resolved pixel program index in `.spkg`, when known.
     pub ps_index: Option<u32>,
-    /// Short execution status label (`"Active"`, `"Ready"`, `"Fallback"`, or `"Unbound"`).
-    pub status_label: &'static str,
+    /// Structured native shader execution status.
+    pub status: NativeShaderStatus,
     /// Diagnostic reason whenever `NativeSpkg` falls back to Tier-1 `TechniqueMapped`.
     pub fallback_reason: Option<String>,
     /// Post-pixel-shader color target encoding mode (`Raw`, `Srgb0x5`, `SrgbRcRgb0x6`, `SrgbRrRgbI0x7`).
@@ -77,6 +71,14 @@ pub struct MaterialShaderDiag {
     pub lighting_state: Option<String>,
     /// Resolved `encode_targets` mask when known.
     pub encode_targets: Option<u32>,
+}
+
+impl MaterialShaderDiag {
+    /// Short execution status label (`"Active"`, `"Ready"`, `"Fallback"`, or `"Unbound"`).
+    #[must_use]
+    pub const fn status_label(&self) -> &'static str {
+        self.status.tier_label(self.active_tier)
+    }
 }
 
 const fn encode_targets_of(encode: NativeOutputEncode) -> u32 {
@@ -99,11 +101,9 @@ pub fn diagnose_scene_material(
 ) -> MaterialShaderDiag {
     let key = PipelineKey::from_material(material, look.double_sided_override);
     let blend_mode = PipelineKey::resolve_blend(material);
-    let draw_pass_name = material
-        .draw_pass
-        .and_then(|p| PASS_TYPES.get(usize::from(p)).copied());
-    let (shader_id, vs_index, ps_index, status_label, fallback_reason) =
-        resolve_native_status(material, look, package_error);
+    let draw_pass_name = material.draw_pass.and_then(|p| PassType(p).name());
+    let (shader_id, vs_index, ps_index, status, fallback_reason) =
+        resolve_native_status(material, package_error);
     let binding = material.native_shader.as_ref();
     let output_encode = binding.map_or(NativeOutputEncode::Raw, |b| b.output_encode);
     let vertex_layout_slots = binding
@@ -145,15 +145,14 @@ pub fn diagnose_scene_material(
         draw_pass: material.draw_pass,
         draw_pass_name,
         blend_mode,
-        depth_test: key.depth_test,
-        depth_write: key.depth_write,
+        depth: key.depth,
         double_sided: key.is_double_sided(),
         cull_mode: key.cull_mode,
         active_tier: look.shading_tier,
         shader_id,
         vs_index,
         ps_index,
-        status_label,
+        status,
         fallback_reason,
         output_encode,
         vertex_layout_slots,
@@ -166,29 +165,25 @@ pub fn diagnose_scene_material(
 
 fn resolve_native_status(
     material: &Material,
-    look: Look,
     package_error: Option<&str>,
 ) -> (
     Option<u64>,
     Option<u32>,
     Option<u32>,
-    &'static str,
+    NativeShaderStatus,
     Option<String>,
 ) {
-    match material.native_shader_status() {
+    let status = material.native_shader_status();
+    match &status {
         NativeShaderStatus::Ready {
             shader_id,
             vs_index,
             ps_index,
         } => (
-            Some(shader_id),
-            Some(vs_index),
-            Some(ps_index),
-            if look.shading_tier == ShadingTier::NativeSpkg {
-                "Active"
-            } else {
-                "Ready"
-            },
+            Some(*shader_id),
+            Some(*vs_index),
+            Some(*ps_index),
+            status,
             None,
         ),
         NativeShaderStatus::Fallback {
@@ -197,10 +192,11 @@ fn resolve_native_status(
             ps_index,
             reason,
         } => {
-            let resolved = (shader_id != 0).then_some(shader_id);
-            let vs = resolved.map(|_| vs_index);
-            let ps = resolved.map(|_| ps_index);
-            (resolved, vs, ps, "Fallback", Some(reason))
+            let resolved = (*shader_id != 0).then_some(*shader_id);
+            let vs = resolved.map(|_| *vs_index);
+            let ps = resolved.map(|_| *ps_index);
+            let reason = reason.clone();
+            (resolved, vs, ps, status, Some(reason))
         }
         NativeShaderStatus::Unbound => {
             let reason = if let Some(err) = package_error {
@@ -210,7 +206,7 @@ fn resolve_native_status(
             } else {
                 "no native .spkg shader binding attached".to_owned()
             };
-            (None, None, None, "Unbound", Some(reason))
+            (None, None, None, status, Some(reason))
         }
     }
 }
@@ -541,7 +537,7 @@ fn draw_diag_base_rows(ui: &mut Ui, diag: &MaterialShaderDiag) {
     ui.strong("Blend / Depth / Cull");
     ui.monospace(format!(
         "{:?} | depth_test={} depth_write={} | double_sided={} ({:?})",
-        diag.blend_mode, diag.depth_test, diag.depth_write, diag.double_sided, diag.cull_mode
+        diag.blend_mode, diag.depth.test, diag.depth.write, diag.double_sided, diag.cull_mode
     ));
     ui.end_row();
 }
@@ -557,7 +553,7 @@ fn draw_diag_spkg_row(
     match (diag.shader_id, diag.vs_index, diag.ps_index) {
         (Some(id), Some(vs), Some(ps)) => {
             ui.horizontal_wrapped(|ui| {
-                ui.monospace(format!("{} — id={id:#018x}", diag.status_label));
+                ui.monospace(format!("{} — id={id:#018x}", diag.status_label()));
                 if has_spkg {
                     if ui
                         .button(format!("VS #{vs}"))
@@ -581,7 +577,7 @@ fn draw_diag_spkg_row(
             });
         }
         _ => {
-            ui.monospace(format!("{} — unresolved", diag.status_label));
+            ui.monospace(format!("{} — unresolved", diag.status_label()));
         }
     }
     ui.end_row();

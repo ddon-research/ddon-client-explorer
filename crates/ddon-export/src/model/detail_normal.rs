@@ -17,12 +17,14 @@
 //! map.
 
 use super::Source;
+use super::error::ModelTextureError;
 use super::material_ctrl::{self, UvTransform};
 use super::textures::{Images, rgba};
 use crate::gltf_builder::Builder;
 use ddon_client::character_edit::colors::{DETAIL_NORMAL_POWER, EditConstant};
 use ddon_client::material::{NamedMaterial, TextureRef};
 use gltf::json::{Index, Texture};
+use std::sync::Arc;
 
 /// The `FBump` choice that adds the detail normal map.
 const DETAIL_BUMP: &str = "FBumpDetailNormalMap";
@@ -80,10 +82,12 @@ fn word(named: &NamedMaterial, name: &str, default: f32) -> f32 {
 }
 
 /// The path of the texture in `slot`.
-fn path(named: &NamedMaterial, slot: &str) -> Result<String, String> {
+fn path(named: &NamedMaterial, slot: &str) -> Result<String, ModelTextureError> {
     match named.textures.get(slot) {
         Some(TextureRef::Path(path)) => Ok(String::from_utf8_lossy(path.as_bytes()).into_owned()),
-        _ => Err(format!("{slot} holds no texture path")),
+        _ => Err(ModelTextureError::MissingTexturePath {
+            slot: slot.to_owned(),
+        }),
     }
 }
 
@@ -99,7 +103,7 @@ struct ExDetail {
     uv: UvTransform,
 }
 
-fn standard_detail(named: &NamedMaterial) -> Result<Option<StandardDetail>, String> {
+fn standard_detail(named: &NamedMaterial) -> Result<Option<StandardDetail>, ModelTextureError> {
     if named.functions.get("FBump").map(String::as_str) != Some(DETAIL_BUMP) {
         return Ok(None);
     }
@@ -109,12 +113,11 @@ fn standard_detail(named: &NamedMaterial) -> Result<Option<StandardDetail>, Stri
     }
     let uv = |name: &str| named.functions.get(name);
     if uv("FUVDetailNormalMap") != uv("FUVNormalMap") {
-        return Err(format!(
-            "{DETAIL_BUMP}: tDetailNormalMap is read at {:?}, tNormalMap at {:?}, so the detail \
-             normal map is not baked",
-            uv("FUVDetailNormalMap"),
-            uv("FUVNormalMap")
-        ));
+        return Err(ModelTextureError::DetailNormalUvMismatch {
+            program: DETAIL_BUMP,
+            detail_uv: uv("FUVDetailNormalMap").cloned(),
+            normal_uv: uv("FUVNormalMap").cloned(),
+        });
     }
     Ok(Some(StandardDetail {
         detail_path: path(named, "tDetailNormalMap")?,
@@ -123,7 +126,7 @@ fn standard_detail(named: &NamedMaterial) -> Result<Option<StandardDetail>, Stri
     }))
 }
 
-fn ex_detail(named: &NamedMaterial) -> Result<Option<ExDetail>, String> {
+fn ex_detail(named: &NamedMaterial) -> Result<Option<ExDetail>, ModelTextureError> {
     let factor = material_ctrl::dd_normal_factor(named);
     if factor <= 0.0 {
         return Ok(None);
@@ -153,7 +156,7 @@ pub(super) fn bake(
     images: &mut Images,
     source: &Source<'_>,
     named: &NamedMaterial,
-) -> Result<Option<Index<Texture>>, String> {
+) -> Result<Option<Index<Texture>>, ModelTextureError> {
     let standard = standard_detail(named)?;
     let ex = ex_detail(named)?;
     let file = match (standard, ex) {
@@ -169,8 +172,13 @@ pub(super) fn bake(
                 &format!("{stem}.detail"),
                 || {
                     let normal = rgba(source, &normal)?;
-                    let detail = rgba(source, &std.detail_path)
-                        .map_err(|why| format!("tDetailNormalMap {}: {why}", std.detail_path))?;
+                    let detail = rgba(source, &std.detail_path).map_err(|source| {
+                        ModelTextureError::TextureAt {
+                            slot: "tDetailNormalMap".to_owned(),
+                            path: std.detail_path.clone(),
+                            source: Arc::new(source),
+                        }
+                    })?;
                     Ok(baked(&normal, &detail, std.power, std.scale))
                 },
             )?
@@ -196,8 +204,12 @@ pub(super) fn bake(
                 format!("{stem}.dd_normal")
             };
             images.made_rgba(&key, &suffix, || {
-                let ex_img = rgba(source, &ex.ex_path)
-                    .map_err(|why| format!("tDDMaterialNormalMapEx {}: {why}", ex.ex_path))?;
+                let ex_img =
+                    rgba(source, &ex.ex_path).map_err(|source| ModelTextureError::TextureAt {
+                        slot: "tDDMaterialNormalMapEx".to_owned(),
+                        path: ex.ex_path.clone(),
+                        source: Arc::new(source),
+                    })?;
                 let mut normal_img = match &normal_path {
                     Some(path) => rgba(source, path)?,
                     None => image::RgbaImage::from_pixel(
@@ -207,8 +219,13 @@ pub(super) fn bake(
                     ),
                 };
                 if let Some(std) = &std {
-                    let detail = rgba(source, &std.detail_path)
-                        .map_err(|why| format!("tDetailNormalMap {}: {why}", std.detail_path))?;
+                    let detail = rgba(source, &std.detail_path).map_err(|source| {
+                        ModelTextureError::TextureAt {
+                            slot: "tDetailNormalMap".to_owned(),
+                            path: std.detail_path.clone(),
+                            source: Arc::new(source),
+                        }
+                    })?;
                     normal_img = baked(&normal_img, &detail, std.power, std.scale);
                 }
                 Ok(baked_uv(&normal_img, &ex_img, ex.factor, ex.uv))

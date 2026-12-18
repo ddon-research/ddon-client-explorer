@@ -4,6 +4,7 @@
 
 use super::Source;
 use super::colors::{baked, byte, unit};
+use super::error::ModelTextureError;
 use super::material_ctrl;
 use super::textures::{Images, rgba};
 use crate::gltf_builder::Builder;
@@ -11,6 +12,7 @@ use ddon_client::material::{NamedMaterial, TextureRef};
 use gltf::json::Material;
 use gltf::json::material::{AlphaCutoff, AlphaMode, EmissiveFactor};
 use gltf::json::validation::Checked;
+use std::sync::Arc;
 
 /// Whether the material's blend equation cannot be expressed by a glTF alpha mode.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -30,10 +32,10 @@ pub(super) fn apply(
 ) -> Vec<String> {
     let mut warnings = Vec::new();
     if let Err(why) = apply_thin(builder, images, source, named, blend, material) {
-        warnings.push(why);
+        warnings.push(why.to_string());
     }
     if let Err(why) = apply_emissive_and_burn(builder, images, source, named, blend, material) {
-        warnings.push(why);
+        warnings.push(why.to_string());
     }
     warnings
 }
@@ -45,7 +47,7 @@ fn apply_thin(
     named: &NamedMaterial,
     blend: BlendSupport,
     material: &mut Material,
-) -> Result<(), String> {
+) -> Result<(), ModelTextureError> {
     if named.functions.get("FThin").map(String::as_str) == Some("FThinOff") {
         return Ok(());
     }
@@ -67,8 +69,11 @@ fn apply_thin(
         ],
         1.0,
     );
-    let thin_img =
-        rgba(source, &thin_path).map_err(|why| format!("tThinMap {thin_path}: {why}"))?;
+    let thin_img = rgba(source, &thin_path).map_err(|source| ModelTextureError::TextureAt {
+        slot: "tThinMap".to_owned(),
+        path: thin_path.clone(),
+        source: Arc::new(source),
+    })?;
 
     if let Some(tex_info) = material.pbr_metallic_roughness.base_color_texture.as_mut() {
         let uri = builder
@@ -165,7 +170,7 @@ fn apply_emissive_and_burn(
     named: &NamedMaterial,
     blend: BlendSupport,
     material: &mut Material,
-) -> Result<(), String> {
+) -> Result<(), ModelTextureError> {
     let emission_color = opt_three_of(
         named,
         &[
@@ -226,8 +231,12 @@ fn apply_emissive_and_burn(
             let stem = burn_path.rsplit(['\\', '/']).next().unwrap_or(&burn_path);
             let key = format!("burn_emissive {burn_path} {clip} {threshold} {band}");
             let file = images.made_rgba(&key, &format!("{stem}.emissive"), || {
-                let burn_img = rgba(source, &burn_path)
-                    .map_err(|why| format!("tAlbedoBurnMap {burn_path}: {why}"))?;
+                let burn_img =
+                    rgba(source, &burn_path).map_err(|source| ModelTextureError::TextureAt {
+                        slot: "tAlbedoBurnMap".to_owned(),
+                        path: burn_path.clone(),
+                        source: Arc::new(source),
+                    })?;
                 Ok(burn_emissive_mask(&burn_img, clip, threshold, band))
             })?;
             let index = images.texture(builder, &file);

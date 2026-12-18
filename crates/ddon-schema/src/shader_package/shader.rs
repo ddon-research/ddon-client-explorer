@@ -23,6 +23,75 @@ use crate::core::{ReadContext, Word, model};
 use crate::{Error, Layout};
 use binrw::binrw;
 
+/// A 64-bit hashed shader request id (`sShader2::calcShaderID`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ShaderId(pub u64);
+
+impl ShaderId {
+    /// Returns the raw 64-bit request hash.
+    pub const fn raw(self) -> u64 {
+        self.0
+    }
+
+    /// Returns `true` when the id is zero (reserved / unset).
+    pub const fn is_null(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Returns the hash table bucket index (`raw & 0xfff`).
+    pub const fn bucket(self) -> usize {
+        let low = (self.0 & 0xfff) as u16;
+        low as usize
+    }
+}
+
+impl From<u64> for ShaderId {
+    fn from(value: u64) -> Self {
+        Self(value)
+    }
+}
+
+impl From<ShaderId> for u64 {
+    fn from(value: ShaderId) -> Self {
+        value.0
+    }
+}
+
+impl std::fmt::Display for ShaderId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "0x{:016x}", self.0)
+    }
+}
+
+/// Zero-based index into a shader package stage program list (`vs_list`, `ps_list`, or `gs_list`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ProgramIndex(pub u32);
+
+impl ProgramIndex {
+    /// Returns the raw 32-bit stage program index.
+    pub const fn raw(self) -> u32 {
+        self.0
+    }
+}
+
+impl From<u32> for ProgramIndex {
+    fn from(value: u32) -> Self {
+        Self(value)
+    }
+}
+
+impl From<ProgramIndex> for u32 {
+    fn from(value: ProgramIndex) -> Self {
+        value.0
+    }
+}
+
+impl std::fmt::Display for ProgramIndex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
 /// The refusal of an id the package's table has no entry for.
 pub const UNKNOWN_SHADER_ID: Error = Error::Invalid {
     what: "a shader id",
@@ -84,6 +153,18 @@ pub(super) const fn shader_width(layout: Layout) -> u64 {
     }
 }
 
+impl Shader {
+    /// Returns the vertex program index when `pvs` fits in 32 bits.
+    pub fn vertex_index(self) -> Option<ProgramIndex> {
+        u32::try_from(self.pvs.0).ok().map(ProgramIndex)
+    }
+
+    /// Returns the pixel program index when `pps` fits in 32 bits.
+    pub fn pixel_index(self) -> Option<ProgramIndex> {
+        u32::try_from(self.pps.0).ok().map(ProgramIndex)
+    }
+}
+
 impl Package {
     /// The shader whose request hashes to `id`, as `rShaderPackage::getShader` finds it.
     /// Refused where no entry of the table has the id, and where the table names past its
@@ -91,5 +172,10 @@ impl Package {
     pub fn shader(&self, id: u64) -> Result<&Shader, Error> {
         let index = self.shader_index(id)?;
         self.shaders.get(index).ok_or(TABLE_PAST_THE_LISTS)
+    }
+
+    /// Typed [`ShaderId`] lookup wrapper around [`Self::shader`].
+    pub fn shader_by_id(&self, id: ShaderId) -> Result<&Shader, Error> {
+        self.shader(id.raw())
     }
 }

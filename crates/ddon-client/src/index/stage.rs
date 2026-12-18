@@ -9,8 +9,39 @@ use crate::core::Resource;
 use crate::deps::{Edge, Need, OM_PARAM, Reference, ResourceKey};
 use crate::dti::type_id_of_class;
 use crate::om_param::{OmParamTable, Table};
-use crate::resolve::Resolver;
+use crate::resolve::{LookupError, Resolver};
 use crate::stage_info::StageInfo;
+
+/// Why the object parameter table (`obj\om\pmparam`) could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum ObjectTableError {
+    /// `rOmParamTable` had no registered DTI id.
+    #[error("{class} has no DTI id")]
+    MissingDtiId {
+        /// Class name.
+        class: &'static str,
+    },
+    /// Looking up `obj\om\pmparam` failed.
+    #[error("{0}")]
+    Lookup(#[from] LookupError),
+    /// The file's version has no supported layout.
+    #[error("{key}: version {version} has no layout here")]
+    UnsupportedVersion {
+        /// Resource key of the object parameter table.
+        key: ResourceKey,
+        /// Resource version found.
+        version: u16,
+    },
+    /// Parsing the object parameter table failed.
+    #[error("{key}: {source}")]
+    Parse {
+        /// Resource key of the object parameter table.
+        key: ResourceKey,
+        /// Underlying schema error.
+        #[source]
+        source: crate::Error,
+    },
+}
 
 /// Every stage info entry of the index, by path.
 pub fn stage_infos(index: &ArchiveIndex) -> Vec<&Holder> {
@@ -64,9 +95,12 @@ fn folder_of(name: &str) -> String {
 
 /// The object parameter table as `resolver` finds it, read in its archives' build, or why it
 /// does not read.
-pub fn object_table(resolver: &Resolver<'_>) -> Result<Table, String> {
-    let key = ResourceKey::of_class(OmParamTable::CLASS, OM_PARAM)
-        .ok_or_else(|| format!("{} has no DTI id", OmParamTable::CLASS))?;
+pub fn object_table(resolver: &Resolver<'_>) -> Result<Table, ObjectTableError> {
+    let key = ResourceKey::of_class(OmParamTable::CLASS, OM_PARAM).ok_or(
+        ObjectTableError::MissingDtiId {
+            class: OmParamTable::CLASS,
+        },
+    )?;
     let bytes = resolver.lookup(&key).bytes?;
     let layout = resolver
         .archives
@@ -77,8 +111,8 @@ pub fn object_table(resolver: &Resolver<'_>) -> Result<Table, String> {
     match OmParamTable::read(&bytes, layout) {
         Ok(OmParamTable::V56(table)) => Ok(table),
         Ok(OmParamTable::Unknown { version, .. }) => {
-            Err(format!("{key}: version {version} has no layout here"))
+            Err(ObjectTableError::UnsupportedVersion { key, version })
         }
-        Err(error) => Err(format!("{key}: {error}")),
+        Err(source) => Err(ObjectTableError::Parse { key, source }),
     }
 }

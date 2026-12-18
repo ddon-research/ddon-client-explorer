@@ -4,8 +4,8 @@
 use crate::support::{self, Quad};
 use ddon_render::plan::{ImageKind, image_kinds};
 use ddon_render::{
-    Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, Material, MaterialRole, TechniqueFamily,
-    TechniqueKind, Texture, Vertex,
+    Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, ExtendedSurfaceKind, Material,
+    MaterialRole, TechniqueFamily, TechniqueKind, Texture, Vertex,
 };
 use rstest::rstest;
 
@@ -240,8 +240,8 @@ fn gltf_extras_populate_blend_depth_and_draw_pass(
     let mat = &scene.materials[0];
     assert_eq!(mat.blend_mode, expected_blend);
     assert_eq!(mat.alpha, expected_alpha);
-    assert_eq!(mat.depth_test, expected_depth_test);
-    assert_eq!(mat.depth_write, expected_depth_write);
+    assert_eq!(mat.depth.test, expected_depth_test);
+    assert_eq!(mat.depth.write, expected_depth_write);
     assert_eq!(mat.draw_pass, expected_pass);
     if expected_blend == BlendMode::Additive {
         assert_eq!(
@@ -322,7 +322,10 @@ fn extended_params_and_slot_textures_parse_cleanly() {
     let mat = &scene.materials[0];
     assert_eq!(mat.technique_family, TechniqueFamily::Stage);
     assert_eq!(mat.technique_kind, TechniqueKind::TerrainVertexAlphaBlend);
-    assert!(mat.extended.is_vertex_alpha_blend);
+    assert_eq!(
+        mat.extended.surface_kind,
+        ExtendedSurfaceKind::VertexAlphaBlend
+    );
     assert!(mat.extended.alpha_to_coverage);
     assert!((mat.extended.sss_factor - 0.45).abs() < 1.0e-6);
     assert_eq!(mat.extended.sss_color, [0.9, 0.35, 0.2]);

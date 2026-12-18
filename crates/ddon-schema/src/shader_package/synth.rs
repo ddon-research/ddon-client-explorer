@@ -5,7 +5,7 @@ mod params;
 pub use params::{BuiltPcParams, build_pc_params};
 
 use super::program::{ProgramError, Stage, read_token_stream};
-use super::shader::{TABLE_PAST_THE_LISTS, UNKNOWN_SHADER_ID};
+use super::shader::{ShaderId, TABLE_PAST_THE_LISTS, UNKNOWN_SHADER_ID};
 use super::{Package, Program, Shader, ShaderInput, ShaderTable, TABLE_SIZE};
 use crate::Error;
 use crate::core::Word;
@@ -310,10 +310,11 @@ impl Package {
     /// Walks the bucket chain bounded by `self.tables.len()`. Refuses `id == 0`, missing ids,
     /// and table entries pointing past `self.tables` or `self.shaders`.
     pub fn shader_index(&self, id: u64) -> Result<usize, Error> {
-        if id == 0 {
+        let shader_id = ShaderId(id);
+        if shader_id.is_null() {
             return Err(UNKNOWN_SHADER_ID);
         }
-        let bucket = usize::try_from(id & 0xfff).map_err(|_| TABLE_PAST_THE_LISTS)?;
+        let bucket = shader_id.bucket();
         let head = self.buckets.get(bucket).ok_or(TABLE_PAST_THE_LISTS)?;
         let mut entry = usize::try_from(*head).map_err(|_| TABLE_PAST_THE_LISTS)?;
         // A bucket's chain visits each entry at most once.

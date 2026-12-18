@@ -1,9 +1,9 @@
 //! Unit tests for pure rendering shader-binding descriptors.
 
 use ddon_render_api::{
-    ChannelTransform, EngineRegisterSlot, EngineUniformSlots, MatrixRegisterSlots, OutputEncode,
-    SamplerRole, StageRegisterSlot, VertexAttr, VertexAttrKind, VertexChannel, VertexLayout,
-    VertexSlot,
+    ChannelTransform, DepthState, EngineRegisterSlot, EngineUniformSlots, InvalidMatrixRows,
+    MatrixRegisterSlots, MatrixRows, OutputEncode, SamplerRole, StageRegisterSlot, VertexAttr,
+    VertexAttrKind, VertexChannel, VertexLayout, VertexSlot,
 };
 use rstest::rstest;
 
@@ -75,4 +75,39 @@ fn sampler_role_and_vertex_layout_defaults() {
         kind: VertexAttrKind::Position,
     };
     assert_eq!(attr.kind, VertexAttrKind::Position);
+}
+
+#[rstest]
+#[case::three(3, Ok(MatrixRows::Three), 3)]
+#[case::four(4, Ok(MatrixRows::Four), 4)]
+#[case::zero(0, Err(InvalidMatrixRows(0)), 4)]
+#[case::two(2, Err(InvalidMatrixRows(2)), 4)]
+#[case::five(5, Err(InvalidMatrixRows(5)), 4)]
+fn matrix_rows_try_from_and_count(
+    #[case] input: u8,
+    #[case] expected: Result<MatrixRows, InvalidMatrixRows>,
+    #[case] fallback_count: usize,
+) {
+    assert_eq!(MatrixRows::default(), MatrixRows::Four);
+    assert_eq!(MatrixRows::default().count(), 4);
+    assert_eq!(MatrixRows::Three.count(), 3);
+    assert_eq!(MatrixRows::Four.count(), 4);
+    let parsed = MatrixRows::try_from(input);
+    assert_eq!(parsed, expected);
+    assert_eq!(parsed.unwrap_or_default().count(), fallback_count);
+    if let Err(err) = parsed {
+        assert!(err.to_string().contains(&input.to_string()));
+    }
+}
+
+#[test]
+fn depth_state_defaults_and_variants() {
+    let def = DepthState::default();
+    assert!(def.test);
+    assert!(def.write);
+    let read_only = DepthState {
+        test: true,
+        write: false,
+    };
+    assert_ne!(def, read_only);
 }

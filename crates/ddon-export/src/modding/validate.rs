@@ -1,6 +1,7 @@
 //! Pure document validation, SHA-256 hashing, and tolerance-based measurement judgment for
 //! mod entries.
 
+use super::ModdingError;
 use crate::document::{self, DocumentError, TextForm};
 use crate::{collision, model, motion};
 use ddon_client::Layout;
@@ -147,10 +148,13 @@ fn extract_located_pointer(message: &str) -> Option<String> {
 /// # Errors
 ///
 /// The bytes do not read under `class` in `layout`.
-pub fn document_findings(class: &str, bytes: &[u8], layout: Layout) -> Result<Vec<String>, String> {
+pub fn document_findings(
+    class: &str,
+    bytes: &[u8],
+    layout: Layout,
+) -> Result<Vec<String>, ModdingError> {
     catalog::by_class(class).map_or(Ok(Vec::new()), |info| {
-        info.findings(bytes, layout)
-            .map_err(|error| error.to_string())
+        info.findings(bytes, layout).map_err(ModdingError::from)
     })
 }
 
@@ -194,7 +198,7 @@ pub fn validate_document(
         Err(error) => {
             errors.push(ValidationError {
                 pointer: None,
-                message: error,
+                message: error.to_string(),
             });
             Vec::new()
         }
@@ -428,13 +432,11 @@ pub fn measure_document_round_trip(
     class: &str,
     bytes: &[u8],
     layout: Layout,
-) -> Result<Measured, String> {
+) -> Result<Measured, ModdingError> {
     let Some(info) = catalog::by_class(class) else {
         return Ok(Measured::Document { identical: true });
     };
-    let written = info
-        .round_trip(bytes, layout)
-        .map_err(|error| error.to_string())?;
+    let written = info.round_trip(bytes, layout)?;
     Ok(Measured::Document {
         identical: written == bytes,
     })
@@ -527,7 +529,7 @@ pub fn validate_edited_bytes(
         Ok(findings) => validation.findings = findings,
         Err(error) => validation.errors.push(ValidationError {
             pointer: None,
-            message: error,
+            message: error.to_string(),
         }),
     }
     populate_reference_and_tolerance(ctx, edited_bytes, resolver, &mut validation);
@@ -564,7 +566,7 @@ fn populate_reference_and_tolerance(
                     .map(|item| item.format_message())
                     .collect();
             }
-            Err(error) => validation.reference_warnings.push(error),
+            Err(error) => validation.reference_warnings.push(error.to_string()),
         }
     }
     match measure_document_round_trip(ctx.class, edited_bytes, ctx.layout) {
@@ -573,7 +575,7 @@ fn populate_reference_and_tolerance(
             validation.round_trip_summary = Some(format!("{} {}", judgment.kind, judgment.summary));
             validation.round_trip_exceeded = judgment.exceeded;
         }
-        Err(error) => validation.round_trip_exceeded = Some(error),
+        Err(error) => validation.round_trip_exceeded = Some(error.to_string()),
     }
 }
 

@@ -241,8 +241,8 @@ impl InstancedDrawList {
                         continue;
                     }
                     let (pipeline, first_index, index_count) = match pass {
-                        DrawPass::Opaque if mesh.blend => continue,
-                        DrawPass::Blend if !mesh.blend => continue,
+                        DrawPass::Opaque if mesh.is_blended() => continue,
+                        DrawPass::Blend if !mesh.is_blended() => continue,
                         DrawPass::Opaque | DrawPass::Blend => (
                             mesh.pipeline_key_for_tier(
                                 shot.look.double_sided_override,

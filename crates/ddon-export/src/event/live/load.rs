@@ -5,7 +5,7 @@ use crate::event::gltf_merge::{merge_document, pack_images_into_glb};
 use crate::event::stage_context::{StageSource, include_stage};
 use crate::event::subtitles::extract_subtitles;
 use crate::event::{EventError, Source, StageContext, infer_stage_no, output_name, read_schedules};
-use crate::gltf_builder::Builder;
+use crate::gltf_builder::{BufferError, Builder};
 use crate::model::resolved::{Dependencies, Lookups, export as export_resolved};
 use crate::model::{Applied, Container};
 use crate::{enemy, npc};
@@ -36,8 +36,7 @@ pub(super) fn load_event(
         cipher: src.cipher,
         own: None,
     };
-    let res = resolve_event_request(archives, Some(src.source), src.effect, request)
-        .map_err(EventError)?;
+    let res = resolve_event_request(archives, Some(src.source), src.effect, request)?;
     let own = res.own_archive.clone();
     let resolver = make_resolver(src, own.as_deref(), request.loaded.clone());
     let schedules = read_schedules(&res, &resolver, src.layout)?;
@@ -352,7 +351,11 @@ fn load_actor_glb(
             merge_glb(
                 name,
                 &exp.scene,
-                &|u| bufs.get(u).cloned().ok_or_else(|| format!("missing {u}")),
+                &|u| {
+                    bufs.get(u)
+                        .cloned()
+                        .ok_or_else(|| BufferError::Missing(format!("missing {u}")))
+                },
                 &imgs,
                 notes,
             ),
@@ -367,33 +370,8 @@ fn load_actor_glb(
             .first()
             .and_then(|&(_, v)| u32::try_from(v).ok())
             .unwrap_or(0);
-        if let Ok(exp) = enemy::export_model_only(
-            &enemy::Source {
-                index: src.index,
-                source: src.source,
-                cipher: src.cipher,
-                effect,
-                layout: src.layout,
-            },
-            eid,
-            mid,
-        ) {
-            let imgs: BTreeMap<_, _> = exp
-                .model
-                .images
-                .into_iter()
-                .map(|(k, v)| (format!("{}/{k}", exp.label), v))
-                .collect();
-            let uri = format!("{}/{}.bin", exp.label, exp.label);
-            let buf = exp.model.buffer.unwrap_or_default();
-            let rd = |u: &str| {
-                if u == uri {
-                    Ok(buf.clone())
-                } else {
-                    Err(format!("unexpected {u}"))
-                }
-            };
-            return (merge_glb(name, &exp.scene, &rd, &imgs, notes), Vec::new());
+        if let Some(glb) = load_enemy_glb(src, effect, eid, mid, name, notes) {
+            return (Some(glb), Vec::new());
         }
     }
     if let Some(key) =
@@ -405,10 +383,48 @@ fn load_actor_glb(
     (None, Vec::new())
 }
 
+fn load_enemy_glb(
+    src: &Source<'_>,
+    effect: &ddon_client::shader::Effect,
+    eid: u32,
+    mid: u32,
+    name: &str,
+    notes: &mut Vec<String>,
+) -> Option<Vec<u8>> {
+    let exp = enemy::export_model_only(
+        &enemy::Source {
+            index: src.index,
+            source: src.source,
+            cipher: src.cipher,
+            effect,
+            layout: src.layout,
+        },
+        eid,
+        mid,
+    )
+    .ok()?;
+    let imgs: BTreeMap<_, _> = exp
+        .model
+        .images
+        .into_iter()
+        .map(|(k, v)| (format!("{}/{k}", exp.label), v))
+        .collect();
+    let uri = format!("{}/{}.bin", exp.label, exp.label);
+    let buf = exp.model.buffer.unwrap_or_default();
+    let rd = |u: &str| {
+        if u == uri {
+            Ok(buf.clone())
+        } else {
+            Err(BufferError::Missing(format!("unexpected {u}")))
+        }
+    };
+    merge_glb(name, &exp.scene, &rd, &imgs, notes)
+}
+
 fn merge_glb(
     name: &str,
     scene: &[u8],
-    read_buf: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    read_buf: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
     imgs: &BTreeMap<String, Vec<u8>>,
     notes: &mut Vec<String>,
 ) -> Option<Vec<u8>> {

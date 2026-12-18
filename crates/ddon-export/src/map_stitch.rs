@@ -330,5 +330,5 @@ pub fn stitch_floor_png(
     if !markers.is_empty() {
         render::draw_markers(&mut image, markers, options.tile_side)?;
     }
-    encode_png(&image).map_err(MapStitchError)
+    encode_png(&image).map_err(|error| MapStitchError(error.to_string()))
 }

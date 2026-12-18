@@ -376,7 +376,7 @@ impl ArchiveIndex {
                         ArchiveTable::Ids(_) => index.add_id_list(),
                     }
                 }
-                Some(Err(why)) => index.add_unindexed(&item.source, why),
+                Some(Err(why)) => index.add_unindexed(&item.source, why.to_string()),
                 None => {}
             }
         }

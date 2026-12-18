@@ -4,8 +4,10 @@
 
 use super::gltf_io::{self, Keys, PathKey, Read};
 use super::sidecar::{JointMap, RigMap};
-use super::{Container, ExportOptions, ImportSource, ListSource, ModelDocument, RigSource};
-use crate::gltf_builder;
+use super::{
+    Container, ExportOptions, ImportSource, ListSource, ModelDocument, MotionError, RigSource,
+};
+use crate::gltf_builder::{self, BufferError};
 use glam::{Quat, Vec3};
 use gltf::json::scene::UnitQuaternion;
 use gltf::json::{Index, Node, Scene, Skin};
@@ -82,11 +84,11 @@ pub fn between(edited: &Read, built: &Read, compared: Compared) -> Distance {
 
 /// A document of the joints alone, as a model document holds them: each joint's node with its
 /// rest, number and offset, and the skin that lists them.
-fn rig_document(joints: &[JointMap]) -> Result<Vec<u8>, String> {
+fn rig_document(joints: &[JointMap]) -> Result<Vec<u8>, MotionError> {
     let index = |at: usize| {
         u32::try_from(at)
             .map(Index::new)
-            .map_err(|_| "too many joints")
+            .map_err(|_| MotionError::TooManyJoints)
     };
     let mut root = gltf_builder::empty_root();
     let mut roots = Vec::new();
@@ -128,18 +130,24 @@ fn rig_document(joints: &[JointMap]) -> Result<Vec<u8>, String> {
         nodes: roots,
     });
     root.scene = Some(scene);
-    root.to_vec().map_err(|error| error.to_string())
+    Ok(root.to_vec()?)
 }
 
 /// The motion list `built`, the list `list` of `files`' sidecar, beside the document of
 /// `files`, which it was imported from: the motions the document holds, exported again.
-pub fn distance(files: &ImportSource<'_>, list: &str, built: &[u8]) -> Result<Distance, String> {
+pub fn distance(
+    files: &ImportSource<'_>,
+    list: &str,
+    built: &[u8],
+) -> Result<Distance, MotionError> {
     let sidecar = files.sidecar;
     let map = sidecar
         .lists
         .iter()
         .find(|map| map.name == list)
-        .ok_or_else(|| format!("the sidecar holds no list `{list}`"))?;
+        .ok_or_else(|| MotionError::MissingSidecarList {
+            list: list.to_owned(),
+        })?;
     let motions = map
         .motions
         .iter()
@@ -150,7 +158,7 @@ pub fn distance(files: &ImportSource<'_>, list: &str, built: &[u8]) -> Result<Di
         RigMap::Model { joints, .. } => Some(rig_document(joints)?),
         RigMap::Stored { .. } => None,
     };
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| Err(BufferError::Missing(format!("no {uri}")));
     let rig = joints.as_ref().map_or(RigSource::None, |document| {
         RigSource::Model(ModelDocument {
             document,
@@ -170,8 +178,8 @@ pub fn distance(files: &ImportSource<'_>, list: &str, built: &[u8]) -> Result<Di
         name: "built".to_owned(),
         uri_prefix: String::new(),
     };
-    let exported = super::export(&lists, &rig, &options).map_err(|error| error.0)?;
-    let again = gltf_io::read(&exported.document, &no_buffer).map_err(|error| error.0)?;
-    let edited = gltf_io::read(files.document, files.buffer).map_err(|error| error.0)?;
+    let exported = super::export(&lists, &rig, &options)?;
+    let again = gltf_io::read(&exported.document, &no_buffer)?;
+    let edited = gltf_io::read(files.document, files.buffer)?;
     Ok(between(&edited, &again, Compared::Poses))
 }

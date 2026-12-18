@@ -400,7 +400,7 @@ impl Edited {
                     document: &files.document,
                     buffer: &buffer,
                 })
-                .map_err(|error| one(error.0))?;
+                .map_err(|error| one(error.to_string()))?;
                 Ok(Content {
                     bytes: imported.bytes,
                     notes: imported.notes,
@@ -492,6 +492,7 @@ impl Edited {
                     built,
                 )
                 .map(Measured::Collision)
+                .map_err(|error| error.to_string())
             }
             Self::Motion(files) => {
                 let buffer = |uri: &str| files.buffer(uri);
@@ -500,7 +501,9 @@ impl Edited {
                     buffer: &buffer,
                     sidecar: &files.sidecar,
                 };
-                motion::distance(&source, &stem_of(&file.entry), built).map(Measured::Motion)
+                motion::distance(&source, &stem_of(&file.entry), built)
+                    .map(Measured::Motion)
+                    .map_err(|error| error.to_string())
             }
             Self::Camera(files) => {
                 camera::distance(files, &stem_of(&file.entry), built).map(Measured::Camera)

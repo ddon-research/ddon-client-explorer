@@ -19,9 +19,9 @@ use crate::plan::{
     VERTEX_BYTES,
 };
 use crate::scene::{
-    BlendMode, NativeFrameUniforms, NativeOutputEncode, NativeSamplerRole, NativeShaderBinding,
-    SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, SceneLight,
-    ShadingTier,
+    BlendMode, DepthState, NativeFrameUniforms, NativeOutputEncode, NativeSamplerRole,
+    NativeShaderBinding, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES,
+    SceneLight, ShadingTier,
 };
 use glam::Mat4;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -42,8 +42,7 @@ pub(super) struct SpkgPipelineKey {
     pub vertex_layout_hash: u64,
     pub sampler_roles_hash: u64,
     pub blend: BlendMode,
-    pub depth_test: bool,
-    pub depth_write: bool,
+    pub depth: DepthState,
     pub cull_mode: CullMode,
     pub alpha_to_coverage: bool,
     pub target_format: TextureFormat,
@@ -136,8 +135,7 @@ impl SpkgCache {
             vertex_layout_hash: hash_vertex_binding(binding),
             sampler_roles_hash: role_hasher.finish(),
             blend: key.blend,
-            depth_test: key.depth_test,
-            depth_write: key.depth_write,
+            depth: key.depth,
             cull_mode: key.cull_mode,
             alpha_to_coverage: key.alpha_to_coverage,
             target_format,
@@ -436,8 +434,8 @@ fn compile_spkg_pipeline(
         },
         depth_stencil: Some(DepthStencilState {
             format: DEPTH,
-            depth_write_enabled: Some(key.depth_write),
-            depth_compare: Some(if key.depth_test {
+            depth_write_enabled: Some(key.depth.write),
+            depth_compare: Some(if key.depth.test {
                 CompareFunction::GreaterEqual
             } else {
                 CompareFunction::Always

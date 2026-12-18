@@ -13,7 +13,7 @@ use crate::container::Cipher;
 use crate::core::Resource;
 use crate::deps::EFFECT_FILE;
 use crate::dti::extension_of;
-use crate::index::{ArchiveIndex, ByteSource, Holder, SourceName};
+use crate::index::{ArchiveIndex, ByteSource, EntryError, Holder, SourceName};
 use crate::shader::{Effect, HANDLE_ID_SHIFT, Shader, object_id};
 use crate::shader_package::key::DrawState;
 use crate::shader_package::{Package, ShaderPackage};
@@ -35,35 +35,58 @@ const ROOT_ARCHIVE: &str = "sa/dx9/root.arc";
 /// Loose fallback path of the PC root shader package relative to the native folder.
 const ROOT_LOOSE: &str = "sa/dx9/root/sc/dx9/root.spkg";
 
+/// Why reading a shader package failed.
+#[derive(Debug, thiserror::Error)]
+pub enum PackageReadError {
+    /// Reading a loose package file failed.
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+    /// Reading a package archive entry failed.
+    #[error("{0}")]
+    Entry(#[from] EntryError),
+    /// Parsing the shader package failed.
+    #[error("{0}")]
+    Parse(#[from] Error),
+}
+
 /// Why shader reachability analysis could not complete.
 #[derive(Debug, thiserror::Error)]
 pub enum ReachError {
     /// Reading the effect file failed.
-    #[error("the effect file {path} could not be read: {why}")]
+    #[error("the effect file {path} could not be read: {source}")]
     EffectIo {
         /// Effect file path.
         path: String,
-        /// Underlying error text.
-        why: String,
+        /// Underlying I/O error.
+        #[source]
+        source: std::io::Error,
     },
     /// Parsing the effect file failed.
-    #[error("the effect file {path} did not parse: {why}")]
+    #[error("the effect file {path} did not parse: {source}")]
     EffectParse {
         /// Effect file path.
         path: String,
-        /// Underlying error text.
-        why: String,
+        /// Underlying schema error.
+        #[source]
+        source: Error,
+    },
+    /// The effect file did not have a supported version.
+    #[error("the effect file {path} did not parse: the effect file is not version 33")]
+    EffectUnsupportedVersion {
+        /// Effect file path.
+        path: String,
     },
     /// No root shader package was found in the index.
     #[error("no root shader package was found in the client index")]
     MissingRootPackage,
     /// Reading or parsing a shader package failed.
-    #[error("the shader package {path} could not be read: {why}")]
+    #[error("the shader package {path} could not be read: {source}")]
     PackageRead {
         /// Package entry or file path.
         path: String,
-        /// Underlying error text.
-        why: String,
+        /// Underlying read or parse error.
+        #[source]
+        source: PackageReadError,
     },
     /// A required shader object was absent from the effect file.
     #[error("the effect file has no {name} object")]
@@ -162,20 +185,19 @@ pub struct ReachReport {
 /// Reads the client's PC effect file (`usershader/DDOShaderPackage.mfx`) through `source`.
 pub fn read_effect(source: &dyn ByteSource) -> Result<Effect, ReachError> {
     let name = SourceName::Loose(EFFECT_FILE.to_owned());
-    let bytes = source.read(&name).map_err(|error| ReachError::EffectIo {
+    let bytes = source.read(&name).map_err(|source| ReachError::EffectIo {
         path: EFFECT_FILE.to_owned(),
-        why: error.to_string(),
+        source,
     })?;
-    let shader = Shader::read(&bytes, Layout::Pc).map_err(|error| ReachError::EffectParse {
+    let shader = Shader::read(&bytes, Layout::Pc).map_err(|source| ReachError::EffectParse {
         path: EFFECT_FILE.to_owned(),
-        why: error.to_string(),
+        source,
     })?;
     shader
         .effect()
         .cloned()
-        .ok_or_else(|| ReachError::EffectParse {
+        .ok_or_else(|| ReachError::EffectUnsupportedVersion {
             path: EFFECT_FILE.to_owned(),
-            why: "the effect file is not version 33".to_owned(),
         })
 }
 
@@ -215,11 +237,11 @@ pub fn find_root_package(
                 .read_entry(holder, source, cipher)
                 .map_err(|error| ReachError::PackageRead {
                     path: path.clone(),
-                    why: error.to_string(),
+                    source: PackageReadError::Entry(error),
                 })?;
         return ShaderPackage::read(&bytes, Layout::Pc).map_err(|error| ReachError::PackageRead {
             path,
-            why: error.to_string(),
+            source: PackageReadError::Parse(error),
         });
     }
     if let Some(loose) = index
@@ -231,11 +253,11 @@ pub fn find_root_package(
             .read(&SourceName::Loose(loose.clone()))
             .map_err(|error| ReachError::PackageRead {
                 path: loose.clone(),
-                why: error.to_string(),
+                source: PackageReadError::Io(error),
             })?;
         return ShaderPackage::read(&bytes, Layout::Pc).map_err(|error| ReachError::PackageRead {
             path: loose.clone(),
-            why: error.to_string(),
+            source: PackageReadError::Parse(error),
         });
     }
     Err(ReachError::MissingRootPackage)

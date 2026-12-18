@@ -614,7 +614,8 @@ pub(super) fn import_mesh(source: &ImportSource<'_>) -> Result<Imported, Collisi
         .map_err(|error| CollisionError(error.to_string()))?;
     let ranges = part_ranges(&mesh)?;
     let gltf = parse_gltf(source.document)?;
-    let buffers = buffers(&gltf, source.buffer).map_err(|error| CollisionError(error.0))?;
+    let buffers =
+        buffers(&gltf, source.buffer).map_err(|error| CollisionError(error.to_string()))?;
     let data = |buffer: gltf::Buffer<'_>| buffers.get(buffer.index()).map(Vec::as_slice);
     let hierarchy = Hierarchy::of(&gltf.document)?;
     let part_nodes = collect_part_nodes(&gltf.document, &hierarchy, &original_parts)?;
@@ -678,7 +679,8 @@ pub(super) fn distance_mesh(
         .parts()
         .map_err(|error| CollisionError(error.to_string()))?;
     let gltf = parse_gltf(source.document)?;
-    let buffers = buffers(&gltf, source.buffer).map_err(|error| CollisionError(error.0))?;
+    let buffers =
+        buffers(&gltf, source.buffer).map_err(|error| CollisionError(error.to_string()))?;
     let data = |buffer: gltf::Buffer<'_>| buffers.get(buffer.index()).map(Vec::as_slice);
     let hierarchy = Hierarchy::of(&gltf.document)?;
     let part_nodes = collect_part_nodes(&gltf.document, &hierarchy, &built_parts)?;

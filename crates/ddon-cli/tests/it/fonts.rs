@@ -150,7 +150,7 @@ fn imported(
                     .find(|page| page.file == name)
                     .map(|page| page.png.clone())
             })
-            .ok_or_else(|| format!("{name}: none"))
+            .ok_or_else(|| FontError::File(format!("{name}: none")))
     };
     let texture = |name: &str| Ok(textures.get(name).cloned());
     let files = PageFiles {

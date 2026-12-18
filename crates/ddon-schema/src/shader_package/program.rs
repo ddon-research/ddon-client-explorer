@@ -47,6 +47,32 @@ impl std::fmt::Display for Stage {
     }
 }
 
+/// Error returned when converting a [`Stage`] that has no [`crate::shader::Stage`] counterpart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Error)]
+#[error("shader package stage {0} has no effect source stage")]
+pub struct UnsupportedSourceStage(pub Stage);
+
+impl From<crate::shader::Stage> for Stage {
+    fn from(stage: crate::shader::Stage) -> Self {
+        match stage {
+            crate::shader::Stage::Vertex => Self::Vertex,
+            crate::shader::Stage::Pixel => Self::Pixel,
+        }
+    }
+}
+
+impl TryFrom<Stage> for crate::shader::Stage {
+    type Error = UnsupportedSourceStage;
+
+    fn try_from(stage: Stage) -> Result<Self, Self::Error> {
+        match stage {
+            Stage::Vertex => Ok(Self::Vertex),
+            Stage::Pixel => Ok(Self::Pixel),
+            Stage::Geometry => Err(UnsupportedSourceStage(stage)),
+        }
+    }
+}
+
 /// One program of a package, with its place: its index over every list (vertex, then pixel,
 /// then geometry), its list's stage and its offset in the body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

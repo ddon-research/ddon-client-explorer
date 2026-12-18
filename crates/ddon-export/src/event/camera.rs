@@ -1,6 +1,7 @@
 //! Animated glTF camera construction from `uOfsMotionCamera` (`mpCameraList` `.lcm`, `mCut`,
 //! `mFrame`, `mSpeed`) using `rCameraList` and `ddon_export::camera::look_at`.
 
+use super::EventError;
 use super::gltf_merge::{add_scene_roots, push_nonempty_animation};
 use crate::camera::look_at;
 use crate::gltf_builder::{self, Builder};
@@ -239,14 +240,13 @@ fn load_camera_list(
     key: &ResourceKey,
     resolver: &Resolver<'_>,
     layout: Layout,
-) -> Result<Cameras, String> {
+) -> Result<Cameras, EventError> {
     let bytes = resolver.lookup(key).bytes?;
-    match CameraList::read(&bytes, layout) {
-        Ok(CameraList::V5(cameras)) => Ok(cameras),
-        Ok(CameraList::Unknown { version, .. }) => {
-            Err(format!("unsupported rCameraList version {version}"))
+    match CameraList::read(&bytes, layout)? {
+        CameraList::V5(cameras) => Ok(cameras),
+        CameraList::Unknown { version, .. } => {
+            Err(EventError::UnsupportedCameraListVersion { version })
         }
-        Err(error) => Err(error.to_string()),
     }
 }
 

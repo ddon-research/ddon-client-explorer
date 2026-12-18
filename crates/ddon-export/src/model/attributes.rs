@@ -18,6 +18,7 @@
 //! written as 0 (a normal as +Z, a tangent as +X) and its vertex's values kept in
 //! [`Mapped::replaced`].
 
+use super::error::ExportError;
 use super::sidecar::{ElementMap, Replaced};
 use ddon_client::model::Model;
 use ddon_client::model::vertex::{ElementValues, Format, Influence, Vertices};
@@ -128,7 +129,7 @@ fn span(element: &ElementValues) -> Range<usize> {
 }
 
 /// The attributes of `vertices`, a primitive of `model`.
-pub(super) fn attributes(vertices: &Vertices, model: &Model) -> Result<Mapped, String> {
+pub(super) fn attributes(vertices: &Vertices, model: &Model) -> Result<Mapped, ExportError> {
     let mut covered = vec![false; 256];
     let mut kinds: Vec<Kind> = Vec::new();
     let mut aliases = BTreeSet::new();
@@ -286,13 +287,16 @@ fn kind_attributes(
     model: &Model,
     (sname, sindex): &(String, u8),
     kind: &Kind,
-) -> Result<Vec<Attribute>, String> {
-    let gathered = |sname: &str, sindex: u8| -> Result<Vec<Vec<f32>>, String> {
+) -> Result<Vec<Attribute>, ExportError> {
+    let gathered = |sname: &str, sindex: u8| -> Result<Vec<Vec<f32>>, ExportError> {
         (0..vertices.count)
             .map(|vertex| {
-                vertices
-                    .semantic(sname, sindex, vertex)
-                    .ok_or_else(|| format!("vertex {vertex} has no {sname} values"))
+                vertices.semantic(sname, sindex, vertex).ok_or_else(|| {
+                    ExportError::MissingVertexAttribute {
+                        vertex,
+                        semantic: sname.to_owned(),
+                    }
+                })
             })
             .collect()
     };
@@ -430,7 +434,7 @@ pub(super) fn is_normalised_integer(format: Format) -> bool {
 }
 
 /// `COLOR_0` from the colour elements: the stored bytes where every one is a byte format.
-fn colour(vertices: &Vertices) -> Result<Option<Attribute>, String> {
+fn colour(vertices: &Vertices) -> Result<Option<Attribute>, ExportError> {
     let colours: Vec<&ElementValues> = vertices
         .elements
         .iter()
@@ -462,7 +466,7 @@ fn colour(vertices: &Vertices) -> Result<Option<Attribute>, String> {
         {
             let values = element
                 .vertex(vertex)
-                .ok_or_else(|| format!("vertex {vertex} has no colour values"))?;
+                .ok_or(ExportError::MissingVertexColor { vertex })?;
             let start = if alpha {
                 3
             } else {
@@ -534,20 +538,21 @@ fn merged(stored: &[Influence]) -> Vec<Influence> {
 }
 
 /// `JOINTS_n` and `WEIGHTS_n` from the vertices' weighted joints.
-fn skin(vertices: &Vertices, model: &Model) -> Result<Vec<Attribute>, String> {
+fn skin(vertices: &Vertices, model: &Model) -> Result<Vec<Attribute>, ExportError> {
     let joints = model.joints.len();
     let mut all = Vec::with_capacity(vertices.count);
     let mut most = 0;
     for vertex in 0..vertices.count {
         let stored = vertices
             .influences(vertex, joints)
-            .map_err(|error| format!("vertex {vertex}: {error}"))?;
+            .map_err(|source| ExportError::VertexInfluences { vertex, source })?;
         let influences = merged(&stored);
         if influences.len() > MAX_INFLUENCES {
-            return Err(format!(
-                "vertex {vertex} has {} weighted joints, past {MAX_INFLUENCES}",
-                influences.len()
-            ));
+            return Err(ExportError::TooManyInfluences {
+                vertex,
+                count: influences.len(),
+                max: MAX_INFLUENCES,
+            });
         }
         most = most.max(influences.len());
         all.push(influences);

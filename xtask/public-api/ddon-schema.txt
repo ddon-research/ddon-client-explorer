@@ -1662,6 +1662,91 @@ pub ddon_schema::document::TextForm::Yaml
 impl ddon_schema::document::TextForm
 pub const fn ddon_schema::document::TextForm::extension(self) -> &'static str
 pub fn ddon_schema::document::TextForm::of_extension(&str) -> core::option::Option<Self>
+pub enum ddon_schema::document::XfsDocumentError
+pub ddon_schema::document::XfsDocumentError::AtDeserialize
+pub ddon_schema::document::XfsDocumentError::AtDeserialize::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::AtDeserialize::source: serde_json::error::Error
+pub ddon_schema::document::XfsDocumentError::ElementAt
+pub ddon_schema::document::XfsDocumentError::ElementAt::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::ElementAt::source: alloc::boxed::Box<Self>
+pub ddon_schema::document::XfsDocumentError::ElementItem
+pub ddon_schema::document::XfsDocumentError::ElementItem::index: usize
+pub ddon_schema::document::XfsDocumentError::ElementItem::source: alloc::boxed::Box<Self>
+pub ddon_schema::document::XfsDocumentError::ElementItemBytes
+pub ddon_schema::document::XfsDocumentError::ElementItemBytes::index: usize
+pub ddon_schema::document::XfsDocumentError::ElementItemBytes::source: ddon_schema::xfs::ScalarBytesError
+pub ddon_schema::document::XfsDocumentError::ExpectedBool
+pub ddon_schema::document::XfsDocumentError::ExpectedColor
+pub ddon_schema::document::XfsDocumentError::ExpectedCustomWrapper
+pub ddon_schema::document::XfsDocumentError::ExpectedCustomWrapper::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::ExpectedNumber
+pub ddon_schema::document::XfsDocumentError::ExpectedObject
+pub ddon_schema::document::XfsDocumentError::ExpectedObject::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::ExpectedPropertiesWrapper
+pub ddon_schema::document::XfsDocumentError::ExpectedPropertiesWrapper::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::ExpectedRawWrapper
+pub ddon_schema::document::XfsDocumentError::ExpectedRawWrapper::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::ExpectedRawWrapper::kind: u8
+pub ddon_schema::document::XfsDocumentError::ExpectedSigned
+pub ddon_schema::document::XfsDocumentError::ExpectedStructMap
+pub ddon_schema::document::XfsDocumentError::ExpectedUnsigned
+pub ddon_schema::document::XfsDocumentError::FieldDeserialize
+pub ddon_schema::document::XfsDocumentError::FieldDeserialize::field: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::FieldDeserialize::source: serde_json::error::Error
+pub ddon_schema::document::XfsDocumentError::FloatVectorLength
+pub ddon_schema::document::XfsDocumentError::FloatVectorLength::count: usize
+pub ddon_schema::document::XfsDocumentError::Json(serde_json::error::Error)
+pub ddon_schema::document::XfsDocumentError::MissingClassName
+pub ddon_schema::document::XfsDocumentError::MissingClassName::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::MissingGraphField(alloc::string::String)
+pub ddon_schema::document::XfsDocumentError::MissingObjectId
+pub ddon_schema::document::XfsDocumentError::MissingObjectId::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::MissingObjectType
+pub ddon_schema::document::XfsDocumentError::MissingObjectType::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::MissingObjectType::index: usize
+pub ddon_schema::document::XfsDocumentError::MissingProperty
+pub ddon_schema::document::XfsDocumentError::MissingProperty::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::MissingProperty::class: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::MissingProperty::property: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::MissingStructField
+pub ddon_schema::document::XfsDocumentError::MissingStructField::field: &'static str
+pub ddon_schema::document::XfsDocumentError::NonUniqueReadableNames
+pub ddon_schema::document::XfsDocumentError::NonUniqueReadableNames::name: &'static str
+pub ddon_schema::document::XfsDocumentError::ParseInt(core::num::error::ParseIntError)
+pub ddon_schema::document::XfsDocumentError::RawTypeMismatch
+pub ddon_schema::document::XfsDocumentError::RawTypeMismatch::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::RawTypeMismatch::expected: u8
+pub ddon_schema::document::XfsDocumentError::RawTypeMismatch::given: u8
+pub ddon_schema::document::XfsDocumentError::SharedPropertyCount
+pub ddon_schema::document::XfsDocumentError::SharedPropertyCount::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::SharedPropertyCount::count: usize
+pub ddon_schema::document::XfsDocumentError::SharedPropertyCount::key: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::StructFieldCount
+pub ddon_schema::document::XfsDocumentError::StructFieldCount::fields: alloc::vec::Vec<&'static str>
+pub ddon_schema::document::XfsDocumentError::StructFieldFloatCount
+pub ddon_schema::document::XfsDocumentError::StructFieldFloatCount::count: usize
+pub ddon_schema::document::XfsDocumentError::StructFieldFloatCount::field: &'static str
+pub ddon_schema::document::XfsDocumentError::TooFewSharedValues
+pub ddon_schema::document::XfsDocumentError::TooFewSharedValues::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::TooFewSharedValues::key: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::TooManyObjects
+pub ddon_schema::document::XfsDocumentError::TooManyObjectsAt
+pub ddon_schema::document::XfsDocumentError::TooManyObjectsAt::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::TooManyTypes
+pub ddon_schema::document::XfsDocumentError::TooManyTypes::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::TooManyValues
+pub ddon_schema::document::XfsDocumentError::UnexpectedObjectId
+pub ddon_schema::document::XfsDocumentError::UnexpectedObjectId::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::UnexpectedObjectId::id: u16
+pub ddon_schema::document::XfsDocumentError::UnexpectedObjectId::place: u16
+pub ddon_schema::document::XfsDocumentError::UnknownClassName
+pub ddon_schema::document::XfsDocumentError::UnknownClassName::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::UnknownClassName::class: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::UnknownProperties
+pub ddon_schema::document::XfsDocumentError::UnknownProperties::at: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::UnknownProperties::class: alloc::string::String
+pub ddon_schema::document::XfsDocumentError::UnknownProperties::unknown: alloc::vec::Vec<alloc::string::String>
+pub ddon_schema::document::XfsDocumentError::UnknownRefId(u16)
 pub struct ddon_schema::document::Enriched<N, U>
 pub ddon_schema::document::Enriched::file: alloc::vec::Vec<ddon_schema::document::FileValue<N>>
 pub ddon_schema::document::Enriched::named: alloc::collections::btree::map::BTreeMap<alloc::string::String, N>
@@ -10845,6 +10930,28 @@ pub const fn ddon_schema::shader::ComparisonFunc::of(u8) -> Self
 pub enum ddon_schema::shader::Dialect
 pub ddon_schema::shader::Dialect::Direct3D9
 pub ddon_schema::shader::Dialect::Tree
+pub enum ddon_schema::shader::EffectEditError
+pub ddon_schema::shader::EffectEditError::AmbiguousLookup
+pub ddon_schema::shader::EffectEditError::AmbiguousLookup::count: usize
+pub ddon_schema::shader::EffectEditError::AmbiguousLookup::details: alloc::string::String
+pub ddon_schema::shader::EffectEditError::AmbiguousLookup::selector: alloc::string::String
+pub ddon_schema::shader::EffectEditError::AmbiguousPatch
+pub ddon_schema::shader::EffectEditError::AmbiguousPatch::count: usize
+pub ddon_schema::shader::EffectEditError::AmbiguousPatch::kind: &'static str
+pub ddon_schema::shader::EffectEditError::AmbiguousPatch::name: alloc::string::String
+pub ddon_schema::shader::EffectEditError::AmbiguousPatch::slots: alloc::string::String
+pub ddon_schema::shader::EffectEditError::IndexOutOfBounds
+pub ddon_schema::shader::EffectEditError::IndexOutOfBounds::count: usize
+pub ddon_schema::shader::EffectEditError::IndexOutOfBounds::index: usize
+pub ddon_schema::shader::EffectEditError::MissingInputLayout
+pub ddon_schema::shader::EffectEditError::MissingInputLayout::name: alloc::string::String
+pub ddon_schema::shader::EffectEditError::NoMatchingObject
+pub ddon_schema::shader::EffectEditError::NoMatchingObject::kind: &'static str
+pub ddon_schema::shader::EffectEditError::NoMatchingObject::name: alloc::string::String
+pub ddon_schema::shader::EffectEditError::NotFound
+pub ddon_schema::shader::EffectEditError::NotFound::selector: alloc::string::String
+pub ddon_schema::shader::EffectEditError::TooManyInputStreams
+pub ddon_schema::shader::EffectEditError::TooManyInputStreams::count: usize
 pub enum ddon_schema::shader::ObjectBody
 pub ddon_schema::shader::ObjectBody::Blend(ddon_schema::shader::BlendDesc)
 pub ddon_schema::shader::ObjectBody::ConstantBuffer(ddon_schema::shader::ConstantBuffer)
@@ -10941,6 +11048,11 @@ pub ddon_schema::shader::Stage::Vertex
 impl ddon_schema::shader::Stage
 pub const fn ddon_schema::shader::Stage::short(self) -> &'static str
 pub const fn ddon_schema::shader::Stage::target(self) -> &'static str
+impl core::convert::From<ddon_schema::shader::Stage> for ddon_schema::shader_package::program::Stage
+pub fn ddon_schema::shader_package::program::Stage::from(ddon_schema::shader::Stage) -> Self
+impl core::convert::TryFrom<ddon_schema::shader_package::program::Stage> for ddon_schema::shader::Stage
+pub type ddon_schema::shader::Stage::Error = ddon_schema::shader_package::program::UnsupportedSourceStage
+pub fn ddon_schema::shader::Stage::try_from(ddon_schema::shader_package::program::Stage) -> core::result::Result<Self, Self::Error>
 pub enum ddon_schema::shader::Statement
 pub ddon_schema::shader::Statement::Block
 pub ddon_schema::shader::Statement::Block::attribute: ddon_schema::shader::Attribute
@@ -11038,6 +11150,12 @@ impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::effect_source(&self, ddon_schema::shader::Dialect) -> ddon_schema::shader::EffectSource
 pub fn ddon_schema::shader::Effect::function_source(&self, usize, &ddon_schema::shader::FunctionBody, ddon_schema::shader::Dialect) -> core::result::Result<ddon_schema::shader::FunctionSource, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Effect::function_sources(&self, ddon_schema::shader::Dialect) -> alloc::collections::btree::map::BTreeMap<usize, core::result::Result<ddon_schema::shader::FunctionSource, ddon_schema_api::Error>>
+impl ddon_schema::shader::Effect
+pub fn ddon_schema::shader::Effect::first_kept_object(&self) -> core::option::Option<(usize, &ddon_schema::shader::Object)>
+pub fn ddon_schema::shader::Effect::has_kept_objects(&self) -> bool
+pub fn ddon_schema::shader::Effect::object_by_index_or_name(&self, &str) -> core::result::Result<(usize, &ddon_schema::shader::Object), ddon_schema::shader::EffectEditError>
+pub fn ddon_schema::shader::Effect::patch_object(&mut self, ddon_schema::shader::Object) -> core::result::Result<usize, ddon_schema::shader::EffectEditError>
+pub fn ddon_schema::shader::Effect::resolve_input_layout_handles(&self, &[&str]) -> core::result::Result<[u32; 4], ddon_schema::shader::EffectEditError>
 impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::function_bodies(&self) -> alloc::collections::btree::map::BTreeMap<usize, core::result::Result<ddon_schema::shader::FunctionBody, ddon_schema_api::Error>>
 pub fn ddon_schema::shader::Effect::reference_functions(&self) -> alloc::vec::Vec<(usize, usize)>
@@ -11139,6 +11257,24 @@ pub fn ddon_schema::shader::Object::set_function(&mut self, &ddon_schema::shader
 impl ddon_schema::shader::Object
 pub fn ddon_schema::shader::Object::passes(&self) -> core::result::Result<alloc::vec::Vec<ddon_schema::shader::Pass>, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Object::set_passes(&mut self, &[ddon_schema::shader::Pass]) -> core::result::Result<(), ddon_schema_api::Error>
+pub struct ddon_schema::shader::ObjectHandle(pub u32)
+impl ddon_schema::shader::ObjectHandle
+pub const ddon_schema::shader::ObjectHandle::ID_BITS: u32
+pub const ddon_schema::shader::ObjectHandle::INDEX_MASK: u32
+pub const fn ddon_schema::shader::ObjectHandle::from_id(u32) -> Self
+pub const fn ddon_schema::shader::ObjectHandle::from_parts(u32, u32) -> Self
+pub const fn ddon_schema::shader::ObjectHandle::id(self) -> u32
+pub const fn ddon_schema::shader::ObjectHandle::index(self) -> u32
+pub const fn ddon_schema::shader::ObjectHandle::index_usize(self) -> usize
+pub const fn ddon_schema::shader::ObjectHandle::is_null(self) -> bool
+pub const fn ddon_schema::shader::ObjectHandle::raw(self) -> u32
+pub const fn ddon_schema::shader::ObjectHandle::with_index(self, u32) -> Self
+impl core::convert::From<ddon_schema::shader::ObjectHandle> for u32
+pub fn u32::from(ddon_schema::shader::ObjectHandle) -> Self
+impl core::convert::From<u32> for ddon_schema::shader::ObjectHandle
+pub fn ddon_schema::shader::ObjectHandle::from(u32) -> Self
+impl core::fmt::Display for ddon_schema::shader::ObjectHandle
+pub fn ddon_schema::shader::ObjectHandle::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_schema::shader::Pass
 pub ddon_schema::shader::Pass::cs_handle: u32
 pub ddon_schema::shader::Pass::ds_handle: u32
@@ -11150,6 +11286,7 @@ pub ddon_schema::shader::Pass::technique: u16
 pub ddon_schema::shader::Pass::vs_handle: u32
 impl ddon_schema::shader::Pass
 pub const fn ddon_schema::shader::Pass::stages(&self) -> [u32; 6]
+pub const fn ddon_schema::shader::Pass::state_indices(&self) -> ddon_schema::shader::PassStateIndices
 impl binrw::meta::ReadEndian for ddon_schema::shader::Pass
 pub const ddon_schema::shader::Pass::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::shader::Pass
@@ -11159,6 +11296,21 @@ pub ddon_schema::shader::PassStage::entry: usize
 pub ddon_schema::shader::PassStage::pass: usize
 pub ddon_schema::shader::PassStage::stage: ddon_schema::shader::Stage
 pub ddon_schema::shader::PassStage::technique: usize
+pub struct ddon_schema::shader::PassStateIndices
+pub ddon_schema::shader::PassStateIndices::blend: u16
+pub ddon_schema::shader::PassStateIndices::depth_stencil: u16
+pub ddon_schema::shader::PassStateIndices::rasterizer: u16
+pub struct ddon_schema::shader::PassType(pub u8)
+impl ddon_schema::shader::PassType
+pub const fn ddon_schema::shader::PassType::is_deferred(self) -> bool
+pub fn ddon_schema::shader::PassType::name(self) -> core::option::Option<&'static str>
+pub const fn ddon_schema::shader::PassType::raw(self) -> u8
+impl core::convert::From<ddon_schema::shader::PassType> for u8
+pub fn u8::from(ddon_schema::shader::PassType) -> Self
+impl core::convert::From<u8> for ddon_schema::shader::PassType
+pub fn ddon_schema::shader::PassType::from(u8) -> Self
+impl core::fmt::Display for ddon_schema::shader::PassType
+pub fn ddon_schema::shader::PassType::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_schema::shader::ProgramSource
 pub ddon_schema::shader::ProgramSource::functions: alloc::vec::Vec<usize>
 pub ddon_schema::shader::ProgramSource::globals: alloc::vec::Vec<ddon_schema::shader::Global>
@@ -11415,6 +11567,11 @@ pub ddon_schema::shader_package::program::Stage::Pixel
 pub ddon_schema::shader_package::program::Stage::Vertex
 impl ddon_schema::shader_package::program::Stage
 pub const fn ddon_schema::shader_package::program::Stage::short(self) -> &'static str
+impl core::convert::From<ddon_schema::shader::Stage> for ddon_schema::shader_package::program::Stage
+pub fn ddon_schema::shader_package::program::Stage::from(ddon_schema::shader::Stage) -> Self
+impl core::convert::TryFrom<ddon_schema::shader_package::program::Stage> for ddon_schema::shader::Stage
+pub type ddon_schema::shader::Stage::Error = ddon_schema::shader_package::program::UnsupportedSourceStage
+pub fn ddon_schema::shader::Stage::try_from(ddon_schema::shader_package::program::Stage) -> core::result::Result<Self, Self::Error>
 impl core::fmt::Display for ddon_schema::shader_package::program::Stage
 pub fn ddon_schema::shader_package::program::Stage::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_schema::shader_package::program::Constant
@@ -11448,6 +11605,7 @@ pub ddon_schema::shader_package::program::TypeInfo::elements: u16
 pub ddon_schema::shader_package::program::TypeInfo::kind: u16
 pub ddon_schema::shader_package::program::TypeInfo::rows: u16
 pub ddon_schema::shader_package::program::TypeInfo::struct_members: u16
+pub struct ddon_schema::shader_package::program::UnsupportedSourceStage(pub ddon_schema::shader_package::program::Stage)
 pub struct ddon_schema::shader_package::program::Version
 pub ddon_schema::shader_package::program::Version::major: u8
 pub ddon_schema::shader_package::program::Version::minor: u8
@@ -11635,6 +11793,95 @@ pub fn ddon_schema::shader_package::sm3::compare(&[u8], &[u8]) -> core::result::
 pub fn ddon_schema::shader_package::sm3::instructions(&[u8]) -> core::result::Result<alloc::vec::Vec<ddon_schema::shader_package::sm3::Instruction>, ddon_schema::shader_package::program::ProgramError>
 pub fn ddon_schema::shader_package::sm3::name(u16) -> alloc::string::String
 pub const fn ddon_schema::shader_package::sm3::register_of(u32) -> ddon_schema::shader_package::sm3::Register
+pub mod ddon_schema::shader_package::synth
+pub enum ddon_schema::shader_package::synth::ForkTarget
+pub ddon_schema::shader_package::synth::ForkTarget::RequestId(u64)
+pub ddon_schema::shader_package::synth::ForkTarget::Shader(usize)
+pub enum ddon_schema::shader_package::synth::SynthError
+pub ddon_schema::shader_package::synth::SynthError::CorruptTableChain
+pub ddon_schema::shader_package::synth::SynthError::CorruptTableChain::bucket: usize
+pub ddon_schema::shader_package::synth::SynthError::FieldOverflow
+pub ddon_schema::shader_package::synth::SynthError::FieldOverflow::bits: u8
+pub ddon_schema::shader_package::synth::SynthError::FieldOverflow::value: usize
+pub ddon_schema::shader_package::synth::SynthError::FieldOverflow::what: &'static str
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestLookup
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestLookup::request_id: u64
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestLookup::source: ddon_schema_api::Error
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestMismatch
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestMismatch::actual: u64
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestMismatch::global_index: usize
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestMismatch::request_id: u64
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestMismatch::shader_index: usize
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestMismatch::stage: ddon_schema::shader_package::program::Stage
+pub ddon_schema::shader_package::synth::SynthError::ForkRequestMismatch::stage_index: usize
+pub ddon_schema::shader_package::synth::SynthError::ForkShaderMismatch
+pub ddon_schema::shader_package::synth::SynthError::ForkShaderMismatch::actual: u64
+pub ddon_schema::shader_package::synth::SynthError::ForkShaderMismatch::global_index: usize
+pub ddon_schema::shader_package::synth::SynthError::ForkShaderMismatch::shader_index: usize
+pub ddon_schema::shader_package::synth::SynthError::ForkShaderMismatch::stage: ddon_schema::shader_package::program::Stage
+pub ddon_schema::shader_package::synth::SynthError::ForkShaderMismatch::stage_index: usize
+pub ddon_schema::shader_package::synth::SynthError::InvalidBucketCount
+pub ddon_schema::shader_package::synth::SynthError::InvalidBucketCount::found: usize
+pub ddon_schema::shader_package::synth::SynthError::InvalidTexSizeName
+pub ddon_schema::shader_package::synth::SynthError::InvalidTexSizeName::name: alloc::string::String
+pub ddon_schema::shader_package::synth::SynthError::MissingConstantBuffer
+pub ddon_schema::shader_package::synth::SynthError::MissingConstantBuffer::cbuf: alloc::string::String
+pub ddon_schema::shader_package::synth::SynthError::MissingConstantBuffer::name: alloc::string::String
+pub ddon_schema::shader_package::synth::SynthError::MissingSampler
+pub ddon_schema::shader_package::synth::SynthError::MissingSampler::name: alloc::string::String
+pub ddon_schema::shader_package::synth::SynthError::MissingSampler::sampler: alloc::string::String
+pub ddon_schema::shader_package::synth::SynthError::MissingTexture
+pub ddon_schema::shader_package::synth::SynthError::MissingTexture::name: alloc::string::String
+pub ddon_schema::shader_package::synth::SynthError::MissingTexture::texture: alloc::string::String
+pub ddon_schema::shader_package::synth::SynthError::MissingVariable
+pub ddon_schema::shader_package::synth::SynthError::MissingVariable::name: alloc::string::String
+pub ddon_schema::shader_package::synth::SynthError::Package(ddon_schema_api::Error)
+pub ddon_schema::shader_package::synth::SynthError::ProgramOutOfBounds
+pub ddon_schema::shader_package::synth::SynthError::ProgramOutOfBounds::count: usize
+pub ddon_schema::shader_package::synth::SynthError::ProgramOutOfBounds::index: usize
+pub ddon_schema::shader_package::synth::SynthError::ProgramOutOfBounds::stage: ddon_schema::shader_package::program::Stage
+pub ddon_schema::shader_package::synth::SynthError::ProgramTooLarge
+pub ddon_schema::shader_package::synth::SynthError::ProgramTooLarge::len: usize
+pub ddon_schema::shader_package::synth::SynthError::ShaderOutOfBounds
+pub ddon_schema::shader_package::synth::SynthError::ShaderOutOfBounds::count: usize
+pub ddon_schema::shader_package::synth::SynthError::ShaderOutOfBounds::index: usize
+pub ddon_schema::shader_package::synth::SynthError::StageMismatch
+pub ddon_schema::shader_package::synth::SynthError::StageMismatch::expected: ddon_schema::shader_package::program::Stage
+pub ddon_schema::shader_package::synth::SynthError::StageMismatch::found: ddon_schema::shader_package::program::Stage
+pub ddon_schema::shader_package::synth::SynthError::Stream(ddon_schema::shader_package::program::ProgramError)
+pub ddon_schema::shader_package::synth::SynthError::UnsupportedRegisterSet(u16, alloc::string::String)
+pub ddon_schema::shader_package::synth::SynthError::UnsupportedStage(ddon_schema::shader_package::program::Stage)
+pub ddon_schema::shader_package::synth::SynthError::ZeroRequestId
+pub enum ddon_schema::shader_package::synth::UpsertOutcome
+pub ddon_schema::shader_package::synth::UpsertOutcome::Inserted
+pub ddon_schema::shader_package::synth::UpsertOutcome::Inserted::table_index: usize
+pub ddon_schema::shader_package::synth::UpsertOutcome::Updated
+pub ddon_schema::shader_package::synth::UpsertOutcome::Updated::table_index: usize
+pub struct ddon_schema::shader_package::synth::AddedShader
+pub ddon_schema::shader_package::synth::AddedShader::playout_index: usize
+pub ddon_schema::shader_package::synth::AddedShader::ps_index: usize
+pub ddon_schema::shader_package::synth::AddedShader::shader_index: usize
+pub ddon_schema::shader_package::synth::AddedShader::table_outcomes: alloc::vec::Vec<ddon_schema::shader_package::synth::UpsertOutcome>
+pub ddon_schema::shader_package::synth::AddedShader::vs_index: usize
+pub struct ddon_schema::shader_package::synth::BuiltPcParams
+pub ddon_schema::shader_package::synth::BuiltPcParams::desc: u32
+pub ddon_schema::shader_package::synth::BuiltPcParams::param_info: [u32; 2]
+pub ddon_schema::shader_package::synth::BuiltPcParams::params: alloc::vec::Vec<u32>
+pub ddon_schema::shader_package::synth::BuiltPcParams::resources: alloc::vec::Vec<u32>
+pub struct ddon_schema::shader_package::synth::ForkResult
+pub ddon_schema::shader_package::synth::ForkResult::params_rebuilt: bool
+pub ddon_schema::shader_package::synth::ForkResult::program_index: usize
+pub ddon_schema::shader_package::synth::ForkResult::shader_index: usize
+pub ddon_schema::shader_package::synth::ForkResult::stage: ddon_schema::shader_package::program::Stage
+pub ddon_schema::shader_package::synth::ForkResult::table_outcome: core::option::Option<ddon_schema::shader_package::synth::UpsertOutcome>
+pub struct ddon_schema::shader_package::synth::NewShaderEntry<'a>
+pub ddon_schema::shader_package::synth::NewShaderEntry::effect: &'a ddon_schema::shader::Effect
+pub ddon_schema::shader_package::synth::NewShaderEntry::layouts: [u32; 4]
+pub ddon_schema::shader_package::synth::NewShaderEntry::ps_code: &'a [u8]
+pub ddon_schema::shader_package::synth::NewShaderEntry::request_ids: &'a [u64]
+pub ddon_schema::shader_package::synth::NewShaderEntry::vs_code: &'a [u8]
+pub fn ddon_schema::shader_package::synth::build_pc_params(&[u8], &[u8], &ddon_schema::shader::Effect) -> core::result::Result<ddon_schema::shader_package::synth::BuiltPcParams, ddon_schema::shader_package::synth::SynthError>
+pub fn ddon_schema::shader_package::synth::shader_input_crc(&[u32; 4]) -> u32
 pub enum ddon_schema::shader_package::PackageData
 pub ddon_schema::shader_package::PackageData::Unknown
 pub ddon_schema::shader_package::PackageData::Unknown::bytes: ddon_schema_api::core::binary::Rest
@@ -11655,12 +11902,25 @@ pub ddon_schema::shader_package::Package::shaders: alloc::vec::Vec<ddon_schema::
 pub ddon_schema::shader_package::Package::tables: alloc::vec::Vec<ddon_schema::shader_package::ShaderTable>
 pub ddon_schema::shader_package::Package::vertex: alloc::vec::Vec<ddon_schema::shader_package::Program>
 impl ddon_schema::shader_package::Package
+pub fn ddon_schema::shader_package::Package::add_shader_entry(&mut self, ddon_schema::shader_package::synth::NewShaderEntry<'_>) -> core::result::Result<ddon_schema::shader_package::synth::AddedShader, ddon_schema::shader_package::synth::SynthError>
+pub fn ddon_schema::shader_package::Package::append_program(&mut self, ddon_schema::shader_package::program::Stage, alloc::vec::Vec<u8>) -> core::result::Result<usize, ddon_schema::shader_package::synth::SynthError>
+pub fn ddon_schema::shader_package::Package::fork_program_for_shader(&mut self, usize, ddon_schema::shader_package::program::Stage, alloc::vec::Vec<u8>, core::option::Option<&ddon_schema::shader::Effect>) -> core::result::Result<ddon_schema::shader_package::synth::ForkResult, ddon_schema::shader_package::synth::SynthError>
+pub fn ddon_schema::shader_package::Package::fork_shader_for_request(&mut self, u64, ddon_schema::shader_package::program::Stage, alloc::vec::Vec<u8>, core::option::Option<&ddon_schema::shader::Effect>) -> core::result::Result<ddon_schema::shader_package::synth::ForkResult, ddon_schema::shader_package::synth::SynthError>
+pub fn ddon_schema::shader_package::Package::intern_input_layout(&mut self, [u32; 4]) -> core::result::Result<usize, ddon_schema::shader_package::synth::SynthError>
+pub fn ddon_schema::shader_package::Package::program_share_count(&self, ddon_schema::shader_package::program::Stage, usize) -> usize
+pub fn ddon_schema::shader_package::Package::shader_index(&self, u64) -> core::result::Result<usize, ddon_schema_api::Error>
+pub fn ddon_schema::shader_package::Package::shader_request_ids(&self, usize) -> alloc::vec::Vec<u64>
+pub fn ddon_schema::shader_package::Package::stage_and_index(&self, usize) -> core::result::Result<(ddon_schema::shader_package::program::Stage, usize), ddon_schema::shader_package::program::ProgramError>
+pub fn ddon_schema::shader_package::Package::upsert_request(&mut self, u64, usize) -> core::result::Result<ddon_schema::shader_package::synth::UpsertOutcome, ddon_schema::shader_package::synth::SynthError>
+pub fn ddon_schema::shader_package::Package::validate_fork_target(&self, usize, ddon_schema::shader_package::synth::ForkTarget) -> core::result::Result<(ddon_schema::shader_package::program::Stage, usize), ddon_schema::shader_package::synth::SynthError>
+impl ddon_schema::shader_package::Package
 pub fn ddon_schema::shader_package::Package::listed(&self) -> alloc::vec::Vec<ddon_schema::shader_package::program::Listed<'_>>
 pub fn ddon_schema::shader_package::Package::replace(&mut self, usize, alloc::vec::Vec<u8>) -> core::result::Result<(), ddon_schema::shader_package::program::ProgramError>
 impl ddon_schema::shader_package::Package
 pub fn ddon_schema::shader_package::Package::programs(&self) -> impl core::iter::traits::iterator::Iterator<Item = &ddon_schema::shader_package::Program>
 impl ddon_schema::shader_package::Package
 pub fn ddon_schema::shader_package::Package::shader(&self, u64) -> core::result::Result<&ddon_schema::shader_package::Shader, ddon_schema_api::Error>
+pub fn ddon_schema::shader_package::Package::shader_by_id(&self, ddon_schema::shader_package::ShaderId) -> core::result::Result<&ddon_schema::shader_package::Shader, ddon_schema_api::Error>
 impl binrw::binread::BinRead for ddon_schema::shader_package::Package
 pub type ddon_schema::shader_package::Package::Args<'a> = ddon_schema_api::core::binary::ReadContext
 pub fn ddon_schema::shader_package::Package::read_options<R: alloc::io::read::Read + core::io::seek::Seek>(&mut R, binrw::endian::Endian, ddon_schema_api::core::binary::ReadContext) -> binrw::BinResult<Self>
@@ -11673,6 +11933,15 @@ pub ddon_schema::shader_package::Program::compiled: bool
 pub ddon_schema::shader_package::Program::crc: u32
 pub ddon_schema::shader_package::Program::regcount: u8
 pub ddon_schema::shader_package::Program::reserved: bool
+pub struct ddon_schema::shader_package::ProgramIndex(pub u32)
+impl ddon_schema::shader_package::ProgramIndex
+pub const fn ddon_schema::shader_package::ProgramIndex::raw(self) -> u32
+impl core::convert::From<ddon_schema::shader_package::ProgramIndex> for u32
+pub fn u32::from(ddon_schema::shader_package::ProgramIndex) -> Self
+impl core::convert::From<u32> for ddon_schema::shader_package::ProgramIndex
+pub fn ddon_schema::shader_package::ProgramIndex::from(u32) -> Self
+impl core::fmt::Display for ddon_schema::shader_package::ProgramIndex
+pub fn ddon_schema::shader_package::ProgramIndex::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_schema::shader_package::Shader
 pub ddon_schema::shader_package::Shader::desc: u32
 pub ddon_schema::shader_package::Shader::desc_padding: u32
@@ -11686,10 +11955,24 @@ pub ddon_schema::shader_package::Shader::resource_num: u32
 pub ddon_schema::shader_package::Shader::resources: ddon_schema_api::core::binary::Word
 pub ddon_schema::shader_package::Shader::stage_param_info: [u32; 4]
 pub ddon_schema::shader_package::Shader::stage_programs: [ddon_schema_api::core::binary::Word; 4]
+impl ddon_schema::shader_package::Shader
+pub fn ddon_schema::shader_package::Shader::pixel_index(self) -> core::option::Option<ddon_schema::shader_package::ProgramIndex>
+pub fn ddon_schema::shader_package::Shader::vertex_index(self) -> core::option::Option<ddon_schema::shader_package::ProgramIndex>
 impl binrw::meta::ReadEndian for ddon_schema::shader_package::Shader
 pub const ddon_schema::shader_package::Shader::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::shader_package::Shader
 pub const ddon_schema::shader_package::Shader::ENDIAN: binrw::meta::EndianKind
+pub struct ddon_schema::shader_package::ShaderId(pub u64)
+impl ddon_schema::shader_package::ShaderId
+pub const fn ddon_schema::shader_package::ShaderId::bucket(self) -> usize
+pub const fn ddon_schema::shader_package::ShaderId::is_null(self) -> bool
+pub const fn ddon_schema::shader_package::ShaderId::raw(self) -> u64
+impl core::convert::From<ddon_schema::shader_package::ShaderId> for u64
+pub fn u64::from(ddon_schema::shader_package::ShaderId) -> Self
+impl core::convert::From<u64> for ddon_schema::shader_package::ShaderId
+pub fn ddon_schema::shader_package::ShaderId::from(u64) -> Self
+impl core::fmt::Display for ddon_schema::shader_package::ShaderId
+pub fn ddon_schema::shader_package::ShaderId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_schema::shader_package::ShaderInput
 pub ddon_schema::shader_package::ShaderInput::crc: u32
 pub ddon_schema::shader_package::ShaderInput::layouts: [u32; 4]
@@ -11724,6 +12007,8 @@ pub ddon_schema::shader_package::ShaderTable::conflict: bool
 pub ddon_schema::shader_package::ShaderTable::id: u64
 pub ddon_schema::shader_package::ShaderTable::index: u32
 pub ddon_schema::shader_package::ShaderTable::next: u32
+impl ddon_schema::shader_package::ShaderTable
+pub const fn ddon_schema::shader_package::ShaderTable::shader_id(&self) -> ddon_schema::shader_package::ShaderId
 pub const ddon_schema::shader_package::MAGIC: u32
 pub const ddon_schema::shader_package::PARAMS_NOT_WORDS: ddon_schema_api::Error
 pub const ddon_schema::shader_package::PROGRAM_PAST_BODY: &str
@@ -21842,12 +22127,17 @@ impl binrw::meta::WriteEndian for ddon_schema::texture::ShFactor
 pub const ddon_schema::texture::ShFactor::ENDIAN: binrw::meta::EndianKind
 impl ddon_schema_api::core::fields::FieldTable for ddon_schema::texture::ShFactor
 pub fn ddon_schema::texture::ShFactor::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
+pub struct ddon_schema::texture::TextureHeaderInfo
+pub ddon_schema::texture::TextureHeaderInfo::format: u8
+pub ddon_schema::texture::TextureHeaderInfo::render_target: bool
+pub ddon_schema::texture::TextureHeaderInfo::version: u16
 pub const ddon_schema::texture::MAGIC: u32
 pub const ddon_schema::texture::SH_FACTOR_TYPE: ddon_schema_api::Error
 pub const ddon_schema::texture::SUBRESOURCE_COUNT: ddon_schema_api::Error
 pub const ddon_schema::texture::TYPE_CUBE: u8
 pub const ddon_schema::texture::VERSION: u16
 pub const ddon_schema::texture::VERSION_LINEAR: u16
+pub fn ddon_schema::texture::header_info(&[u8]) -> core::option::Option<ddon_schema::texture::TextureHeaderInfo>
 pub mod ddon_schema::think_data
 pub enum ddon_schema::think_data::ThinkData
 pub ddon_schema::think_data::ThinkData::Unknown
@@ -22219,6 +22509,17 @@ pub ddon_schema::xfs::Refusal::SharedKey
 pub ddon_schema::xfs::Refusal::TargetType
 impl ddon_schema::xfs::Refusal
 pub const fn ddon_schema::xfs::Refusal::name(self) -> &'static str
+pub enum ddon_schema::xfs::ScalarBytesError
+pub ddon_schema::xfs::ScalarBytesError::FloatCount
+pub ddon_schema::xfs::ScalarBytesError::FloatCount::count: usize
+pub ddon_schema::xfs::ScalarBytesError::SignedOverflow
+pub ddon_schema::xfs::ScalarBytesError::SignedOverflow::value: i64
+pub ddon_schema::xfs::ScalarBytesError::SignedOverflow::width: usize
+pub ddon_schema::xfs::ScalarBytesError::TypeMismatch
+pub ddon_schema::xfs::ScalarBytesError::TypeMismatch::element: alloc::string::String
+pub ddon_schema::xfs::ScalarBytesError::UnsignedOverflow
+pub ddon_schema::xfs::ScalarBytesError::UnsignedOverflow::value: u64
+pub ddon_schema::xfs::ScalarBytesError::UnsignedOverflow::width: usize
 pub enum ddon_schema::xfs::StartPos
 pub ddon_schema::xfs::StartPos::Unknown
 pub ddon_schema::xfs::StartPos::Unknown::bytes: ddon_schema_api::core::binary::Rest

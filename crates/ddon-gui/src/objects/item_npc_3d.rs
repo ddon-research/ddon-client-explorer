@@ -186,7 +186,7 @@ impl NpcMotionState {
             npc_id,
         ) {
             Ok(entries) => (entries, None),
-            Err(why) => (Vec::new(), Some(why.0)),
+            Err(why) => (Vec::new(), Some(why.to_string())),
         };
         let (skeleton_label, joints) =
             load_npc_joints_matching(records, tree, npc_id, files, expected_joints);
@@ -464,6 +464,7 @@ fn read_motion_list_bytes(records: &Records, entry: &NpcMotionEntry) -> Result<V
         .resolver_for(Some(&entry.archive))
         .lookup(&key)
         .bytes
+        .map_err(|e| e.to_string())
 }
 
 fn load_npc_joints_matching(

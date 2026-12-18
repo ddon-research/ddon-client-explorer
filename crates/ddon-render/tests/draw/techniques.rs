@@ -6,9 +6,9 @@ use super::{BLUE, SIZE, center, renderer, solid_image, sub_quad, view};
 use ddon_render::glam::Vec3;
 use ddon_render::plan::SceneLight;
 use ddon_render::{
-    Alpha, BlendMode, Camera, Draw, Image, Look, Material, MaterialRole, Projection, Sampler,
-    Scene, Shading, ShadowProxies, Shot, TechniqueFamily, TechniqueKind, Texture, UvTransform,
-    Vertex, View, WaterParams, Wrap,
+    Alpha, BlendMode, Camera, DepthState, Draw, ExtendedSurfaceKind, Image, Look, Material,
+    MaterialRole, Projection, Sampler, Scene, Shading, ShadowProxies, Shot, TechniqueFamily,
+    TechniqueKind, Texture, UvTransform, Vertex, View, WaterParams, Wrap,
 };
 
 fn sampler_repeat() -> Sampler {
@@ -70,7 +70,10 @@ fn additive_vfx_brightens_background_without_depth_occlusion() {
                 technique_kind: TechniqueKind::Particle,
                 technique_family: TechniqueFamily::Vfx,
                 blend_mode: BlendMode::Additive,
-                depth_write: false,
+                depth: DepthState {
+                    test: true,
+                    write: false,
+                },
                 ..Material::default()
             },
             Material {
@@ -78,7 +81,10 @@ fn additive_vfx_brightens_background_without_depth_occlusion() {
                 base_color: [0.0, 0.0, 0.8, 0.5],
                 alpha: Alpha::Blend,
                 blend_mode: BlendMode::AlphaBlend,
-                depth_write: false,
+                depth: DepthState {
+                    test: true,
+                    write: false,
+                },
                 ..Material::default()
             },
         ],
@@ -154,7 +160,7 @@ fn terrain_vertex_alpha_blend_samples_albedo_blend_texture_via_uv1() {
         technique_family: TechniqueFamily::Stage,
         ..Material::default()
     };
-    mat.extended.is_vertex_alpha_blend = true;
+    mat.extended.surface_kind = ExtendedSurfaceKind::VertexAlphaBlend;
     mat.extended.albedo_blend_texture = Some(Texture {
         image: 1,
         sampler: nearest,

@@ -2,6 +2,7 @@
 //! message id and key name in the screen's message package ([`MessageRef`]), laid out in the
 //! font the object's `Font` names by [`FontFace`]'s rules, one textured quad per visible glyph.
 
+use super::error::WalkSkipError;
 use super::{Walk, control_fraction};
 use crate::gui_font::{Font, FontChar};
 use crate::gui_scene::place::Frame;
@@ -36,7 +37,7 @@ impl Walk<'_> {
                 return;
             }
             Err(why) => {
-                self.skip(node, &why);
+                self.skip(node, &why.to_string());
                 return;
             }
         };
@@ -66,7 +67,7 @@ impl Walk<'_> {
         let blend = match self.blend(props.int("BlendState", 1)) {
             Ok(blend) => blend,
             Err(why) => {
-                self.skip(node, &why);
+                self.skip(node, &why.to_string());
                 return;
             }
         };
@@ -114,7 +115,7 @@ impl Walk<'_> {
 impl Walk<'_> {
     /// The string a text object shows: the caller's, by its node path or name; else the message
     /// the caller's or its own `MessageId` and `MessageIndex` name; `None` where neither is.
-    fn string(&self, props: &Props, node: &str) -> Result<Option<String>, String> {
+    fn string(&self, props: &Props, node: &str) -> Result<Option<String>, WalkSkipError> {
         if let Some(text) = by_node(&self.request.texts, node) {
             return Ok(Some(text.clone()));
         }
@@ -136,16 +137,16 @@ impl Walk<'_> {
     }
 
     /// The message `message` names in the screen's message packages.
-    fn message(&self, message: &MessageRef) -> Result<String, String> {
+    fn message(&self, message: &MessageRef) -> Result<String, WalkSkipError> {
         let MessageRef { id, key } = message;
         let package = self
             .assets
             .messages
             .get(id)
-            .ok_or_else(|| format!("its MESSAGE {id} has no message package read"))?;
+            .ok_or(WalkSkipError::MissingMessagePackage(*id))?;
         message_of(package, key)
             .map(str::to_owned)
-            .map_err(|why| format!("its MESSAGE {id}: {why}"))
+            .map_err(|source| WalkSkipError::MessageLookup { id: *id, source })
     }
 }
 

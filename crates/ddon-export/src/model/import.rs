@@ -34,6 +34,7 @@ use super::export::{affine, mode, quantised, unquantised};
 use super::invert::{self, Skin, Table, Tables, Target};
 use super::sidecar::{FORMAT, PrimitiveMap, Sidecar, digest};
 use super::{ImportError, ImportSource, Imported};
+use crate::gltf_builder::BufferError;
 use ddon_client::model::{Model, Primitive};
 use gltf::accessor::{DataType, Dimensions};
 use gltf::mesh::Semantic;
@@ -61,20 +62,15 @@ struct SkinRead {
     inverse: Vec<Option<[f32; 16]>>,
 }
 
-fn refused(why: impl Into<String>) -> ImportError {
-    ImportError(why.into())
-}
-
 pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError> {
     let sidecar = source.sidecar;
     if sidecar.format != FORMAT {
-        return Err(refused(format!(
-            "the sidecar's format is {:?}, not {FORMAT:?}",
-            sidecar.format
-        )));
+        return Err(ImportError::SidecarFormat {
+            found: sidecar.format.clone(),
+            expected: FORMAT,
+        });
     }
-    let gltf = crate::gltf_read::from_slice(source.document)
-        .map_err(|error| refused(format!("the glTF document does not read: {error}")))?;
+    let gltf = crate::gltf_read::from_slice(source.document)?;
     let document = &gltf.document;
     check_digest(document, sidecar)?;
     let buffers = buffers(&gltf, source.buffer)?;
@@ -94,10 +90,10 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError>
             None => absent::read(source, index, &mut notes)?,
             Some(mesh) => {
                 if let Some(why) = &map.refused {
-                    return Err(refused(format!(
-                        "primitive {index} was not exported ({why}), so its vertices are in \
-                         neither file"
-                    )));
+                    return Err(ImportError::RefusedPrimitive {
+                        index,
+                        why: why.clone(),
+                    });
                 }
                 Some(read_mesh(
                     index,
@@ -128,18 +124,19 @@ pub(super) fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError>
         built.push(match read {
             None => None,
             Some(read) => {
-                let bytes = vertex_bytes(source, &model, index, read)
-                    .map_err(|why| refused(format!("primitive {index}: {why}")))?;
+                let bytes = vertex_bytes(source, &model, index, read).map_err(|err| {
+                    ImportError::Primitive {
+                        index,
+                        source: Box::new(err),
+                    }
+                })?;
                 Some((bytes, read))
             }
         });
     }
     if edited {
         if model.rcn.is_some() {
-            return Err(refused(
-                "the model has recalculated-normal data, which names its triangles: an edit of \
-                 its vertex, index or primitive counts is refused",
-            ));
+            return Err(ImportError::RcnRelayoutRefused);
         }
         buffers::lay_out(&mut model, &built)?;
         notes.push("the buffers are laid out again".to_owned());
@@ -156,10 +153,7 @@ fn check_digest(document: &gltf::Document, sidecar: &Sidecar) -> Result<(), Impo
     };
     let value: serde_json::Value = serde_json::from_str(extras.get()).unwrap_or_default();
     match value.get("model").and_then(serde_json::Value::as_str) {
-        Some(written) if written != digest(&sidecar.model) => Err(refused(
-            "the sidecar is another model's: its model's digest is not the one the document \
-             names",
-        )),
+        Some(written) if written != digest(&sidecar.model) => Err(ImportError::DigestMismatch),
         _ => Ok(()),
     }
 }
@@ -167,24 +161,19 @@ fn check_digest(document: &gltf::Document, sidecar: &Sidecar) -> Result<(), Impo
 /// Each buffer's bytes: the `.glb` file's own, a `data:` URI's or the file a URI names.
 pub fn buffers(
     gltf: &gltf::Gltf,
-    file: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+    file: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
 ) -> Result<Vec<Vec<u8>>, ImportError> {
     use base64::Engine;
     gltf.document
         .buffers()
         .map(|buffer| match buffer.source() {
-            gltf::buffer::Source::Bin => gltf
-                .blob
-                .clone()
-                .ok_or_else(|| refused("the document names a binary chunk it does not have")),
+            gltf::buffer::Source::Bin => gltf.blob.clone().ok_or(ImportError::MissingBinaryChunk),
             gltf::buffer::Source::Uri(uri) => match uri.strip_prefix("data:") {
                 Some(data) => {
                     let encoded = data.split_once(";base64,").map_or("", |(_, text)| text);
-                    base64::engine::general_purpose::STANDARD
-                        .decode(encoded)
-                        .map_err(|error| refused(format!("a data URI does not decode: {error}")))
+                    Ok(base64::engine::general_purpose::STANDARD.decode(encoded)?)
                 }
-                None => file(uri).map_err(refused),
+                None => Ok(file(uri)?),
             },
         })
         .collect()
@@ -243,23 +232,14 @@ fn joint_nodes(document: &gltf::Document, joints: usize) -> Result<Vec<usize>, I
         match nodes.get_mut(joint) {
             Some(slot @ None) => *slot = Some(node.index()),
             _ => {
-                return Err(refused(format!(
-                    "node joint_{joint} is none of the sidecar's {joints} joints: a joint added \
-                     is refused"
-                )));
+                return Err(ImportError::UnexpectedJointNode { joint, joints });
             }
         }
     }
     nodes
         .into_iter()
         .enumerate()
-        .map(|(joint, node)| {
-            node.ok_or_else(|| {
-                refused(format!(
-                    "the document has no node joint_{joint}: a joint removed is refused"
-                ))
-            })
-        })
+        .map(|(joint, node)| node.ok_or(ImportError::MissingJointNode { joint }))
         .collect()
 }
 
@@ -276,11 +256,8 @@ fn skin_joints(
             joint_nodes
                 .iter()
                 .position(|joint| *joint == node.index())
-                .ok_or_else(|| {
-                    refused(format!(
-                        "the skin's joint {} is no node joint_<n>",
-                        node.name().unwrap_or("without a name")
-                    ))
+                .ok_or_else(|| ImportError::UnknownSkinJoint {
+                    name: node.name().unwrap_or("without a name").to_owned(),
                 })
         })
         .collect()
@@ -352,27 +329,18 @@ pub(super) fn primitive_meshes<'d>(
             .and_then(|number| number.parse::<usize>().ok());
         let index = named
             .or_else(|| extra(mesh.extras(), "primitive").and_then(|n| usize::try_from(n).ok()))
-            .ok_or_else(|| {
-                refused(format!(
-                    "node {} holds a mesh but names no primitive of the sidecar",
-                    node.name().unwrap_or("without a name")
-                ))
+            .ok_or_else(|| ImportError::UnnamedPrimitiveNode {
+                node: node.name().unwrap_or("without a name").to_owned(),
             })?;
         let Some(slot) = meshes.get_mut(index) else {
-            return Err(refused(format!(
-                "the sidecar is another model's: the document names primitive {index}, past \
-                 its {count}"
-            )));
+            return Err(ImportError::PrimitiveOutOfRange { index, count });
         };
         if slot.is_some() {
-            return Err(refused(format!("two meshes are primitive {index}")));
+            return Err(ImportError::DuplicatePrimitive { index });
         }
         let stored = sidecar.model.primitives[index].inputlayout;
         if extra(mesh.extras(), "inputlayout").is_some_and(|given| given != u64::from(stored)) {
-            return Err(refused(format!(
-                "the sidecar is another model's: primitive {index}'s input layout is not the \
-                 one its mesh names"
-            )));
+            return Err(ImportError::PrimitiveInputLayoutMismatch { index });
         }
         *slot = Some(mesh);
     }
@@ -399,27 +367,33 @@ fn read_mesh<'s>(
 ) -> Result<Read, ImportError> {
     let mut primitives = mesh.primitives();
     let (Some(gltf_primitive), None) = (primitives.next(), primitives.next()) else {
-        return Err(refused(format!(
-            "the mesh of primitive {index} has {} primitives: a primitive's has one",
-            mesh.primitives().len()
-        )));
+        return Err(ImportError::PrimitivePartCount {
+            index,
+            count: mesh.primitives().len(),
+        });
     };
     if Some(gltf_primitive.mode()) != mode(primitive.topology) {
-        return Err(refused(format!(
-            "primitive {index}'s mode is {:?}, not its topology {}",
-            gltf_primitive.mode(),
-            primitive.topology
-        )));
+        return Err(ImportError::PrimitiveModeMismatch {
+            index,
+            mode: gltf_primitive.mode(),
+            topology: primitive.topology,
+        });
     }
-    let tables = tables(&gltf_primitive, skin_joints, data.clone())
-        .map_err(|why| refused(format!("primitive {index}: {why}")))?;
+    let tables = tables(&gltf_primitive, skin_joints, data.clone()).map_err(|err| {
+        ImportError::Primitive {
+            index,
+            source: Box::new(err),
+        }
+    })?;
     let count = tables
         .get("POSITION")
         .map_or(0, |table| table.values.len() / table.width.max(1));
     if count > MAX_VERTICES {
-        return Err(refused(format!(
-            "primitive {index} has {count} vertices, past the {MAX_VERTICES} a u16 index names"
-        )));
+        return Err(ImportError::TooManyVertices {
+            index,
+            count,
+            max: MAX_VERTICES,
+        });
     }
     let reader = gltf_primitive.reader(data);
     let indices: Vec<u32> = match reader.read_indices() {
@@ -430,9 +404,11 @@ fn read_mesh<'s>(
         .iter()
         .find(|value| usize::try_from(**value).unwrap_or(usize::MAX) >= count)
     {
-        return Err(refused(format!(
-            "primitive {index}'s index {index_value} names none of its {count} vertices"
-        )));
+        return Err(ImportError::IndexOutOfRange {
+            index,
+            index_value: *index_value,
+            count,
+        });
     }
     let material = match gltf_primitive.material().name() {
         None => None,
@@ -442,10 +418,9 @@ fn read_mesh<'s>(
                 .iter()
                 .position(|material| material.0.as_bytes() == name.as_bytes())
                 .and_then(|position| u16::try_from(position).ok())
-                .ok_or_else(|| {
-                    refused(format!(
-                        "primitive {index}'s material {name} is none of the model's"
-                    ))
+                .ok_or_else(|| ImportError::UnknownMaterial {
+                    index,
+                    name: name.to_owned(),
                 })?,
         ),
     };
@@ -462,7 +437,7 @@ fn tables<'s>(
     primitive: &gltf::Primitive<'_>,
     skin_joints: &[usize],
     data: impl Clone + Fn(gltf::Buffer<'_>) -> Option<&'s [u8]>,
-) -> Result<Tables, String> {
+) -> Result<Tables, ImportError> {
     let reader = primitive.reader(data.clone());
     let flat = |width: usize, values: Vec<f32>| Table { width, values };
     let mut tables = Tables::new();
@@ -550,7 +525,7 @@ fn joints_table(
     joints: Option<gltf::mesh::util::ReadJoints<'_>>,
     set: u32,
     skin_joints: &[usize],
-) -> Result<Table, String> {
+) -> Result<Table, ImportError> {
     let mut values = Vec::new();
     for joint in joints
         .into_iter()
@@ -559,7 +534,7 @@ fn joints_table(
     {
         let joint = skin_joints
             .get(usize::from(joint))
-            .ok_or_else(|| format!("JOINTS_{set} names joint {joint}, past the skin's"))?;
+            .ok_or(ImportError::SkinJointOutOfRange { set, joint })?;
         values.push(f32::from(u16::try_from(*joint).unwrap_or(u16::MAX)));
     }
     Ok(Table { width: 4, values })
@@ -569,15 +544,14 @@ fn joints_table(
 fn custom<'s>(
     accessor: &gltf::Accessor<'_>,
     data: impl Clone + Fn(gltf::Buffer<'_>) -> Option<&'s [u8]>,
-) -> Result<Table, String> {
+) -> Result<Table, ImportError> {
     use gltf::accessor::Iter;
     if accessor.data_type() != DataType::F32 {
-        return Err(format!(
-            "attribute {} is not of floats",
-            accessor.name().unwrap_or("of no name")
-        ));
+        return Err(ImportError::NonFloatCustomAttribute {
+            name: accessor.name().unwrap_or("of no name").to_owned(),
+        });
     }
-    let missing = || "an attribute's buffer is missing".to_owned();
+    let missing = || ImportError::MissingAttributeBuffer;
     let (width, values): (usize, Vec<f32>) = match accessor.dimensions() {
         Dimensions::Scalar => (
             1,
@@ -606,7 +580,7 @@ fn custom<'s>(
                 .flatten()
                 .collect(),
         ),
-        other => return Err(format!("an attribute of {other:?} values has no element")),
+        dimensions => return Err(ImportError::UnsupportedAttributeDimensions { dimensions }),
     };
     Ok(Table { width, values })
 }
@@ -618,12 +592,10 @@ fn vertex_bytes(
     model: &Model,
     index: usize,
     read: &Read,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, ImportError> {
     let map: &PrimitiveMap = &source.sidecar.primitives[index];
     let primitive = &model.primitives[index];
-    let layout = primitive
-        .input_layout(source.effect)
-        .map_err(|error| error.to_string())?;
+    let layout = primitive.input_layout(source.effect)?;
     let target = Target {
         layout,
         client: source.sidecar.layout,
@@ -668,12 +640,10 @@ fn vertex_bytes(
                     .map(|at| (at, influences(&exported, *at).len()))
                     .find(|(_, stored)| *stored > SET_JOINTS)
             {
-                return Err(format!(
-                    "vertex {at} weights {stored} joints as stored and the document has no \
-                     JOINTS_1 attribute: Blender's glTF export writes every joint with \
-                     export_all_influences (Include All Bone Influences); to weight four \
-                     joints a vertex on purpose, remove the mesh's _JOINT attributes"
-                ));
+                return Err(ImportError::MissingSecondJointSet {
+                    vertex: *at,
+                    stored,
+                });
             }
             let weighted = invert::encode(&target, &restored, Skin::Weighted)?;
             for at in disagree {

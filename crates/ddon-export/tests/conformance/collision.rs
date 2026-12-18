@@ -368,7 +368,11 @@ fn real_sbc_round_trips_and_rebuilds_through_gltf() {
     })
     .expect("sbc exports");
 
-    let no_buf = |_: &str| Err("unexpected buffer URI".to_owned());
+    let no_buf = |_: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(
+            "unexpected buffer URI".to_owned(),
+        ))
+    };
     let imported = collision::import(&collision::ImportSource {
         original: &sbc_bytes,
         kind: Kind::Mesh,
@@ -441,7 +445,11 @@ fn real_col_round_trips_through_gltf() {
     if !col_path.exists() {
         return;
     }
-    let no_buf = |_: &str| Err("unexpected buffer URI".to_owned());
+    let no_buf = |_: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(
+            "unexpected buffer URI".to_owned(),
+        ))
+    };
     let col_bytes = crate::support::read(&col_path).expect("col reads");
     let col_exp = collision::export(&ExportSource {
         bytes: &col_bytes,

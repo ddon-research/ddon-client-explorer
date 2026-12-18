@@ -7,10 +7,13 @@
 mod body;
 pub(crate) mod client;
 mod enemy_backing;
+mod error;
 mod face;
 mod look;
 mod motions;
 
+pub use client::FetchError;
+pub use error::NpcError;
 pub use look::looks;
 pub use motions::{NpcMotionEntry, motions_for_npc};
 
@@ -43,11 +46,6 @@ const EQUIP_PARTS: &str = "obj\\pl\\pl000000\\param\\etc\\equip_parts";
 const WEAPON_OFFSETS: &str = "obj\\pl\\pl000000\\param\\weapon_offset\\";
 const CONST_OFFSET: u32 = 0;
 const CONST_SKIN: u32 = 1;
-
-/// Why an NPC look could not be read or exported.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct NpcError(pub String);
 
 /// Where an NPC export reads the client's archives and effect file.
 pub struct Source<'a> {
@@ -157,11 +155,8 @@ pub fn backing(
     if !ned_looks.is_empty() {
         return Ok(NpcBacking::Character { looks: ned_looks });
     }
-    if let Some(target) =
-        enemy_backing::enemy_for_npc(index, source, cipher, layout, id).map_err(NpcError)?
-    {
-        let summary = crate::enemy::inspect(index, source, cipher, layout, target.enemy_id)
-            .map_err(|e| NpcError(e.0))?;
+    if let Some(target) = enemy_backing::enemy_for_npc(index, source, cipher, layout, id)? {
+        let summary = crate::enemy::inspect(index, source, cipher, layout, target.enemy_id)?;
         return Ok(NpcBacking::Enemy {
             enemy_id: target.enemy_id,
             spawn_count: summary.spawn_count,
@@ -195,20 +190,20 @@ pub fn inspect(
     look: u32,
 ) -> Result<ResolvedLook, NpcError> {
     if looks(index, id).is_empty()
-        && let Some(target) =
-            enemy_backing::enemy_for_npc(index, source, cipher, layout, id).map_err(NpcError)?
+        && let Some(target) = enemy_backing::enemy_for_npc(index, source, cipher, layout, id)?
     {
-        return enemy_backing::inspect_enemy_look(index, source, cipher, layout, id, look, &target)
-            .map_err(NpcError);
+        return enemy_backing::inspect_enemy_look(index, source, cipher, layout, id, look, &target);
     }
     let resolver = resolver(index, source, cipher, None);
-    let fetch_file = |edge: &Edge, key: &ResourceKey| fetch(&resolver, index, edge, key);
+    let fetch_file = |edge: &Edge, key: &ResourceKey| -> Result<Found, NpcError> {
+        Ok(fetch(&resolver, index, edge, key)?)
+    };
     let reader = Reader {
         index,
         fetch: &fetch_file,
         layout,
     };
-    let look = look::look(&reader, id, look).map_err(NpcError)?;
+    let look = look::look(&reader, id, look)?;
     let reading = Reading {
         layout,
         effect: None,
@@ -245,10 +240,10 @@ pub fn export(source: &Source<'_>, id: u32, look: u32) -> Result<Exported, NpcEr
         effect: source.effect,
         layout: source.layout,
     };
-    export_inner(&client, id, look).map_err(NpcError)
+    export_inner(&client, id, look)
 }
 
-fn export_inner(client: &Client<'_>, id: u32, look: u32) -> Result<Exported, String> {
+fn export_inner(client: &Client<'_>, id: u32, look: u32) -> Result<Exported, NpcError> {
     if looks(client.index, id).is_empty()
         && let Some(target) = enemy_backing::enemy_for_npc(
             client.index,
@@ -262,7 +257,9 @@ fn export_inner(client: &Client<'_>, id: u32, look: u32) -> Result<Exported, Str
     }
     let layout = client.layout;
     let res = resolver(client.index, client.source, client.cipher, None);
-    let fetch_file = |edge: &Edge, key: &ResourceKey| fetch(&res, client.index, edge, key);
+    let fetch_file = |edge: &Edge, key: &ResourceKey| -> Result<Found, NpcError> {
+        Ok(fetch(&res, client.index, edge, key)?)
+    };
     let reader = Reader {
         index: client.index,
         fetch: &fetch_file,
@@ -325,13 +322,13 @@ fn export_inner(client: &Client<'_>, id: u32, look: u32) -> Result<Exported, Str
 }
 
 fn read_parts_list(
-    fetch_file: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, String>,
+    fetch_file: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, NpcError>,
     kind: &str,
     class: &str,
     path: &str,
     layout: Layout,
     equipment: bool,
-) -> Result<(Found, PartsTable), String> {
+) -> Result<(Found, PartsTable), NpcError> {
     let found = fetch_file(
         &Edge::PartsList {
             kind: kind.to_owned(),
@@ -347,7 +344,7 @@ fn load_models<'a>(
     index: &ArchiveIndex,
     models: &'a [Named],
     layout: Layout,
-) -> Result<Vec<Loaded<'a>>, String> {
+) -> Result<Vec<Loaded<'a>>, NpcError> {
     models
         .iter()
         .map(|named| load(res, index, named, layout))
@@ -359,7 +356,7 @@ fn load<'a>(
     index: &ArchiveIndex,
     named: &'a Named,
     layout: Layout,
-) -> Result<Loaded<'a>, String> {
+) -> Result<Loaded<'a>, NpcError> {
     let file = fetch(resolver, index, &named.edge, &named.key)?;
     let model = read_model(&file, layout)?;
     let montage_key = match named.montage {
@@ -370,11 +367,14 @@ fn load<'a>(
         .and_then(|key| fetch(resolver, index, &Edge::Montage, &key).ok())
         .map(|found| match ModelMontage::read(&found.bytes, layout) {
             Ok(ModelMontage::V10(montage)) => Ok(montage),
-            Ok(ModelMontage::Unknown { version, .. }) => Err(format!(
-                "{}: montage version {version} has no layout here",
-                found.shown
-            )),
-            Err(error) => Err(format!("{}: {error}", found.shown)),
+            Ok(ModelMontage::Unknown { version, .. }) => Err(NpcError::UnsupportedMontageVersion {
+                shown: found.shown.clone(),
+                version,
+            }),
+            Err(source) => Err(NpcError::Schema {
+                shown: found.shown.clone(),
+                source,
+            }),
         })
         .transpose()?;
     let parts: BTreeSet<u16> = model
@@ -391,28 +391,39 @@ fn load<'a>(
     })
 }
 
-fn parts_table(found: &Found, layout: Layout, equipment: bool) -> Result<PartsTable, String> {
+fn parts_table(found: &Found, layout: Layout, equipment: bool) -> Result<PartsTable, NpcError> {
     let table = if equipment {
         EquipPartsInfo::read(&found.bytes, layout)
-            .map_err(|error| format!("{}: {error}", found.shown))?
+            .map_err(|source| NpcError::Schema {
+                shown: found.shown.clone(),
+                source,
+            })?
             .table()
             .cloned()
     } else {
         PlPartsInfo::read(&found.bytes, layout)
-            .map_err(|error| format!("{}: {error}", found.shown))?
+            .map_err(|source| NpcError::Schema {
+                shown: found.shown.clone(),
+                source,
+            })?
             .table()
             .cloned()
     };
-    table.ok_or_else(|| format!("{}: a version with no layout here", found.shown))
+    table.ok_or_else(|| NpcError::UnsupportedVersion {
+        shown: found.shown.clone(),
+    })
 }
 
-fn offsets(found: &Found, layout: Layout) -> Result<Vec<CWeaponOffset>, String> {
+fn offsets(found: &Found, layout: Layout) -> Result<Vec<CWeaponOffset>, NpcError> {
     match WeaponOffset::read(&found.bytes, layout) {
         Ok(WeaponOffset::V3(table)) => Ok(table.records),
-        Ok(WeaponOffset::Unknown { .. }) => {
-            Err(format!("{}: a version with no layout here", found.shown))
-        }
-        Err(error) => Err(format!("{}: {error}", found.shown)),
+        Ok(WeaponOffset::Unknown { .. }) => Err(NpcError::UnsupportedVersion {
+            shown: found.shown.clone(),
+        }),
+        Err(source) => Err(NpcError::Schema {
+            shown: found.shown.clone(),
+            source,
+        }),
     }
 }
 
@@ -443,7 +454,7 @@ fn assemble_scene(
     drawn: &[Option<BTreeSet<u16>>],
     weapons: &[Option<Placement>],
     pose: scene::Pose<'_>,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, NpcError> {
     let parts: Vec<Part<'_>> = written
         .iter()
         .zip(loaded)
@@ -461,7 +472,7 @@ fn assemble_scene(
             drawn: drawn.as_ref(),
         })
         .collect();
-    scene::assemble(&parts, pose).map_err(|error| error.0)
+    Ok(scene::assemble(&parts, pose)?)
 }
 
 fn weapon_row(model: WeaponModel, category: u8) -> u8 {
@@ -474,10 +485,10 @@ fn weapon_row(model: WeaponModel, category: u8) -> u8 {
 fn weapon_placements(
     look: &Look,
     loaded: &[Loaded<'_>],
-    fetch_file: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, String>,
+    fetch_file: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, NpcError>,
     extra: &mut Vec<Found>,
     report: &mut Vec<String>,
-) -> Result<Vec<Option<Placement<'static>>>, String> {
+) -> Result<Vec<Option<Placement<'static>>>, NpcError> {
     let mut placements = Vec::new();
     for part in loaded {
         let Some(model) = part.named.weapon else {
@@ -530,7 +541,7 @@ fn display(
     loaded: &[Loaded<'_>],
     pl_parts: &PartsTable,
     equip_parts: &PartsTable,
-) -> Result<Vec<Option<BTreeSet<u16>>>, String> {
+) -> Result<Vec<Option<BTreeSet<u16>>>, NpcError> {
     let slot_of = |part: &Loaded<'_>| {
         part.named
             .equipment
@@ -583,8 +594,10 @@ fn display(
             FirstWeapon::Other
         },
     };
-    let display =
-        parts_display::display(&input).map_err(|error| format!("{}: {error}", look.name))?;
+    let display = parts_display::display(&input).map_err(|source| NpcError::PartsDisplay {
+        name: look.name.clone(),
+        source,
+    })?;
     let mut pieces = display.pieces.into_iter();
     Ok(loaded
         .iter()
@@ -603,7 +616,7 @@ fn write_parts(
     look: &Look,
     loaded: &[Loaded<'_>],
     drawn: &[Option<BTreeSet<u16>>],
-) -> Result<Vec<Written>, String> {
+) -> Result<Vec<Written>, NpcError> {
     let mut written = Vec::new();
     for (part, drawn) in loaded.iter().zip(drawn) {
         let label = part.label();

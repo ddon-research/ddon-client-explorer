@@ -198,10 +198,14 @@ pub(crate) fn distance(
         name: "built".to_owned(),
     };
     let exported = export(&lists, &options).map_err(|error| error.0)?;
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
-    let again = gltf_io::read(&exported.document, &no_buffer).map_err(|error| error.0)?;
-    let edited =
-        gltf_io::read(&files.document, &|uri| files.buffer(uri)).map_err(|error| error.0)?;
+    let no_buffer = |uri: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+            "no {uri}"
+        )))
+    };
+    let again = gltf_io::read(&exported.document, &no_buffer).map_err(|error| error.to_string())?;
+    let edited = gltf_io::read(&files.document, &|uri| files.buffer(uri))
+        .map_err(|error| error.to_string())?;
     Ok(crate::motion::between(
         &edited,
         &again,

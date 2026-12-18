@@ -1,8 +1,9 @@
 //! Optional stage geometry context (`StageContext::Include`) for event exports, reusing
 //! `ddon_export::stage` and `ddon_export::model::resolved`.
 
+use super::EventError;
 use super::gltf_merge::{add_scene_roots, merge_document};
-use crate::gltf_builder::Builder;
+use crate::gltf_builder::{BufferError, Builder};
 use crate::model::resolved::{Dependencies, Lookups, export as export_resolved};
 use crate::model::{Applied, Container};
 use crate::scene::{Frame, Part, Placement};
@@ -46,7 +47,7 @@ pub(crate) fn include_stage(
     stage_no: u16,
     images_out: &mut BTreeMap<String, Vec<u8>>,
     notes: &mut Vec<String>,
-) -> Result<usize, String> {
+) -> Result<usize, EventError> {
     let archives = ClientArchives {
         index: src.index,
         source: src.source,
@@ -106,7 +107,7 @@ pub(crate) fn include_stage(
         buffers
             .get(uri)
             .cloned()
-            .ok_or_else(|| format!("missing stage part buffer {uri}"))
+            .ok_or_else(|| BufferError::Missing(format!("missing stage part buffer {uri}")))
     };
     let prefix = format!("stage/st{stage_no:04}");
     let subtree = merge_document(builder, &prefix, &scene_bytes, &read_buffer)?;
@@ -121,18 +122,21 @@ fn export_stage_model(
     key: &ResourceKey,
     instances: Vec<crate::scene::Instance>,
     own_archive: &str,
-) -> Result<ExportedPart, String> {
+) -> Result<ExportedPart, EventError> {
     let bytes = resolver.lookup(key).bytes?;
-    let model = match ModelFile::read(&bytes, src.layout) {
-        Ok(ModelFile::V210(model)) => model,
-        Ok(ModelFile::Unknown { version, .. }) => {
-            return Err(format!("unsupported model version {version}"));
+    let model = match ModelFile::read(&bytes, src.layout)? {
+        ModelFile::V210(model) => model,
+        ModelFile::Unknown { version, .. } => {
+            return Err(EventError::UnsupportedModelVersion { version });
         }
-        Err(error) => return Err(error.to_string()),
     };
     let path = match key {
         ResourceKey::Path { path, .. } => path.clone(),
-        _ => return Err(format!("{key}: not a path key")),
+        _ => {
+            return Err(EventError::NonPathStageModelKey {
+                key: key.to_string(),
+            });
+        }
     };
     let name = path.rsplit('\\').next().unwrap_or(&path).to_owned();
     let folder = path.replace('\\', "/");
@@ -159,8 +163,7 @@ fn export_stage_model(
         Container::Gltf,
         &name,
         Dependencies::Direct,
-    )
-    .map_err(|error| error.0)?;
+    )?;
     Ok(ExportedPart {
         name,
         folder,
@@ -172,7 +175,7 @@ fn export_stage_model(
     })
 }
 
-fn assemble_stage(stage_no: u16, parts: &[ExportedPart]) -> Result<Vec<u8>, String> {
+fn assemble_stage(stage_no: u16, parts: &[ExportedPart]) -> Result<Vec<u8>, EventError> {
     let scene_parts: Vec<Part<'_>> = parts
         .iter()
         .map(|part| Part {
@@ -193,5 +196,5 @@ fn assemble_stage(stage_no: u16, parts: &[ExportedPart]) -> Result<Vec<u8>, Stri
     let rest = |joints: &[SkeletonJoint]| -> Vec<Mat4> {
         joints.iter().map(|joint| joint.local).collect()
     };
-    stage::assemble(&scene_parts, &rest, frame).map_err(|error| error.0)
+    Ok(stage::assemble(&scene_parts, &rest, frame)?)
 }

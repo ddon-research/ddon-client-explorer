@@ -157,9 +157,13 @@ fn navmesh_round_trips_byte_for_byte(
     let bin = exported.buffer.clone();
     let buffer_loader = |uri: &str| {
         if uri == "out.bin" {
-            bin.clone().ok_or_else(|| "missing bin".to_owned())
+            bin.clone().ok_or_else(|| {
+                ddon_export::gltf_builder::BufferError::Missing("missing bin".to_owned())
+            })
         } else {
-            Err(format!("unexpected uri {uri}"))
+            Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+                "unexpected uri {uri}"
+            )))
         }
     };
     let sidecar_json = serde_json::to_vec(&exported.sidecar).expect("sidecar serializes");
@@ -201,7 +205,9 @@ fn navmesh_import_applies_vertex_edit_and_updates_aabbs() {
         if uri == "mesh.bin" {
             Ok(bin.clone())
         } else {
-            Err(format!("unexpected {uri}"))
+            Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+                "unexpected {uri}"
+            )))
         }
     };
     let imported = import(&ImportSource {
@@ -268,7 +274,11 @@ fn navmesh_import_rebuilds_edited_topology_and_node_transform() {
     .to_vec()
     .expect("glb writes");
 
-    let no_buf = |_: &str| Err("no external buffer".to_owned());
+    let no_buf = |_: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(
+            "no external buffer".to_owned(),
+        ))
+    };
     let imported = import(&ImportSource {
         document: &glb,
         buffer: &no_buf,
@@ -348,7 +358,11 @@ fn navmesh_export_refuses_bad_version_and_out_of_range_index() {
 #[test]
 fn navmesh_import_refuses_malformed_gltf_missing_template_and_nan() {
     let original = sample_nav_bytes(false, false);
-    let no_buf = |_: &str| Err("missing".to_owned());
+    let no_buf = |_: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(
+            "missing".to_owned(),
+        ))
+    };
     assert!(
         import(&ImportSource {
             document: b"not gltf",
@@ -464,7 +478,11 @@ fn navmesh_import_welds_distinct_accessors() {
         name: "mesh",
     })
     .expect("exports");
-    let no_buf = |_: &str| Err("missing".to_owned());
+    let no_buf = |_: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(
+            "missing".to_owned(),
+        ))
+    };
 
     // Duplicate POSITION accessor for primitive 1 so weld_primitive_triangles runs.
     let multi_acc = rewrite_glb(&exported.document, |root, _| {
@@ -512,7 +530,11 @@ fn navmesh_import_refuses_bad_hierarchy_mode_and_indices() {
         name: "mesh",
     })
     .expect("exports");
-    let no_buf = |_: &str| Err("missing".to_owned());
+    let no_buf = |_: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(
+            "missing".to_owned(),
+        ))
+    };
 
     // Cycle in node hierarchy is refused.
     let cycled = rewrite_glb(&exported.document, |root, _| {

@@ -3,7 +3,7 @@
 
 use super::{BLUE, SIZE, center, renderer, solid_image, sub_quad, view};
 use ddon_render::{
-    BlendMode, Look, Material, MatrixRegisterSlots, NativeChannelTransform,
+    BlendMode, DepthState, Look, Material, MatrixRegisterSlots, NativeChannelTransform,
     NativeEngineUniformSlots, NativeOutputEncode, NativeShaderBinding, NativeVertexAttr,
     NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, Sampler,
     Scene, Shading, ShadingTier, TechniqueFamily, TechniqueKind, Texture, UvTransform, View, Wrap,
@@ -213,7 +213,10 @@ fn standard_tier_routes_sky_through_fs_main_while_preserving_additive_blend() {
                 technique_kind: TechniqueKind::VfxPrimitive,
                 technique_family: TechniqueFamily::Vfx,
                 blend_mode: BlendMode::Additive,
-                depth_write: false,
+                depth: DepthState {
+                    test: true,
+                    write: false,
+                },
                 ..Material::default()
             },
         ],

@@ -15,8 +15,10 @@
 //! resource that applies only where there is one and is found nowhere is no node; a resource
 //! that names one of its own ancestors is unreadable, `cycle`.
 
+mod error;
 mod node;
 
+pub use error::{LookupError, ReferencesError};
 pub use node::{Completeness, Node, Placed, Status, Strictness};
 
 use crate::container::Cipher;
@@ -89,12 +91,12 @@ pub struct Lookup {
     /// Where the file was found, or why it was not; `None` where the caller does not say.
     pub origin: Option<Origin>,
     /// The file's bytes, or why there are none.
-    pub bytes: Result<Vec<u8>, String>,
+    pub bytes: Result<Vec<u8>, LookupError>,
 }
 
-impl From<Result<Vec<u8>, String>> for Lookup {
+impl From<Result<Vec<u8>, LookupError>> for Lookup {
     /// A lookup that says only what it found.
-    fn from(bytes: Result<Vec<u8>, String>) -> Self {
+    fn from(bytes: Result<Vec<u8>, LookupError>) -> Self {
         Self {
             origin: None,
             bytes,
@@ -171,8 +173,8 @@ enum Mode {
 }
 
 /// The bytes of a lookup that read nothing.
-fn not_read() -> Result<Vec<u8>, String> {
-    Err("not read".to_owned())
+fn not_read() -> Result<Vec<u8>, LookupError> {
+    Err(LookupError::NotRead)
 }
 
 impl Resolver<'_> {
@@ -206,11 +208,14 @@ impl Resolver<'_> {
         &self,
         key: &ResourceKey,
         reading: &Reading<'_>,
-    ) -> Result<Vec<Referenced>, String> {
+    ) -> Result<Vec<Referenced>, ReferencesError> {
         let references = if let ResourceKey::Record { table, id } = key {
-            deps::record_references(table, *id, reading)
-                .map_err(|error| error.to_string())?
-                .ok_or_else(|| format!("no record {id} in {table}"))?
+            deps::record_references(table, *id, reading)?.ok_or_else(|| {
+                ReferencesError::MissingRecord {
+                    table: (**table).clone(),
+                    id: *id,
+                }
+            })?
         } else {
             let bytes = self.route(key, Mode::Content).bytes?;
             let (Some(type_id), Some(path)) = (key.type_id(), self.path_of(key)) else {
@@ -221,7 +226,7 @@ impl Resolver<'_> {
                 path: &path,
                 bytes: &bytes,
             };
-            deps::references(&named, reading).map_err(|error| error.to_string())?
+            deps::references(&named, reading)?
         };
         Ok(references
             .into_iter()
@@ -383,7 +388,7 @@ impl Resolver<'_> {
         let bytes = match found.bytes {
             Ok(bytes) => bytes,
             Err(why) => {
-                node.unreadable = Some(why);
+                node.unreadable = Some(why.to_string());
                 return node;
             }
         };
@@ -555,9 +560,12 @@ fn loose_file(source: &dyn ByteSource, file: &SourceName, reading: Mode) -> Look
     let shown = source.shown(file);
     Lookup {
         bytes: match reading {
-            Mode::Compared | Mode::ComparedEverywhere | Mode::Content => source
-                .read(file)
-                .map_err(|error| format!("{shown}: {error}")),
+            Mode::Compared | Mode::ComparedEverywhere | Mode::Content => {
+                source.read(file).map_err(|error| LookupError::LooseIo {
+                    path: shown.clone(),
+                    source: error,
+                })
+            }
             Mode::LocationOnly => not_read(),
         },
         origin: Some(Origin::Loose { file: shown }),
@@ -656,7 +664,7 @@ impl ClientArchives<'_> {
             Mode::Compared | Mode::ComparedEverywhere | Mode::Content => self
                 .index
                 .read_entry(holder, self.source, self.cipher)
-                .map_err(|error| error.to_string()),
+                .map_err(LookupError::Entry),
             Mode::LocationOnly => not_read(),
         };
         let is_own = self.own.is_some_and(|own| same_archive(own, archive));
@@ -706,9 +714,10 @@ impl ClientArchives<'_> {
 fn run_time_only(path: &str, holder: &str) -> Lookup {
     let holder = holder.to_owned();
     Lookup {
-        bytes: Err(format!(
-            "{path} is a render target in {holder}, drawn at run time: no file holds it"
-        )),
+        bytes: Err(LookupError::RunTimeOnly {
+            path: path.to_owned(),
+            holder: holder.clone(),
+        }),
         origin: Some(Origin::RunTimeOnly { holder }),
     }
 }
@@ -726,7 +735,11 @@ fn absent(key: &ResourceKey, tried: Vec<String>, held_as: Vec<String>) -> Lookup
         format!("; the archives hold it as {}", held_as.join(", "))
     };
     Lookup {
-        bytes: Err(format!("no {key} in {routes}{held}")),
+        bytes: Err(LookupError::Absent {
+            key: key.clone(),
+            routes,
+            held,
+        }),
         origin: Some(Origin::Absent { tried, held_as }),
     }
 }

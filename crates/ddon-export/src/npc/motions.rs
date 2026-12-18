@@ -36,7 +36,7 @@ pub fn motions_for_npc(
     layout: Layout,
     id: u32,
 ) -> Result<Vec<NpcMotionEntry>, NpcError> {
-    motions_for_npc_inner(index, source, cipher, layout, id).map_err(NpcError)
+    motions_for_npc_inner(index, source, cipher, layout, id)
 }
 
 fn motions_for_npc_inner(
@@ -45,7 +45,7 @@ fn motions_for_npc_inner(
     cipher: &Cipher,
     layout: Layout,
     id: u32,
-) -> Result<Vec<NpcMotionEntry>, String> {
+) -> Result<Vec<NpcMotionEntry>, NpcError> {
     if looks(index, id).is_empty()
         && let Some(target) = enemy_for_npc(index, source, cipher, layout, id)?
     {
@@ -60,7 +60,7 @@ fn enemy_motions(
     cipher: &Cipher,
     layout: Layout,
     enemy_id: u32,
-) -> Result<Vec<NpcMotionEntry>, String> {
+) -> Result<Vec<NpcMotionEntry>, NpcError> {
     let (_, list, tag, arc_path) = read_enemy_tag(index, source, cipher, layout, enemy_id)?;
     let mut entries = Vec::new();
     let mut seen = BTreeSet::new();

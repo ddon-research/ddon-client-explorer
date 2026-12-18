@@ -1,9 +1,9 @@
 //! The states a model's draw sets on top of its material's, as the PS4 client's draw code sets
 //! them (addresses in build 02020005's `DDOORBIS.elf`).
 
-use super::{ID_BITS, INDEX_BITS, RequestHead, States};
+use super::{RequestHead, States};
 use crate::Error;
-use crate::shader::{Effect, HANDLE_ID_SHIFT, object_id};
+use crate::shader::{Effect, ObjectHandle, PassType, object_id};
 
 /// The input layout whose primitives skin with four weights at most, whatever their count.
 pub const BRIDGE_LAYOUT: u32 = 0x2f55_c03d;
@@ -12,9 +12,6 @@ pub const PASS_OVERLAP: u32 = 15;
 /// `PASS_TRANSPARENT`: the scene pass a material draws in the G-buffer's transparent pass.
 pub const PASS_TRANSPARENT: u32 = 17;
 
-/// The scene passes `nDraw::MaterialStd::setDeferredLightingState` lights with the deferred
-/// lights: the solid passes and the transparent pass.
-const DEFERRED_PASSES: [u32; 4] = [12, 13, 15, PASS_TRANSPARENT];
 /// The scene passes `nDraw::Material::setDrawState` (0x1168a30) enables the ambient mask on:
 /// `(pass & ~1) == 12`.
 const AMBIENT_MASK_PASSES: [u32; 2] = [12, 13];
@@ -346,7 +343,7 @@ impl DrawState {
         let Lighting::Deferred(light) = self.lighting else {
             return Vec::new();
         };
-        if !DEFERRED_PASSES.contains(&self.scene_pass) {
+        if !u8::try_from(self.scene_pass).is_ok_and(|pass| PassType(pass).is_deferred()) {
             return Vec::new();
         }
         let function = match light {
@@ -389,15 +386,14 @@ impl DrawState {
     /// slot's id: a target's `getCRC` is its format's decode mode, which no render-target format
     /// has, and the noise texture's is taken as 0 too.
     pub fn apply(&self, effect: &Effect, states: &mut States) -> Result<(), Error> {
-        let handle = |name: &str| object_id(name.as_bytes()) << HANDLE_ID_SHIFT;
+        let handle = |name: &str| ObjectHandle::from_id(object_id(name.as_bytes())).raw();
         for SlotChoice { slot, function } in self.choices() {
             states.set_function(effect, handle(slot), handle(function))?;
         }
         let deferred = self.deferred_choices();
         let deferred = !deferred.is_empty() && {
             let brdf = effect.object_index_by_handle(handle("FBRDF"))?;
-            let function = usize::try_from(states.crc(brdf)? & INDEX_BITS)
-                .map_err(|_| super::STATE_PAST_THE_TABLE)?;
+            let function = ObjectHandle(states.crc(brdf)?).index_usize();
             let name = effect.name_of(function);
             name == "FBRDF" || name == "FBRDFHalfLambert"
         };
@@ -411,7 +407,7 @@ impl DrawState {
                 Ok(at) => {
                     // inferred: a render target's format has no decode mode, so its getCRC is 0; the
                     // noise texture's getCRC 0 is what reaches the package's requests (SHADER-SLOTS-5).
-                    states.set(at, handle(target) & ID_BITS)?;
+                    states.set(at, handle(target))?;
                 }
                 Err(_) if target == "tDSFBuffer" => {}
                 Err(err) => return Err(err),

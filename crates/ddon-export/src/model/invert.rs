@@ -14,6 +14,7 @@
 //! A value past what the attribute holds (a position's fourth) is 0.
 
 use super::attributes::{self, Attribute, Values};
+use super::error::ImportError;
 use super::sidecar::{ElementMap, Kept, Replaced};
 use ddon_client::Layout;
 use ddon_client::model::Model;
@@ -89,10 +90,9 @@ fn table(values: &Values) -> Table {
 }
 
 /// The attributes the vertices `bytes` of `target` export as.
-pub(super) fn exported(target: &Target<'_>, bytes: &[u8]) -> Result<Tables, String> {
-    let vertices = Vertices::decode(target.layout, target.client, bytes, target.count)
-        .map_err(|error| error.to_string())?;
-    attributes::attributes(&vertices, target.model).map(|mapped| tables(&mapped.attributes))
+pub(super) fn exported(target: &Target<'_>, bytes: &[u8]) -> Result<Tables, ImportError> {
+    let vertices = Vertices::decode(target.layout, target.client, bytes, target.count)?;
+    Ok(attributes::attributes(&vertices, target.model).map(|mapped| tables(&mapped.attributes))?)
 }
 
 /// `tables` with each replaced vertex's values as they were before, where its values are still
@@ -227,10 +227,14 @@ fn sname(element: &InputElement) -> String {
 }
 
 /// The vertex bytes of `target` from `tables`.
-pub(super) fn encode(target: &Target<'_>, tables: &Tables, skin: Skin) -> Result<Vec<u8>, String> {
+pub(super) fn encode(
+    target: &Target<'_>,
+    tables: &Tables,
+    skin: Skin,
+) -> Result<Vec<u8>, ImportError> {
     let layout = target.layout;
     if layout.elements.len() != target.elements.len() {
-        return Err("the sidecar's elements are not the input layout's".to_owned());
+        return Err(ImportError::ElementLayoutMismatch);
     }
     let has_joints = layout
         .elements
@@ -250,10 +254,11 @@ pub(super) fn encode(target: &Target<'_>, tables: &Tables, skin: Skin) -> Result
     };
     let mut elements = Vec::new();
     for (element, map) in layout.elements.iter().zip(target.elements) {
-        let format = Format::from_ief(element.format)
-            .ok_or_else(|| format!("input element format {} has no codec", element.format))?;
+        let format = Format::from_ief(element.format).ok_or(ImportError::UnknownElementFormat {
+            format: element.format,
+        })?;
         if map.sname != sname(element) || map.format != format!("{format:?}") {
-            return Err("the sidecar's elements are not the input layout's".to_owned());
+            return Err(ImportError::ElementLayoutMismatch);
         }
         let Some(attribute) = map.attribute.as_deref() else {
             continue;
@@ -281,7 +286,7 @@ pub(super) fn encode(target: &Target<'_>, tables: &Tables, skin: Skin) -> Result
         elements,
     }
     .encode(layout.stride)
-    .map_err(|error| format!("the vertices do not encode: {error}"))
+    .map_err(ImportError::VertexEncode)
 }
 
 /// Whether every colour element stores bytes, so that `COLOR_0` holds them.
@@ -315,17 +320,23 @@ fn blender_option(name: &str) -> Option<&'static str> {
 }
 
 /// Vertex `vertex`'s values of attribute `name`.
-fn row<'t>(tables: &'t Tables, name: &str, vertex: usize) -> Result<&'t [f32], String> {
+fn row<'t>(tables: &'t Tables, name: &str, vertex: usize) -> Result<&'t [f32], ImportError> {
     tables
         .get(name)
         .ok_or_else(|| {
             let option = blender_option(name).map_or_else(String::new, |option| {
                 format!(": Blender's glTF export writes it with {option}")
             });
-            format!("no {name} attribute, which the input layout needs{option}")
+            ImportError::MissingAttribute {
+                name: name.to_owned(),
+                option,
+            }
         })?
         .vertex(vertex)
-        .ok_or_else(|| format!("{name} has no vertex {vertex}"))
+        .ok_or_else(|| ImportError::MissingAttributeVertex {
+            name: name.to_owned(),
+            vertex,
+        })
 }
 
 /// The values of one element of vertex `vertex`.
@@ -334,7 +345,7 @@ fn element_values(
     source: &Source,
     span: &Span,
     vertex: usize,
-) -> Result<Vec<f32>, String> {
+) -> Result<Vec<f32>, ImportError> {
     let components = span.first..span.first + span.width;
     let at = |values: &[f32], component: usize| values.get(component).copied().unwrap_or(0.0);
     Ok(match source {
@@ -405,7 +416,7 @@ fn element_values(
             if let Some(weighted) = &context.weighted {
                 let slots = weighted
                     .get(vertex)
-                    .ok_or_else(|| format!("no weighted joints for vertex {vertex}"))?;
+                    .ok_or(ImportError::MissingWeightedJoints { vertex })?;
                 let values = if weight {
                     &slots.weights
                 } else {
@@ -427,7 +438,7 @@ fn custom(
     base: &str,
     components: std::ops::Range<usize>,
     vertex: usize,
-) -> Result<Vec<f32>, String> {
+) -> Result<Vec<f32>, ImportError> {
     components
         .map(|component| {
             let name = match component / 4 {
@@ -597,14 +608,11 @@ struct Slots {
 }
 
 /// Each vertex's `Joint` and `Weight` values from `JOINTS_n` and `WEIGHTS_n`.
-fn weighted(target: &Target<'_>, tables: &Tables) -> Result<Vec<Slots>, String> {
+fn weighted(target: &Target<'_>, tables: &Tables) -> Result<Vec<Slots>, ImportError> {
     let (slots, joint_format) = semantic_width(target.layout, "Joint");
     let (weight_slots, _) = semantic_width(target.layout, "Weight");
     if !target.model.joints.is_empty() && !tables.contains_key("JOINTS_0") {
-        return Err(
-            "no JOINTS_0 or _JOINT attribute, which the input layout's Joint element needs"
-                .to_owned(),
-        );
+        return Err(ImportError::MissingJointsAttribute);
     }
     let flag = if joint_format == Some(Format::U16) {
         U16_JOINT_FLAG
@@ -630,10 +638,11 @@ fn weighted(target: &Target<'_>, tables: &Tables) -> Result<Vec<Slots>, String> 
                 }
             }
             if influences.len() > slots {
-                return Err(format!(
-                    "vertex {vertex} has {} weighted joints, past the input layout's {slots}",
-                    influences.len()
-                ));
+                return Err(ImportError::TooManyWeightedJoints {
+                    vertex,
+                    count: influences.len(),
+                    slots,
+                });
             }
             // With the last weight left implied, the last joint goes in the last slot.
             if weight_slots < slots && !influences.is_empty() {

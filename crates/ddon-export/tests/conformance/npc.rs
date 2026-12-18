@@ -75,7 +75,11 @@ fn female_soldier_and_stage_301_have_no_phantom_emissive_or_disabled_specular() 
         Material::Unknown { .. } => None,
     }
     .expect("version 34 room mrl");
-    let no_tex = |_: &str| TextureLookup::from(Err("not read here".to_owned()));
+    let no_tex = |_: &str| {
+        TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(
+            "not read here".to_owned(),
+        )))
+    };
     let model_src = ModelSource {
         model: &model,
         layout: Layout::Pc,

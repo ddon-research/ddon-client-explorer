@@ -18,7 +18,7 @@
 //! ([`DrawState`]).
 
 use crate::Error;
-use crate::shader::{Effect, FUNCTION, Pass};
+use crate::shader::{Effect, FUNCTION, ObjectHandle, Pass};
 
 /// A shader request's words before the stage functions': its input layouts and its render
 /// targets' encodings.
@@ -36,7 +36,7 @@ impl RequestHead {
         let mut words: Vec<u32> = (0u32..)
             .zip(self.layouts)
             .filter(|(_, handle)| *handle != 0)
-            .map(|(slot, handle)| handle & 0xffff_f000 | slot)
+            .map(|(slot, handle)| ObjectHandle(handle).with_index(slot).raw())
             .collect();
         words.push(self.encode_targets);
         words
@@ -73,10 +73,6 @@ pub fn shader_id(words: &[u32]) -> u64 {
     u64::from(high) << 32 | u64::from(low)
 }
 
-/// The bits of a handle or a state's `crc` above the object's index.
-const ID_BITS: u32 = 0xffff_f000;
-/// The bits of a handle or a state's `crc` that index the effect file's table.
-const INDEX_BITS: u32 = 0xfff;
 /// The deepest chain of functions a request follows.
 const MAX_DEPTH: usize = 64;
 
@@ -120,7 +116,7 @@ impl States {
         let at = effect.object_index_by_handle(slot)?;
         let index = effect.object_index_by_handle(function)?;
         let index = u32::try_from(index).map_err(|_| STATE_PAST_THE_TABLE)?;
-        self.set(at, ((slot ^ function) & ID_BITS) | index)
+        self.set(at, ObjectHandle(slot ^ function).with_index(index).raw())
     }
 
     /// The state at `index` set to `crc`.
@@ -153,7 +149,13 @@ pub fn request_words(
     for handle in pass.stages().into_iter().filter(|handle| *handle != 0) {
         let index = effect.object_index_by_handle(handle)?;
         let index = u32::try_from(index).map_err(|_| STATE_PAST_THE_TABLE)?;
-        add_shader_crc(effect, handle & ID_BITS | index, states, &mut words, 0)?;
+        add_shader_crc(
+            effect,
+            ObjectHandle(handle).with_index(index).raw(),
+            states,
+            &mut words,
+            0,
+        )?;
     }
     Ok(words)
 }
@@ -169,10 +171,11 @@ fn add_shader_crc(
     if depth > MAX_DEPTH {
         return Err(DEPENDENCY_CYCLE);
     }
-    if handle & ID_BITS != 0 {
-        words.push(handle & ID_BITS);
+    let parsed = ObjectHandle(handle);
+    if parsed.id() != 0 {
+        words.push(parsed.raw() & ObjectHandle::ID_BITS);
     }
-    let index = usize::try_from(handle & INDEX_BITS).map_err(|_| STATE_PAST_THE_TABLE)?;
+    let index = parsed.index_usize();
     let Some(object) = effect
         .object(index)
         .filter(|object| object.kind == FUNCTION)

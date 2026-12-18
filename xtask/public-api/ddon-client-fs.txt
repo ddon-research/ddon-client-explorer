@@ -24,6 +24,38 @@ pub use ddon_client_fs::Unindexed
 pub use ddon_client_fs::layouts
 pub use ddon_client_fs::object_table
 pub use ddon_client_fs::stage_infos
+pub mod ddon_client_fs::fxc
+pub enum ddon_client_fs::fxc::FxcError
+pub ddon_client_fs::fxc::FxcError::Failed
+pub ddon_client_fs::fxc::FxcError::Failed::log: alloc::string::String
+pub ddon_client_fs::fxc::FxcError::Failed::summary: alloc::string::String
+pub ddon_client_fs::fxc::FxcError::InvalidEnvPath(std::path::PathBuf)
+pub ddon_client_fs::fxc::FxcError::InvalidInputPath(std::path::PathBuf)
+pub ddon_client_fs::fxc::FxcError::Io
+pub ddon_client_fs::fxc::FxcError::Io::path: std::path::PathBuf
+pub ddon_client_fs::fxc::FxcError::Io::source: core::io::error::Error
+pub ddon_client_fs::fxc::FxcError::NotAFile(std::path::PathBuf)
+pub ddon_client_fs::fxc::FxcError::NotFound
+pub ddon_client_fs::fxc::FxcError::Spawn
+pub ddon_client_fs::fxc::FxcError::Spawn::path: std::path::PathBuf
+pub ddon_client_fs::fxc::FxcError::Spawn::source: core::io::error::Error
+pub ddon_client_fs::fxc::FxcError::Timeout
+pub ddon_client_fs::fxc::FxcError::Timeout::log: alloc::string::String
+pub ddon_client_fs::fxc::FxcError::Timeout::seconds: u64
+pub struct ddon_client_fs::fxc::FxcRunner
+impl ddon_client_fs::fxc::FxcRunner
+pub fn ddon_client_fs::fxc::FxcRunner::compile_file(&self, &std::path::Path, &str, &str, &[&str], core::option::Option<&std::path::Path>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::compile_file_in(&self, &std::path::Path, &std::path::Path, &std::path::Path, &str, &str, &[&str], core::option::Option<&std::path::Path>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::compile_source(&self, &str, &str, &str, &[&str]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::compile_source_in(&self, &std::path::Path, &str, &str, &str, &[&str]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::disassemble_bytes(&self, &[u8]) -> core::result::Result<alloc::string::String, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::disassemble_file(&self, &std::path::Path) -> core::result::Result<std::path::PathBuf, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::discover() -> core::result::Result<Self, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::discover_on_path() -> core::result::Result<Self, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::discover_with(core::option::Option<std::ffi::os_str::OsString>, impl core::ops::function::Fn(&str) -> core::option::Option<std::path::PathBuf>, &std::path::Path, &std::path::Path) -> core::result::Result<Self, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::from_path(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::into_path(self) -> std::path::PathBuf
+pub fn ddon_client_fs::fxc::FxcRunner::path(&self) -> &std::path::Path
 pub mod ddon_client_fs::verify
 pub enum ddon_client_fs::verify::Entries
 pub ddon_client_fs::verify::Entries::ReadByClass
@@ -111,6 +143,23 @@ impl ddon_client_fs::ClientFolder
 pub fn ddon_client_fs::ClientFolder::effect_file(&self) -> core::result::Result<std::path::PathBuf, &ddon_client_fs::Unavailable>
 pub fn ddon_client_fs::ClientFolder::from_env() -> Self
 pub fn ddon_client_fs::ClientFolder::resolve(core::option::Option<std::ffi::os_str::OsString>, impl core::ops::function::Fn(&std::path::Path) -> bool) -> Self
+pub enum ddon_client_fs::FxcError
+pub ddon_client_fs::FxcError::Failed
+pub ddon_client_fs::FxcError::Failed::log: alloc::string::String
+pub ddon_client_fs::FxcError::Failed::summary: alloc::string::String
+pub ddon_client_fs::FxcError::InvalidEnvPath(std::path::PathBuf)
+pub ddon_client_fs::FxcError::InvalidInputPath(std::path::PathBuf)
+pub ddon_client_fs::FxcError::Io
+pub ddon_client_fs::FxcError::Io::path: std::path::PathBuf
+pub ddon_client_fs::FxcError::Io::source: core::io::error::Error
+pub ddon_client_fs::FxcError::NotAFile(std::path::PathBuf)
+pub ddon_client_fs::FxcError::NotFound
+pub ddon_client_fs::FxcError::Spawn
+pub ddon_client_fs::FxcError::Spawn::path: std::path::PathBuf
+pub ddon_client_fs::FxcError::Spawn::source: core::io::error::Error
+pub ddon_client_fs::FxcError::Timeout
+pub ddon_client_fs::FxcError::Timeout::log: alloc::string::String
+pub ddon_client_fs::FxcError::Timeout::seconds: u64
 pub enum ddon_client_fs::Unavailable
 pub ddon_client_fs::Unavailable::NoRom
 pub ddon_client_fs::Unavailable::NoRom::child: std::path::PathBuf
@@ -159,6 +208,20 @@ pub fn ddon_client_fs::FsSource::shown(&self, &ddon_client_api::SourceName) -> a
 pub fn ddon_client_fs::FsSource::stamp(&self, &ddon_client_api::SourceName) -> core::option::Option<ddon_client_api::Stamp>
 pub fn ddon_client_fs::FsSource::stamps(&self, &[ddon_client_api::SourceName]) -> alloc::vec::Vec<(ddon_client_api::SourceName, ddon_client_api::Stamp)>
 pub fn ddon_client_fs::FsSource::stream<'a>(&'a self, &ddon_client_api::SourceName, u64, u64) -> core::io::error::Result<alloc::boxed::Box<(dyn alloc::io::read::Read + core::marker::Send + 'a)>>
+pub struct ddon_client_fs::FxcRunner
+impl ddon_client_fs::fxc::FxcRunner
+pub fn ddon_client_fs::fxc::FxcRunner::compile_file(&self, &std::path::Path, &str, &str, &[&str], core::option::Option<&std::path::Path>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::compile_file_in(&self, &std::path::Path, &std::path::Path, &std::path::Path, &str, &str, &[&str], core::option::Option<&std::path::Path>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::compile_source(&self, &str, &str, &str, &[&str]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::compile_source_in(&self, &std::path::Path, &str, &str, &str, &[&str]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::disassemble_bytes(&self, &[u8]) -> core::result::Result<alloc::string::String, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::disassemble_file(&self, &std::path::Path) -> core::result::Result<std::path::PathBuf, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::discover() -> core::result::Result<Self, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::discover_on_path() -> core::result::Result<Self, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::discover_with(core::option::Option<std::ffi::os_str::OsString>, impl core::ops::function::Fn(&str) -> core::option::Option<std::path::PathBuf>, &std::path::Path, &std::path::Path) -> core::result::Result<Self, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::from_path(impl core::convert::AsRef<std::path::Path>) -> core::result::Result<Self, ddon_client_fs::fxc::FxcError>
+pub fn ddon_client_fs::fxc::FxcRunner::into_path(self) -> std::path::PathBuf
+pub fn ddon_client_fs::fxc::FxcRunner::path(&self) -> &std::path::Path
 pub struct ddon_client_fs::Tally
 pub ddon_client_fs::Tally::differs: usize
 pub ddon_client_fs::Tally::entries: usize

@@ -1,6 +1,7 @@
 //! WebVTT subtitle generation from `uGUITelop` `(frame, MessageIndex)` tracks and `.gmd`
 //! (`rGUIMessage`) message packages.
 
+use super::EventError;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::deps::ResourceKey;
@@ -188,18 +189,17 @@ fn load_messages(
     key: &ResourceKey,
     resolver: &Resolver<'_>,
     layout: Layout,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, EventError> {
     let bytes = resolver.lookup(key).bytes?;
-    match GuiMessage::read(&bytes, layout) {
-        Ok(GuiMessage::V10302(pkg)) => Ok(pkg
+    match GuiMessage::read(&bytes, layout)? {
+        GuiMessage::V10302(pkg) => Ok(pkg
             .messages
             .iter()
             .map(|text| String::from_utf8_lossy(text.as_bytes()).into_owned())
             .collect()),
-        Ok(GuiMessage::Unknown { version, .. }) => {
-            Err(format!("unsupported rGUIMessage version {version}"))
+        GuiMessage::Unknown { version, .. } => {
+            Err(EventError::UnsupportedMessageVersion { version })
         }
-        Err(error) => Err(error.to_string()),
     }
 }
 

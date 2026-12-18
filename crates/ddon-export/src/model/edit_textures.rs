@@ -11,6 +11,7 @@
 
 use super::Source;
 use super::edit_colors::{Edit, part_name};
+use super::error::EditPathError;
 use super::sidecar::MaterialMap;
 use super::textures::{self, Images};
 use ddon_client::Text;
@@ -28,7 +29,7 @@ pub struct EditTextureSource<'a> {
     /// The set the makeup and scar palettes are of.
     pub set: PaletteSet,
     /// The path of the texture a resource id names, or why there is none.
-    pub path: &'a dyn Fn(ResPathId) -> Result<String, String>,
+    pub path: &'a dyn Fn(ResPathId) -> Result<String, EditPathError>,
 }
 
 /// The path of the archive entry whose resource id is `id`, as the client's archive index
@@ -37,24 +38,13 @@ pub struct EditTextureSource<'a> {
 /// # Errors
 ///
 /// Without an index, or where no entry has the id.
-pub fn path_of(index: Option<&ArchiveIndex>, id: ResPathId) -> Result<String, String> {
-    let index = index.ok_or_else(|| {
-        format!(
-            "resource id 0x{:016x} is looked up in the client's archives: name the client \
-             folder with --client",
-            id.0
-        )
-    })?;
+pub fn path_of(index: Option<&ArchiveIndex>, id: ResPathId) -> Result<String, EditPathError> {
+    let index = index.ok_or(EditPathError::MissingIndex { id })?;
     index
         .holders_of_key(id)
         .first()
         .map(|holder| holder.info.path_text())
-        .ok_or_else(|| {
-            format!(
-                "no entry of the client's archives has the resource id 0x{:016x}",
-                id.0
-            )
-        })
+        .ok_or(EditPathError::MissingEntry { id })
 }
 
 /// One texture of an edit, as the sidecar gives it.
@@ -165,7 +155,7 @@ pub(super) fn map(edit: &Edit<'_>) -> EditMap {
         let picked = texture.picked.as_ref();
         let path = picked
             .map_err(ToString::to_string)
-            .and_then(|picked| (source.path)(picked.path));
+            .and_then(|picked| (source.path)(picked.path).map_err(|err| err.to_string()));
         EditTextureMap {
             field: texture.field.to_owned(),
             value: texture.value,
@@ -273,7 +263,7 @@ pub(super) fn apply(
             .picked
             .as_ref()
             .map_err(ToString::to_string)
-            .and_then(|picked| (textures.path)(picked.path))
+            .and_then(|picked| (textures.path)(picked.path).map_err(|err| err.to_string()))
             .and_then(|path| {
                 if named.textures.contains_key(*slot) {
                     Ok(path)

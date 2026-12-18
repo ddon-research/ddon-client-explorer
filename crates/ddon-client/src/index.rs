@@ -15,11 +15,11 @@ mod tree;
 pub use cache::{CacheError, CachedBuild, Rescan, TableCache};
 pub use ddon_client_api::{ByteSource, ClientBuild, ResourceIndex, SourceName, Stamp};
 pub use entry::EntryReader;
-pub use stage::{layouts, object_table, stage_infos};
+pub use stage::{ObjectTableError, layouts, object_table, stage_infos};
 pub(crate) use stage_tree::stage_name;
 pub use stage_tree::{
-    STAGE_LIST, STAGE_NAMES, StageLayouts, StageTree, resolve_stage_layouts, stage_layout_count,
-    stage_tree, stage_tree_with,
+    STAGE_LIST, STAGE_NAMES, StageLayouts, StageTree, StageTreeError, resolve_stage_layouts,
+    stage_layout_count, stage_tree, stage_tree_with,
 };
 pub use tree::TreeEntries;
 
@@ -97,6 +97,7 @@ pub enum EntryError {
         /// The archive.
         archive: String,
         /// The error.
+        #[source]
         error: io::Error,
     },
     /// The entry's stored bytes did not decipher or inflate.
@@ -107,8 +108,20 @@ pub enum EntryError {
         /// The entry's path.
         path: String,
         /// The error.
+        #[source]
         error: ContainerError,
     },
+}
+
+/// Why an archive table could not be read from its file prefix.
+#[derive(Debug, thiserror::Error)]
+pub enum TableError {
+    /// Reading the archive prefix failed.
+    #[error("{0}")]
+    Io(#[from] io::Error),
+    /// Parsing the archive table header failed.
+    #[error("{0}")]
+    Container(#[from] ContainerError),
 }
 
 /// An archive's table as its file's first bytes hold it: the table, and those bytes.
@@ -165,7 +178,7 @@ impl ArchiveIndex {
     pub fn from_tables(
         build: ClientBuild,
         sorted: Vec<String>,
-        tables: Vec<Result<ArchiveTable, String>>,
+        tables: Vec<Result<ArchiveTable, TableError>>,
         loose: Vec<String>,
     ) -> Self {
         let sorted = sorted.into_iter().map(SourceName::Archive).collect();
@@ -175,7 +188,7 @@ impl ArchiveIndex {
     pub(crate) fn from_source_tables(
         build: ClientBuild,
         sorted: Vec<SourceName>,
-        tables: Vec<Result<ArchiveTable, String>>,
+        tables: Vec<Result<ArchiveTable, TableError>>,
         loose: Vec<String>,
     ) -> Self {
         let mut index = Self::empty(build, loose);
@@ -185,7 +198,7 @@ impl ArchiveIndex {
                     ciphering, records, ..
                 }) => index.add_records(source, ciphering, records.into_iter()),
                 Ok(ArchiveTable::Ids(_)) => index.add_id_list(),
-                Err(why) => index.add_unindexed(&source, why),
+                Err(why) => index.add_unindexed(&source, why.to_string()),
             }
         }
         index.finish();
@@ -608,7 +621,7 @@ pub fn read_table(
     source: &dyn ByteSource,
     name: &str,
     cipher: &Cipher,
-) -> Result<TableRead, String> {
+) -> Result<TableRead, TableError> {
     read_table_source(source, &SourceName::Archive(name.to_owned()), cipher)
 }
 
@@ -617,12 +630,10 @@ pub(crate) fn read_table_source(
     source: &dyn ByteSource,
     archive: &SourceName,
     cipher: &Cipher,
-) -> Result<TableRead, String> {
+) -> Result<TableRead, TableError> {
     let mut len = FIRST_READ;
     loop {
-        let mut prefix = source
-            .read_range(archive, 0, len)
-            .map_err(|error| error.to_string())?;
+        let mut prefix = source.read_range(archive, 0, len)?;
         match ArchiveTable::read(&prefix, cipher) {
             Err(ContainerError::ShortPrefix { needed, have }) if have == len && needed > len => {
                 len = needed;
@@ -634,7 +645,7 @@ pub(crate) fn read_table_source(
                     bytes: prefix,
                 });
             }
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(TableError::Container(error)),
         }
     }
 }

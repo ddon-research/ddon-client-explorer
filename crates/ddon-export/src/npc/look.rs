@@ -1,5 +1,6 @@
 //! What an NPC's look is made of, found through the client's archives.
 
+use super::NpcError;
 use super::client::Found;
 use ddon_client::Layout;
 use ddon_client::character_edit::textures::PaletteSet;
@@ -63,13 +64,15 @@ pub(super) struct Look {
 /// What a look is read through: the index, and a lookup of a file by its key.
 pub(super) struct Reader<'a> {
     pub(super) index: &'a ArchiveIndex,
-    pub(super) fetch: &'a dyn Fn(&Edge, &ResourceKey) -> Result<Found, String>,
+    pub(super) fetch: &'a dyn Fn(&Edge, &ResourceKey) -> Result<Found, NpcError>,
     pub(super) layout: Layout,
 }
 
 /// The key of the resource of class `class` at `path`.
-pub(super) fn key(class: &str, path: &str) -> Result<ResourceKey, String> {
-    ResourceKey::of_class(class, path).ok_or_else(|| format!("{class} has no DTI id"))
+pub(super) fn key(class: &str, path: &str) -> Result<ResourceKey, NpcError> {
+    ResourceKey::of_class(class, path).ok_or_else(|| NpcError::MissingDtiId {
+        class: class.to_owned(),
+    })
 }
 
 fn palette(kind: &str) -> Edge {
@@ -79,12 +82,17 @@ fn palette(kind: &str) -> Edge {
 }
 
 /// `found` read as `T`, refused with the file's name.
-pub(super) fn read<T: Resource>(found: &Found, layout: Layout) -> Result<T, String> {
-    T::read(&found.bytes, layout).map_err(|error| format!("{}: {error}", found.shown))
+pub(super) fn read<T: Resource>(found: &Found, layout: Layout) -> Result<T, NpcError> {
+    T::read(&found.bytes, layout).map_err(|source| NpcError::Schema {
+        shown: found.shown.clone(),
+        source,
+    })
 }
 
-pub(super) fn version(found: &Found) -> String {
-    format!("{}: a version with no layout here", found.shown)
+pub(super) fn version(found: &Found) -> NpcError {
+    NpcError::UnsupportedVersion {
+        shown: found.shown.clone(),
+    }
 }
 
 /// Every look number (`n<id>_<look>.ned`) held in `index` for NPC `id`, sorted.
@@ -110,14 +118,17 @@ pub fn looks(index: &ArchiveIndex, id: u32) -> Vec<u32> {
 }
 
 /// The look `look` of NPC `id`.
-pub(super) fn look(reader: &Reader<'_>, id: u32, look: u32) -> Result<Look, String> {
+pub(super) fn look(reader: &Reader<'_>, id: u32, look: u32) -> Result<Look, NpcError> {
     let fetch = reader.fetch;
     let ledger = fetch(&palette("ledger"), &key("rNpcLedgerList", LEDGER)?)?;
     let sex = ledger_sex(&ledger, id, reader.layout)?;
     let name = format!("n{id:04}_{look:02}");
-    let ned_path = equipment_path(reader.index, id, &name).ok_or_else(|| {
-        format!("NPC {id}: no look {look:02} ({name}.ned) in the client's archives")
-    })?;
+    let ned_path =
+        equipment_path(reader.index, id, &name).ok_or_else(|| NpcError::MissingLook {
+            id,
+            look,
+            name: name.clone(),
+        })?;
     let ned = fetch(&palette("equipment"), &key("rNpcEditData", &ned_path)?)?;
     let equipped = read::<NpcEditData>(&ned, reader.layout)?;
     if equipped.edit().is_none() {
@@ -159,7 +170,7 @@ pub(super) fn look(reader: &Reader<'_>, id: u32, look: u32) -> Result<Look, Stri
     })
 }
 
-fn ledger_sex(ledger: &Found, id: u32, layout: Layout) -> Result<u8, String> {
+fn ledger_sex(ledger: &Found, id: u32, layout: Layout) -> Result<u8, NpcError> {
     match read::<NpcLedgerList>(ledger, layout)? {
         NpcLedgerList::V6(list) => list
             .items
@@ -167,22 +178,25 @@ fn ledger_sex(ledger: &Found, id: u32, layout: Layout) -> Result<u8, String> {
             .iter()
             .find(|item| item.npc_id == id)
             .map(|item| item.sex)
-            .ok_or_else(|| format!("NPC {id}: the NPC ledger {} has no NPC {id}", ledger.shown)),
+            .ok_or_else(|| NpcError::MissingLedgerNpc {
+                id,
+                shown: ledger.shown.clone(),
+            }),
         NpcLedgerList::Unknown { .. } => Err(version(ledger)),
     }
 }
 
 fn read_edit_file(
-    fetch: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, String>,
+    fetch: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, NpcError>,
     ned_path: &str,
-) -> Result<Found, String> {
+) -> Result<Found, NpcError> {
     let edit_key = key("rCharacterEdit", ned_path)?;
     let first = format!("{}{:02}", ned_path.trim_end_matches(char::is_numeric), 0);
     fetch(&palette("edit"), &edit_key)
         .or_else(|_| fetch(&palette("edit"), &key("rCharacterEdit", &first)?))
 }
 
-fn body_model(body_type: u8) -> Result<Named, String> {
+fn body_model(body_type: u8) -> Result<Named, NpcError> {
     Ok(Named {
         edge: Edge::EquipModel {
             slot: "body".to_owned(),
@@ -200,7 +214,7 @@ fn collect_equipment_models(
     equipped: &NpcEditData,
     models: &mut Vec<Named>,
     notes: &mut Vec<String>,
-) -> Result<(), String> {
+) -> Result<(), NpcError> {
     for slot in MODEL_SLOTS {
         if let Some(item) = equipped.equipment(slot).filter(|item| *item != 0) {
             match catalogue.models(slot, item)? {
@@ -222,17 +236,16 @@ struct Catalogue<'a> {
 }
 
 impl Catalogue<'_> {
-    fn models(&self, slot: EquipSlot, item: u32) -> Result<Option<Vec<Named>>, String> {
+    fn models(&self, slot: EquipSlot, item: u32) -> Result<Option<Vec<Named>>, NpcError> {
         let Some(equipment) = self.list.equipment(item) else {
             return Ok(None);
         };
         let sex = self.sex;
-        let row = row(self.rows, equipment.model_tag, sex).ok_or_else(|| {
-            format!(
-                "{}: item {item}'s model tag {} has no weapon resource row of sex {sex} or 0",
-                slot.name(),
-                equipment.model_tag
-            )
+        let row = row(self.rows, equipment.model_tag, sex).ok_or(NpcError::MissingWeaponRow {
+            slot: slot.name(),
+            item,
+            tag: equipment.model_tag,
+            sex,
         })?;
         let montage = ResPathId(row.mp_montage_res);
         let named = |model: u64, weapon: Option<WeaponModel>| Named {
@@ -289,7 +302,7 @@ fn edit_models(
     models: &mut Vec<Named>,
     notes: &mut Vec<String>,
     files: &mut Vec<Found>,
-) -> Result<(), String> {
+) -> Result<(), NpcError> {
     let Some(set) = PaletteSet::of(edit.unit_type()) else {
         notes.push(format!(
             "unit type {}: no hair or beard palette",

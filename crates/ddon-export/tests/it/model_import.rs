@@ -78,9 +78,8 @@ fn an_added_triangle_on_a_model_with_recalculated_normals_is_refused_by_name() {
     let document = edited(&document, [0.0, 1.0, 0.5], 1, [2.5, 2.0, -0.5]);
     let refusal = imported(&document, &sidecar, &effect).expect_err("the edit is refused");
     assert!(
-        refusal.0.contains("recalculated-normal data"),
-        "{}",
-        refusal.0
+        refusal.to_string().contains("recalculated-normal data"),
+        "{refusal}"
     );
 }
 
@@ -173,7 +172,7 @@ fn an_import_the_sidecar_cannot_follow_is_refused_by_name(
         }
     };
     let error = imported(&document, &sidecar, &layouts).expect_err("the import is refused");
-    assert!(error.0.contains(why), "{error}");
+    assert!(error.to_string().contains(why), "{error}");
 }
 
 /// The document without the mesh of its last primitive and with no node that names it, as an
@@ -247,9 +246,10 @@ fn a_primitive_the_document_has_no_mesh_for_is_kept_refused_or_named(
     match lacking {
         Lacking::Refused => {
             let error = result.expect_err("the import is refused");
+            let msg = error.to_string();
             assert!(
-                error.0.contains("primitive 1 (a lower level of detail")
-                    && error.0.contains("the sidecar holds no bytes of it"),
+                msg.contains("primitive 1 (a lower level of detail")
+                    && msg.contains("the sidecar holds no bytes of it"),
                 "{error}"
             );
         }
@@ -350,7 +350,7 @@ fn a_document_without_what_an_editor_leaves_out_is_refused_with_the_option_that_
     let result = imported(&document, &sidecar, &layouts);
     if let Some(why) = refusal {
         let error = result.expect_err("the import is refused");
-        assert!(error.0.contains(why), "{error}");
+        assert!(error.to_string().contains(why), "{error}");
     } else {
         let imported = result.expect("the model imports");
         let read = read_back(&written(imported.model));

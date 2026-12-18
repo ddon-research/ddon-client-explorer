@@ -324,15 +324,19 @@ fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), Failure> {
     let output = args.out.parent().unwrap_or(Path::new("")).to_path_buf();
     let originals = args.pages.clone().unwrap_or_else(|| output.clone());
     let png = |name: &str| {
-        let path = pngs.join(plain(name)?);
-        std::fs::read(&path).map_err(|error| format!("{}: not read: {error}", path.display()))
+        let path = pngs.join(plain(name).map_err(FontError::File)?);
+        std::fs::read(&path)
+            .map_err(|error| FontError::File(format!("{}: not read: {error}", path.display())))
     };
     let texture = |name: &str| {
-        let path = originals.join(plain(name)?);
+        let path = originals.join(plain(name).map_err(FontError::File)?);
         match std::fs::read(&path) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(format!("{}: not read: {error}", path.display())),
+            Err(error) => Err(FontError::File(format!(
+                "{}: not read: {error}",
+                path.display()
+            ))),
         }
     };
     let files = PageFiles {

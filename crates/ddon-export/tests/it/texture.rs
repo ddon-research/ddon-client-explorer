@@ -92,9 +92,7 @@ fn a_png_decodes_to_the_pixels_it_was_encoded_from() {
         .and_then(|pixels| pixels.images(0))
         .unwrap_or_default();
     let image = images.first().cloned().unwrap_or_default();
-    let back = encode_png(&image)
-        .map_err(ConvertError::Codec)
-        .and_then(|png| decode_png(&png));
+    let back = encode_png(&image).and_then(|png| decode_png(&png));
     assert_eq!(back.as_ref().map(PixelHash::of), Ok(PixelHash::of(&image)));
     assert_eq!(back.map(|back| back.dimensions()), Ok((8, 4)));
 }

@@ -6,6 +6,7 @@
 //! from the document's frames: the baked rig's rests with the document's channels over them.
 //! With no model, each track's channel holds its keys as stored.
 
+use super::MotionError;
 use super::export::stored_keys;
 use super::frames::{self, Baked, Frame, Rig, Role};
 use super::gltf_io::{self, Keys, PathKey};
@@ -31,7 +32,7 @@ pub(super) struct Asked {
     /// New values at a keyed track's own key frames, which its keys may hold as they lie.
     pub(super) at_keys: Vec<(usize, Vec<[f32; 4]>)>,
     /// Changes that lay a track out again, or why one cannot be read from the document.
-    pub(super) relays: Vec<(usize, Result<Change, String>)>,
+    pub(super) relays: Vec<(usize, Result<Change, MotionError>)>,
 }
 
 /// The model a motion is baked on: its rig, its joints' nodes, the root node and the root
@@ -45,9 +46,9 @@ pub(super) struct OnModel<'a> {
 }
 
 /// A keyed track's document values at every frame as its change; none is `not-applied`.
-pub(super) fn between_keys(track: &Track<'_>, values: &[[f32; 4]]) -> Result<Change, String> {
+pub(super) fn between_keys(track: &Track<'_>, values: &[[f32; 4]]) -> Result<Change, MotionError> {
     if values.is_empty() {
-        return Err("the document gives the track no value at some frame".to_owned());
+        return Err(MotionError::MissingTrackValue);
     }
     Ok(relay::frames_change(track, values))
 }

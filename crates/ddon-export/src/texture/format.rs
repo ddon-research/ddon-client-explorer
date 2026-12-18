@@ -395,6 +395,8 @@ pub enum ConvertError {
     Coverage(&'static str),
     #[error("{0}")]
     Codec(String),
+    #[error("RGBA buffer length does not match {width}×{height}")]
+    RgbaLength { width: u32, height: u32 },
 }
 
 /// An image's width and height in pixels.

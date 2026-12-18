@@ -6,7 +6,9 @@ use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::model::vertex::Format;
 use ddon_client::model::{Model, ModelFile};
+use ddon_client::resolve::LookupError;
 use ddon_client::shader::Effect;
+use ddon_export::gltf_builder::BufferError;
 use ddon_export::model::{
     Container, ImportError, ImportSource, Imported, Sidecar, Source, export, import,
 };
@@ -16,8 +18,9 @@ use gltf::json::validation::{Checked, USize64};
 
 /// A model's glTF document (a `.glb`) and its sidecar, through the sidecar's JSON.
 pub fn exported(model: &Model, effect: &Effect) -> (Vec<u8>, Sidecar) {
-    let no_texture =
-        |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
+    let no_texture = |path: &str| {
+        ddon_export::model::TextureLookup::from(Err(LookupError::Missing(format!("no {path}.tex"))))
+    };
     let source = Source {
         model,
         layout: Layout::Pc,
@@ -37,7 +40,7 @@ pub fn imported(
     sidecar: &Sidecar,
     effect: &Effect,
 ) -> Result<Imported, ImportError> {
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| Err(BufferError::Missing(format!("no {uri}")));
     import(&ImportSource {
         document,
         sidecar,

@@ -691,7 +691,7 @@ fn stage_context_without_effect_file_fails_with_clear_error() {
         ..ExportOptions::default()
     };
     let err = export(&src, &request, &options).expect_err("missing effect refused");
-    assert!(err.0.contains("effect"), "{err}");
+    assert!(err.to_string().contains("effect"), "{err}");
 }
 
 #[test]

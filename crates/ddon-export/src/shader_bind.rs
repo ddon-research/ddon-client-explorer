@@ -20,7 +20,7 @@ use ddon_client::Text;
 use ddon_client::material::{
     EffectNames, MaterialClass, MaterialInfo, NamedMaterial, StateKind, TextureRef,
 };
-use ddon_client::shader::{Effect, HANDLE_ID_SHIFT, Pass, TECHNIQUE, object_id};
+use ddon_client::shader::{Effect, HANDLE_ID_SHIFT, ObjectHandle, Pass, TECHNIQUE, object_id};
 use ddon_client::shader_package::key::{
     AlphaTest, AmbientMask, ColorSpace, Dissolve, DrawState, Fog, Instancing, Lambert, Lighting,
     Placement, States, TextureUsage, request_words, shader_id, texture_crc,
@@ -56,8 +56,8 @@ pub struct SpkgTextureFormat {
 }
 
 pub use ddon_render_api::{
-    MatrixRegisterSlots as SpkgMatrixSlots, VertexAttr as SpkgVertexAttr,
-    VertexAttrKind as SpkgVertexAttrKind,
+    MatrixRegisterSlots as SpkgMatrixSlots, MatrixRows as SpkgMatrixRows,
+    VertexAttr as SpkgVertexAttr, VertexAttrKind as SpkgVertexAttrKind,
 };
 
 /// Texture dimension declared for a DX9 sampler `s#`.
@@ -454,7 +454,7 @@ fn lookup_shader<'p>(
             words.clear();
             for (slot, handle) in (0u32..).zip(input.layouts) {
                 if handle != 0 {
-                    words.push((handle & 0xffff_f000) | slot);
+                    words.push(ObjectHandle(handle).with_index(slot).raw());
                 }
             }
             words.push(draw_state.encode_targets);

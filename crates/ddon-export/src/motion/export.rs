@@ -41,15 +41,19 @@ pub(super) struct ReadList {
 
 /// The list in `bytes`, read in `layout`, and its PC image.
 pub(super) fn read_list(bytes: &[u8], layout: Layout, path: &str) -> Result<ReadList, MotionError> {
-    let refused = |why: String| MotionError(format!("{path}: {why}"));
+    let list_err = |source| MotionError::ListSchema {
+        path: path.to_owned(),
+        source,
+    };
     let image = match MotionList::read(bytes, layout) {
-        Ok(list @ MotionList::V67(_)) => list
-            .write(Layout::Pc)
-            .map_err(|error| refused(error.to_string()))?,
+        Ok(list @ MotionList::V67(_)) => list.write(Layout::Pc).map_err(list_err)?,
         Ok(MotionList::Unknown { version, .. }) => {
-            return Err(refused(format!("version {version} has no layout here")));
+            return Err(MotionError::UnsupportedListVersion {
+                path: path.to_owned(),
+                version,
+            });
         }
-        Err(error) => return Err(refused(error.to_string())),
+        Err(source) => return Err(list_err(source)),
     };
     motions_of(image, path)
 }
@@ -58,10 +62,13 @@ pub(super) fn read_list(bytes: &[u8], layout: Layout, path: &str) -> Result<Read
 pub(super) fn motions_of(image: Vec<u8>, path: &str) -> Result<ReadList, MotionError> {
     match MotionList::read(&image, Layout::Pc) {
         Ok(MotionList::V67(motions)) => Ok(ReadList { image, motions }),
-        Ok(MotionList::Unknown { .. }) => Err(MotionError(format!(
-            "{path}: the PC image has no version 67 layout"
-        ))),
-        Err(error) => Err(MotionError(format!("{path}: {error}"))),
+        Ok(MotionList::Unknown { .. }) => Err(MotionError::MissingPcV67Layout {
+            path: path.to_owned(),
+        }),
+        Err(source) => Err(MotionError::ListSchema {
+            path: path.to_owned(),
+            source,
+        }),
     }
 }
 
@@ -89,7 +96,7 @@ pub(super) fn export(
     };
     nodes::held_once(out.accessors.root(), &rig_map)?;
     let built = match &rig_map {
-        RigMap::Model { joints, .. } => Some(Rig::new(joints).map_err(MotionError)?),
+        RigMap::Model { joints, .. } => Some(Rig::new(joints)?),
         RigMap::Stored { .. } => None,
     };
     let mut maps = Vec::new();
@@ -115,7 +122,7 @@ pub(super) fn export(
                 root_motion: *root_motion,
             },
             (RigMap::Model { .. }, None) => {
-                return Err(MotionError("the rig did not build".to_owned()));
+                return Err(MotionError::UnbuiltRig);
             }
         };
         let (map, summary) = export_list(&named, read, &drive, options, &mut out)?;
@@ -176,7 +183,10 @@ fn export_list(
     out: &mut Output<'_>,
 ) -> Result<(ListMap, ListSummary), MotionError> {
     let list = named.list;
-    let refused = |why: String| MotionError(format!("{}: {why}", list.path));
+    let list_err = |source| MotionError::ListSchema {
+        path: list.path.clone(),
+        source,
+    };
     let mut summary = ListSummary {
         name: named.name.clone(),
         ..ListSummary::default()
@@ -184,14 +194,10 @@ fn export_list(
     let mut motion_maps = Vec::new();
     let mut key_ranges = Vec::new();
     for index in 0..read.motions.motions.len() {
-        let Some(motion) = read
-            .motions
-            .motion(index)
-            .map_err(|e| refused(e.to_string()))?
-        else {
+        let Some(motion) = read.motions.motion(index).map_err(list_err)? else {
             continue;
         };
-        let tracks = motion.tracks().map_err(|e| refused(e.to_string()))?;
+        let tracks = motion.tracks().map_err(list_err)?;
         summary.motions += 1;
         summary.tracks += tracks.len();
         if motion.duplicate & 1 != 0 {
@@ -199,10 +205,13 @@ fn export_list(
         }
         let mut track_maps = Vec::new();
         for track in &tracks {
-            let keys = track.key_bytes().map_err(|e| refused(e.to_string()))?;
+            let keys = track.key_bytes().map_err(list_err)?;
             let offset = track.key_offset();
             if !keys.is_empty() {
-                let start = usize::try_from(offset).map_err(|e| refused(e.to_string()))?;
+                let start =
+                    usize::try_from(offset).map_err(|_| MotionError::KeyOffsetOverflow {
+                        path: list.path.clone(),
+                    })?;
                 key_ranges.push(start..start + keys.len());
             }
             track_maps.push(track_map(track, keys));
@@ -228,8 +237,9 @@ fn export_list(
             match animate(out, &name, &motion, &tracks, drive, &mut map) {
                 Ok(animation) => map.animation = Some(animation),
                 Err(why) => {
-                    summary.refused.push((index, why.clone()));
-                    map.refused = Some(why);
+                    let message = why.to_string();
+                    summary.refused.push((index, message.clone()));
+                    map.refused = Some(message);
                 }
             }
             summary.unmatched.extend(map.unmatched.iter().copied());
@@ -264,7 +274,7 @@ fn animate(
     tracks: &[Track<'_>],
     drive: &Drive<'_>,
     map: &mut MotionMap,
-) -> Result<usize, String> {
+) -> Result<usize, MotionError> {
     match drive {
         Drive::Model(baking) => baked(out, name, motion, baking, map),
         Drive::Stored { nodes, root_motion } => {
@@ -318,10 +328,7 @@ fn kept(image: &[u8], mut ranges: Vec<std::ops::Range<usize>>) -> Vec<Span> {
 /// The joints of the model document's skin, each node's matrix made its rest transform, and a
 /// `root_motion` node above the skeleton's roots.
 fn model_rig(root: &mut Root) -> Result<RigMap, MotionError> {
-    let skin = root
-        .skins
-        .first()
-        .ok_or_else(|| MotionError("the model document has no skin".to_owned()))?;
+    let skin = root.skins.first().ok_or(MotionError::MissingSkin)?;
     let nodes: Vec<usize> = skin.joints.iter().map(Index::value).collect();
     let mut parent_of = BTreeMap::new();
     for (index, node) in root.nodes.iter().enumerate() {
@@ -339,18 +346,17 @@ fn model_rig(root: &mut Root) -> Result<RigMap, MotionError> {
         let node = root
             .nodes
             .get_mut(node_index)
-            .ok_or_else(|| MotionError(format!("the skin names node {node_index}, none")))?;
-        let name = node.name.clone().ok_or_else(|| {
-            MotionError(format!(
-                "the skin's node {node_index} has no name, which an import finds it by"
-            ))
-        })?;
+            .ok_or(MotionError::MissingSkinNode { node: node_index })?;
+        let name = node
+            .name
+            .clone()
+            .ok_or(MotionError::UnnamedSkinNode { node: node_index })?;
         let extras: JointExtras = node
             .extras
             .as_ref()
             .and_then(|raw| serde_json::from_str(raw.get()).ok())
-            .ok_or_else(|| MotionError(format!("{name}: its extras name no joint number")))?;
-        let rest = rest_of(node).map_err(|why| MotionError(format!("{name}: {why}")))?;
+            .ok_or_else(|| MotionError::MissingJointExtras { name: name.clone() })?;
+        let rest = rest_of(node, &name)?;
         node.matrix = None;
         node.translation = Some(rest.translation);
         node.rotation = Some(UnitQuaternion(rest.rotation));
@@ -389,7 +395,7 @@ struct JointExtras {
 
 /// A node's rest as translation, rotation and scale; a matrix that is not a rotation, a
 /// translation and a positive scale is refused.
-fn rest_of(node: &Node) -> Result<TrsMap, String> {
+fn rest_of(node: &Node, name: &str) -> Result<TrsMap, MotionError> {
     let Some(matrix) = node.matrix else {
         return Ok(TrsMap {
             translation: node.translation.unwrap_or([0.0; 3]),
@@ -397,7 +403,9 @@ fn rest_of(node: &Node) -> Result<TrsMap, String> {
             scale: node.scale.unwrap_or([1.0; 3]),
         });
     };
-    let not_trs = || "its matrix is not a rotation, translation and positive scale".to_owned();
+    let not_trs = || MotionError::InvalidNodeMatrix {
+        name: name.to_owned(),
+    };
     let m = Mat4::from_cols_array(&matrix);
     if m.row(3) != glam::Vec4::W || m.determinant() <= 0.0 {
         return Err(not_trs());
@@ -431,10 +439,10 @@ fn stored_rig(root: &mut Root, read: &[ReadList]) -> Result<RigMap, MotionError>
     let mut numbers = BTreeSet::new();
     for list in read {
         for index in 0..list.motions.motions.len() {
-            let Some(motion) = list.motions.motion(index).map_err(|e| error(&e))? else {
+            let Some(motion) = list.motions.motion(index)? else {
                 continue;
             };
-            for track in motion.tracks().map_err(|e| error(&e))? {
+            for track in motion.tracks()? {
                 numbers.extend(frames::joint_track(&track));
             }
         }
@@ -461,10 +469,6 @@ fn stored_rig(root: &mut Root, read: &[ReadList]) -> Result<RigMap, MotionError>
     Ok(RigMap::Stored { nodes, root_motion })
 }
 
-fn error(error: &ddon_client::Error) -> MotionError {
-    MotionError(error.to_string())
-}
-
 /// A model's rig as the animations drive it: the evaluator's skeleton, each joint's node, the
 /// `root_motion` node and how the root tracks move it.
 struct Baking<'r> {
@@ -482,7 +486,7 @@ fn baked(
     motion: &Motion<'_>,
     baking: &Baking<'_>,
     map: &mut MotionMap,
-) -> Result<usize, String> {
+) -> Result<usize, MotionError> {
     let baked = frames::bake(baking.rig, motion, baking.root)?;
     map.unmatched.clone_from(&baked.unmatched);
     map.chains = baked.limbs.iter().map(|limb| limb.map).collect();
@@ -597,7 +601,7 @@ fn node_of(nodes: &[NumberNode], no: u8) -> Option<usize> {
 
 /// A stored track's keys as its channel shows them: each key's frame and value, up to the first
 /// that holds; a constant track's value at frame 0.
-pub(super) fn stored_keys(track: &Track<'_>) -> Result<Vec<(u32, [f32; 4])>, String> {
+pub(super) fn stored_keys(track: &Track<'_>) -> Result<Vec<(u32, [f32; 4])>, MotionError> {
     let rotation = track.kind.is_rotation();
     let shown = |value: [f32; 4]| {
         if rotation {
@@ -606,10 +610,10 @@ pub(super) fn stored_keys(track: &Track<'_>) -> Result<Vec<(u32, [f32; 4])>, Str
             value
         }
     };
-    if track.kind.key_size().map_err(|error| error.to_string())? == 0 {
+    if track.kind.key_size()? == 0 {
         return Ok(vec![(0, shown(track.value))]);
     }
-    let keys: Vec<Key> = track.keys().map_err(|error| error.to_string())?;
+    let keys: Vec<Key> = track.keys()?;
     let mut shown_keys = Vec::new();
     let mut frame = 0u32;
     for key in &keys {
@@ -631,7 +635,7 @@ fn stored(
     root_motion: usize,
     motion: &Motion<'_>,
     map: &mut MotionMap,
-) -> Result<usize, String> {
+) -> Result<usize, MotionError> {
     let mut animation = Animation {
         extensions: None,
         extras: None,
@@ -674,7 +678,7 @@ fn stored(
         "model_space_targets": ends,
     }));
     if animation.channels.is_empty() {
-        return Err("no track has a channel".to_owned());
+        return Err(MotionError::NoTrackChannel);
     }
     Ok(out.accessors.push_animation(animation))
 }

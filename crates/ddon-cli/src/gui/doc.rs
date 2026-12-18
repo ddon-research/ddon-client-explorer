@@ -65,7 +65,7 @@ pub(super) fn run_export(
             let bytes = resolver
                 .lookup(&located.key)
                 .bytes
-                .map_err(Failure::Refused)?;
+                .map_err(|error| Failure::Refused(error.to_string()))?;
             let resolved = Some(resolved_paths(&resolver, &located.key));
             let images = if args.sprites {
                 gui_raster::textures(&resolver, &located.key).images

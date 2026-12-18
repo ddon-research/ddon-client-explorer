@@ -662,8 +662,8 @@ fn collect_pass_candidates(
             continue;
         }
         let (pipeline, first_index, index_count) = match pass {
-            DrawPass::Opaque if mesh.blend => continue,
-            DrawPass::Blend if !mesh.blend => continue,
+            DrawPass::Opaque if mesh.is_blended() => continue,
+            DrawPass::Blend if !mesh.is_blended() => continue,
             DrawPass::Opaque | DrawPass::Blend => (
                 mesh.pipeline_key_for_tier(double_sided_override, shading_tier),
                 mesh.first_index,
@@ -677,7 +677,7 @@ fn collect_pass_candidates(
     }
     match pass {
         DrawPass::Opaque => {
-            candidates.sort_by_key(|(idx, _, pipeline, _, _)| (!pipeline.depth_write, *idx));
+            candidates.sort_by_key(|(idx, _, pipeline, _, _)| (!pipeline.depth.write, *idx));
         }
         DrawPass::Blend => {
             candidates.sort_by(|(idx_a, mesh_a, _, _, _), (idx_b, mesh_b, _, _, _)| {

@@ -189,8 +189,30 @@ impl<T> Planned<T> {
     }
 }
 
+/// Why reading a stage layout or scheduler lights failed.
+#[derive(Debug, thiserror::Error)]
+pub enum StageError {
+    /// The file's version has no supported layout.
+    #[error("{kind} version {version} has no layout here")]
+    UnsupportedVersion {
+        /// Resource kind (`layout` or `rScheduler`).
+        kind: &'static str,
+        /// Resource version found.
+        version: u32,
+    },
+    /// Parsing the resource failed.
+    #[error("{0}")]
+    Schema(#[from] ddon_client::Error),
+    /// Looking up a resource file failed.
+    #[error("{0}")]
+    Lookup(#[from] ddon_client::resolve::LookupError),
+    /// A layout was omitted or failed to read through the caller's callback.
+    #[error("{0}")]
+    Skipped(String),
+}
+
 /// A layout's records, and what its reader keeps beside them.
-pub type LayoutRead<T> = Result<(Vec<SetInfo>, T), String>;
+pub type LayoutRead<T> = Result<(Vec<SetInfo>, T), StageError>;
 
 /// What the scene draws from the stage's `tree`, each layout's records read through
 /// `layouts`; missing geometry and unreadable layouts marked not applied.
@@ -421,13 +443,14 @@ fn take_matching_unit<'a>(
 /// # Errors
 ///
 /// The layout does not read, or its version has no layout here.
-pub fn records(bytes: &[u8]) -> Result<Vec<SetInfo>, String> {
+pub fn records(bytes: &[u8]) -> Result<Vec<SetInfo>, StageError> {
     match StageLayout::read(bytes, Layout::Pc) {
         Ok(StageLayout::V117(set_infos)) => Ok(set_infos.records),
-        Ok(StageLayout::Unknown { version, .. }) => {
-            Err(format!("layout version {version} has no layout here"))
-        }
-        Err(error) => Err(error.to_string()),
+        Ok(StageLayout::Unknown { version, .. }) => Err(StageError::UnsupportedVersion {
+            kind: "layout",
+            version,
+        }),
+        Err(error) => Err(StageError::Schema(error)),
     }
 }
 

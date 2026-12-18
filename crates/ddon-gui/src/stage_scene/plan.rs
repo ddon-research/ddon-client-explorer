@@ -162,7 +162,8 @@ pub fn load_layouts_detailed(
     let archives = resolver
         .archives
         .ok_or_else(|| "the client has no archives".to_owned())?;
-    resolve_stage_layouts(archives, resolver.native, effect, stage_tree)?;
+    resolve_stage_layouts(archives, resolver.native, effect, stage_tree)
+        .map_err(|e| e.to_string())?;
     let mut existing: BTreeMap<(Layer, ResourceKey), StageFile> = plan
         .files
         .drain(..)

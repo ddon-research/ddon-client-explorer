@@ -9,6 +9,31 @@ use gltf::json::{Accessor, Index, Root};
 use serde::Serialize;
 use serde_json::value::RawValue;
 
+/// Why reading an external glTF buffer URI failed.
+#[derive(Debug, thiserror::Error)]
+pub enum BufferError {
+    /// Reading the buffer file failed.
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+    /// No buffer matched the requested URI or the path was rejected.
+    #[error("{0}")]
+    Missing(String),
+}
+
+/// Why writing a glTF or GLB document failed.
+#[derive(Debug, thiserror::Error)]
+pub enum GltfWriteError {
+    /// Serializing the glTF JSON failed.
+    #[error("{0}")]
+    Json(#[from] gltf::json::Error),
+    /// Serializing the GLB binary failed.
+    #[error("{0}")]
+    Glb(#[from] gltf::Error),
+    /// The GLB container exceeded its 4 GiB length limit.
+    #[error("the GLB file is past 4 GiB")]
+    GlbTooLarge,
+}
+
 /// A document being built and its binary buffer.
 pub struct Builder {
     pub root: Root,
@@ -89,7 +114,7 @@ impl Builder {
     }
 
     /// The document as `.gltf`, its buffer named `<name>.bin`, or as `.glb`.
-    pub fn write(self, container: Container, name: &str) -> Result<Written, String> {
+    pub fn write(self, container: Container, name: &str) -> Result<Written, GltfWriteError> {
         write(self.root, self.bin, container, name)
     }
 }
@@ -146,7 +171,7 @@ pub fn write(
     mut bin: Vec<u8>,
     container: Container,
     name: &str,
-) -> Result<Written, String> {
+) -> Result<Written, GltfWriteError> {
     while !bin.len().is_multiple_of(4) {
         bin.push(0);
     }
@@ -161,11 +186,11 @@ pub fn write(
     }
     match container {
         Container::Gltf => Ok(Written {
-            document: root.to_vec_pretty().map_err(|error| error.to_string())?,
+            document: root.to_vec_pretty()?,
             buffer: (!bin.is_empty()).then_some(bin),
         }),
         Container::Glb => {
-            let mut json = root.to_vec().map_err(|error| error.to_string())?;
+            let mut json = root.to_vec()?;
             while !json.len().is_multiple_of(4) {
                 json.push(b' ');
             }
@@ -174,14 +199,13 @@ pub fn write(
                 header: gltf::binary::Header {
                     magic: *b"glTF",
                     version: 2,
-                    length: u32::try_from(length)
-                        .map_err(|_| "the GLB file is past 4 GiB".to_owned())?,
+                    length: u32::try_from(length).map_err(|_| GltfWriteError::GlbTooLarge)?,
                 },
                 json: json.into(),
                 bin: (!bin.is_empty()).then(|| bin.into()),
             };
             Ok(Written {
-                document: glb.to_vec().map_err(|error| error.to_string())?,
+                document: glb.to_vec()?,
                 buffer: None,
             })
         }

@@ -227,7 +227,7 @@ impl<'a> ClientLookup<'a> {
             client: compared.client,
             built: compared.built,
         };
-        let added = added_references(&entry)?;
+        let added = added_references(&entry).map_err(|error| error.to_string())?;
         let text_refs = if is_text_table(compared.type_id) {
             let named = Named {
                 type_id: compared.type_id,

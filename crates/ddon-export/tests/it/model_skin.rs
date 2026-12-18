@@ -77,8 +77,11 @@ fn skinned(bounding_box: [f32; 8]) -> Model {
 }
 
 fn exported(model: &Model, effect: &Effect, materials: Option<&Materials>) -> Exported {
-    let no_texture =
-        |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
+    let no_texture = |path: &str| {
+        ddon_export::model::TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(
+            format!("no {path}.tex"),
+        )))
+    };
     let source = Source {
         model,
         layout: Layout::Pc,
@@ -91,7 +94,11 @@ fn exported(model: &Model, effect: &Effect, materials: Option<&Materials>) -> Ex
 
 /// The model imported back from its export, and written.
 fn round_trip(effect: &Effect, exported: &Exported) -> Vec<u8> {
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
+    let no_buffer = |uri: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+            "no {uri}"
+        )))
+    };
     let imported = import(&ImportSource {
         document: &exported.document,
         sidecar: &exported.sidecar,

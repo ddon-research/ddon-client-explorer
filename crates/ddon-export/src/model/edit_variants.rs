@@ -15,6 +15,7 @@
 use super::Source;
 use super::edit_colors::{self, Edit, PaletteVariants};
 use super::edit_textures::PaletteVariantsMap;
+use super::error::ModelTextureError;
 use super::sidecar::MaterialMap;
 use super::textures::Images;
 use super::{colors, materials};
@@ -23,6 +24,7 @@ use ddon_client::character_edit::colors::Palette;
 use ddon_client::material::{MaterialInfo, NamedMaterial};
 use gltf::json::extensions::mesh::Mapping;
 use gltf::json::{Index, Material, Texture};
+use std::sync::Arc;
 
 /// A material's rows of one palette.
 pub(super) struct RowMaterials {
@@ -78,7 +80,7 @@ pub(super) fn rows(
     images: &mut Images,
     source: &Source<'_>,
     material: &RowSource<'_, '_>,
-) -> Result<Vec<RowMaterials>, String> {
+) -> Result<Vec<RowMaterials>, ModelTextureError> {
     let (Some(edit), Some(info)) = (material.edit, material.info) else {
         return Ok(Vec::new());
     };
@@ -108,8 +110,14 @@ pub(super) fn rows(
                 rows.push(None);
                 continue;
             }
-            let texture = edit_colors::bake(builder, images, source, &states)
-                .map_err(|why| format!("{} row {row}: {why}", palette.name()))?;
+            let texture =
+                edit_colors::bake(builder, images, source, &states).map_err(|source| {
+                    ModelTextureError::PaletteRow {
+                        palette: palette.name(),
+                        row,
+                        source: Arc::new(source),
+                    }
+                })?;
             let mut copy = with_base(builder, images, material, texture);
             copy.name = copy
                 .name

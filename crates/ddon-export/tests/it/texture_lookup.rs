@@ -127,7 +127,7 @@ fn lookup(
         without_differing,
         "locate finds what lookup finds"
     );
-    (origin, found.bytes)
+    (origin, found.bytes.map_err(|e| e.to_string()))
 }
 
 /// `origin` with the temporary folder's paths left out.

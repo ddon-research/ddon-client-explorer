@@ -2,6 +2,7 @@
 //! archives, and the body joints' constraints they and the edit's sliders give
 //! (`ddon_client::character_edit::body`).
 
+use super::NpcError;
 use super::client::Found;
 use super::look::{Look, key, read, version};
 use ddon_client::Layout;
@@ -16,11 +17,11 @@ const PRESETS: &str = "obj\\pl\\pl000000\\edit\\preset\\body\\";
 /// preset no route finds is refused by its path.
 pub(super) fn body_edit(
     look: &Look,
-    fetch: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, String>,
+    fetch: &dyn Fn(&Edge, &ResourceKey) -> Result<Found, NpcError>,
     layout: Layout,
     files: &mut Vec<Found>,
     report: &mut Vec<String>,
-) -> Result<BodyEdit, String> {
+) -> Result<BodyEdit, NpcError> {
     let sex = if look.edit.body_type == 0 { "m" } else { "f" };
     let edge = |part: &str| Edge::BodyPreset {
         part: part.to_owned(),
@@ -47,8 +48,7 @@ pub(super) fn body_edit(
     files.push(preset);
     files.push(table);
     let values = copy_constants(&look.edit.values, &constants);
-    let body =
-        BodyEdit::new(&values, &muscle).map_err(|error| format!("the body edit: {error}"))?;
+    let body = BodyEdit::new(&values, &muscle).map_err(NpcError::BodyEdit)?;
     report.push(format!(
         "body\t{}\thuman_{sex}_preset and human_{sex}_muscle: {} body joints posed, head scale {:.3}",
         look.name,

@@ -75,7 +75,7 @@ fn stage_100_sectors_and_transforms_extract_and_separate_auxiliary() {
     };
     let planned = stage::plan_with_schedulers(
         &mut resolved.tree,
-        &|_| -> stage::LayoutRead<()> { Err("skipped".to_owned()) },
+        &|_| -> stage::LayoutRead<()> { Err(stage::StageError::Skipped("skipped".to_owned())) },
         &|key: &ResourceKey| resolver.lookup(key).bytes.ok(),
     );
     assert!(

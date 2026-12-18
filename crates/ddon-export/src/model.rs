@@ -19,6 +19,7 @@ mod document;
 mod edit_colors;
 mod edit_textures;
 mod edit_variants;
+mod error;
 mod export;
 mod import;
 mod invert;
@@ -40,6 +41,7 @@ pub use edit_colors::{
 pub use edit_textures::{
     EditMap, EditTextureMap, EditTextureSource, PaletteVariantsMap, PartsDispMap, path_of,
 };
+pub use error::{EditPathError, EditReadError, ExportError, ImportError};
 pub use import::buffers;
 pub use material_ctrl::{BurnCommon, DdMaterialParam, MaterialCtrl, MaterialStatus, StatusPreset};
 pub use materials::{Applied, roughness};
@@ -162,11 +164,6 @@ impl Exported {
     }
 }
 
-/// Why a model could not be exported at all.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct ExportError(pub String);
-
 /// The model of `source` as a glTF document named `name` (the file name without its
 /// extension), which the buffer, images and sidecar are named after.
 pub fn export(
@@ -268,7 +265,7 @@ pub struct ImportSource<'a> {
     pub sidecar: &'a Sidecar,
     pub effect: &'a Effect,
     /// A buffer's bytes by the URI the document names, or why there are none.
-    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, String>,
+    pub buffer: &'a dyn Fn(&str) -> Result<Vec<u8>, crate::gltf_builder::BufferError>,
 }
 
 /// An imported model and what the import changed beyond the values the document gives.
@@ -277,11 +274,6 @@ pub struct Imported {
     pub model: Model,
     pub notes: Vec<String>,
 }
-
-/// Why a model could not be imported.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct ImportError(pub String);
 
 /// The model of `source`'s document and sidecar.
 pub fn import(source: &ImportSource<'_>) -> Result<Imported, ImportError> {

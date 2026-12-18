@@ -342,8 +342,12 @@ pub(super) fn font_content(
     archive_pages: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Content, String> {
     let png = |name: &str| {
-        let path = files.folder.join(plain_file_name(name)?);
-        std::fs::read(&path).map_err(|error| format!("{}: not read: {error}", path.display()))
+        let path = files
+            .folder
+            .join(plain_file_name(name).map_err(font_export::FontError::File)?);
+        std::fs::read(&path).map_err(|error| {
+            font_export::FontError::File(format!("{}: not read: {error}", path.display()))
+        })
     };
     if files.is_browser {
         let imported =
@@ -366,13 +370,18 @@ pub(super) fn font_content(
         });
     }
     let texture = |name: &str| {
-        let path = files.folder.join(plain_file_name(name)?);
+        let path = files
+            .folder
+            .join(plain_file_name(name).map_err(font_export::FontError::File)?);
         match std::fs::read(&path) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                 Ok(archive_pages.get(name).cloned())
             }
-            Err(error) => Err(format!("{}: not read: {error}", path.display())),
+            Err(error) => Err(font_export::FontError::File(format!(
+                "{}: not read: {error}",
+                path.display()
+            ))),
         }
     };
     let page_files = font_export::PageFiles {

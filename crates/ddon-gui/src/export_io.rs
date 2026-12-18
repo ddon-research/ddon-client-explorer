@@ -280,7 +280,7 @@ pub fn export_texture_png_with(state: &State, coverage: Coverage) -> Result<Expo
     if images.len() == 1 {
         if let Some(rgba) = images.into_iter().next() {
             let png_name = format!("{stem}{mip_suffix}.png");
-            let png_bytes = texture::encode_png(&rgba)?;
+            let png_bytes = texture::encode_png(&rgba).map_err(|e| e.to_string())?;
             let sidecar_bytes = serde_json::to_vec(&PngPixelSidecar {
                 pixels_sha256: PixelHash::of(&rgba),
             })
@@ -304,7 +304,10 @@ pub fn export_texture_png_with(state: &State, coverage: Coverage) -> Result<Expo
         })
         .map_err(|error| error.to_string())?;
         files.insert(format!("{png_name}.json"), sidecar_bytes);
-        files.insert(png_name, texture::encode_png(&rgba)?);
+        files.insert(
+            png_name,
+            texture::encode_png(&rgba).map_err(|e| e.to_string())?,
+        );
     }
     Ok(ExportPayload::Folder {
         title: "Export Texture PNG Layers".to_owned(),
@@ -442,7 +445,8 @@ pub fn export_screen_png_with(state: &State, extra: &View2dExtra) -> Result<Expo
     } else {
         (screen.render)(sequence, frame, &hidden, language)?
     };
-    let png = texture::encode_rgba_png(rgba.width, rgba.height, rgba.pixels)?;
+    let png = texture::encode_rgba_png(rgba.width, rgba.height, rgba.pixels)
+        .map_err(|e| e.to_string())?;
     let stem = stem_of(&selected.entry.path);
     Ok(ExportPayload::SingleFile {
         title: "Export Screen PNG".to_owned(),

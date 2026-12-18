@@ -21,12 +21,51 @@ use crate::deps::{Edge, Reading, ResourceKey, scheduler_resource_key};
 use crate::dti::type_id_of_class;
 use crate::event_list::{EVENT_LIST, EventList, EventName};
 use crate::index::{ArchiveIndex, ByteSource, Holder};
-use crate::resolve::{ClientArchives, Node, Origin, Resolver, Status};
+use crate::resolve::{ClientArchives, LookupError, Node, Origin, Resolver, Status};
 use crate::scheduler::{Schedule, Scheduler, TrackType, Value};
 use crate::shader::Effect;
 use crate::tbl2::EventParam;
 use serde::Serialize;
 use std::collections::BTreeSet;
+
+/// Why resolving an event's timelines failed.
+#[derive(Debug, thiserror::Error)]
+pub enum EventError {
+    /// No event name, archive, or timeline paths were supplied.
+    #[error("event resolution needs an event name, an archive, or timeline paths")]
+    EmptyRequest,
+    /// The named event archive is not present in the client index.
+    #[error("no event archive {0} in the client's archives")]
+    MissingArchive(String),
+    /// A required resource class had no registered DTI id.
+    #[error("{class} has no DTI id")]
+    MissingDtiId {
+        /// Class name.
+        class: &'static str,
+    },
+    /// Looking up a timeline `.sdl` failed.
+    #[error("{0}")]
+    Lookup(#[from] LookupError),
+    /// A timeline `.sdl` has a version without a supported layout.
+    #[error("{key}: {class} version {version} has no layout here")]
+    UnsupportedSchedulerVersion {
+        /// Timeline resource key.
+        key: ResourceKey,
+        /// Class name.
+        class: &'static str,
+        /// Resource version found.
+        version: u16,
+    },
+    /// Parsing a timeline `.sdl` failed.
+    #[error("{key}: {source}")]
+    SchedulerRead {
+        /// Timeline resource key.
+        key: ResourceKey,
+        /// Underlying schema error.
+        #[source]
+        source: crate::Error,
+    },
+}
 
 /// Which event archive and `.sdl` timelines to resolve.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -190,7 +229,7 @@ pub fn resolve_event(
     native: Option<&dyn ByteSource>,
     effect: Option<&Effect>,
     event: EventName,
-) -> Result<EventResolution, String> {
+) -> Result<EventResolution, EventError> {
     resolve_event_request(archives, native, effect, &EventRequest::for_event(event))
 }
 
@@ -206,24 +245,20 @@ pub fn resolve_event_request(
     native: Option<&dyn ByteSource>,
     effect: Option<&Effect>,
     request: &EventRequest,
-) -> Result<EventResolution, String> {
+) -> Result<EventResolution, EventError> {
     archives.own = None;
     let own = request
         .archive
         .clone()
         .or_else(|| request.event.map(EventName::archive));
     if own.is_none() && request.timelines.is_empty() {
-        return Err(
-            "event resolution needs an event name, an archive, or timeline paths".to_owned(),
-        );
+        return Err(EventError::EmptyRequest);
     }
     let index = archives.index;
     if let Some(archive) = &own
         && !has_archive(index, archive)
     {
-        return Err(format!(
-            "no event archive {archive} in the client's archives"
-        ));
+        return Err(EventError::MissingArchive(archive.clone()));
     }
 
     let layout = index.client_build().layout();
@@ -314,9 +349,10 @@ fn collect_timeline_keys(
     index: &ArchiveIndex,
     own: Option<&str>,
     requested: &[String],
-) -> Result<Vec<ResourceKey>, String> {
-    let sdl_type = type_id_of_class(Scheduler::CLASS)
-        .ok_or_else(|| format!("{} has no DTI id", Scheduler::CLASS))?;
+) -> Result<Vec<ResourceKey>, EventError> {
+    let sdl_type = type_id_of_class(Scheduler::CLASS).ok_or(EventError::MissingDtiId {
+        class: Scheduler::CLASS,
+    })?;
     if !requested.is_empty() {
         let mut keys = BTreeSet::new();
         for raw in requested {
@@ -375,7 +411,7 @@ fn resolve_timeline(
     resolver: &Resolver<'_>,
     reading: &Reading<'_>,
     key: ResourceKey,
-) -> Result<TimelineResolution, String> {
+) -> Result<TimelineResolution, EventError> {
     let lookup = resolver.lookup(&key);
     let origin = lookup.origin.unwrap_or_else(|| Origin::Absent {
         tried: Vec::new(),
@@ -385,12 +421,13 @@ fn resolve_timeline(
     let schedule = match Scheduler::read(&bytes, reading.layout) {
         Ok(Scheduler::V22(schedule)) => schedule,
         Ok(Scheduler::Unknown { version, .. }) => {
-            return Err(format!(
-                "{key}: {} version {version} has no layout here",
-                Scheduler::CLASS
-            ));
+            return Err(EventError::UnsupportedSchedulerVersion {
+                key,
+                class: Scheduler::CLASS,
+                version,
+            });
         }
-        Err(error) => return Err(format!("{key}: {error}")),
+        Err(source) => return Err(EventError::SchedulerRead { key, source }),
     };
     let tree = resolver.tree(&key, reading);
     let units = build_units(&schedule, &tree);

@@ -146,65 +146,9 @@ fn every_model_round_trips_through_gltf_byte_for_byte() {
         .iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "mod"))
         .collect();
-    let no_texture = |_: &str| ddon_export::model::TextureLookup::from(Err("not read here".to_owned()));
-    let no_buffer = |uri: &str| Err(format!("no {uri}"));
     let trips = models
         .par_iter()
-        .map(|path| {
-            let mut trips = Trips {
-                models: 1,
-                ..Trips::default()
-            };
-            let shown = path.strip_prefix(&rom).unwrap_or(path).display().to_string();
-            let bytes = crate::support::read(path).expect("the model reads");
-            let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc) else {
-                trips.fail("does not read".to_owned(), shown);
-                return trips;
-            };
-            let source = Source {
-                model: &model,
-                layout: Layout::Pc,
-                effect,
-                materials: None,
-                texture: &no_texture,
-            };
-            let exported = match export(&source, Container::Glb, "model") {
-                Ok(exported) => exported,
-                Err(error) => {
-                    trips.fail(format!("export: {}", class(&error.0)), shown);
-                    return trips;
-                }
-            };
-            let json = serde_json::to_vec(&exported.sidecar).expect("the sidecar writes");
-            let sidecar: Sidecar = serde_json::from_slice(&json).expect("the sidecar reads");
-            for primitive in &sidecar.primitives {
-                trips.kept += primitive.kept.len();
-            }
-            trips.vertices += model
-                .primitives
-                .iter()
-                .map(|primitive| usize::from(primitive.vertex_num))
-                .sum::<usize>();
-            let imported = match import(&ImportSource {
-                document: &exported.document,
-                sidecar: &sidecar,
-                effect,
-                buffer: &no_buffer,
-            }) {
-                Ok(imported) => imported.model,
-                Err(error) => {
-                    trips.fail(format!("import: {}", class(&error.0)), shown);
-                    return trips;
-                }
-            };
-            let written = ModelFile::V210(imported.clone()).write(Layout::Pc);
-            match written {
-                Ok(written) if written == bytes => trips.identical = 1,
-                Ok(_) => trips.fail(differs(&model, &imported).to_owned(), shown),
-                Err(error) => trips.fail(format!("write: {}", class(&error.to_string())), shown),
-            }
-            trips
-        })
+        .map(|path| round_trip_one_model(&rom, path, effect))
         .reduce(Trips::default, Trips::add);
     eprintln!(
         "conformance: glTF round trip: {} of {} models byte for byte; {} of {} vertices kept \
@@ -215,6 +159,72 @@ fn every_model_round_trips_through_gltf_byte_for_byte() {
         eprintln!("conformance: glTF round trip: {count}: {class}: {shown:?}");
     }
     assert!(trips.failed.is_empty(), "{} classes failed", trips.failed.len());
+}
+
+fn round_trip_one_model(rom: &Path, path: &Path, effect: &ddon_client::shader::Effect) -> Trips {
+    let no_texture = |_: &str| {
+        ddon_export::model::TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(
+            "not read here".to_owned(),
+        )))
+    };
+    let no_buffer = |uri: &str| {
+        Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+            "no {uri}"
+        )))
+    };
+    let mut trips = Trips {
+        models: 1,
+        ..Trips::default()
+    };
+    let shown = path.strip_prefix(rom).unwrap_or(path).display().to_string();
+    let bytes = crate::support::read(path).expect("the model reads");
+    let Ok(ModelFile::V210(model)) = ModelFile::read(&bytes, Layout::Pc) else {
+        trips.fail("does not read".to_owned(), shown);
+        return trips;
+    };
+    let source = Source {
+        model: &model,
+        layout: Layout::Pc,
+        effect,
+        materials: None,
+        texture: &no_texture,
+    };
+    let exported = match export(&source, Container::Glb, "model") {
+        Ok(exported) => exported,
+        Err(error) => {
+            trips.fail(format!("export: {}", class(&error.to_string())), shown);
+            return trips;
+        }
+    };
+    let json = serde_json::to_vec(&exported.sidecar).expect("the sidecar writes");
+    let sidecar: Sidecar = serde_json::from_slice(&json).expect("the sidecar reads");
+    for primitive in &sidecar.primitives {
+        trips.kept += primitive.kept.len();
+    }
+    trips.vertices += model
+        .primitives
+        .iter()
+        .map(|primitive| usize::from(primitive.vertex_num))
+        .sum::<usize>();
+    let imported = match import(&ImportSource {
+        document: &exported.document,
+        sidecar: &sidecar,
+        effect,
+        buffer: &no_buffer,
+    }) {
+        Ok(imported) => imported.model,
+        Err(error) => {
+            trips.fail(format!("import: {}", class(&error.to_string())), shown);
+            return trips;
+        }
+    };
+    let written = ModelFile::V210(imported.clone()).write(Layout::Pc);
+    match written {
+        Ok(written) if written == bytes => trips.identical = 1,
+        Ok(_) => trips.fail(differs(&model, &imported).to_owned(), shown),
+        Err(error) => trips.fail(format!("write: {}", class(&error.to_string())), shown),
+    }
+    trips
 }
 
 /// `nDraw::MODE_DEFAULT`, the normal view's `draw_mode` bit.
@@ -328,7 +338,11 @@ fn every_model_exports_to_gltf_that_validates() {
         .iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "mod"))
         .collect();
-    let no_texture = |_: &str| ddon_export::model::TextureLookup::from(Err("not read here".to_owned()));
+    let no_texture = |_: &str| {
+        ddon_export::model::TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(
+            "not read here".to_owned(),
+        )))
+    };
     let tally = models
         .par_iter()
         .map(|path| {
@@ -631,7 +645,11 @@ fn stage_202_and_331_models_with_index_base_export_without_stretched_edges_or_ga
     };
     let shader = Shader::read(&effect_bytes, Layout::Pc).expect("the effect file reads");
     let effect = shader.effect().expect("version 33");
-    let no_texture = |_: &str| ddon_export::model::TextureLookup::from(Err("not read here".to_owned()));
+    let no_texture = |_: &str| {
+        ddon_export::model::TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(
+            "not read here".to_owned(),
+        )))
+    };
 
     let fixtures = [
         (

@@ -335,7 +335,11 @@ fn body(rom: &Path) -> Vec<u8> {
     let native = rom.parent().expect("rom's native folder");
     let effect = crate::support::read(native.join("usershader/DDOShaderPackage.mfx")).expect("effect");
     let shader = Shader::read(&effect, Layout::Pc).expect("the effect file reads");
-    let no_texture = |path: &str| ddon_export::model::TextureLookup::from(Err(format!("no {path}.tex")));
+    let no_texture = |path: &str| {
+        ddon_export::model::TextureLookup::from(Err(ddon_client::resolve::LookupError::Missing(
+            format!("no {path}.tex"),
+        )))
+    };
     let source = Source {
         model: &model,
         layout: Layout::Pc,
@@ -386,8 +390,10 @@ fn motion_import(document: &[u8], exported: &Exported) -> Imported {
     .expect("the lists import")
 }
 
-fn no_buffer(uri: &str) -> Result<Vec<u8>, String> {
-    Err(format!("no {uri}"))
+fn no_buffer(uri: &str) -> Result<Vec<u8>, ddon_export::gltf_builder::BufferError> {
+    Err(ddon_export::gltf_builder::BufferError::Missing(format!(
+        "no {uri}"
+    )))
 }
 
 /// A list's path and bytes.

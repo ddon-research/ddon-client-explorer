@@ -55,6 +55,7 @@ document = [
     "dep:schemars",
     "dep:serde",
     "dep:serde_json",
+    "dep:thiserror",
 ]
 # A sound's samples as 16-bit PCM, whole or block by block from a reader; a WAV, FLAC or Ogg
 # file written back into a sound's class with the original as its template.

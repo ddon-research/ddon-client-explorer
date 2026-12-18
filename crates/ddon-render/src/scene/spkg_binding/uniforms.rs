@@ -272,10 +272,7 @@ pub(super) fn pack_float_constants_inner(
         4,
     );
     write_matrix(&mut regs, matrix_slots.view_proj, matrices.view_proj, 4);
-    let world_rows = match matrix_slots.world_rows {
-        1..=3 => usize::from(matrix_slots.world_rows),
-        _ => 4,
-    };
+    let world_rows = matrix_slots.world_rows.count();
     write_matrix(&mut regs, matrix_slots.world, matrices.world, world_rows);
     write_matrix(&mut regs, matrix_slots.view, matrices.view, 4);
     write_matrix(&mut regs, matrix_slots.proj, matrices.proj, 4);
