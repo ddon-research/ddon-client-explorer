@@ -10,6 +10,41 @@ use std::fmt::Write as _;
 /// `nDraw::VARIABLE_ATTRIBUTE`'s bit of a variable packed into its buffer's vectors.
 const PACKED: u32 = 0x8000;
 
+/// Returns `"int4"` or `"uint4"` when every variable residing in `buffer`'s 4-word slot `reg`
+/// is a packed scalar/vector of that single integer scalar type, and `"float4"` otherwise.
+pub(super) fn packed_slot_vector_type(effect: &Effect, buffer: u16, reg: u16) -> &'static str {
+    let Some(cb) = effect
+        .object(usize::from(buffer))
+        .and_then(|obj| obj.constant_buffer())
+    else {
+        return "float4";
+    };
+    let mut slot_dtype: Option<u32> = None;
+    for var in &cb.variables {
+        if var.offset / 4 != reg {
+            continue;
+        }
+        let elements = var.type_info >> 20;
+        if var.attr & PACKED == 0 || !matches!(var.ctype, 2 | 3) || elements > 1 {
+            return "float4";
+        }
+        let dtype = var.type_info & 0xf;
+        if !matches!(dtype, 4 | 5) {
+            return "float4";
+        }
+        match slot_dtype {
+            None => slot_dtype = Some(dtype),
+            Some(prev) if prev == dtype => {}
+            Some(_) => return "float4",
+        }
+    }
+    match slot_dtype {
+        Some(4) => "int4",
+        Some(5) => "uint4",
+        _ => "float4",
+    }
+}
+
 /// The system-value semantics and their shader model 3 names (`SV_Target` is `COLOR`,
 /// `SV_IsFrontFace` is `VFACE`), as the HLSL semantics reference maps them.
 const SEMANTICS: [(&str, &str); 4] = [
@@ -644,16 +679,17 @@ impl Names<'_> {
         } else {
             usize::try_from((variable.type_info >> 4) & 0xf).unwrap_or(1)
         };
+        let reg = variable.offset / 4;
         let packed = format!(
-            "{}__packed{}",
-            self.effect.object_name(buffer).trim_start_matches('$'),
-            variable.offset / 4
+            "{}__packed{reg}",
+            self.effect.object_name(buffer).trim_start_matches('$')
         );
+        let slot_ty = packed_slot_vector_type(self.effect, buffer, reg);
         self.declare(
             Owner::ConstantBuffer,
             buffer,
-            variable.offset / 4 * 4,
-            format!("float4 {packed};"),
+            reg * 4,
+            format!("{slot_ty} {packed};"),
         );
         let components = "xyzw".get(first..(first + count).min(4)).unwrap_or("x");
         format!("{packed}.{components}")

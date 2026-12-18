@@ -15,6 +15,23 @@ After Spec `044` (`9839749c`), sweeping `AllTractable + --client` (`480` dedupli
 | `1099_vs` (`Tier2`) | `TGPUParticle:0` (`pl=58`, `enc=0x6`) | `abi-diff = 0`, `59 -> 59` (`delta = 0`), `abs_err = 1.2e-4` (case 14) | **FXC constant-folding quirk (not a bridge bug):** `def c0.z` (`(pi/2048)/(2*pi)`) differs by 1 ULP between `fxc 9.29` (`0.000244140654`) and `fxc 10.1` (`0.000244140625`), amplified by `+32768` inside `sincos` (`1.2e-4` vs `ABS_TOL = 1e-4`). |
 | `259_vs`, `480_vs`, `1191_vs` | `TDDMaterialStdEstScr:1` (`pl=13/14`) | `abi-diff` only (`0.0` error under `--ctab-align`) | Stream ordering permutation on `v#` (`[stream0, 0, 0, 0x8771a000]`) between `fxc 9.29` and `fxc 10.1`; already L2 equivalent (`0.0` error) under `--ctab-align`. |
 
+### 1.1 Wave 1 Scorecard
+
+After fixing `bridge_liveness.rs` (`backward_switch` arm/break isolation + `Return` live-clear & `return_observed`), `direct3d9.rs` / `bridge_encode.rs` (`int4`/`uint4` packed cbuffer slots), `proven.rs` (passing `paired_entry` for `Stage::Pixel`), and `bridge_pack.rs` / `bridge.rs` (paired-VS `InterpPlan` bin/lane alignment when `vs_slot != ps_slot`):
+
+| `--proven --ctab-align` Sweep | Targets (`VS` + `PS`) | L2 Semantic-Equivalent | L4 Instruction-Identical (`VS` / `PS`) | L1 `abi-diff` (`VS` / `PS`) | Refusals / Failures |
+|---|---|---|---|---|---|
+| `--tier small` | **`301`** (`52` + `249`) | **`301 / 301` (`100.0%`)** | `39` / `172` (`211`) | `0` / `0` | `0` / `0` |
+| `--tier small --client` | **`445`** (`161` + `284`) | **`445 / 445` (`100.0%`)** | `110` / `181` (`291`) | `3` (known `TDDMaterialStdEstScr:1`) / `0` | `0` / `0` |
+| `--tier tier1` | **`23`** (`20` + `3`) | **`23 / 23` (`100.0%`)** | `19` / `3` (`22`) | `0` / `0` | `0` / `0` |
+| `--techniques TSoftBody,TDeferredLighting,TBrowserFont` | **`13`** (`3` + `10`) | **`13 / 13` (`100.0%`)** | `3` / `8` (`11`) | `0` / `0` | `0` / `0` |
+
+Closed targets (`--tier small --client`, `max_abs_err = 0.0`, `max_ulp = 0`, `abi_diffs = []`, `instr_delta = 0` on all 7):
+- `176_vs` (`TDevelop:0/2/4`): L4 `instruction_identical` (`20 == 20`)
+- `1865_ps` (`TDevelop:0`): L4 `instruction_identical` (`60 == 60`)
+- `2967_ps` (`TDevelop:0`): L3 `def_layout_only` (`58 == 58`)
+- `2230_ps`, `2282_ps` (`TDDMaterialStdEstObj:1`), `2341_ps`, `2939_ps` (`TDDMaterialStdEstObj:2`): L2 `equivalent` (`47==47`, `40==40`, `46==46`, `54==54`, `abi_diffs = []`, `instr_delta = 0`)
+
 ---
 
 ## 2. `.spkg` Authoring Invariants & `.mfx` Editing Scope (`root.spkg`)

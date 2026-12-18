@@ -58,6 +58,8 @@ impl ScalarKind {
 #[derive(Clone, Debug)]
 pub(super) struct InterpField {
     pub(super) name: String,
+    pub(super) leaf_name: String,
+    pub(super) sem: Option<(String, u8)>,
     pub(super) cols: usize,
     pub(super) elements: usize,
     pub(super) decl_elements: usize,
@@ -291,7 +293,14 @@ impl InterpPlan {
                 if !place.field.live {
                     continue;
                 }
-                let rhs = format!("{src_prefix}__tc{}", bin.reg);
+                let rhs = if place.lane_start == 0 && place.field.cols == bin.used_cols {
+                    format!("{src_prefix}__tc{}", bin.reg)
+                } else {
+                    let swiz: String = (0..place.field.cols)
+                        .map(|c| lane_char(place.lane_start + c))
+                        .collect();
+                    format!("{src_prefix}__tc{}.{swiz}", bin.reg)
+                };
                 let lhs = format!("{dst_prefix}{}", place.field.name);
                 let cast = place.field.scalar.cast_from_float(place.field.cols);
                 let _ = writeln!(out, "    {lhs} = {cast}{rhs};");
@@ -334,9 +343,122 @@ pub(super) fn collect_struct_interpolators(
     fields
 }
 
+/// Builds the packed `TEXCOORD` interpolator plan for a PS input struct parameter.
+/// When `paired_entry` is a VS returning a *different* struct, aligns PS's bins and lane
+/// offsets directly to the paired VS's surviving `InterpPlan` so packed lanes match.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "aligns PS struct interpolator plan with optional paired VS return struct"
+)]
+pub(super) fn build_ps_struct_plan(
+    bodies: &BTreeMap<usize, Result<FunctionBody, Error>>,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    ps_body: &FunctionBody,
+    ps_usage: &PixelInputUsage,
+    arg_idx: u16,
+    ps_slot: usize,
+    ps_members: &[Variable],
+    paired_entry: Option<usize>,
+) -> Result<InterpPlan, Error> {
+    let ps_fields = collect_ps_struct_interpolators(ps_members, structs, ps_usage, arg_idx);
+    let Some(vs_idx) = paired_entry else {
+        return InterpPlan::build(ps_fields);
+    };
+    let Some(Ok(vs_body)) = bodies.get(&vs_idx) else {
+        return InterpPlan::build(ps_fields);
+    };
+    let Some(vs_slot) = struct_slot(&vs_body.ret) else {
+        return Ok(InterpPlan::default());
+    };
+    if vs_slot == ps_slot {
+        return InterpPlan::build(ps_fields);
+    }
+    let Some(vs_members) = structs.get(&vs_slot) else {
+        return InterpPlan::build(ps_fields);
+    };
+    let vs_fields =
+        collect_struct_interpolators(vs_slot, vs_members, structs, Some(ps_body), Some(ps_usage));
+    let vs_plan = InterpPlan::build(vs_fields)?;
+    Ok(align_vs_plan_to_ps(&vs_plan, &ps_fields))
+}
+
+fn fields_match_interp(a: &InterpField, b: &InterpField) -> bool {
+    if let (Some((sa, ia)), Some((sb, ib))) = (&a.sem, &b.sem) {
+        return sa.eq_ignore_ascii_case(sb) && ia == ib;
+    }
+    !a.leaf_name.is_empty() && a.leaf_name == b.leaf_name
+}
+
+fn find_matching_ps_field<'a>(
+    vs_field: &InterpField,
+    ps_fields: &'a [InterpField],
+) -> Option<&'a InterpField> {
+    ps_fields
+        .iter()
+        .find(|pf| pf.name == vs_field.name && fields_match_interp(vs_field, pf))
+        .or_else(|| {
+            ps_fields
+                .iter()
+                .find(|pf| fields_match_interp(vs_field, pf))
+        })
+}
+
+fn align_vs_plan_to_ps(vs_plan: &InterpPlan, ps_fields: &[InterpField]) -> InterpPlan {
+    let mut arrays = Vec::new();
+    for vs_arr in &vs_plan.arrays {
+        if let Some(ps_field) = find_matching_ps_field(&vs_arr.field, ps_fields)
+            && ps_field.live
+            && ps_field.decl_elements > 1
+        {
+            let mut field = ps_field.clone();
+            field.cols = ps_field.cols.min(vs_arr.field.cols);
+            field.elements = vs_arr.field.elements.min(ps_field.decl_elements);
+            arrays.push(PackedArray {
+                field,
+                start_reg: vs_arr.start_reg,
+            });
+        }
+    }
+
+    let mut bins = Vec::new();
+    for vs_bin in &vs_plan.bins {
+        let mut any_live = false;
+        let mut fields = Vec::with_capacity(vs_bin.fields.len());
+        for vs_place in &vs_bin.fields {
+            if let Some(ps_field) = find_matching_ps_field(&vs_place.field, ps_fields)
+                && ps_field.decl_elements == 1
+            {
+                let mut field = ps_field.clone();
+                field.cols = ps_field.cols.min(vs_place.field.cols);
+                any_live |= field.live;
+                fields.push(PackedFieldPlace {
+                    field,
+                    lane_start: vs_place.lane_start,
+                });
+            } else {
+                let mut placeholder = vs_place.field.clone();
+                placeholder.live = false;
+                fields.push(PackedFieldPlace {
+                    field: placeholder,
+                    lane_start: vs_place.lane_start,
+                });
+            }
+        }
+        if any_live {
+            bins.push(PackedBin {
+                reg: vs_bin.reg,
+                used_cols: vs_bin.used_cols,
+                fields,
+            });
+        }
+    }
+
+    InterpPlan { arrays, bins }
+}
+
 /// Collects all non-position/non-VPOS interpolator fields from PS input struct `members`,
-/// tagged with liveness from `ps_usage` and flattening nested structs (`ctype == 5`).
-pub(super) fn collect_ps_struct_interpolators(
+/// tagged with liveness from `ps_usage`, flattening nested structs (`ctype == 5`).
+fn collect_ps_struct_interpolators(
     members: &[Variable],
     structs: &BTreeMap<usize, Vec<Variable>>,
     ps_usage: &PixelInputUsage,
@@ -372,11 +494,7 @@ pub(super) fn build_bare_ps_plan(
         .enumerate()
     {
         let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
-        if !is_out
-            && !is_vpos_semantic(arg)
-            && !super::bridge::is_vface_param(arg)
-            && struct_slot(arg).is_none()
-        {
+        if !is_out && !is_vpos_semantic(arg) && !is_vface_param(arg) && struct_slot(arg).is_none() {
             indices.push(idx);
             let name = arg
                 .name
@@ -394,8 +512,11 @@ pub(super) fn build_bare_ps_plan(
             } else {
                 (true, decl_elements)
             };
+            let sem = arg.sname.as_ref().map(|s| (text_of(s), arg.sindex));
             fields.push(InterpField {
-                name,
+                name: name.clone(),
+                leaf_name: name,
+                sem,
                 cols,
                 elements,
                 decl_elements,
@@ -437,7 +558,7 @@ pub(super) fn push_var_fields(
     }
     let name_part = var.name.as_ref().map_or_else(String::new, text_of);
     let path = if prefix.is_empty() {
-        name_part
+        name_part.clone()
     } else {
         format!("{prefix}.{name_part}")
     };
@@ -476,8 +597,11 @@ pub(super) fn push_var_fields(
     } else {
         1
     };
+    let sem = var.sname.as_ref().map(|s| (text_of(s), var.sindex));
     out.push(InterpField {
         name: path,
+        leaf_name: name_part,
+        sem,
         cols,
         elements,
         decl_elements,
@@ -556,7 +680,7 @@ fn vs_member_liveness(
         let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
         if !is_out
             && !is_vpos_semantic(arg)
-            && !super::bridge::is_vface_param(arg)
+            && !is_vface_param(arg)
             && struct_slot(arg).is_none()
             && vars_match_interp(member, arg)
             && let Ok(a_u16) = u16::try_from(arg_idx)
@@ -574,6 +698,20 @@ fn vs_member_liveness(
     }
     let live_elems = (decl_elements > 1).then_some(max_live_elems);
     (true, live_elems)
+}
+
+pub(super) fn is_vface_param(arg: &Variable) -> bool {
+    let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
+    if is_out {
+        return false;
+    }
+    if let Some(sname) = &arg.sname {
+        let upper = text_of(sname).to_ascii_uppercase();
+        if matches!(upper.as_str(), "SV_ISFRONTFACE" | "VFACE") {
+            return true;
+        }
+    }
+    arg.ctype == 2 && (arg.type_info & 0xf) == 3 && arg.sname.is_none()
 }
 
 fn vars_match_interp(a: &Variable, b: &Variable) -> bool {

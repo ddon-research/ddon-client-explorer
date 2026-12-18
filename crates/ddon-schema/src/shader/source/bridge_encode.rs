@@ -1,6 +1,6 @@
 //! Render-target output encoding helpers (`FOutputEncode*`, `encode_targets`).
 
-use super::direct3d9::Owner;
+use super::direct3d9::{Owner, packed_slot_vector_type};
 use super::{Global, text_of};
 use crate::shader::{CBUFFER, Effect, Variable};
 use std::collections::BTreeSet;
@@ -78,16 +78,17 @@ fn resolve_cbuffer_vec(
         return None;
     }
     let first = usize::from(var.offset % 4);
+    let reg = var.offset / 4;
     let packed = format!(
-        "{}__packed{}",
+        "{}__packed{reg}",
         effect.object_name(cb_idx).trim_start_matches('$'),
-        var.offset / 4
     );
+    let slot_ty = packed_slot_vector_type(effect, cb_idx, reg);
     let global = Global {
         owner: Owner::ConstantBuffer,
         object: cb_idx,
-        offset: var.offset / 4 * 4,
-        declaration: format!("float4 {packed};"),
+        offset: reg * 4,
+        declaration: format!("{slot_ty} {packed};"),
     };
     if !globals.contains(&global) {
         globals.push(global);

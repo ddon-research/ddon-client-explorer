@@ -1,6 +1,8 @@
 //! Constant-integer evaluation and counted `for`-loop recognition for shader liveness.
 
-use super::bridge_liveness_expr::{ExprNode, step_node};
+use super::bridge_encode::{color_rt_index, encode_mode};
+use super::bridge_liveness_expr::{ExprNode, MASK_ALL, MASK_ZW, VarDemand, mask_demand, step_node};
+use super::wrapper::{is_vpos_semantic, struct_slot};
 use crate::Error;
 use crate::shader::{Effect, Expression, FunctionBody, Statement, Variable};
 use crate::shader_package::key::States;
@@ -444,4 +446,171 @@ fn lvalue_mentions_var(node: &ExprNode, var: u16) -> bool {
         ExprNode::Index { base, .. } => lvalue_mentions_var(base, var),
         _ => false,
     }
+}
+
+/// How control exits the top-level statements of one `switch` arm.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SwitchArmExit {
+    Fallthrough,
+    Break,
+    UnconditionalExit,
+}
+
+/// One `case` or `default` arm inside a `Statement::Switch` block.
+pub(super) struct SwitchArm<'a> {
+    pub(super) statements: &'a [Statement],
+    pub(super) exit: SwitchArmExit,
+}
+
+/// Partitioned `Statement::Switch` block: optional statements before the first label,
+/// each `case` / `default` arm slice, and whether any `default` label is present.
+pub(super) struct SwitchParts<'a> {
+    pub(super) preamble: &'a [Statement],
+    pub(super) arms: Vec<SwitchArm<'a>>,
+    pub(super) has_default: bool,
+}
+
+/// Partitions a `Statement::Switch` block's statement slice at `Statement::Case` boundaries.
+pub(super) fn partition_switch_arms(statements: &[Statement]) -> SwitchParts<'_> {
+    let mut case_indices = Vec::new();
+    let mut has_default = false;
+    for (idx, stmt) in statements.iter().enumerate() {
+        if let Statement::Case(label) = stmt {
+            case_indices.push(idx);
+            if label.is_none() {
+                has_default = true;
+            }
+        }
+    }
+    let Some(&first_case) = case_indices.first() else {
+        return SwitchParts {
+            preamble: statements,
+            arms: Vec::new(),
+            has_default: false,
+        };
+    };
+    let mut arms = Vec::with_capacity(case_indices.len());
+    for (pos, &case_idx) in case_indices.iter().enumerate() {
+        let start = case_idx + 1;
+        let end = case_indices
+            .get(pos + 1)
+            .copied()
+            .unwrap_or(statements.len());
+        let slice = &statements[start..end];
+        let exit = slice
+            .iter()
+            .find_map(stmt_arm_exit)
+            .unwrap_or(SwitchArmExit::Fallthrough);
+        arms.push(SwitchArm {
+            statements: slice,
+            exit,
+        });
+    }
+    SwitchParts {
+        preamble: &statements[..first_case],
+        arms,
+        has_default,
+    }
+}
+
+fn stmt_arm_exit(stmt: &Statement) -> Option<SwitchArmExit> {
+    match stmt {
+        Statement::Break | Statement::Continue => Some(SwitchArmExit::Break),
+        Statement::Return(_) | Statement::Discard => Some(SwitchArmExit::UnconditionalExit),
+        Statement::Block { statements, .. } => statements.iter().find_map(stmt_arm_exit),
+        _ => None,
+    }
+}
+
+pub(super) fn seed_entry_demands(
+    body: &FunctionBody,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    encode_targets: u32,
+) -> (VarDemand, BTreeMap<u16, VarDemand>) {
+    let mut ret_demand = VarDemand::new();
+    if body.ret.ctype != 1 {
+        if let Some(slot) = struct_slot(&body.ret) {
+            if let Some(members) = structs.get(&slot) {
+                for (idx, member) in members.iter().enumerate() {
+                    if !is_dead_rt_var(member, encode_targets)
+                        && let Ok(m) = u16::try_from(idx)
+                    {
+                        ret_demand.insert(Some(m), MASK_ALL);
+                    }
+                }
+            }
+        } else {
+            let rt = color_rt_index(&body.ret).unwrap_or(body.ret.sindex);
+            if !matches!(encode_mode(encode_targets, rt), 0xa | 0xd) {
+                ret_demand.insert(None, MASK_ALL);
+            }
+        }
+    }
+    let mut out_demands = BTreeMap::new();
+    for (idx, arg) in body
+        .locals
+        .iter()
+        .take(usize::from(body.arguments))
+        .enumerate()
+    {
+        if arg.attr & 0x400 != 0
+            && !is_dead_rt_var(arg, encode_targets)
+            && let Ok(i) = u16::try_from(idx)
+        {
+            out_demands.insert(i, mask_demand(MASK_ALL));
+        }
+    }
+    (ret_demand, out_demands)
+}
+
+pub(super) fn detect_reads_svpos_zw(
+    body: &FunctionBody,
+    structs: &BTreeMap<usize, Vec<Variable>>,
+    param_demands: &BTreeMap<u16, VarDemand>,
+) -> bool {
+    for (idx, arg) in body
+        .locals
+        .iter()
+        .take(usize::from(body.arguments))
+        .enumerate()
+    {
+        if arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0 {
+            continue;
+        }
+        let Ok(arg_idx) = u16::try_from(idx) else {
+            continue;
+        };
+        let Some(demand) = param_demands.get(&arg_idx) else {
+            continue;
+        };
+        if is_vpos_semantic(arg) && (demand.get(&None).copied().unwrap_or(0) & MASK_ZW) != 0 {
+            return true;
+        }
+        if let Some(slot) = struct_slot(arg)
+            && let Some(members) = structs.get(&slot)
+            && struct_reads_svpos_zw(members, demand)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn struct_reads_svpos_zw(members: &[Variable], demand: &VarDemand) -> bool {
+    let whole = demand.get(&None).copied().unwrap_or(0);
+    for (m_idx, member) in members.iter().enumerate() {
+        if is_vpos_semantic(member)
+            && let Ok(m_u16) = u16::try_from(m_idx)
+        {
+            let mask = whole | demand.get(&Some(m_u16)).copied().unwrap_or(0);
+            if (mask & MASK_ZW) != 0 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_dead_rt_var(var: &Variable, encode_targets: u32) -> bool {
+    color_rt_index(var).is_some_and(|rt| matches!(encode_mode(encode_targets, rt), 0xa | 0xd))
 }

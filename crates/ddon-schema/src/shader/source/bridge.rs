@@ -9,7 +9,8 @@ use super::bridge_encode::{
 use super::bridge_input::PackedVertexInputs;
 use super::bridge_liveness::{PixelInputUsage, analyze_pixel_inputs};
 use super::bridge_pack::{
-    InterpPlan, build_bare_ps_plan, collect_ps_struct_interpolators, collect_struct_interpolators,
+    InterpPlan, build_bare_ps_plan, build_ps_struct_plan, collect_struct_interpolators,
+    is_vface_param,
 };
 use super::direct3d9::{SemanticPool, SemanticRole, semantic_with_pool};
 use super::wrapper::{
@@ -28,7 +29,8 @@ use std::fmt::Write as _;
 pub struct BridgeRequest<'a> {
     /// Input layouts (`[u32; 4]`) and render-target output encoding (`encode_targets`).
     pub head: &'a RequestHead,
-    /// The paired stage's entry object index (for a vertex shader, its paired pixel shader entry).
+    /// The paired stage's entry object index (for a vertex shader, its paired pixel shader entry;
+    /// for a pixel shader, its paired vertex shader entry).
     pub paired_entry: Option<usize>,
 }
 
@@ -354,8 +356,11 @@ pub(super) fn emit_bridge_pixel_wrapper(
     {
         collect_ps_arg(
             effect,
+            body,
+            bodies,
             structs,
             &ps_usage,
+            bridge.paired_entry,
             &bare_interp_indices,
             needs_color0 && first_struct_idx == Some(idx),
             &svpos_zw_expr,
@@ -430,8 +435,11 @@ fn resolve_svpos_zw_expr(
 )]
 fn collect_ps_arg(
     effect: &Effect,
+    body: &FunctionBody,
+    bodies: &BTreeMap<usize, Result<FunctionBody, Error>>,
     structs: &BTreeMap<usize, Vec<Variable>>,
     ps_usage: &PixelInputUsage,
+    paired_entry: Option<usize>,
     bare_interp_indices: &[usize],
     place_color0_first: bool,
     svpos_zw_expr: &str,
@@ -475,6 +483,8 @@ fn collect_ps_arg(
         };
         emit_ps_struct_param(
             effect,
+            body,
+            bodies,
             slot,
             members,
             structs,
@@ -482,6 +492,7 @@ fn collect_ps_arg(
             &arg_name,
             &default,
             ps_usage,
+            paired_entry,
             color0_slot,
             svpos_zw_expr,
             struct_defs,
@@ -520,6 +531,8 @@ enum StructColor0 {
 )]
 fn emit_ps_struct_param(
     effect: &Effect,
+    body: &FunctionBody,
+    bodies: &BTreeMap<usize, Result<FunctionBody, Error>>,
     slot: usize,
     members: &[Variable],
     structs: &BTreeMap<usize, Vec<Variable>>,
@@ -527,6 +540,7 @@ fn emit_ps_struct_param(
     arg_name: &str,
     default: &str,
     ps_usage: &PixelInputUsage,
+    paired_entry: Option<usize>,
     color0_slot: StructColor0,
     svpos_zw_expr: &str,
     struct_defs: &mut String,
@@ -535,8 +549,16 @@ fn emit_ps_struct_param(
 ) -> Result<(), Error> {
     let orig_name = effect.object_name(u16::try_from(slot).unwrap_or(0));
     let arg_idx_u16 = u16::try_from(arg_idx).unwrap_or(0);
-    let fields = collect_ps_struct_interpolators(members, structs, ps_usage, arg_idx_u16);
-    let plan = InterpPlan::build(fields)?;
+    let plan = build_ps_struct_plan(
+        bodies,
+        structs,
+        body,
+        ps_usage,
+        arg_idx_u16,
+        slot,
+        members,
+        paired_entry,
+    )?;
     let has_vpos = members.iter().any(is_vpos_semantic);
     let has_interp = !plan.arrays.is_empty() || !plan.bins.is_empty();
 
@@ -765,18 +787,4 @@ fn widen_vpos_xy(raw: &str, cols: u8, has_zw: bool, svpos_zw: &str) -> String {
         (_, true) => format!("float4({xy}, {svpos_zw}.x, {svpos_zw}.y)"),
         (_, false) => format!("float4({xy}, 0.0, 1.0)"),
     }
-}
-
-pub(super) fn is_vface_param(arg: &Variable) -> bool {
-    let is_out = arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0;
-    if is_out {
-        return false;
-    }
-    if let Some(sname) = &arg.sname {
-        let upper = text_of(sname).to_ascii_uppercase();
-        if matches!(upper.as_str(), "SV_ISFRONTFACE" | "VFACE") {
-            return true;
-        }
-    }
-    arg.ctype == 2 && (arg.type_info & 0xf) == 3 && arg.sname.is_none()
 }

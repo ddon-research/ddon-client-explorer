@@ -3,15 +3,14 @@
 //! Determines which input parameters / struct members (and component masks of `SV_Position`)
 //! reach pixel outputs, `clip`/`discard`, or control flow under a request's resolved `States`.
 
-use super::bridge_encode::{color_rt_index, encode_mode};
 use super::bridge_liveness_const::{
-    ExprTypeCtx, build_expr_nodes, eval_const_int, parse_counted_for,
+    ExprTypeCtx, SwitchArmExit, build_expr_nodes, detect_reads_svpos_zw, eval_const_int,
+    parse_counted_for, partition_switch_arms, seed_entry_demands,
 };
 use super::bridge_liveness_expr::{
-    ExprNode, LocalDemand, MASK_ALL, MASK_ZW, VarDemand, cols_mask, const_comp_mask, kill_lvalue,
+    ExprNode, LocalDemand, MASK_ALL, VarDemand, cols_mask, const_comp_mask, kill_lvalue,
     lvalue_demand, mask_demand, merge_local_demand, merge_var_demand, record_local_demand,
 };
-use super::wrapper::is_vpos_semantic;
 use crate::Error;
 use crate::shader::{Effect, Expression, FunctionBody, Statement, Variable};
 use crate::shader_package::key::States;
@@ -100,99 +99,6 @@ pub(super) fn analyze_pixel_inputs(
     }
 }
 
-fn seed_entry_demands(
-    body: &FunctionBody,
-    structs: &BTreeMap<usize, Vec<Variable>>,
-    encode_targets: u32,
-) -> (VarDemand, BTreeMap<u16, VarDemand>) {
-    let mut ret_demand = VarDemand::new();
-    if body.ret.ctype != 1 {
-        if let Some(slot) = struct_slot(&body.ret) {
-            if let Some(members) = structs.get(&slot) {
-                for (idx, member) in members.iter().enumerate() {
-                    if !is_dead_rt_var(member, encode_targets)
-                        && let Ok(m) = u16::try_from(idx)
-                    {
-                        ret_demand.insert(Some(m), MASK_ALL);
-                    }
-                }
-            }
-        } else {
-            let rt = color_rt_index(&body.ret).unwrap_or(body.ret.sindex);
-            if !matches!(encode_mode(encode_targets, rt), 0xa | 0xd) {
-                ret_demand.insert(None, MASK_ALL);
-            }
-        }
-    }
-    let mut out_demands = BTreeMap::new();
-    for (idx, arg) in body
-        .locals
-        .iter()
-        .take(usize::from(body.arguments))
-        .enumerate()
-    {
-        if arg.attr & 0x400 != 0
-            && !is_dead_rt_var(arg, encode_targets)
-            && let Ok(i) = u16::try_from(idx)
-        {
-            out_demands.insert(i, mask_demand(MASK_ALL));
-        }
-    }
-    (ret_demand, out_demands)
-}
-
-fn detect_reads_svpos_zw(
-    body: &FunctionBody,
-    structs: &BTreeMap<usize, Vec<Variable>>,
-    param_demands: &BTreeMap<u16, VarDemand>,
-) -> bool {
-    for (idx, arg) in body
-        .locals
-        .iter()
-        .take(usize::from(body.arguments))
-        .enumerate()
-    {
-        if arg.attr & 0x400 != 0 && arg.attr & 0x800 == 0 {
-            continue;
-        }
-        let Ok(arg_idx) = u16::try_from(idx) else {
-            continue;
-        };
-        let Some(demand) = param_demands.get(&arg_idx) else {
-            continue;
-        };
-        if is_vpos_semantic(arg) && (demand.get(&None).copied().unwrap_or(0) & MASK_ZW) != 0 {
-            return true;
-        }
-        if let Some(slot) = struct_slot(arg)
-            && let Some(members) = structs.get(&slot)
-            && struct_reads_svpos_zw(members, demand)
-        {
-            return true;
-        }
-    }
-    false
-}
-
-fn struct_reads_svpos_zw(members: &[Variable], demand: &VarDemand) -> bool {
-    let whole = demand.get(&None).copied().unwrap_or(0);
-    for (m_idx, member) in members.iter().enumerate() {
-        if is_vpos_semantic(member)
-            && let Ok(m_u16) = u16::try_from(m_idx)
-        {
-            let mask = whole | demand.get(&Some(m_u16)).copied().unwrap_or(0);
-            if (mask & MASK_ZW) != 0 {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-fn is_dead_rt_var(var: &Variable, encode_targets: u32) -> bool {
-    color_rt_index(var).is_some_and(|rt| matches!(encode_mode(encode_targets, rt), 0xa | 0xd))
-}
-
 type MemoKey = (
     usize,
     Vec<(Option<u16>, u8)>,
@@ -248,8 +154,11 @@ impl Analyzer<'_> {
             analyzer: self,
             body,
             ret_demand,
+            out_demands,
             live,
+            return_observed: false,
             const_env: BTreeMap::new(),
+            switch_break_live: None,
             depth,
         };
         let has_side_effect = body
@@ -281,8 +190,11 @@ struct BodyWalk<'a, 'b> {
     analyzer: &'a mut Analyzer<'b>,
     body: &'b FunctionBody,
     ret_demand: &'a VarDemand,
+    out_demands: &'a BTreeMap<u16, VarDemand>,
     live: LocalDemand,
+    return_observed: bool,
     const_env: BTreeMap<u16, i64>,
+    switch_break_live: Option<LocalDemand>,
     depth: usize,
 }
 
@@ -313,10 +225,24 @@ impl BodyWalk<'_, '_> {
                 })
             }
             Statement::Expression(expr) => self.eval_expr(expr, &VarDemand::new(), false),
-            Statement::Return(Some(expr)) => {
-                self.eval_expr(expr, self.ret_demand, !self.ret_demand.is_empty())
+            Statement::Return(opt_expr) => {
+                self.live.clear();
+                for (&p, vd) in self.out_demands {
+                    merge_var_demand(self.live.entry(p).or_default(), vd);
+                }
+                if !self.out_demands.is_empty()
+                    || (opt_expr.is_some() && !self.ret_demand.is_empty())
+                {
+                    self.return_observed = true;
+                }
+                opt_expr.as_ref().is_some_and(|expr| {
+                    self.eval_expr(expr, self.ret_demand, !self.ret_demand.is_empty())
+                })
             }
-            Statement::Discard => true,
+            Statement::Discard => {
+                self.return_observed = true;
+                true
+            }
             Statement::If {
                 condition,
                 then,
@@ -345,18 +271,66 @@ impl BodyWalk<'_, '_> {
                 body: sw_body,
                 ..
             } => self.backward_switch(selector, sw_body),
-            Statement::Return(None)
-            | Statement::Case(_)
-            | Statement::Break
-            | Statement::Continue
-            | Statement::Empty => false,
+            Statement::Break => {
+                if let Some(break_live) = &self.switch_break_live {
+                    self.live = break_live.clone();
+                }
+                false
+            }
+            Statement::Case(_) | Statement::Continue | Statement::Empty => false,
         }
     }
 
     fn backward_switch(&mut self, selector: &Expression, sw_body: &Statement) -> bool {
+        let Statement::Block { statements, .. } = sw_body else {
+            let saved_live = self.live.clone();
+            let saved_ret = std::mem::replace(&mut self.return_observed, false);
+            let eff = self.backward_stmt(sw_body);
+            let arm_ret = self.return_observed;
+            self.return_observed = saved_ret || arm_ret;
+            let sel_needed = eff || arm_ret || self.live != saved_live;
+            return eff | self.eval_expr(selector, &mask_demand(MASK_ALL), sel_needed);
+        };
+        let parts = partition_switch_arms(statements);
+        if parts.arms.is_empty() {
+            return self.eval_expr(selector, &mask_demand(MASK_ALL), false);
+        }
         let saved_live = self.live.clone();
-        let eff = self.backward_stmt(sw_body);
-        let sel_needed = eff || self.live != saved_live;
+        let saved_ret = std::mem::replace(&mut self.return_observed, false);
+        let prev_break = self.switch_break_live.replace(saved_live.clone());
+        let mut joined_live = if parts.has_default {
+            LocalDemand::new()
+        } else {
+            saved_live.clone()
+        };
+        let mut fallthrough_live = saved_live.clone();
+        let mut eff = false;
+        let mut any_arm_changed = false;
+        let mut any_arm_ret = false;
+        for arm in parts.arms.iter().rev() {
+            self.live = match arm.exit {
+                SwitchArmExit::Break => saved_live.clone(),
+                SwitchArmExit::UnconditionalExit => LocalDemand::new(),
+                SwitchArmExit::Fallthrough => fallthrough_live.clone(),
+            };
+            self.return_observed = false;
+            for stmt in arm.statements.iter().rev() {
+                eff |= self.backward_stmt(stmt);
+            }
+            any_arm_ret |= self.return_observed;
+            any_arm_changed |= self.live != saved_live;
+            merge_local_demand(&mut joined_live, &self.live);
+            fallthrough_live = std::mem::take(&mut self.live);
+        }
+        self.switch_break_live = prev_break;
+        self.return_observed = saved_ret || any_arm_ret;
+        self.live = joined_live;
+        for stmt in parts.preamble {
+            if let Statement::Declaration { variable, .. } = stmt {
+                self.live.remove(variable);
+            }
+        }
+        let sel_needed = eff || any_arm_changed || any_arm_ret;
         eff | self.eval_expr(selector, &mask_demand(MASK_ALL), sel_needed)
     }
 
@@ -367,21 +341,36 @@ impl BodyWalk<'_, '_> {
         otherwise: Option<&Statement>,
     ) -> bool {
         let entry_live = self.live.clone();
+        let saved_ret = std::mem::replace(&mut self.return_observed, false);
         let e1 = self.backward_stmt(then);
+        let then_ret = std::mem::replace(&mut self.return_observed, false);
         let then_live = std::mem::replace(&mut self.live, entry_live.clone());
         let e2 = otherwise.is_some_and(|o| self.backward_stmt(o));
-        let cond_needed = e1 || e2 || then_live != entry_live || self.live != entry_live;
+        let else_ret = self.return_observed;
+        self.return_observed = saved_ret || then_ret || else_ret;
+        let cond_needed =
+            e1 || e2 || then_ret || else_ret || then_live != entry_live || self.live != entry_live;
         merge_local_demand(&mut self.live, &then_live);
         e1 | e2 | self.eval_expr(condition, &mask_demand(MASK_ALL), cond_needed)
     }
 
     fn backward_while(&mut self, condition: &Expression, loop_body: &Statement) -> bool {
+        let prev_break = self.switch_break_live.take();
+        let saved_ret = self.return_observed;
+        let mut any_ret = false;
         let mut eff = false;
         let mut iter = 0usize;
         loop {
             let prev = self.live.clone();
+            self.return_observed = false;
             eff |= self.backward_stmt(loop_body);
-            eff |= self.eval_expr(condition, &mask_demand(MASK_ALL), eff || self.live != prev);
+            let iter_ret = self.return_observed;
+            any_ret |= iter_ret;
+            eff |= self.eval_expr(
+                condition,
+                &mask_demand(MASK_ALL),
+                eff || iter_ret || self.live != prev,
+            );
             merge_local_demand(&mut self.live, &prev);
             if self.live == prev {
                 break;
@@ -391,6 +380,8 @@ impl BodyWalk<'_, '_> {
                 break;
             }
         }
+        self.return_observed = saved_ret || any_ret;
+        self.switch_break_live = prev_break;
         eff
     }
 
@@ -413,20 +404,29 @@ impl BodyWalk<'_, '_> {
                 0,
             )
         };
+        let prev_break = self.switch_break_live.take();
+        let saved_ret = self.return_observed;
         if let Some(cf) = counted {
             let mut eff = false;
+            let mut any_ret = false;
             let saved = self.const_env.get(&cf.idx_var).copied();
             if cf.hi_exclusive > cf.lo {
                 for val in (cf.lo..cf.hi_exclusive).rev() {
                     self.const_env.insert(cf.idx_var, val);
                     let prev = self.live.clone();
+                    self.return_observed = false;
                     for it in iterators.iter().rev() {
                         eff |= self.backward_stmt(it);
                     }
                     eff |= self.backward_stmt(loop_body);
+                    let iter_ret = self.return_observed;
+                    any_ret |= iter_ret;
                     if let Some(cond) = condition {
-                        eff |=
-                            self.eval_expr(cond, &mask_demand(MASK_ALL), eff || self.live != prev);
+                        eff |= self.eval_expr(
+                            cond,
+                            &mask_demand(MASK_ALL),
+                            eff || iter_ret || self.live != prev,
+                        );
                     }
                 }
             }
@@ -438,19 +438,29 @@ impl BodyWalk<'_, '_> {
             for init in initializers.iter().rev() {
                 eff |= self.backward_stmt(init);
             }
+            self.return_observed = saved_ret || any_ret;
+            self.switch_break_live = prev_break;
             return eff;
         }
 
         let mut eff = false;
+        let mut any_ret = false;
         let mut iter = 0usize;
         loop {
             let prev = self.live.clone();
+            self.return_observed = false;
             for it in iterators.iter().rev() {
                 eff |= self.backward_stmt(it);
             }
             eff |= self.backward_stmt(loop_body);
+            let iter_ret = self.return_observed;
+            any_ret |= iter_ret;
             if let Some(cond) = condition {
-                eff |= self.eval_expr(cond, &mask_demand(MASK_ALL), eff || self.live != prev);
+                eff |= self.eval_expr(
+                    cond,
+                    &mask_demand(MASK_ALL),
+                    eff || iter_ret || self.live != prev,
+                );
             }
             merge_local_demand(&mut self.live, &prev);
             if self.live == prev {
@@ -464,6 +474,8 @@ impl BodyWalk<'_, '_> {
         for init in initializers.iter().rev() {
             eff |= self.backward_stmt(init);
         }
+        self.return_observed = saved_ret || any_ret;
+        self.switch_break_live = prev_break;
         eff
     }
 
@@ -743,13 +755,5 @@ impl BodyWalk<'_, '_> {
             }
         }
         eff
-    }
-}
-
-fn struct_slot(variable: &Variable) -> Option<usize> {
-    if variable.ctype == 5 {
-        usize::try_from(variable.type_info & 0xfff).ok()
-    } else {
-        None
     }
 }

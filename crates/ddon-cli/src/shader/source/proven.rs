@@ -70,7 +70,7 @@ fn hlsl_key(hit: &StageHit) -> HlslKey {
         .collect();
     let (encode_targets, layouts, paired_entry) = match hit.stage {
         Stage::Vertex => (hit.encode_targets, hit.layouts, hit.paired_entry),
-        Stage::Pixel => (hit.encode_targets, [0; 4], None),
+        Stage::Pixel => (hit.encode_targets, [0; 4], hit.paired_entry),
     };
     (
         hit.entry_idx,
