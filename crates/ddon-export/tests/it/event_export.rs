@@ -10,7 +10,7 @@
 use ddon_client::Layout;
 use ddon_client::Text;
 use ddon_client::container::Cipher;
-use ddon_client::core::{RelOffset, Resource};
+use ddon_client::core::Resource;
 use ddon_client::deps::EFFECT_FILE;
 use ddon_client::dti::{class_id, type_id_of_class};
 use ddon_client::event::EventRequest;
@@ -23,14 +23,11 @@ use ddon_client::material::{
 use ddon_client::model::ModelFile;
 use ddon_client::model::vertex::Format;
 use ddon_client::motion_list::codec::TrackType as MotionTrackType;
-use ddon_client::scheduler::{
-    Key, MetaText, Name, Resource as SdlResource, Schedule, Scheduler, Track, Value,
-};
+use ddon_client::scheduler::Value;
 use ddon_client::shader::Shader;
 use ddon_client::stream_request::{SoundStreamRequest, StreamFormat, StreamInfo, StreamRequest};
 use ddon_client::tbl2::types::{F32, List};
 use ddon_client::tbl2::{CEventParam, EventParam, Tbl2Body};
-use ddon_client::wave::{Chunk, Wave};
 use ddon_client_test::client::SyntheticClient;
 use ddon_client_test::fixture::archive::ArchiveEntry;
 use ddon_client_test::fixture::camera_lists::two_cuts;
@@ -51,154 +48,37 @@ fn type_id(class: &str) -> u32 {
     type_id_of_class(class).expect("class has a DTI id")
 }
 
-struct ScheduleBuilder {
-    tracks: Vec<Track>,
-    offset: u32,
-}
+use ddon_client_test::fixture::event::scheduler::{
+    ScheduleBuilder as BaseScheduleBuilder, res_val,
+};
+use ddon_client_test::fixture::event::silent_pcm_wave_bytes;
+
+struct ScheduleBuilder(BaseScheduleBuilder);
 
 impl ScheduleBuilder {
     fn new() -> Self {
-        let tracks = vec![Track {
-            track_type: 1,
-            prop_type: 0,
-            key_num: None,
-            parent_index: 0,
-            name: Name::Meta(MetaText {
-                at: None,
-                text: Text::from("Root"),
-            }),
-            prop_index: 0,
-            unit_group: 0,
-            key_frame: RelOffset(None),
-            key_value: RelOffset(None),
-            keys: Vec::new(),
-        }];
-        Self { tracks, offset: 0 }
+        Self(BaseScheduleBuilder::new())
     }
 
     fn unit(&mut self, name: &str, dti_id: u32) -> u32 {
-        let idx = u32::try_from(self.tracks.len()).expect("small track count");
-        self.tracks.push(Track {
-            track_type: 2,
-            prop_type: 2,
-            key_num: Some(0),
-            parent_index: 0,
-            name: Name::Meta(MetaText {
-                at: None,
-                text: Text::from(name),
-            }),
-            prop_index: dti_id,
-            unit_group: 0,
-            key_frame: RelOffset(None),
-            key_value: RelOffset(None),
-            keys: Vec::new(),
-        });
-        idx
+        self.0.unit(name, dti_id, 0)
     }
 
     fn object(&mut self, parent: u32, name: &str) -> u32 {
-        let idx = u32::try_from(self.tracks.len()).expect("small track count");
-        self.tracks.push(Track {
-            track_type: 5,
-            prop_type: 5,
-            key_num: Some(0),
-            parent_index: parent,
-            name: Name::Meta(MetaText {
-                at: None,
-                text: Text::from(name),
-            }),
-            prop_index: 0,
-            unit_group: 0,
-            key_frame: RelOffset(None),
-            key_value: RelOffset(None),
-            keys: Vec::new(),
-        });
-        idx
+        self.0.object(parent, name)
     }
 
     fn prop(&mut self, parent: u32, track_type: u8, name: &str, keys: Vec<(u32, Value)>) {
-        let has_frames = !keys.is_empty();
-        let count_u16 = u16::try_from(keys.len()).expect("small key count");
-        let count = u32::from(count_u16);
-        let kf_off = if has_frames {
-            let off = self.offset;
-            self.offset += count * 4 + 4;
-            RelOffset(Some(off))
-        } else {
-            RelOffset(None)
-        };
-        let kv_off = if keys.is_empty() {
-            RelOffset(None)
-        } else {
-            let off = self.offset;
-            self.offset += count * 16 + 16;
-            RelOffset(Some(off))
-        };
-        let built_keys = keys
-            .into_iter()
-            .map(|(frame, value)| Key {
-                frame: Some(frame),
-                mode: Some(1),
-                value,
-            })
-            .collect();
-        self.tracks.push(Track {
-            track_type,
-            prop_type: track_type,
-            key_num: Some(count_u16),
-            parent_index: parent,
-            name: Name::Meta(MetaText {
-                at: None,
-                text: Text::from(name),
-            }),
-            prop_index: 0,
-            unit_group: 0,
-            key_frame: kf_off,
-            key_value: kv_off,
-            keys: built_keys,
-        });
+        self.0.prop_simple(parent, track_type, name, keys);
     }
 
     fn finish(self, frame_max: u32) -> Vec<u8> {
-        Scheduler::V22(Schedule {
-            crc: 0,
-            frame_max,
-            floor_frame: false,
-            reserved: 0,
-            base_track: 0,
-            meta_data: RelOffset(Some(self.offset)),
-            tracks: self.tracks,
-        })
-        .write(Layout::Pc)
-        .expect("scheduler writes")
+        self.0.finish(frame_max, 0, false)
     }
-}
-
-fn res_val(dti: u32, path: &str) -> Value {
-    Value::Resource(Some(SdlResource::new(None, dti, Text::from(path))))
 }
 
 fn build_pcm_wave_bytes() -> Vec<u8> {
-    let rate: u32 = 48_000;
-    let channels: u16 = 1;
-    let mut fmt = Vec::new();
-    for half in [1u16, channels] {
-        fmt.extend(half.to_le_bytes());
-    }
-    for word in [rate, rate * 2] {
-        fmt.extend(word.to_le_bytes());
-    }
-    for half in [2u16, 16] {
-        fmt.extend(half.to_le_bytes());
-    }
-    let samples = vec![0i16; 160];
-    let data: Vec<u8> = samples.into_iter().flat_map(i16::to_le_bytes).collect();
-    Wave {
-        chunks: vec![Chunk::read(*b"fmt ", fmt), Chunk::Data { bytes: data }],
-        trailer: Vec::new(),
-    }
-    .write(Layout::Pc)
-    .expect("wave writes")
+    silent_pcm_wave_bytes(48_000, 160)
 }
 
 fn build_material_bytes() -> Vec<u8> {

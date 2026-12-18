@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-18
 
-**Status**: Active
+**Status**: Closed
 
 **Input**: Aggressive architectural and test-suite refactoring requested after Spec 045 Wave 3 to eliminate domain leaks into `app` crates (`ddon-gui`, `ddon-cli`), eliminate the 13 mirrored DTOs across `ddon-export`/`ddon-render`/`ddon-gui`, decompose god-files, reduce `#[expect]` and stringly-typed error debt, and overhaul the test suite around black-box equivalence-class `rstest` tables, shared `ddon-client-test` fixtures, real-flow integration tests, and real-client GPU/E2E conformance.
 

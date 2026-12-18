@@ -1,7 +1,7 @@
 //! Unit tests for Direct3D 9 `FOutputEncode*` output-encode dispatch and MRT COLOR0 placement.
 
 use super::shader_bridge::{block, fn_obj, scalar_var, struct_obj, struct_var, vec_var};
-use super::shader_bridge_parity::{cbuffer_obj, render_program};
+use super::shader_bridge_lowering::{cbuffer_obj, render_program};
 use ddon_schema::shader::{
     BridgeRequest, Effect, Expression, FunctionBody, Sequence, Stage, Statement,
 };

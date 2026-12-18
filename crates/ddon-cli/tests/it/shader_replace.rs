@@ -128,32 +128,12 @@ fn write_pkg(folder: &Path, vs: Vec<u8>) -> PathBuf {
 }
 
 fn write_fo_mock_fxc(folder: &Path, name: &str, compiled_file: &Path, args_log: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let path = folder.join(format!("{name}.cmd"));
-        let body = format!(
-            "@echo off\r\nsetlocal enabledelayedexpansion\r\n>\"{}\" echo %*\r\nset \"OUT=\"\r\n:loop\r\nif \"%~1\"==\"\" goto done\r\nif /i \"%~1\"==\"/Fo\" (\r\n  set \"OUT=%~2\"\r\n  shift\r\n)\r\nshift\r\ngoto loop\r\n:done\r\ncopy /y \"{}\" \"%OUT%\" >nul\r\n",
-            args_log.display(),
-            compiled_file.display()
-        );
-        std::fs::write(&path, body).expect("mock fxc writes");
-        path
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let path = folder.join(format!("{name}.sh"));
-        let body = format!(
-            "#!/bin/sh\necho \"$*\" > \"{}\"\nOUT=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"/Fo\" ]; then OUT=\"$2\"; shift 2; continue; fi\n  shift\ndone\ncp \"{}\" \"$OUT\"\n",
-            args_log.display(),
-            compiled_file.display()
-        );
-        std::fs::write(&path, body).expect("mock fxc writes");
-        let mut perms = std::fs::metadata(&path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&path, perms).expect("chmod");
-        path
-    }
+    ddon_client_test::fixture::shader::mock_fxc::write_fo_mock_fxc(
+        folder,
+        name,
+        compiled_file,
+        Some(args_log),
+    )
 }
 
 #[test]
@@ -337,39 +317,9 @@ fn write_failing_mock_fxc(
     stderr_msg: &str,
     stdout_msg: &str,
 ) -> PathBuf {
-    use std::fmt::Write as _;
-    #[cfg(windows)]
-    {
-        let path = folder.join(format!("{name}.cmd"));
-        let mut body = String::from("@echo off\r\n");
-        if !stdout_msg.is_empty() {
-            let _ = write!(body, "echo {stdout_msg}\r\n");
-        }
-        if !stderr_msg.is_empty() {
-            let _ = write!(body, "1>&2 echo {stderr_msg}\r\n");
-        }
-        body.push_str("exit /b 1\r\n");
-        std::fs::write(&path, body).expect("mock failing fxc writes");
-        path
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let path = folder.join(format!("{name}.sh"));
-        let mut body = String::from("#!/bin/sh\n");
-        if !stdout_msg.is_empty() {
-            let _ = writeln!(body, "echo \"{stdout_msg}\"");
-        }
-        if !stderr_msg.is_empty() {
-            let _ = writeln!(body, "echo \"{stderr_msg}\" >&2");
-        }
-        body.push_str("exit 1\n");
-        std::fs::write(&path, body).expect("mock failing fxc writes");
-        let mut perms = std::fs::metadata(&path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&path, perms).expect("chmod");
-        path
-    }
+    ddon_client_test::fixture::shader::mock_fxc::write_failing_mock_fxc(
+        folder, name, stderr_msg, stdout_msg,
+    )
 }
 
 #[test]

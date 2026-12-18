@@ -19,7 +19,6 @@ use ddon_client::model::ModelFile;
 use ddon_client::scheduler::{
     Key, MetaText, Name, Resource as SdlResource, Schedule, Scheduler, Track, Value,
 };
-use ddon_client::stream_request::{SoundStreamRequest, StreamFormat, StreamInfo, StreamRequest};
 use ddon_client::tbl2::types::{F32, List};
 use ddon_client::tbl2::{CEventParam, EventParam, Tbl2Body};
 use ddon_client::{Layout, Text};
@@ -208,28 +207,14 @@ fn build_material_bytes() -> Vec<u8> {
 }
 
 fn build_stqr_bytes() -> Vec<u8> {
-    SoundStreamRequest::V2(StreamRequest {
-        streams: vec![StreamInfo {
-            path: Some(Text::from("sound\\stream\\st0120ev045")),
-            format: StreamFormat {
-                stream_length: 0,
-                sample_num: 0,
-                channel_num: 2,
-                sample_rate: 48_000,
-                loop_start: 0,
-                loop_end: 0,
-                dti_id: OGG_VORBIS_DTI,
-                format: 0,
-            },
-        }],
-        elements: Vec::new(),
-        speaker_sets: Vec::new(),
-        speakers: Vec::new(),
-        curves: Vec::new(),
-        curve_elements: Vec::new(),
-    })
-    .write(Layout::Pc)
-    .expect("stqr writes")
+    ddon_client_test::fixture::event::stream_request_bytes(
+        "sound\\stream\\st0120ev045",
+        0,
+        0,
+        2,
+        48_000,
+        OGG_VORBIS_DTI,
+    )
 }
 
 fn build_event_entries() -> Vec<ArchiveEntry<'static>> {

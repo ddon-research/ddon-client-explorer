@@ -637,56 +637,21 @@ fn proven_vs_hlsl_key_distinguishes_encode_targets() {
 }
 
 fn vs_with_ctab_c(reg_index: u16, name: &str) -> Vec<u8> {
-    let mut table = vec![0u8; 28 + 20];
-    table[0..4].copy_from_slice(&28u32.to_le_bytes());
-    table[8..12].copy_from_slice(&0xfffe_0300u32.to_le_bytes());
-    table[12..16].copy_from_slice(&1u32.to_le_bytes());
-    table[16..20].copy_from_slice(&28u32.to_le_bytes());
-
-    let creator_off = u32::try_from(table.len()).expect("off");
-    table.extend_from_slice(b"mock\0");
-    table[4..8].copy_from_slice(&creator_off.to_le_bytes());
-
-    let target_off = u32::try_from(table.len()).expect("off");
-    table.extend_from_slice(b"vs_3_0\0");
-    table[24..28].copy_from_slice(&target_off.to_le_bytes());
-
-    let name_off = u32::try_from(table.len()).expect("off");
-    table.extend_from_slice(name.as_bytes());
-    table.push(0);
-    while !table.len().is_multiple_of(4) {
-        table.push(0);
-    }
-    let type_off = u32::try_from(table.len()).expect("off");
-    table.extend_from_slice(&1u16.to_le_bytes());
-    table.extend_from_slice(&3u16.to_le_bytes());
-    table.extend_from_slice(&1u16.to_le_bytes());
-    table.extend_from_slice(&4u16.to_le_bytes());
-    table.extend_from_slice(&1u16.to_le_bytes());
-    table.extend_from_slice(&0u16.to_le_bytes());
-
-    table[28..32].copy_from_slice(&name_off.to_le_bytes());
-    table[32..34].copy_from_slice(&2u16.to_le_bytes());
-    table[34..36].copy_from_slice(&reg_index.to_le_bytes());
-    table[36..38].copy_from_slice(&1u16.to_le_bytes());
-    table[40..44].copy_from_slice(&type_off.to_le_bytes());
-
-    let body_dwords = 1 + table.len() / 4;
-    let mut words = Vec::with_capacity(1 + body_dwords + 5);
-    words.push(0xfffe_0300);
-    words.push(0xfffe | (u32::try_from(body_dwords).expect("dwords") << 16));
-    words.push(u32::from_le_bytes(*b"CTAB"));
-    for chunk in table.as_chunks::<4>().0 {
-        words.push(u32::from_le_bytes(*chunk));
-    }
+    use ddon_client_test::fixture::shader::ctab::{CtabEntry, ctab_comment_with};
+    use ddon_client_test::fixture::shader::sm3::{VS_3_0, assemble_words};
+    let ctab = ctab_comment_with(
+        VS_3_0,
+        "mock",
+        "vs_3_0",
+        0,
+        &[CtabEntry::float4(name, reg_index)],
+    );
     // mov o0, c[reg_index]
-    words.extend_from_slice(&[
-        0x0200_0001,
-        0xe00f_0000,
-        0xa0e4_0000 | u32::from(reg_index),
-        0x0000_ffff,
-    ]);
-    words.into_iter().flat_map(u32::to_le_bytes).collect()
+    assemble_words(
+        VS_3_0,
+        Some(&ctab),
+        &[0x0200_0001, 0xe00f_0000, 0xa0e4_0000 | u32::from(reg_index)],
+    )
 }
 
 #[rstest]

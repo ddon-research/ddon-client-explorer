@@ -187,57 +187,13 @@ fn handle_of(name: &str, idx: usize) -> u32 {
 }
 
 fn ctab_comment(version: u32, target: &str, entries: &[(&str, u16, u16, u16)]) -> Vec<u32> {
-    let mut table = Vec::new();
-    let infos_start = 28usize;
-    let type_info_start = infos_start + entries.len() * 20;
-    let mut cursor = type_info_start + 12;
-    let mut name_offsets = Vec::new();
-    let mut strings = Vec::new();
-    for &(name, _, _, _) in entries {
-        name_offsets.push(u32::try_from(cursor).expect("off"));
-        strings.extend_from_slice(name.as_bytes());
-        strings.push(0);
-        cursor += name.len() + 1;
-    }
-    let creator_offset = u32::try_from(cursor).expect("creator");
-    strings.extend_from_slice(b"test-fxc\0");
-    cursor += 9;
-    let target_offset = u32::try_from(cursor).expect("target");
-    strings.extend_from_slice(target.as_bytes());
-    strings.push(0);
-
-    for word in [
-        28u32,
-        creator_offset,
-        version,
-        u32::try_from(entries.len()).expect("len"),
-        u32::try_from(infos_start).expect("infos"),
-        0u32,
-        target_offset,
-    ] {
-        table.extend_from_slice(&word.to_le_bytes());
-    }
-    for (&(_, reg_set, index, count), name_off) in entries.iter().zip(name_offsets) {
-        table.extend_from_slice(&name_off.to_le_bytes());
-        for half in [reg_set, index, count, 0u16] {
-            table.extend_from_slice(&half.to_le_bytes());
-        }
-        table.extend_from_slice(&u32::try_from(type_info_start).expect("ti").to_le_bytes());
-        table.extend_from_slice(&0u32.to_le_bytes());
-    }
-    for half in [1u16, 3, 1, 4, 1, 0] {
-        table.extend_from_slice(&half.to_le_bytes());
-    }
-    table.extend_from_slice(&strings);
-    while table.len() % 4 != 0 {
-        table.push(0);
-    }
-    let length = u32::try_from(table.len() / 4 + 1).expect("len");
-    let mut out = vec![0xfffe | (length << 16), u32::from_le_bytes(*b"CTAB")];
-    for chunk in table.as_chunks::<4>().0 {
-        out.push(u32::from_le_bytes(*chunk));
-    }
-    out
+    let specs: Vec<ddon_client_test::fixture::shader::ctab::CtabEntry<'_>> = entries
+        .iter()
+        .map(|&(name, reg_set, index, count)| {
+            ddon_client_test::fixture::shader::ctab::CtabEntry::vector(name, reg_set, index, count)
+        })
+        .collect();
+    ddon_client_test::fixture::shader::ctab::ctab_comment(version, target, &specs)
 }
 
 fn assemble_program(version: u32, entries: &[(&str, u16, u16, u16)]) -> Program {

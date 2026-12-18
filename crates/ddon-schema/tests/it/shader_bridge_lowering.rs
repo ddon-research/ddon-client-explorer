@@ -1,6 +1,6 @@
 //! Unit tests for Direct3D 9 shader-bridge global ordering, scalar half-pixel math,
 //! VFACE lowering, unbound texture fallback, depth24 decoding, COLOR0 struct placement,
-//! float4 TEXCOORD padding, clip liveness, and all 14 FOutputEncode* helpers.
+//! float4 TEXCOORD padding, and clip liveness.
 
 use super::shader_bridge::{
     block, fn_obj, head_zero, scalar_var, struct_obj, struct_var, var, vec_var,

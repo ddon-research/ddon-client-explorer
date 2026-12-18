@@ -670,3 +670,51 @@ fn pack_co_packed_vertices_applies_u16_s8_and_u8nl_channel_transforms() {
     let vs_decoded = lanes[3] / (1.001 - lanes[3]);
     assert!((vs_decoded - 1.0).abs() < 1.0e-4, "roundtrip {vs_decoded}");
 }
+
+#[test]
+fn overlapping_vs_and_ps_constant_slots_pack_independently() {
+    let mut binding = sample_binding(true);
+    binding.float_constants = vec![(10, [0.25, 0.5, 0.75, 1.0])];
+    binding.matrix_slots = MatrixRegisterSlots {
+        view_proj: Some(1),
+        ..MatrixRegisterSlots::default()
+    };
+    binding.engine_slots = NativeEngineUniformSlots {
+        light_param0: EngineRegisterSlot::ps_only(1, 0, 8),
+        ..NativeEngineUniformSlots::default()
+    };
+
+    let camera = Camera {
+        eye: Vec3::new(0.0, 2.0, 5.0),
+        target: Vec3::ZERO,
+        up: Vec3::Y,
+        fov_y: std::f32::consts::FRAC_PI_4,
+        aspect: 1.0,
+        near: 0.1,
+        far: 100.0,
+        projection: Projection::Perspective,
+    };
+    let lights = [SceneLight::Directional {
+        direction: [0.0, 1.0, 0.0],
+        day_color: [0.9, 0.8, 0.7],
+        night_color: [0.2, 0.3, 0.4],
+    }];
+    let frame =
+        NativeFrameUniforms::from_camera_and_scene(&camera, Mat4::IDENTITY, &lights, 64, 64, 1);
+
+    let vs_bytes = binding.pack_vs_float_constants_with_frame(&frame);
+    let ps_bytes = binding.pack_ps_float_constants_with_frame(&frame);
+
+    for col in 0..4 {
+        assert_eq!(
+            read_f32_reg(&vs_bytes, 1 + col),
+            frame.matrices.view_proj.col(col).to_array()
+        );
+    }
+    assert_eq!(read_f32_reg(&ps_bytes, 1), [0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(read_f32_reg(&ps_bytes, 2), [0.0, 1.0, 0.0, 0.0]);
+    assert_eq!(read_f32_reg(&ps_bytes, 3), [0.9, 0.8, 0.7, 1.0]);
+    assert_eq!(read_f32_reg(&ps_bytes, 4), [0.0, 0.0, 0.0, 0.0]);
+    assert_eq!(read_f32_reg(&vs_bytes, 10), [0.25, 0.5, 0.75, 1.0]);
+    assert_eq!(read_f32_reg(&ps_bytes, 10), [0.25, 0.5, 0.75, 1.0]);
+}

@@ -1,7 +1,8 @@
 //! Unit tests for `sm3::replace`: `D3DXSHADER_*` CTAB flag mapping, compile target
 //! extraction, and combined L1–L3 replacement verification.
-#![expect(clippy::expect_used, reason = "test helpers and cases fail via expect")]
 
+use ddon_client_test::fixture::shader::ctab::with_ctab_flags;
+use ddon_client_test::fixture::shader::sm3;
 use ddon_schema::shader_package::program::Stage;
 use ddon_schema::shader_package::sm3::canonical::CanonicalVerdict;
 use ddon_schema::shader_package::sm3::eval::SemanticResult;
@@ -10,46 +11,18 @@ use ddon_schema::shader_package::sm3::replace::{
 };
 use rstest::rstest;
 
-fn encode_words(words: &[u32]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(words.len() * 4);
-    for w in words {
-        out.extend_from_slice(&w.to_le_bytes());
-    }
-    out
-}
+use sm3::encode_words;
 
 const fn inst(opcode: u16, len: u32) -> u32 {
-    (opcode as u32) | ((len & 0xf) << 24)
+    sm3::inst(opcode, len, 0, false)
 }
 
 const fn reg_token(kind: u32, number: u32, swizzle_or_mask: u32) -> u32 {
-    0x8000_0000
-        | (number & 0x7ff)
-        | ((kind & 7) << 28)
-        | ((kind & 0x18) << 8)
-        | ((swizzle_or_mask & 0xff) << 16)
+    sm3::reg_token(kind, number, swizzle_or_mask, 0)
 }
 
-fn dcl_ps_input(reg: u32, usage: u32, idx: u32) -> [u32; 3] {
-    [
-        inst(31, 2),
-        0x8000_0000 | (usage & 0x1f) | ((idx & 0xf) << 16),
-        reg_token(1, reg, 0x0f),
-    ]
-}
-
-fn with_ctab_flags(flags: u32, body: &[u32]) -> Vec<u8> {
-    let mut ctab = Vec::new();
-    for word in [28u32, 35, 0xffff_0300, 0, 28, flags, 28] {
-        ctab.extend(word.to_le_bytes());
-    }
-    ctab.extend_from_slice(b"ps_3_0\0fxc\0\0");
-    let comment_words = u32::try_from(1 + ctab.len() / 4).expect("fits");
-    let mut bytes = encode_words(&[0xffff_0300, 0x0000_fffe | (comment_words << 16)]);
-    bytes.extend_from_slice(b"CTAB");
-    bytes.extend(ctab);
-    bytes.extend(encode_words(&body[1..]));
-    bytes
+const fn dcl_ps_input(reg: u32, usage: u32, idx: u32) -> [u32; 3] {
+    sm3::dcl_array(usage, idx, sm3::INPUT, reg)
 }
 
 #[rstest]

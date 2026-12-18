@@ -36,52 +36,15 @@ fn run_args(args: &[&str]) -> (Result<(), Failure>, String) {
 }
 
 fn ctab_one_float4(name: &str, index: u16) -> Vec<u32> {
-    let mut table = Vec::new();
-    let header_size = 28u32;
-    let info_size = 20u32;
-    let type_info_size = 12u32;
-    let infos_at = header_size;
-    let types_at = infos_at + info_size;
-    let name_offset = types_at + type_info_size;
-    let mut strings = Vec::new();
-    strings.extend_from_slice(name.as_bytes());
-    strings.push(0);
-    let target_offset = name_offset + u32::try_from(strings.len()).expect("small");
-    strings.extend_from_slice(b"vs_3_0\0");
-    let creator_offset = name_offset + u32::try_from(strings.len()).expect("small");
-    strings.extend_from_slice(b"test\0");
-    while (strings.len() % 4) != 0 {
-        strings.push(0);
-    }
-
-    for word in [
-        header_size,
-        creator_offset,
-        0xfffe_0300,
-        1,
-        infos_at,
+    use ddon_client_test::fixture::shader::ctab::{CtabEntry, ctab_comment_with};
+    use ddon_client_test::fixture::shader::sm3::VS_3_0;
+    ctab_comment_with(
+        VS_3_0,
+        "test",
+        "vs_3_0",
         0,
-        target_offset,
-    ] {
-        table.extend_from_slice(&word.to_le_bytes());
-    }
-    table.extend_from_slice(&name_offset.to_le_bytes());
-    for half in [2u16, index, 1, 0] {
-        table.extend_from_slice(&half.to_le_bytes());
-    }
-    table.extend_from_slice(&types_at.to_le_bytes());
-    table.extend_from_slice(&0u32.to_le_bytes());
-    for half in [1u16, 3, 1, 4, 1, 0] {
-        table.extend_from_slice(&half.to_le_bytes());
-    }
-    table.extend_from_slice(&strings);
-
-    let payload_words = u32::try_from(table.len() / 4 + 1).expect("small");
-    let mut words = vec![0xfffe | (payload_words << 16), u32::from_le_bytes(*b"CTAB")];
-    for chunk in table.as_chunks::<4>().0 {
-        words.push(u32::from_le_bytes(*chunk));
-    }
-    words
+        &[CtabEntry::float4(name, index)],
+    )
 }
 
 /// A `vs_3_0` program reading `CBViewProjection__packed4` (`c0`) and `v0 : POSITION0`.

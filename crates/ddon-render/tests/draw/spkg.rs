@@ -32,7 +32,7 @@ fn main(@location(0) in_pos: vec4<f32>, @location(3) in_uv: vec4<f32>) -> VsOut 
 ";
 
 const NATIVE_PS_WGSL: &str = r"
-@group(0) @binding(0) var<uniform> c: array<vec4<f32>, 256>;
+@group(0) @binding(3) var<uniform> c: array<vec4<f32>, 256>;
 @group(1) @binding(0) var t0: texture_2d<f32>;
 @group(1) @binding(1) var s0: sampler;
 

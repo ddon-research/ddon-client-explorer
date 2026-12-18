@@ -240,11 +240,16 @@ impl Translator<'_> {
         if let Some(global) = self.uniforms.get(&kind) {
             return *global;
         }
-        let (name, base, count, binding) = match kind {
+        let stage_base = match self.stage {
+            Stage::Pixel => 3,
+            _ => 0,
+        };
+        let (name, base, count, offset) = match kind {
             register_type::CONSTINT => ("i", self.types.ivec4, 16, 1),
             register_type::CONSTBOOL => ("b", self.types.uvec4, 16, 2),
             _ => ("c", self.types.vec4, 256, 0),
         };
+        let binding = stage_base + offset;
         let array = TypeInner::Array {
             base,
             size: ArraySize::Constant(NonZeroU32::MIN.saturating_add(count - 1)),

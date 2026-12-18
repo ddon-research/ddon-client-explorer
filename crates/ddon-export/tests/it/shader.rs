@@ -3,96 +3,19 @@
 //! instruction. The programs are token streams assembled here.
 
 use ddon_client::shader_package::program::Stage;
+use ddon_client_test::fixture::shader::sm3;
 use ddon_export::shader::{self, ShaderError};
 use rstest::rstest;
 
-/// Register types (`D3DSHADER_PARAM_REGISTER_TYPE`).
-const TEMP: u32 = 0;
-const INPUT: u32 = 1;
-const CONST: u32 = 2;
-const ADDR: u32 = 3;
-const OUTPUT: u32 = 6;
-const CONSTINT: u32 = 7;
-const COLOROUT: u32 = 8;
-const DEPTHOUT: u32 = 9;
-const SAMPLER: u32 = 10;
-const CONSTBOOL: u32 = 14;
-const LOOP: u32 = 15;
-const MISCTYPE: u32 = 17;
-const PREDICATE: u32 = 19;
-
-/// The identity swizzle, `xyzw`.
-const XYZW: u32 = 0xe4;
-/// The swizzle `xxxx`.
-const XXXX: u32 = 0x00;
-
-/// A register type's bits in a parameter token.
-const fn kind(kind: u32) -> u32 {
-    ((kind & 7) << 28) | (((kind >> 3) & 3) << 11)
-}
-
-/// A destination writing the components `mask` (bit 0 `x`).
-const fn dst(register: u32, number: u32, mask: u32) -> u32 {
-    0x8000_0000 | kind(register) | (mask << 16) | number
-}
-
-/// A source through `swizzle` and `modifier`.
-const fn src_with(register: u32, number: u32, swizzle: u32, modifier: u32) -> u32 {
-    0x8000_0000 | kind(register) | (swizzle << 16) | (modifier << 24) | number
-}
-
-const fn src(register: u32, number: u32) -> u32 {
-    src_with(register, number, XYZW, 0)
-}
-
-/// An instruction: its opcode, control and parameter tokens.
-fn op(opcode: u32, control: u32, params: &[u32]) -> Vec<u32> {
-    let length = u32::try_from(params.len()).unwrap_or(0xf);
-    let mut tokens = vec![opcode | (control << 16) | (length << 24)];
-    tokens.extend_from_slice(params);
-    tokens
-}
-
-/// `dcl` of an input or output with `usage` and `index`.
-fn dcl(usage: u32, index: u32, register: u32, number: u32) -> Vec<u32> {
-    op(
-        31,
-        0,
-        &[
-            0x8000_0000 | usage | (index << 16),
-            dst(register, number, 0xf),
-        ],
-    )
-}
-
-/// `dcl` of sampler `number` with texture type `texture` (2D 2, cube 3, volume 4).
-fn dcl_sampler(texture: u32, number: u32) -> Vec<u32> {
-    op(
-        31,
-        0,
-        &[0x8000_0000 | (texture << 27), dst(SAMPLER, number, 0xf)],
-    )
-}
-
-fn def(number: u32, value: [f32; 4]) -> Vec<u32> {
-    let mut params = vec![dst(CONST, number, 0xf)];
-    params.extend(value.map(f32::to_bits));
-    op(81, 0, &params)
-}
-
-fn defi(number: u32, value: [i32; 4]) -> Vec<u32> {
-    let mut params = vec![dst(CONSTINT, number, 0xf)];
-    params.extend(value.map(|value| u32::from_le_bytes(value.to_le_bytes())));
-    op(48, 0, &params)
-}
+use sm3::{
+    ADDR, COLOROUT, CONST, CONSTBOOL, CONSTINT, DEPTHOUT, INPUT, LOOP, MISCTYPE, OUTPUT, PREDICATE,
+    SAMPLER, SWZ_XXXX as XXXX, SWZ_XYZW as XYZW, TEMP, dcl, dcl_sampler, def, defi, dst, op, src,
+    src_with,
+};
 
 /// A program: the version token, the instructions and the end token.
 fn program(version: u32, instructions: &[Vec<u32>]) -> Vec<u8> {
-    std::iter::once(version)
-        .chain(instructions.iter().flatten().copied())
-        .chain(std::iter::once(0x0000_ffff))
-        .flat_map(u32::to_le_bytes)
-        .collect()
+    sm3::assemble(version, None, instructions)
 }
 
 /// A `vs_3_0` program: `v0` and `o0` the positions, then `body`, then `mov o0, r0`.

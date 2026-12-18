@@ -8,7 +8,7 @@ pub use ddon_render_api::{
     VertexChannel as NativeVertexChannel, VertexLayout as NativeVertexLayout,
     VertexSlot as NativeVertexSlot,
 };
-use uniforms::pack_float_constants_inner;
+use uniforms::{ConstantStage, pack_float_constants_inner};
 pub use uniforms::{
     EngineRegisterSlot, NativeEngineUniformSlots, NativeFrameUniforms, NativeOutputEncode,
     NativeSamplerRole, StageRegisterSlot, encode_matrix_map_texels,
@@ -221,6 +221,39 @@ impl NativeShaderBinding {
             self.matrix_slots,
             &self.engine_slots,
             frame,
+            None,
+        )
+    }
+
+    /// Packs the 4096-byte vertex-stage `c0..c255` uniform buffer from [`Self::float_constants`],
+    /// [`Self::matrix_slots`], vertex-stage [`Self::engine_slots`], and `frame`.
+    #[must_use]
+    pub fn pack_vs_float_constants_with_frame(
+        &self,
+        frame: &NativeFrameUniforms,
+    ) -> [u8; SPKG_FLOAT_UNIFORM_BYTES] {
+        pack_float_constants_inner(
+            &self.float_constants,
+            self.matrix_slots,
+            &self.engine_slots,
+            frame,
+            Some(ConstantStage::Vertex),
+        )
+    }
+
+    /// Packs the 4096-byte pixel-stage `c0..c255` uniform buffer from [`Self::float_constants`],
+    /// pixel-stage [`Self::engine_slots`], and `frame`.
+    #[must_use]
+    pub fn pack_ps_float_constants_with_frame(
+        &self,
+        frame: &NativeFrameUniforms,
+    ) -> [u8; SPKG_FLOAT_UNIFORM_BYTES] {
+        pack_float_constants_inner(
+            &self.float_constants,
+            self.matrix_slots,
+            &self.engine_slots,
+            frame,
+            Some(ConstantStage::Pixel),
         )
     }
 

@@ -4,10 +4,7 @@ use ddon_client::material::{
     Material as ClientMaterial, MaterialInfo, Materials, State as MatState, StateBlock, StateKind,
     TextureData, TextureInfo, name_hash,
 };
-use ddon_client::shader::{
-    CBUFFER, ConstantBuffer, Effect, FUNCTION, FunctionObject, Object, ObjectBody, Pass, Shader,
-    TECHNIQUE, TEXTURE, Technique, TechniquePass, Texture as ShaderTexture, Variable, object_id,
-};
+use ddon_client::shader::{CBUFFER, ConstantBuffer, Effect, Object, ObjectBody, Pass, object_id};
 use ddon_client::shader_package::key::{
     AlphaTest, AmbientMask, ColorSpace, Dissolve, DrawState, Fog, Instancing, Lambert, Lighting,
     Placement, States, TextureUsage, request_words, shader_id, texture_crc,
@@ -21,17 +18,13 @@ use ddon_client::{Layout, Text};
 use ddon_client_fs::VersionList;
 use ddon_client_test::client::SyntheticClient;
 use ddon_client_test::fixture::model::{MATERIAL, effect as model_effect, extra};
+use ddon_client_test::fixture::shader::{ctab, mfx, sm3};
 use ddon_gui::ui::Explorer;
 use egui_kittest::Harness;
 use std::sync::Arc;
 
-fn build_sm3_program(tokens: &[u32]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(tokens.len() * 4);
-    for t in tokens {
-        bytes.extend_from_slice(&t.to_le_bytes());
-    }
-    bytes
-}
+use mfx::make_variable as make_var;
+use sm3::encode_words as build_sm3_program;
 
 struct CtabEntry<'a> {
     name: &'a str,
@@ -42,78 +35,17 @@ struct CtabEntry<'a> {
 }
 
 fn ctab_comment(version: u32, target: &str, entries: &[CtabEntry<'_>]) -> Vec<u32> {
-    let mut table = Vec::new();
-    let header_size = 28usize;
-    let info_size = 20usize;
-    let infos_start = header_size;
-    let type_info_start = infos_start + entries.len() * info_size;
-    let mut string_cursor = type_info_start + 12;
-    let mut name_offsets = Vec::new();
-    let mut default_offsets = Vec::new();
-    let mut strings_and_defaults = Vec::new();
-
-    for entry in entries {
-        name_offsets.push(u32::try_from(string_cursor).expect("small"));
-        let bytes = entry.name.as_bytes();
-        strings_and_defaults.extend_from_slice(bytes);
-        strings_and_defaults.push(0);
-        string_cursor += bytes.len() + 1;
-    }
-    let creator_offset = u32::try_from(string_cursor).expect("small");
-    strings_and_defaults.extend_from_slice(b"test-fxc\0");
-    string_cursor += 9;
-    let target_offset = u32::try_from(string_cursor).expect("small");
-    strings_and_defaults.extend_from_slice(target.as_bytes());
-    strings_and_defaults.push(0);
-    string_cursor += target.len() + 1;
-    while string_cursor % 4 != 0 {
-        strings_and_defaults.push(0);
-        string_cursor += 1;
-    }
-    for entry in entries {
-        if let Some(val) = entry.default {
-            default_offsets.push(u32::try_from(string_cursor).expect("small"));
-            for f in val {
-                strings_and_defaults.extend_from_slice(&f.to_le_bytes());
+    let specs: Vec<ctab::CtabEntry<'_>> = entries
+        .iter()
+        .map(|e| {
+            let entry = ctab::CtabEntry::vector(e.name, e.register_set, e.index, e.count);
+            match e.default {
+                Some(def) => entry.with_default(def),
+                None => entry,
             }
-            string_cursor += 16;
-        } else {
-            default_offsets.push(0);
-        }
-    }
-
-    for word in [
-        28u32,
-        creator_offset,
-        version,
-        u32::try_from(entries.len()).expect("small"),
-        u32::try_from(infos_start).expect("small"),
-        0u32,
-        target_offset,
-    ] {
-        table.extend_from_slice(&word.to_le_bytes());
-    }
-    for ((entry, name_off), def_off) in entries.iter().zip(name_offsets).zip(default_offsets) {
-        table.extend_from_slice(&name_off.to_le_bytes());
-        for half in [entry.register_set, entry.index, entry.count, 0u16] {
-            table.extend_from_slice(&half.to_le_bytes());
-        }
-        table.extend_from_slice(&u32::try_from(type_info_start).expect("small").to_le_bytes());
-        table.extend_from_slice(&def_off.to_le_bytes());
-    }
-    for half in [1u16, 3, 1, 4, 1, 0] {
-        table.extend_from_slice(&half.to_le_bytes());
-    }
-    table.extend_from_slice(&strings_and_defaults);
-    while table.len() % 4 != 0 {
-        table.push(0);
-    }
-    let length = u32::try_from(table.len() / 4 + 1).expect("small");
-    let mut out = vec![0xfffe | (length << 16), u32::from_le_bytes(*b"CTAB")];
-    for chunk in table.as_chunks::<4>().0 {
-        out.push(u32::from_le_bytes(*chunk));
-    }
-    out
+        })
+        .collect();
+    ctab::ctab_comment(version, target, &specs)
 }
 
 pub(super) fn minimal_vs_code() -> Vec<u8> {
@@ -214,24 +146,8 @@ const FN_NAMES: [&str; 31] = [
     "FBRDFHalfLambert",
 ];
 
-fn make_var(name: &str, offset: u16, size: u16, packed: bool) -> Variable {
-    Variable {
-        name: Some(Text::from(name.as_bytes())),
-        attr: if packed { 0x8000 } else { 0 },
-        ctype: if size == 1 { 2 } else { 3 },
-        size,
-        type_info: if size == 1 {
-            0
-        } else {
-            (u32::from(size) << 4) | (1 << 20)
-        },
-        sname: None,
-        sindex: 0,
-        offset,
-        svalue: 0,
-        annotations: Vec::new(),
-        initial_values: None,
-    }
+fn append_effect_functions(fx: &mut Effect) {
+    mfx::append_dummy_functions(fx, &FN_NAMES);
 }
 
 pub(super) fn build_rich_effect() -> (Effect, Pass, usize, Vec<u8>) {
@@ -256,22 +172,11 @@ pub(super) fn build_rich_effect() -> (Effect, Pass, usize, Vec<u8>) {
     });
 
     let tex_slot_idx = fx.objects.len();
-    let tex_slot_name = Text::from("tAlbedoMap");
-    fx.objects.push(Some(Object {
-        name: Some(tex_slot_name.clone()),
-        sname: None,
-        hash: object_id(tex_slot_name.as_bytes()),
-        kind: TEXTURE,
-        attr: 0,
-        sindex: 0,
-        index: u16::try_from(tex_slot_idx).expect("fits"),
-        body: ObjectBody::Texture(ShaderTexture {
-            ttype: 2,
-            bits: 0,
-            values: [0.0; 4],
-            annotations: Vec::new(),
-        }),
-    }));
+    fx.objects.push(Some(mfx::texture_object(
+        "tAlbedoMap",
+        u16::try_from(tex_slot_idx).expect("fits"),
+        2,
+    )));
 
     append_effect_functions(&mut fx);
     let skin_idx = fx
@@ -290,51 +195,14 @@ pub(super) fn build_rich_effect() -> (Effect, Pass, usize, Vec<u8>) {
     };
 
     let tech_idx = fx.objects.len();
-    let tech_name = Text::from("TMaterialStd");
-    fx.objects.push(Some(Object {
-        name: Some(tech_name.clone()),
-        sname: None,
-        hash: object_id(tech_name.as_bytes()),
-        kind: TECHNIQUE,
-        attr: 0,
-        sindex: 0,
-        index: u16::try_from(tech_idx).expect("fits"),
-        body: ObjectBody::Technique(Technique {
-            segmentation: false,
-            reserved: 0,
-            annotations: Vec::new(),
-            passes: vec![TechniquePass {
-                name: Some(Text::from("P0")),
-                pass,
-                annotations: Vec::new(),
-            }],
-        }),
-    }));
+    fx.objects.push(Some(mfx::technique_object(
+        "TMaterialStd",
+        u16::try_from(tech_idx).expect("fits"),
+        vec![("P0", pass)],
+    )));
 
-    let fx_bytes = Shader::V33(fx.clone())
-        .write(Layout::Pc)
-        .expect("effect writes");
+    let fx_bytes = mfx::write_effect(fx.clone());
     (fx, pass, tex_slot_idx, fx_bytes)
-}
-
-fn append_effect_functions(fx: &mut Effect) {
-    let dummy_fn: FunctionObject = serde_json::from_str(
-        r#"{"direct_call":false,"attribute":{"kind":0,"count":0},"tessellation":0,"body":{"arguments":0,"ret":{"name":null,"attr":0,"ctype":0,"size":0,"type_info":0,"sname":null,"sindex":0,"offset":0,"svalue":0,"annotations":[],"initial_values":null},"locals":[],"immediates":[],"statement":null},"objects":[],"depends":[],"annotations":[]}"#,
-    )
-    .expect("fn json");
-    for name in FN_NAMES {
-        let index = u16::try_from(fx.objects.len()).expect("fits");
-        fx.objects.push(Some(Object {
-            name: Some(Text::from(name)),
-            sname: None,
-            kind: FUNCTION,
-            attr: 0,
-            sindex: 0,
-            index,
-            hash: object_id(name.as_bytes()),
-            body: ObjectBody::Function(Box::new(dummy_fn.clone())),
-        }));
-    }
 }
 
 pub(super) fn build_textured_material(fx: &Effect, tex_slot_idx: usize) -> (u32, Vec<u8>) {

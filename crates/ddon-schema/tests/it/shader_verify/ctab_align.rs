@@ -4,6 +4,8 @@ use super::{
     MASK_XYZW, SWZ_XXXX, SWZ_XYZW, dcl_ps_input, dcl_sampler_2d, def_c, encode_words, inst,
     reg_token,
 };
+use ddon_client_test::fixture::shader::ctab::{CtabEntry, ctab_comment_with, target_for_version};
+use ddon_client_test::fixture::shader::sm3;
 use ddon_schema::shader_package::sm3::eval::{
     BindingMode, SemanticResult, verify_equivalence_with_mode,
 };
@@ -17,63 +19,15 @@ struct CtabSpec<'a> {
 }
 
 fn ctab_comment_words(version: u32, specs: &[CtabSpec<'_>]) -> Vec<u32> {
-    let mut table = vec![0u8; 28 + specs.len() * 20];
-    table[0..4].copy_from_slice(&28u32.to_le_bytes());
-    table[8..12].copy_from_slice(&version.to_le_bytes());
-    table[12..16].copy_from_slice(&u32::try_from(specs.len()).unwrap_or(u32::MAX).to_le_bytes());
-    table[16..20].copy_from_slice(&28u32.to_le_bytes());
-
-    let creator_off = u32::try_from(table.len()).unwrap_or(u32::MAX);
-    table.extend_from_slice(b"mock\0");
-    table[4..8].copy_from_slice(&creator_off.to_le_bytes());
-
-    let target_off = u32::try_from(table.len()).unwrap_or(u32::MAX);
-    table.extend_from_slice(b"ps_3_0\0");
-    table[24..28].copy_from_slice(&target_off.to_le_bytes());
-
-    for (idx, spec) in specs.iter().enumerate() {
-        let info_off = 28 + idx * 20;
-        let name_off = u32::try_from(table.len()).unwrap_or(u32::MAX);
-        table.extend_from_slice(spec.name.as_bytes());
-        table.push(0);
-        while !table.len().is_multiple_of(4) {
-            table.push(0);
-        }
-        let type_off = u32::try_from(table.len()).unwrap_or(u32::MAX);
-        // D3DXSHADER_TYPEINFO: vector/float4 or sampler placeholder (12 bytes).
-        table.extend_from_slice(&1u16.to_le_bytes());
-        table.extend_from_slice(&3u16.to_le_bytes());
-        table.extend_from_slice(&1u16.to_le_bytes());
-        table.extend_from_slice(&4u16.to_le_bytes());
-        table.extend_from_slice(&1u16.to_le_bytes());
-        table.extend_from_slice(&0u16.to_le_bytes());
-
-        table[info_off..info_off + 4].copy_from_slice(&name_off.to_le_bytes());
-        table[info_off + 4..info_off + 6].copy_from_slice(&spec.register_set.to_le_bytes());
-        table[info_off + 6..info_off + 8].copy_from_slice(&spec.index.to_le_bytes());
-        table[info_off + 8..info_off + 10].copy_from_slice(&spec.count.to_le_bytes());
-        table[info_off + 12..info_off + 16].copy_from_slice(&type_off.to_le_bytes());
-    }
-    while !table.len().is_multiple_of(4) {
-        table.push(0);
-    }
-
-    let body_dwords = 1 + table.len() / 4;
-    let mut words = Vec::with_capacity(1 + body_dwords);
-    words.push(0xfffe | (u32::try_from(body_dwords).unwrap_or(0) << 16));
-    words.push(u32::from_le_bytes(*b"CTAB"));
-    for chunk in table.as_chunks::<4>().0 {
-        words.push(u32::from_le_bytes(*chunk));
-    }
-    words
+    let entries: Vec<CtabEntry<'_>> = specs
+        .iter()
+        .map(|s| CtabEntry::vector(s.name, s.register_set, s.index, s.count))
+        .collect();
+    ctab_comment_with(version, "mock", target_for_version(version), 0, &entries)
 }
 
-fn dcl_vs_input(reg: u32, usage: u32, idx: u32) -> [u32; 3] {
-    [
-        inst(31, 2, 0, false),
-        0x8000_0000 | (usage & 0x1f) | ((idx & 0xf) << 16),
-        reg_token(1, reg, MASK_XYZW, 0),
-    ]
+const fn dcl_vs_input(reg: u32, usage: u32, idx: u32) -> [u32; 3] {
+    sm3::dcl_array(usage, idx, sm3::INPUT, reg)
 }
 
 #[test]

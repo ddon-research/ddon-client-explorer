@@ -188,43 +188,13 @@ fn write_specializing_mock_fxc(
     default_pso: &Path,
     specialized_pso: &Path,
 ) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let path = folder.join("spec_fxc.cmd");
-        let body = format!(
-            "@echo off\r\n\
-             findstr /C:\"FSlotAlt()\" \"%~9\" >nul 2>&1\r\n\
-             if errorlevel 1 (\r\n\
-               copy /y \"{}\" \"%~8\" >nul\r\n\
-             ) else (\r\n\
-               copy /y \"{}\" \"%~8\" >nul\r\n\
-             )\r\n",
-            default_pso.display(),
-            specialized_pso.display()
-        );
-        std::fs::write(&path, body).expect("mock fxc writes");
-        path
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let path = folder.join("spec_fxc.sh");
-        let body = format!(
-            "#!/bin/sh\n\
-             if grep -q 'FSlotAlt()' \"$9\"; then\n\
-               cp \"{}\" \"$8\"\n\
-             else\n\
-               cp \"{}\" \"$8\"\n\
-             fi\n",
-            specialized_pso.display(),
-            default_pso.display()
-        );
-        std::fs::write(&path, body).expect("mock fxc writes");
-        let mut perms = std::fs::metadata(&path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&path, perms).expect("chmod");
-        path
-    }
+    ddon_client_test::fixture::shader::mock_fxc::write_specializing_mock_fxc(
+        folder,
+        "spec_fxc",
+        "FSlotAlt()",
+        default_pso,
+        specialized_pso,
+    )
 }
 
 #[test]

@@ -1,22 +1,16 @@
 //! Comment-only HLSL enrichment with `.mfx` metadata: packed constant-buffer lanes,
 //! combined sampler/texture details, vertex input-layout comments, and lossless comment
 //! stripping.
-#![expect(
-    clippy::expect_used,
-    reason = "the test helpers fail the test through expect"
-)]
 
 use super::shader_hlsl::{COLOROUT, CONST, END, INPUT, OUTPUT, XYZW, bytes, dst, op, src};
+use ddon_client_test::fixture::shader::ctab::{CtabEntry, ctab_comment_with, target_for_version};
+use ddon_client_test::fixture::shader::sm3::{PS_3_0, SAMPLER as SAMPLER_REG, VS_3_0};
 use ddon_schema::Text;
 use ddon_schema::shader::{
     CBUFFER, ConstantBuffer, Effect, INPUTLAYOUT, InputElement, InputLayout, Object, ObjectBody,
     SAMPLER, SAMPLERCMP, Sampler, TEXTURE, Texture, Variable,
 };
 use ddon_schema::shader_package::hlsl;
-
-const VS_3_0: u32 = 0xfffe_0300;
-const PS_3_0: u32 = 0xffff_0300;
-const SAMPLER_REG: u32 = 10;
 
 struct CtabConstant<'a> {
     name: &'a str,
@@ -30,76 +24,23 @@ struct CtabConstant<'a> {
 }
 
 fn ctab_comment(version: u32, constants: &[CtabConstant<'_>]) -> Vec<u32> {
-    let mut table = Vec::new();
-    let header_size = 28u32;
-    let info_size = 20u32;
-    let type_info_size = 12u32;
-    let count = u32::try_from(constants.len()).expect("small");
-    let infos_at = header_size;
-    let types_at = infos_at + count * info_size;
-    let mut strings_at = types_at + count * type_info_size;
-
-    let mut name_offsets = Vec::new();
-    let mut strings = Vec::new();
-    for constant in constants {
-        name_offsets.push(strings_at);
-        strings.extend_from_slice(constant.name.as_bytes());
-        strings.push(0);
-        strings_at += u32::try_from(constant.name.len() + 1).expect("small");
-    }
-    let target_offset = strings_at;
-    let target = if version == VS_3_0 {
-        b"vs_3_0\0"
-    } else {
-        b"ps_3_0\0"
-    };
-    strings.extend_from_slice(target);
-    let creator_offset = target_offset + u32::try_from(target.len()).expect("small");
-    strings.extend_from_slice(b"test\0");
-    while (strings.len() % 4) != 0 {
-        strings.push(0);
-    }
-
-    for word in [
-        header_size,
-        creator_offset,
-        version,
-        count,
-        infos_at,
-        0,
-        target_offset,
-    ] {
-        table.extend_from_slice(&word.to_le_bytes());
-    }
-    for (idx, constant) in constants.iter().enumerate() {
-        table.extend_from_slice(&name_offsets[idx].to_le_bytes());
-        for half in [constant.register_set, constant.index, constant.count, 0u16] {
-            table.extend_from_slice(&half.to_le_bytes());
-        }
-        let type_offset = types_at + u32::try_from(idx).expect("small") * type_info_size;
-        table.extend_from_slice(&type_offset.to_le_bytes());
-        table.extend_from_slice(&0u32.to_le_bytes());
-    }
-    for constant in constants {
-        for half in [
-            constant.class,
-            constant.kind,
-            constant.rows,
-            constant.columns,
-            1u16,
-            0u16,
-        ] {
-            table.extend_from_slice(&half.to_le_bytes());
-        }
-    }
-    table.extend_from_slice(&strings);
-
-    let payload_words = u32::try_from(table.len() / 4 + 1).expect("small");
-    let mut words = vec![0xfffe | (payload_words << 16), u32::from_le_bytes(*b"CTAB")];
-    for chunk in table.as_chunks::<4>().0 {
-        words.push(u32::from_le_bytes(*chunk));
-    }
-    words
+    let entries: Vec<CtabEntry<'_>> = constants
+        .iter()
+        .map(|c| {
+            CtabEntry::typed(
+                c.name,
+                c.register_set,
+                c.index,
+                c.count,
+                c.class,
+                c.kind,
+                c.rows,
+                c.columns,
+                1,
+            )
+        })
+        .collect();
+    ctab_comment_with(version, "test", target_for_version(version), 0, &entries)
 }
 
 fn strip_comments(text: &str) -> String {

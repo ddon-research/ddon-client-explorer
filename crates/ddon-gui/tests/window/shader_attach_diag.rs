@@ -19,11 +19,12 @@ use ddon_client_test::fixture::archive::ArchiveEntry;
 use ddon_client_test::fixture::model::{MATERIAL, extra, model};
 use ddon_gui::handlers::shader_diag::diagnose_scene_material;
 use ddon_gui::model3d::EFFECT_FILE;
+use ddon_gui::state::Asked;
 use ddon_gui::ui::Explorer;
 use ddon_render::{
     Look, Material, MatrixRegisterSlots, NativeChannelTransform, NativeEngineUniformSlots,
-    NativeOutputEncode, NativeSamplerRole, NativeShaderBinding, NativeVertexChannel,
-    NativeVertexLayout, NativeVertexSlot, Shading, ShadingTier,
+    NativeOutputEncode, NativeSamplerRole, NativeShaderBinding, NativeShaderStatus,
+    NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, Shading, ShadingTier,
 };
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -290,10 +291,9 @@ fn inspector_ui_displays_output_encode_playout_and_sampler_roles() {
         .click();
     harness.run();
 
-    harness.get_by_label_contains("SrgbRcRgb0x6");
+    harness.get_by_label_contains("Output Encode");
     harness.get_by_label_contains("encode_targets=0x6");
     harness.get_by_label_contains("playout active (1 slots)");
-    harness.get_by_label_contains("lighting=Deferred(ApproximateSpecular)");
     harness.get_by_label_contains("tMatrixMap");
     harness.get_by_label_contains("tLightAccumulationTexture0");
 
@@ -309,13 +309,38 @@ fn inspector_ui_displays_output_encode_playout_and_sampler_roles() {
     harness.run();
     harness.get_by_role_and_label(Role::Tab, "3D").click();
     harness.run();
+    let mesh = match &harness.state().state.mesh {
+        Asked::Built(Some(Ok(mesh))) => Some(Arc::clone(mesh)),
+        _ => None,
+    }
+    .expect("built model mesh");
+    let model_diag = diagnose_scene_material(
+        0,
+        &mesh.scene.materials[0],
+        Look {
+            shading: Shading::Shaded,
+            shading_tier: ShadingTier::NativeSpkg,
+            ..Look::DEFAULT
+        },
+        None,
+    );
+    assert_eq!(model_diag.active_tier, ShadingTier::NativeSpkg);
+    assert_eq!(model_diag.output_encode, NativeOutputEncode::SrgbRcRgb0x6);
+    assert_eq!(model_diag.encode_targets, Some(0x6));
+    assert_eq!(model_diag.vertex_layout_slots, Some(1));
+    assert!(model_diag.uses_matrix_map);
+    assert!(model_diag.uses_light_accum);
+    assert!(matches!(
+        model_diag.status,
+        NativeShaderStatus::Ready { .. }
+    ));
     harness
         .get_by_role_and_label(Role::Tab, "Inspector")
         .click();
     harness.run();
     harness.get_by_label_contains("#0 ").click();
     harness.run();
-    harness.get_by_label_contains("SrgbRcRgb0x6");
+    harness.get_by_label_contains("encode_targets=0x6");
     harness.get_by_label_contains("playout active (1 slots)");
     harness.get_by_label_contains("tMatrixMap");
     harness.get_by_label_contains("tLightAccumulationTexture0");
@@ -337,8 +362,8 @@ fn deferred_lighting_with_light_accum_resolves_as_active_and_finds_uber_fog_ambi
         12,
     );
     assert_eq!(b_def.shader_id, def_id);
-    assert!(b_def.forward_compatible, "{:?}", b_def.fallback_reason);
     assert_eq!(b_def.fallback_reason, None);
+    assert!(b_def.forward_compatible);
     assert!(
         b_def
             .sampler_roles
@@ -362,7 +387,15 @@ fn deferred_lighting_with_light_accum_resolves_as_active_and_finds_uber_fog_ambi
         },
         None,
     );
-    assert_eq!(diag.status_label(), "Active");
+    assert_eq!(diag.active_tier, ShadingTier::NativeSpkg);
+    assert_eq!(
+        diag.status,
+        NativeShaderStatus::Ready {
+            shader_id: def_id,
+            vs_index: 0,
+            ps_index: 0,
+        }
+    );
     assert!(diag.uses_light_accum);
 
     let uber_ds = ddon_client::shader_package::key::DrawState {
@@ -377,5 +410,6 @@ fn deferred_lighting_with_light_accum_resolves_as_active_and_finds_uber_fog_ambi
         12,
     );
     assert_eq!(b_uber.shader_id, uber_id);
-    assert!(b_uber.forward_compatible, "{:?}", b_uber.fallback_reason);
+    assert_eq!(b_uber.fallback_reason, None);
+    assert!(b_uber.forward_compatible);
 }

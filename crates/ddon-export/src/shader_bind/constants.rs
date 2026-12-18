@@ -139,12 +139,14 @@ impl ConstantAccumulator {
                 }
             }
         }
-        record_matrix_slot(
-            &constant.name,
-            constant.index,
-            constant.count,
-            &mut self.matrices,
-        );
+        if stage == Stage::Vertex {
+            record_matrix_slot(
+                &constant.name,
+                constant.index,
+                constant.count,
+                &mut self.matrices,
+            );
+        }
         if let Some((buf_prefix, packed_reg)) = parse_packed_name(&constant.name) {
             self.apply_packed_cbuffer(stage, constant, (buf_prefix, packed_reg), cbufs, material);
         } else {

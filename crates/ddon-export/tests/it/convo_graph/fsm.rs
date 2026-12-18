@@ -1,172 +1,17 @@
-use super::{IdGen, prop};
 use ddon_client::Layout;
 use ddon_client::Text;
 use ddon_client::core::{Resource, Rest};
-use ddon_client::tbl2::types::F32;
-use ddon_client::xfs::{AiFsm, Bytes, ObjectType, TypedClass, TypedValues, TypedXfs, XfsFile};
+use ddon_client::xfs::{AiFsm, TypedClass, TypedValues, TypedXfs, XfsFile};
+use ddon_client_test::fixture::event::fsm::{
+    IdGen, build_fsm_processes, fsm_link_by_id, fsm_link_by_ref, fsm_node, fsm_objects,
+};
 use ddon_export::convo_graph::{ConvoGraphError, StateGraph, StateNodeKind};
 use rstest::rstest;
 use std::collections::BTreeSet;
 
-fn fsm_objects() -> Vec<ObjectType> {
-    let obj = |dti, properties| ObjectType {
-        dti,
-        init: false,
-        reserved: 0,
-        properties,
-    };
-    vec![
-        // 0: rAIFSM
-        obj(
-            0x2e3e_872e,
-            vec![
-                prop("mOwnerObjectName", 14, Bytes::Pointer),
-                prop("mpRootCluster", 2, Bytes::Pointer),
-            ],
-        ),
-        // 1: cAIFSMCluster
-        obj(
-            0x1886_8106,
-            vec![
-                prop("mName", 14, Bytes::Pointer),
-                prop("mpNodeList", 2, Bytes::Pointer),
-            ],
-        ),
-        // 2: cAIFSMNode
-        obj(
-            0x5035_d8fd,
-            vec![
-                prop("mUniqueId", 6, Bytes::Fixed(4)),
-                prop("mName", 14, Bytes::Pointer),
-                prop("mpSubCluster", 2, Bytes::Pointer),
-                prop("mpProcessList", 2, Bytes::Pointer),
-                prop("mpLinkList", 2, Bytes::Pointer),
-            ],
-        ),
-        // 3: cAIFSMNodeProcess
-        obj(
-            0x609d_b540,
-            vec![
-                prop("mContainerName", 14, Bytes::Pointer),
-                prop("mpParameter", 2, Bytes::Pointer),
-            ],
-        ),
-        // 4: cFSMOrderParamCallEvent
-        obj(
-            0x51f3_8e90,
-            vec![
-                prop("mStageNo", 10, Bytes::Fixed(4)),
-                prop("mEventNo", 10, Bytes::Fixed(4)),
-                prop("mNpcArray", 1, Bytes::Pointer),
-            ],
-        ),
-        // 5: cAIFSMLink
-        obj(
-            0x63e6_a949,
-            vec![
-                prop("mConditionName", 14, Bytes::Pointer),
-                prop("mPriority", 10, Bytes::Fixed(4)),
-                prop("mpDestinationNode", 2, Bytes::Pointer),
-                prop("mDestinationNodeId", 6, Bytes::Fixed(4)),
-            ],
-        ),
-        // 6: generic param
-        obj(0x1111_2222, vec![prop("mWaitTime", 12, Bytes::Fixed(4))]),
-    ]
-}
-
-fn fsm_node(
-    ids: &mut IdGen,
-    uid: u32,
-    name: &str,
-    subclusters: Vec<TypedClass>,
-    processes: Vec<TypedClass>,
-    links: Vec<TypedClass>,
-) -> TypedClass {
-    TypedClass::Instance {
-        object: 2,
-        id: ids.next(),
-        properties: vec![
-            TypedValues::Unsigned(vec![u64::from(uid)]),
-            TypedValues::Strings(vec![Text::from(name)]),
-            TypedValues::Classes(subclusters),
-            TypedValues::Classes(processes),
-            TypedValues::Classes(links),
-        ],
-    }
-}
-
-fn fsm_link_by_id(ids: &mut IdGen, condition: &str, priority: i32, dest_id: u32) -> TypedClass {
-    TypedClass::Instance {
-        object: 5,
-        id: ids.next(),
-        properties: vec![
-            TypedValues::Strings(vec![Text::from(condition)]),
-            TypedValues::Signed(vec![i64::from(priority)]),
-            TypedValues::Classes(vec![TypedClass::Null { inst: false, id: 0 }]),
-            TypedValues::Unsigned(vec![u64::from(dest_id)]),
-        ],
-    }
-}
-
-fn fsm_link_by_ref(
-    ids: &mut IdGen,
-    condition: &str,
-    priority: i32,
-    target_xfs_id: u16,
-) -> TypedClass {
-    TypedClass::Instance {
-        object: 5,
-        id: ids.next(),
-        properties: vec![
-            TypedValues::Strings(vec![Text::from(condition)]),
-            TypedValues::Signed(vec![i64::from(priority)]),
-            TypedValues::Classes(vec![TypedClass::Reference {
-                object: 2,
-                id: target_xfs_id,
-            }]),
-            TypedValues::Unsigned(vec![0]),
-        ],
-    }
-}
-
-fn build_fsm_processes(ids: &mut IdGen) -> (TypedClass, TypedClass) {
-    let call_param = TypedClass::Instance {
-        object: 4,
-        id: ids.next(),
-        properties: vec![
-            TypedValues::Signed(vec![201]),
-            TypedValues::Signed(vec![5]),
-            TypedValues::Classes(vec![TypedClass::Null { inst: false, id: 0 }]),
-        ],
-    };
-    let call_proc = TypedClass::Instance {
-        object: 3,
-        id: ids.next(),
-        properties: vec![
-            TypedValues::Strings(vec![Text::from("CallFsmEvent")]),
-            TypedValues::Classes(vec![call_param]),
-        ],
-    };
-    let wait_param = TypedClass::Instance {
-        object: 6,
-        id: ids.next(),
-        properties: vec![TypedValues::F32(vec![F32(2.5)])],
-    };
-    let wait_proc = TypedClass::Instance {
-        object: 3,
-        id: ids.next(),
-        properties: vec![
-            TypedValues::Strings(vec![Text::from("Wait")]),
-            TypedValues::Classes(vec![wait_param]),
-        ],
-    };
-    (call_proc, wait_proc)
-}
-
 fn build_complex_fsm(layout: Layout) -> Vec<u8> {
     let mut ids = IdGen(1);
-    let (call_proc, wait_proc) = build_fsm_processes(&mut ids);
+    let (call_proc, wait_proc) = build_fsm_processes(&mut ids, 201, 5);
 
     let sub_link = fsm_link_by_id(&mut ids, "completed", 1, 40);
     let sub_leaf = fsm_node(

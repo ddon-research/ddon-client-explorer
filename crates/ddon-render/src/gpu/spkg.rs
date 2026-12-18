@@ -87,7 +87,14 @@ impl SpkgCache {
         let group0_layout = layout(
             device,
             "ddon-render spkg group0",
-            &[uniform(0), uniform(1), uniform(2)],
+            &[
+                uniform(0),
+                uniform(1),
+                uniform(2),
+                uniform(3),
+                uniform(4),
+                uniform(5),
+            ],
         );
         Self {
             group0_layout,
@@ -227,9 +234,12 @@ impl Renderer {
                 continue;
             };
             if updated_materials.insert(step.material) {
-                let c_bytes = surf.binding.pack_float_constants_with_frame(&frame);
-                debug_assert_eq!(c_bytes.len(), SPKG_FLOAT_UNIFORM_BYTES);
-                self.queue.write_buffer(&surf.c_buffer, 0, &c_bytes);
+                let vs_c_bytes = surf.binding.pack_vs_float_constants_with_frame(&frame);
+                let ps_c_bytes = surf.binding.pack_ps_float_constants_with_frame(&frame);
+                debug_assert_eq!(vs_c_bytes.len(), SPKG_FLOAT_UNIFORM_BYTES);
+                debug_assert_eq!(ps_c_bytes.len(), SPKG_FLOAT_UNIFORM_BYTES);
+                self.queue.write_buffer(&surf.vs_c_buffer, 0, &vs_c_bytes);
+                self.queue.write_buffer(&surf.ps_c_buffer, 0, &ps_c_bytes);
             }
             let Some(group1) =
                 self.build_spkg_group1(uploaded, surf, &compiled, step.batch, step.base_vertex)
@@ -322,11 +332,13 @@ impl Renderer {
             viewport_size.1,
             uploaded.spkg_skin_maps.joint_capacity,
         );
-        let c_bytes = surf.binding.pack_float_constants_with_frame(&frame);
+        let vs_c_bytes = surf.binding.pack_vs_float_constants_with_frame(&frame);
+        let ps_c_bytes = surf.binding.pack_ps_float_constants_with_frame(&frame);
         let group0 = if uses_world {
-            self.build_instanced_group0(&surf.binding, &c_bytes)
+            self.build_instanced_group0(&surf.binding, &vs_c_bytes, &ps_c_bytes)
         } else {
-            self.queue.write_buffer(&surf.c_buffer, 0, &c_bytes);
+            self.queue.write_buffer(&surf.vs_c_buffer, 0, &vs_c_bytes);
+            self.queue.write_buffer(&surf.ps_c_buffer, 0, &ps_c_bytes);
             Arc::clone(&surf.group0)
         };
         let group1 =

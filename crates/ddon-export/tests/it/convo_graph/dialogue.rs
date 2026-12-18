@@ -1,4 +1,3 @@
-use super::{IdGen, prop};
 use ddon_client::Layout;
 use ddon_client::Text;
 use ddon_client::core::{Resource, Rest};
@@ -6,6 +5,7 @@ use ddon_client::framed::{PawnQuestTalk, PawnQuestTalkV1, RPawnQuestTalkCTalkDat
 use ddon_client::gui_message::{GuiMessage, Index as GmdIndex, Package};
 use ddon_client::tbl2::types::List;
 use ddon_client::xfs::{Bytes, ObjectType, Scenario, TypedClass, TypedValues, TypedXfs, XfsFile};
+use ddon_client_test::fixture::event::fsm::{IdGen, xfs_prop as prop};
 use ddon_export::convo_graph::{
     ConvoGraphError, DialogueGraph, DialogueNodeKind, GmdLookup, MessageLookup,
 };

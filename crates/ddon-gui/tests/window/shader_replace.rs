@@ -8,6 +8,7 @@ use ddon_client::{BuildNumber, Layout};
 use ddon_client_fs::VersionList;
 use ddon_client_test::client::SyntheticClient;
 use ddon_client_test::fixture::archive::ArchiveEntry;
+use ddon_client_test::fixture::shader::sm3::encode_words;
 use ddon_gui::handlers::SelectionKey;
 use ddon_gui::handlers::shader_replace::{
     CompileTargetTag, VerificationPreview, apply_replacement, compile_and_verify_hlsl,
@@ -20,32 +21,24 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tempfile::TempDir;
 
-fn encode_words(words: &[u32]) -> Vec<u8> {
-    words.iter().flat_map(|w| w.to_le_bytes()).collect()
-}
-
 fn vs_orig_code() -> Vec<u8> {
     // vs_3_0 with CTAB flags 0x108 (/Zpr; NO_PRESHADER /Op omitted), dcl_position v0, o0, mov o0, v0
-    let hdr: [u32; 7] = [28, 35, 0xfffe_0300, 0, 28, 0x108, 28];
-    let mut ctab: Vec<u8> = hdr.iter().flat_map(|w| w.to_le_bytes()).collect();
-    ctab.extend_from_slice(b"vs_3_0\0fxc\0\0");
-    let words = u32::try_from(1 + ctab.len() / 4).expect("fits");
-    let mut code = encode_words(&[0xfffe_0300, 0x0000_fffe | (words << 16)]);
-    code.extend_from_slice(b"CTAB");
-    code.extend(ctab);
-    code.extend(encode_words(&[
-        0x0200_001f,
-        0x8000_0000,
-        0x900f_0000,
-        0x0200_001f,
-        0x8000_0000,
-        0xe00f_0000,
-        0x0200_0001,
-        0xe00f_0000,
-        0x90e4_0000,
-        0x0000_ffff,
-    ]));
-    code
+    ddon_client_test::fixture::shader::ctab::with_ctab_flags(
+        0x108,
+        &[
+            0xfffe_0300,
+            0x0200_001f,
+            0x8000_0000,
+            0x900f_0000,
+            0x0200_001f,
+            0x8000_0000,
+            0xe00f_0000,
+            0x0200_0001,
+            0xe00f_0000,
+            0x90e4_0000,
+            0x0000_ffff,
+        ],
+    )
 }
 
 fn sample_spkg() -> Vec<u8> {
@@ -69,30 +62,12 @@ fn sample_spkg() -> Vec<u8> {
 }
 
 fn write_mock_fxc(dir: &Path, compiled_file: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let path = dir.join("mock_fxc.cmd");
-        let body = format!(
-            "@echo off\r\nset \"OUT=\"\r\n:loop\r\nif \"%~1\"==\"\" goto done\r\nif /i \"%~1\"==\"/Fo\" (\r\n  set \"OUT=%~2\"\r\n  shift\r\n)\r\nshift\r\ngoto loop\r\n:done\r\ncopy /y \"{}\" \"%OUT%\" >nul\r\n",
-            compiled_file.display()
-        );
-        std::fs::write(&path, body).expect("mock writes");
-        path
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let path = dir.join("mock_fxc.sh");
-        let body = format!(
-            "#!/bin/sh\nOUT=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"/Fo\" ]; then OUT=\"$2\"; shift 2; continue; fi\n  shift\ndone\ncp \"{}\" \"$OUT\"\n",
-            compiled_file.display()
-        );
-        std::fs::write(&path, body).expect("mock writes");
-        let mut perms = std::fs::metadata(&path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&path, perms).expect("chmod");
-        path
-    }
+    ddon_client_test::fixture::shader::mock_fxc::write_fo_mock_fxc(
+        dir,
+        "mock_fxc",
+        compiled_file,
+        None,
+    )
 }
 
 fn open_spkg_and_material_harness(spkg_bytes: Vec<u8>) -> Harness<'static, Explorer> {
@@ -142,32 +117,12 @@ fn open_spkg_harness(spkg_bytes: Vec<u8>) -> Harness<'static, Explorer> {
 }
 
 fn write_delayed_mock_fxc(dir: &Path, compiled_file: &Path, gate_file: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let path = dir.join("delayed_fxc.cmd");
-        let body = format!(
-            "@echo off\r\npowershell -NoProfile -Command \"while (-not (Test-Path -LiteralPath '{}')) {{ Start-Sleep -Milliseconds 10 }}\"\r\nset \"OUT=\"\r\n:loop\r\nif \"%~1\"==\"\" goto done\r\nif /i \"%~1\"==\"/Fo\" (\r\n  set \"OUT=%~2\"\r\n  shift\r\n)\r\nshift\r\ngoto loop\r\n:done\r\ncopy /y \"{}\" \"%OUT%\" >nul\r\n",
-            gate_file.display(),
-            compiled_file.display(),
-        );
-        std::fs::write(&path, body).expect("delayed mock writes");
-        path
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let path = dir.join("delayed_fxc.sh");
-        let body = format!(
-            "#!/bin/sh\nwhile [ ! -f \"{}\" ]; do sleep 0.01; done\nOUT=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"/Fo\" ]; then OUT=\"$2\"; shift 2; continue; fi\n  shift\ndone\ncp \"{}\" \"$OUT\"\n",
-            gate_file.display(),
-            compiled_file.display(),
-        );
-        std::fs::write(&path, body).expect("delayed mock writes");
-        let mut perms = std::fs::metadata(&path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&path, perms).expect("chmod");
-        path
-    }
+    ddon_client_test::fixture::shader::mock_fxc::write_delayed_mock_fxc(
+        dir,
+        "delayed_fxc",
+        compiled_file,
+        gate_file,
+    )
 }
 
 #[test]

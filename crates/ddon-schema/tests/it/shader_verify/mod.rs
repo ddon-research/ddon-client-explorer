@@ -3,69 +3,19 @@
 
 mod ctab_align;
 
+use ddon_client_test::fixture::shader::sm3;
 use ddon_schema::shader_package::sm3::canonical::{CanonicalVerdict, compare_canonical};
 use ddon_schema::shader_package::sm3::eval::{SemanticResult, verify_equivalence};
 use ddon_schema::shader_package::sm3::{Comparison, compare};
 use rstest::rstest;
 
-pub(super) fn encode_words(words: &[u32]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(words.len() * 4);
-    for w in words {
-        out.extend_from_slice(&w.to_le_bytes());
-    }
-    out
-}
+pub(super) use sm3::{
+    MASK_X, MASK_XY, MASK_XYZ, MASK_XYZW, SWZ_WWWW, SWZ_XXXX, SWZ_XYZW, SWZ_YYYY, dcl_sampler_2d,
+    def_c, encode_words, inst, reg_token,
+};
 
-pub(super) const fn inst(opcode: u16, len: u32, control: u32, predicated: bool) -> u32 {
-    (opcode as u32)
-        | ((control & 0xff) << 16)
-        | ((len & 0xf) << 24)
-        | if predicated { 0x1000_0000 } else { 0 }
-}
-
-pub(super) const fn reg_token(kind: u32, number: u32, swizzle_or_mask: u32, modifier: u32) -> u32 {
-    0x8000_0000
-        | (number & 0x7ff)
-        | ((kind & 7) << 28)
-        | ((kind & 0x18) << 8)
-        | ((swizzle_or_mask & 0xff) << 16)
-        | ((modifier & 0xf) << 24)
-}
-
-pub(super) const SWZ_XYZW: u32 = 0xe4;
-pub(super) const SWZ_XXXX: u32 = 0x00;
-const SWZ_YYYY: u32 = 0x55;
-const SWZ_WWWW: u32 = 0xff;
-pub(super) const MASK_XYZW: u32 = 0x0f;
-const MASK_X: u32 = 0x01;
-const MASK_XY: u32 = 0x03;
-const MASK_XYZ: u32 = 0x07;
-
-pub(super) fn dcl_ps_input(reg: u32, usage: u32, idx: u32) -> [u32; 3] {
-    [
-        inst(31, 2, 0, false),
-        0x8000_0000 | (usage & 0x1f) | ((idx & 0xf) << 16),
-        reg_token(1, reg, MASK_XYZW, 0),
-    ]
-}
-
-pub(super) fn dcl_sampler_2d(reg: u32) -> [u32; 3] {
-    [
-        inst(31, 2, 0, false),
-        0x8000_0000 | (2 << 27),
-        reg_token(10, reg, MASK_XYZW, 0),
-    ]
-}
-
-pub(super) fn def_c(reg: u32, vals: [f32; 4]) -> [u32; 6] {
-    [
-        inst(81, 5, 0, false),
-        reg_token(2, reg, MASK_XYZW, 0),
-        vals[0].to_bits(),
-        vals[1].to_bits(),
-        vals[2].to_bits(),
-        vals[3].to_bits(),
-    ]
+pub(super) const fn dcl_ps_input(reg: u32, usage: u32, idx: u32) -> [u32; 3] {
+    sm3::dcl_array(usage, idx, sm3::INPUT, reg)
 }
 
 #[test]

@@ -31,8 +31,8 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 
 ## Wave E: Black-Box Equivalence-Class Tests, Test Kit & 5-Pillar Closure (`US5`)
 
-- [ ] T009 [US5] Consolidate shader/SM3/`CTAB`/`.spkg`/`.mfx`/`mock_fxc` & event/audio fixtures into `ddon-client-test`, delete cross-layer duplicates (~3,500+ LOC), add real-client SPKG→WGSL→GPU conformance row, and reorganize `shader_hlsl.rs` + wave-named `shader_bridge*.rs` into `rstest` equivalence-class tables (`B2994`)
-- [ ] T010 [US5] Run `WAVEE-REV-1`, unfiltered `cargo xtask check`, `doc`, `public-api --check`, `release-check`, and `conformance`, complete 5-pillar pass (`docs, tests, performance, tools, harness`) + `research/retrospective.md`, and close Spec `046` (`B2995`)
+- [x] T009 [US5] Consolidate shader/SM3/`CTAB`/`.spkg`/`.mfx`/`mock_fxc` & event/audio fixtures into `ddon-client-test`, delete cross-layer duplicates (~3,500+ LOC), add real-client SPKG→WGSL→GPU conformance row, and reorganize `shader_hlsl.rs` + wave-named `shader_bridge*.rs` into `rstest` equivalence-class tables (`B2994`)
+- [x] T010 [US5] Run `WAVEE-REV-1`, unfiltered `cargo xtask check`, `doc`, `public-api --check`, `release-check`, and `conformance`, complete 5-pillar pass (`docs, tests, performance, tools, harness`) + `research/retrospective.md`, and close Spec `046` (`B2995`)
 
 ---
 
@@ -46,5 +46,5 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 - [x] B2991 [high] ARCH-TYPED-ERRORS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T006): Replace library `Result<_, String>` with typed `thiserror` enums.
 - [x] B2992 [medium] ARCH-GUI-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T007): Separate pure domain cores from egui views in `ddon-gui` god-files.
 - [x] B2993 [medium] ARCH-RENDER-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T008): Decompose `ddon-render/src/gpu/frame.rs` & `scene/build.rs`.
-- [ ] B2994 [high] TEST-EQUIV-CONSOL (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-e` Wave E, T009): `ddon-client-test` shader/event fixtures, real SPKG GPU conformance, `rstest` equivalence-class tables.
-- [ ] B2995 [medium] RETRO-046 (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-e` Wave E, T010): Full gate verification, `research/retrospective.md`, and 5-pillar closure.
+- [x] B2994 [high] TEST-EQUIV-CONSOL (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-e` Wave E, T009): `ddon-client-test` shader/event fixtures, real SPKG GPU conformance, `rstest` equivalence-class tables.
+- [x] B2995 [medium] RETRO-046 (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-e` Wave E, T010): Full gate verification, `research/retrospective.md`, and 5-pillar closure.

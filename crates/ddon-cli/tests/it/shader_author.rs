@@ -45,15 +45,11 @@ fn mfx_text(s: &str) -> Text {
 }
 
 const fn inst(opcode: u16, len: u32) -> u32 {
-    (opcode as u32) | ((len & 0xf) << 24)
+    ddon_client_test::fixture::shader::sm3::inst(opcode, len, 0, false)
 }
 
 const fn reg_token(kind: u32, number: u32, swizzle_or_mask: u32) -> u32 {
-    0x8000_0000
-        | (number & 0x7ff)
-        | ((kind & 7) << 28)
-        | ((kind & 0x18) << 8)
-        | ((swizzle_or_mask & 0xff) << 16)
+    ddon_client_test::fixture::shader::sm3::reg_token(kind, number, swizzle_or_mask, 0)
 }
 
 struct CtabEntry<'a> {
@@ -65,72 +61,33 @@ struct CtabEntry<'a> {
 }
 
 fn build_sm3(version_token: u32, entries: &[CtabEntry<'_>], body: &[u32]) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(&version_token.to_le_bytes());
-
-    let count = u32::try_from(entries.len()).expect("count fits u32");
-    let info_table_offset = 28_u32;
-    let type_table_offset = info_table_offset + count * 20_u32;
-    let strings_offset = type_table_offset + count * 16_u32;
-
-    let mut string_blob = Vec::new();
-    let creator_offset = strings_offset;
-    string_blob.extend_from_slice(b"fxc\0");
-    let target_offset = strings_offset + u32::try_from(string_blob.len()).expect("fits");
-    string_blob.extend_from_slice(if (version_token >> 16) == 0xfffe {
-        b"vs_3_0\0"
-    } else {
-        b"ps_3_0\0"
-    });
-
-    let mut name_offsets = Vec::with_capacity(entries.len());
-    for entry in entries {
-        name_offsets.push(strings_offset + u32::try_from(string_blob.len()).expect("fits"));
-        string_blob.extend_from_slice(entry.name.as_bytes());
-        string_blob.push(0);
-    }
-    while !string_blob.len().is_multiple_of(4) {
-        string_blob.push(0);
-    }
-
-    let mut ctab = Vec::new();
-    for word in [
-        28_u32,
-        creator_offset,
+    use ddon_client_test::fixture::shader::ctab::{
+        CtabEntry as Spec, ctab_comment_with, target_for_version,
+    };
+    let specs: Vec<Spec<'_>> = entries
+        .iter()
+        .map(|e| {
+            Spec::typed(
+                e.name,
+                e.reg_set,
+                e.reg_index,
+                e.reg_count,
+                1,
+                e.type_kind,
+                1,
+                4,
+                1,
+            )
+        })
+        .collect();
+    let comment = ctab_comment_with(
         version_token,
-        count,
-        info_table_offset,
-        0_u32,
-        target_offset,
-    ] {
-        ctab.extend_from_slice(&word.to_le_bytes());
-    }
-    for (idx, entry) in entries.iter().enumerate() {
-        let type_off = type_table_offset + u32::try_from(idx).expect("fits") * 16_u32;
-        ctab.extend_from_slice(&name_offsets[idx].to_le_bytes());
-        ctab.extend_from_slice(&entry.reg_set.to_le_bytes());
-        ctab.extend_from_slice(&entry.reg_index.to_le_bytes());
-        ctab.extend_from_slice(&entry.reg_count.to_le_bytes());
-        ctab.extend_from_slice(&0_u16.to_le_bytes());
-        ctab.extend_from_slice(&type_off.to_le_bytes());
-        ctab.extend_from_slice(&0_u32.to_le_bytes());
-    }
-    for entry in entries {
-        for word in [1_u16, entry.type_kind, 1, 4, 1, 0, 0, 0] {
-            ctab.extend_from_slice(&word.to_le_bytes());
-        }
-    }
-    ctab.extend_from_slice(&string_blob);
-
-    let comment_words = u32::try_from(1 + ctab.len() / 4).expect("fits");
-    out.extend_from_slice(&(0x0000_fffe | (comment_words << 16)).to_le_bytes());
-    out.extend_from_slice(b"CTAB");
-    out.extend_from_slice(&ctab);
-    for word in body {
-        out.extend_from_slice(&word.to_le_bytes());
-    }
-    out.extend_from_slice(&0x0000_ffff_u32.to_le_bytes());
-    out
+        "fxc",
+        target_for_version(version_token),
+        0,
+        &specs,
+    );
+    ddon_client_test::fixture::shader::sm3::assemble_words(version_token, Some(&comment), body)
 }
 
 fn minimal_vs() -> Vec<u8> {
@@ -348,30 +305,12 @@ pub(super) fn write_shared_spkg(dir: &Path, effect: &Effect) -> PathBuf {
 }
 
 fn write_fo_mock_fxc(folder: &Path, name: &str, compiled_file: &Path) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let path = folder.join(format!("{name}.cmd"));
-        let body = format!(
-            "@echo off\r\nsetlocal enabledelayedexpansion\r\nset \"OUT=\"\r\n:loop\r\nif \"%~1\"==\"\" goto done\r\nif /i \"%~1\"==\"/Fo\" (\r\n  set \"OUT=%~2\"\r\n  shift\r\n)\r\nshift\r\ngoto loop\r\n:done\r\ncopy /y \"{}\" \"%OUT%\" >nul\r\n",
-            compiled_file.display()
-        );
-        std::fs::write(&path, body).expect("mock fxc writes");
-        path
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let path = folder.join(format!("{name}.sh"));
-        let body = format!(
-            "#!/bin/sh\nOUT=\"\"\nwhile [ $# -gt 0 ]; do\n  if [ \"$1\" = \"/Fo\" ]; then OUT=\"$2\"; shift 2; continue; fi\n  shift\ndone\ncp \"{}\" \"$OUT\"\n",
-            compiled_file.display()
-        );
-        std::fs::write(&path, body).expect("mock fxc writes");
-        let mut perms = std::fs::metadata(&path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&path, perms).expect("chmod");
-        path
-    }
+    ddon_client_test::fixture::shader::mock_fxc::write_fo_mock_fxc(
+        folder,
+        name,
+        compiled_file,
+        None,
+    )
 }
 
 #[test]

@@ -1,4 +1,4 @@
-//! Tests for Wave 8 GUI shading-tier selector visibility & wiring, lazy `.spkg` shader
+//! Tests for GUI shading-tier selector visibility & wiring, lazy `.spkg` shader
 //! attachment, 3D/model Inspector shader diagnostics, and stage vs standalone collision roles.
 
 use crate::common::{BUILD, at_once, client_of, no_repaint};
@@ -32,49 +32,15 @@ use ddon_gui::tabs::{self, ContentMode};
 use ddon_gui::ui::{Explorer, Pane};
 use ddon_render::plan::{CullMode, TechniqueShaderKind};
 use ddon_render::{
-    BlendMode, DepthState, Look, Material, MaterialRole, NativeShaderBinding, NativeShaderStatus,
-    Shading, ShadingTier, TechniqueFamily, TechniqueKind,
+    BlendMode, DepthState, Look, Material, MaterialRole, NativeShaderStatus, Shading, ShadingTier,
+    TechniqueFamily, TechniqueKind,
 };
 use eframe::egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-fn build_sm3_program(tokens: &[u32]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(tokens.len() * 4);
-    for t in tokens {
-        bytes.extend_from_slice(&t.to_le_bytes());
-    }
-    bytes
-}
-
-fn minimal_vs_code() -> Vec<u8> {
-    // vs_3_0: dcl_position v0; dcl_position o0; mov o0, v0; end
-    build_sm3_program(&[
-        0xfffe_0300,
-        0x0200_001f,
-        0x8000_0000,
-        0x900f_0000,
-        0x0200_001f,
-        0x8000_0000,
-        0xe00f_0000,
-        0x0200_0001,
-        0xe00f_0000,
-        0x90e4_0000,
-        0x0000_ffff,
-    ])
-}
-
-fn minimal_ps_code(mrt: bool) -> Vec<u8> {
-    // ps_3_0: mov oC0, c0; (optional mov oC1, c0); end
-    let mut tokens = vec![0xffff_0300, 0x0200_0001, 0x800f_0800, 0xa0e4_0000];
-    if mrt {
-        tokens.extend_from_slice(&[0x0200_0001, 0x800f_0801, 0xa0e4_0000]);
-    }
-    tokens.push(0x0000_ffff);
-    build_sm3_program(&tokens)
-}
+use ddon_client_test::fixture::shader::sm3::{minimal_ps_code, minimal_vs_code};
 
 fn build_fixture_effect() -> (ddon_client::shader::Effect, Pass, Vec<u8>) {
     let mut fx = model_effect(&extra(vec![], &[]));
@@ -394,11 +360,8 @@ fn spkg_binding_wires_into_model_and_reports_inspector_diagnostics() {
         .native_shader
         .as_ref()
         .expect("native shader attached");
-    assert_eq!(
-        binding.shader_id, expected_id,
-        "fallback: {:?}",
-        binding.fallback_reason
-    );
+    assert_eq!(binding.fallback_reason, None);
+    assert_eq!(binding.shader_id, expected_id);
     assert!(binding.forward_compatible);
 
     // Open Inspector tab for rModel and verify shader readout appears.
@@ -460,14 +423,14 @@ fn missing_spkg_reports_clear_fallback_reason() {
     assert!(diag_missing.depth.test);
     assert!(diag_missing.depth.write);
     assert_eq!(diag_missing.cull_mode, CullMode::Back);
+    assert_eq!(diag_missing.active_tier, ShadingTier::NativeSpkg);
     assert_eq!(diag_missing.status, NativeShaderStatus::Unbound);
-    assert_eq!(diag_missing.status_label(), "Unbound");
     assert!(
         diag_missing
             .fallback_reason
             .as_deref()
             .is_some_and(|r| r.contains("root.spkg")),
-        "{:?}",
+        "expected root.spkg in fallback reason, got {:?}",
         diag_missing.fallback_reason
     );
 }
@@ -501,22 +464,35 @@ fn mrt_pixel_shader_falls_back_to_tier1_with_diagnostic_reason() {
         mrt_harness.state().state.look,
         None,
     );
+    assert_eq!(diag_mrt.active_tier, ShadingTier::NativeSpkg);
     assert_eq!(diag_mrt.shader_id, Some(expected_id));
     assert_eq!(diag_mrt.vs_index, Some(0));
     assert_eq!(diag_mrt.ps_index, Some(0));
-    assert!(matches!(
-        diag_mrt.status,
-        NativeShaderStatus::Fallback { .. }
-    ));
-    assert_eq!(diag_mrt.status_label(), "Fallback");
-    assert!(
-        diag_mrt
-            .fallback_reason
-            .as_deref()
-            .is_some_and(|r| r.contains("oC1")),
-        "{:?}",
-        diag_mrt.fallback_reason
-    );
+    match &diag_mrt.status {
+        NativeShaderStatus::Fallback {
+            shader_id,
+            vs_index,
+            ps_index,
+            reason,
+        } => {
+            assert_eq!(*shader_id, expected_id);
+            assert_eq!(*vs_index, 0);
+            assert_eq!(*ps_index, 0);
+            assert!(
+                reason.contains("oC1"),
+                "expected oC1 in fallback reason: {reason}"
+            );
+        }
+        other => assert_eq!(
+            other,
+            &NativeShaderStatus::Fallback {
+                shader_id: expected_id,
+                vs_index: 0,
+                ps_index: 0,
+                reason: String::new(),
+            }
+        ),
+    }
 }
 
 #[test]
@@ -533,25 +509,4 @@ fn standalone_collision_is_visible_while_stage_collision_stays_proxy() {
         standalone.materials[0].technique_kind,
         TechniqueKind::Collision
     );
-    let _ = NativeShaderBinding {
-        shader_id: 0,
-        vs_index: 0,
-        ps_index: 0,
-        technique_name: None,
-        draw_pass: None,
-        vs_wgsl: Arc::from(""),
-        ps_wgsl: Arc::from(""),
-        float_constants: Vec::new(),
-        int_constants: Vec::new(),
-        bool_constants: Vec::new(),
-        matrix_slots: ddon_render::MatrixRegisterSlots::default(),
-        engine_slots: ddon_render::NativeEngineUniformSlots::default(),
-        sampler_slots: BTreeMap::new(),
-        sampler_roles: BTreeMap::new(),
-        output_encode: ddon_render::NativeOutputEncode::Raw,
-        vertex_streams: Vec::new(),
-        vertex_layout: None,
-        forward_compatible: false,
-        fallback_reason: None,
-    };
 }

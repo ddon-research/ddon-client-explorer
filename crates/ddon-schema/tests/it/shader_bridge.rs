@@ -429,13 +429,11 @@ fn transform3_texture_crc_emits_only_used_decode_helper(#[case] mode: u32, #[cas
     assert_eq!(count, 2, "only 1 def + 1 call expected:\n{}", src.text);
 }
 
+// Distinct mode helper emission is covered by shader_bridge_encode; this table checks
+// that single-nibble MRT dispatch wraps oC0 only and injects __svpos_zw only for depth24.
 #[rstest]
-#[case::rgbi(0x4, "__ddon_encode_04")]
 #[case::srgb(0x5, "__ddon_encode_05")]
-#[case::srgb_rcrgb(0x6, "__ddon_encode_06")]
-#[case::srgb_rgbi(0x9, "__ddon_encode_09")]
 #[case::depth24(0xa, "__ddon_encode_0a")]
-#[case::variance(0xc, "__ddon_encode_0c")]
 fn transform4_encode_targets_wraps_oc0_only(#[case] et: u32, #[case] helper: &str) {
     let cbuffer = Object {
         name: Some(Text::from("CBTest")),

@@ -169,7 +169,7 @@ jsonschema = { version = "0.64.0", default-features = false }
 # xtask only: its error context, the coverage report and the file walk (MIT OR Apache-2.0;
 # serde_json MIT OR Apache-2.0; walkdir Unlicense OR MIT).
 anyhow = "1.0.105"
-serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 # `export --to yaml` and `import` of a YAML document: serde-saphyr (MIT OR Apache-2.0), pure
 # Rust and maintained, where serde_yaml is archived and serde_yml deprecated.
 serde-saphyr = { version = "2.2.0", default-features = false, features = ["serialize", "deserialize"] }

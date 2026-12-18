@@ -1,4 +1,4 @@
-//! Regression tests for Direct3D 9 shader-bridge liveness, packing, globals, and inputs.
+//! Unit tests for Direct3D 9 shader-bridge liveness, packing, globals, and inputs.
 
 use super::shader_bridge::{
     array_vec_var, block, fn_obj, head_zero, scalar_var, struct_obj, struct_var, var, vec_var,

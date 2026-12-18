@@ -136,68 +136,11 @@ fn push_tech(objects: &mut Vec<Option<Object>>, name: &str, vs: (&str, usize), p
     }));
 }
 
-fn ctab_comment(version: u32, target: &str, names: &[&str]) -> Vec<u32> {
-    let mut table = Vec::new();
-    let infos_start = 28usize;
-    let type_info_start = infos_start + names.len() * 20;
-    let mut cursor = type_info_start + 12;
-    let mut name_offsets = Vec::new();
-    let mut strings = Vec::new();
-    for &name in names {
-        name_offsets.push(u32::try_from(cursor).expect("off"));
-        strings.extend_from_slice(name.as_bytes());
-        strings.push(0);
-        cursor += name.len() + 1;
-    }
-    let creator_offset = u32::try_from(cursor).expect("creator");
-    strings.extend_from_slice(b"test-fxc\0");
-    cursor += 9;
-    let target_offset = u32::try_from(cursor).expect("target");
-    strings.extend_from_slice(target.as_bytes());
-    strings.push(0);
-
-    for word in [
-        28u32,
-        creator_offset,
-        version,
-        u32::try_from(names.len()).expect("len"),
-        u32::try_from(infos_start).expect("infos"),
-        0u32,
-        target_offset,
-    ] {
-        table.extend_from_slice(&word.to_le_bytes());
-    }
-    for (idx, name_off) in name_offsets.into_iter().enumerate() {
-        table.extend_from_slice(&name_off.to_le_bytes());
-        for half in [2u16, u16::try_from(idx).expect("reg"), 1, 0] {
-            table.extend_from_slice(&half.to_le_bytes());
-        }
-        table.extend_from_slice(&u32::try_from(type_info_start).expect("ti").to_le_bytes());
-        table.extend_from_slice(&0u32.to_le_bytes());
-    }
-    for half in [1u16, 3, 1, 4, 1, 0] {
-        table.extend_from_slice(&half.to_le_bytes());
-    }
-    table.extend_from_slice(&strings);
-    while table.len() % 4 != 0 {
-        table.push(0);
-    }
-    let length = u32::try_from(table.len() / 4 + 1).expect("len");
-    let mut out = vec![0xfffe | (length << 16), u32::from_le_bytes(*b"CTAB")];
-    for chunk in table.as_chunks::<4>().0 {
-        out.push(u32::from_le_bytes(*chunk));
-    }
-    out
-}
-
 fn program_with(version: u32, ctab: &[&str], body: &[u32]) -> Program {
-    let target = if version >> 16 == 0xfffe {
-        "vs_3_0"
-    } else {
-        "ps_3_0"
-    };
+    let target = ddon_client_test::fixture::shader::ctab::target_for_version(version);
+    let comment = ddon_client_test::fixture::shader::ctab::ctab_names(version, target, ctab);
     let mut words = vec![version];
-    words.extend(ctab_comment(version, target, ctab));
+    words.extend(comment);
     words.extend_from_slice(body);
     words.push(END);
     Program {

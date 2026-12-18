@@ -251,11 +251,31 @@ pub fn encode_matrix_map_texels(skin_matrices: &[Mat4]) -> (u32, Vec<[f32; 4]>) 
     (width, texels)
 }
 
+/// Selects which shader stage's engine register slots are written into `c0..c255`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ConstantStage {
+    Vertex,
+    Pixel,
+}
+
+fn stage_slots(
+    slot: EngineRegisterSlot,
+    stage: Option<ConstantStage>,
+) -> impl Iterator<Item = StageRegisterSlot> {
+    let (vs, ps) = match stage {
+        Some(ConstantStage::Vertex) => (slot.vs, None),
+        Some(ConstantStage::Pixel) => (None, slot.ps),
+        None => (slot.vs, slot.ps),
+    };
+    [vs, ps].into_iter().flatten()
+}
+
 pub(super) fn pack_float_constants_inner(
     float_constants: &[(u16, [f32; 4])],
     matrix_slots: MatrixRegisterSlots,
     engine_slots: &NativeEngineUniformSlots,
     frame: &NativeFrameUniforms,
+    stage: Option<ConstantStage>,
 ) -> [u8; SPKG_FLOAT_UNIFORM_BYTES] {
     let mut regs = [[0.0_f32; 4]; 256];
     for &(reg, val) in float_constants {
@@ -264,32 +284,34 @@ pub(super) fn pack_float_constants_inner(
         }
     }
 
-    let matrices = &frame.matrices;
-    write_matrix(
-        &mut regs,
-        matrix_slots.world_view_proj,
-        matrices.world_view_proj,
-        4,
-    );
-    write_matrix(&mut regs, matrix_slots.view_proj, matrices.view_proj, 4);
-    let world_rows = matrix_slots.world_rows.count();
-    write_matrix(&mut regs, matrix_slots.world, matrices.world, world_rows);
-    write_matrix(&mut regs, matrix_slots.view, matrices.view, 4);
-    write_matrix(&mut regs, matrix_slots.proj, matrices.proj, 4);
-    write_matrix(
-        &mut regs,
-        matrix_slots.world_inverse_transpose,
-        matrices.world_inverse_transpose,
-        world_rows,
-    );
-    if let Some(reg) = matrix_slots.half_pixel_offset.map(usize::from)
-        && let Some(dst) = regs.get_mut(reg)
-    {
-        *dst = [0.0; 4];
+    if stage != Some(ConstantStage::Pixel) {
+        let matrices = &frame.matrices;
+        write_matrix(
+            &mut regs,
+            matrix_slots.world_view_proj,
+            matrices.world_view_proj,
+            4,
+        );
+        write_matrix(&mut regs, matrix_slots.view_proj, matrices.view_proj, 4);
+        let world_rows = matrix_slots.world_rows.count();
+        write_matrix(&mut regs, matrix_slots.world, matrices.world, world_rows);
+        write_matrix(&mut regs, matrix_slots.view, matrices.view, 4);
+        write_matrix(&mut regs, matrix_slots.proj, matrices.proj, 4);
+        write_matrix(
+            &mut regs,
+            matrix_slots.world_inverse_transpose,
+            matrices.world_inverse_transpose,
+            world_rows,
+        );
+        if let Some(reg) = matrix_slots.half_pixel_offset.map(usize::from)
+            && let Some(dst) = regs.get_mut(reg)
+        {
+            *dst = [0.0; 4];
+        }
     }
 
-    write_engine_camera_and_lighting(&mut regs, engine_slots, frame);
-    write_engine_post_and_skin(&mut regs, engine_slots, frame);
+    write_engine_camera_and_lighting(&mut regs, engine_slots, frame, stage);
+    write_engine_post_and_skin(&mut regs, engine_slots, frame, stage);
 
     let mut bytes = [0u8; SPKG_FLOAT_UNIFORM_BYTES];
     for (dst, value) in bytes
@@ -307,112 +329,167 @@ fn write_engine_camera_and_lighting(
     regs: &mut [[f32; 4]; 256],
     engine_slots: &NativeEngineUniformSlots,
     frame: &NativeFrameUniforms,
+    stage: Option<ConstantStage>,
 ) {
     let matrices = &frame.matrices;
-    write_engine_matrix(regs, engine_slots.view, matrices.view);
-    write_engine_matrix(regs, engine_slots.proj, matrices.proj);
-    write_engine_matrix(regs, engine_slots.view_proj, matrices.view_proj);
-    write_engine_matrix(regs, engine_slots.view_inv, frame.view_inv);
-    write_engine_matrix(regs, engine_slots.proj_inv, frame.proj_inv);
-    write_engine_matrix(regs, engine_slots.view_proj_inv, frame.view_proj_inv);
+    write_engine_matrix(regs, engine_slots.view, matrices.view, stage);
+    write_engine_matrix(regs, engine_slots.proj, matrices.proj, stage);
+    write_engine_matrix(regs, engine_slots.view_proj, matrices.view_proj, stage);
+    write_engine_matrix(regs, engine_slots.view_inv, frame.view_inv, stage);
+    write_engine_matrix(regs, engine_slots.proj_inv, frame.proj_inv, stage);
+    write_engine_matrix(regs, engine_slots.view_proj_inv, frame.view_proj_inv, stage);
 
-    write_slice(regs, engine_slots.screen_size, &frame.screen_size);
-    write_slice(regs, engine_slots.screen_inv_size, &frame.screen_inv_size);
-    write_slice(regs, engine_slots.camera_pos, &frame.camera_pos);
-    write_slice(regs, engine_slots.camera_dir, &frame.camera_dir);
+    write_slice(regs, engine_slots.screen_size, &frame.screen_size, stage);
+    write_slice(
+        regs,
+        engine_slots.screen_inv_size,
+        &frame.screen_inv_size,
+        stage,
+    );
+    write_slice(regs, engine_slots.camera_pos, &frame.camera_pos, stage);
+    write_slice(regs, engine_slots.camera_dir, &frame.camera_dir, stage);
     write_slice(
         regs,
         engine_slots.camera_far_clip_log2,
         &[frame.camera_far_clip_log2],
+        stage,
     );
     write_slice(
         regs,
         engine_slots.camera_far_clip_log2_inv,
         &[frame.camera_far_clip_log2_inv],
+        stage,
     );
 
-    write_slice(regs, engine_slots.ambient_color, &frame.ambient_color);
-    write_slice(regs, engine_slots.light_map_mask, &[frame.light_map_mask]);
-    write_slice(regs, engine_slots.env_map_mask, &[frame.env_map_mask]);
-    write_slice(regs, engine_slots.light_mask, &frame.light_mask);
+    write_slice(
+        regs,
+        engine_slots.ambient_color,
+        &frame.ambient_color,
+        stage,
+    );
+    write_slice(
+        regs,
+        engine_slots.light_map_mask,
+        &[frame.light_map_mask],
+        stage,
+    );
+    write_slice(
+        regs,
+        engine_slots.env_map_mask,
+        &[frame.env_map_mask],
+        stage,
+    );
+    write_slice(regs, engine_slots.light_mask, &frame.light_mask, stage);
     write_slice(
         regs,
         engine_slots.diffuse_luminance_threshold,
         &[frame.diffuse_luminance_threshold],
+        stage,
     );
-    write_sh_coef(regs, engine_slots.sh_coef, &frame.sh_coef);
+    write_sh_coef(regs, engine_slots.sh_coef, &frame.sh_coef, stage);
     write_slice(
         regs,
         engine_slots.half_lambert_blend_coeff,
         &[frame.half_lambert_blend_coeff],
+        stage,
     );
-    write_light_param(regs, engine_slots.light_param0, frame);
-    write_light_param(regs, engine_slots.light_param_dl0, frame);
+    write_light_param(regs, engine_slots.light_param0, frame, stage);
+    write_light_param(regs, engine_slots.light_param_dl0, frame, stage);
 }
 
 fn write_engine_post_and_skin(
     regs: &mut [[f32; 4]; 256],
     engine_slots: &NativeEngineUniformSlots,
     frame: &NativeFrameUniforms,
+    stage: Option<ConstantStage>,
 ) {
-    write_slice(regs, engine_slots.fog_density, &[frame.fog_density]);
-    write_slice(regs, engine_slots.fog_h_density, &[frame.fog_h_density]);
+    write_slice(regs, engine_slots.fog_density, &[frame.fog_density], stage);
+    write_slice(
+        regs,
+        engine_slots.fog_h_density,
+        &[frame.fog_h_density],
+        stage,
+    );
 
     write_slice(
         regs,
         engine_slots.hdr_compress_encode,
         &[frame.hdr_compress_encode],
+        stage,
     );
     write_slice(
         regs,
         engine_slots.hdr_compress_decode,
         &[frame.hdr_compress_decode],
+        stage,
     );
     write_slice(
         regs,
         engine_slots.hdr_relative_encode,
         &[frame.hdr_relative_encode],
+        stage,
     );
     write_slice(
         regs,
         engine_slots.hdr_relative_decode,
         &[frame.hdr_relative_decode],
+        stage,
     );
-    write_slice(regs, engine_slots.exposure, &[frame.exposure]);
+    write_slice(regs, engine_slots.exposure, &[frame.exposure], stage);
 
     if let Some(alpha_ref) = frame.alpha_ref {
-        write_slice(regs, engine_slots.alpha_ref, &[alpha_ref]);
+        write_slice(regs, engine_slots.alpha_ref, &[alpha_ref], stage);
     }
     write_slice(
         regs,
         engine_slots.global_transparency,
         &[frame.global_transparency],
+        stage,
     );
 
-    write_slice(regs, engine_slots.dissolve_scale, &frame.dissolve_scale);
-    write_slice(regs, engine_slots.dissolve_enable, &[frame.dissolve_enable]);
+    write_slice(
+        regs,
+        engine_slots.dissolve_scale,
+        &frame.dissolve_scale,
+        stage,
+    );
+    write_slice(
+        regs,
+        engine_slots.dissolve_enable,
+        &[frame.dissolve_enable],
+        stage,
+    );
 
     write_slice(
         regs,
         engine_slots.light_mask_selector,
         &frame.light_mask_selector,
+        stage,
     );
-    write_slice(regs, engine_slots.light_mask_rate, &[frame.light_mask_rate]);
+    write_slice(
+        regs,
+        engine_slots.light_mask_rate,
+        &[frame.light_mask_rate],
+        stage,
+    );
 
     write_slice(
         regs,
         engine_slots.matrix_map_scale,
         &[frame.matrix_map_scale],
+        stage,
     );
     write_slice(
         regs,
         engine_slots.matrix_map_offset,
         &frame.matrix_map_offset,
+        stage,
     );
     write_slice(
         regs,
         engine_slots.matrix_map_inv_size,
         &frame.matrix_map_inv_size,
+        stage,
     );
 }
 
@@ -432,17 +509,27 @@ fn write_matrix(regs: &mut [[f32; 4]; 256], start: Option<u16>, mat: Mat4, row_c
     }
 }
 
-fn write_engine_matrix(regs: &mut [[f32; 4]; 256], slot: EngineRegisterSlot, mat: Mat4) {
-    for stage in [slot.vs, slot.ps].into_iter().flatten() {
-        let rows = usize::from(stage.count).min(4);
-        write_matrix(regs, Some(stage.reg), mat, rows);
+fn write_engine_matrix(
+    regs: &mut [[f32; 4]; 256],
+    slot: EngineRegisterSlot,
+    mat: Mat4,
+    stage: Option<ConstantStage>,
+) {
+    for s in stage_slots(slot, stage) {
+        let rows = usize::from(s.count).min(4);
+        write_matrix(regs, Some(s.reg), mat, rows);
     }
 }
 
-fn write_slice(regs: &mut [[f32; 4]; 256], slot: EngineRegisterSlot, vals: &[f32]) {
-    for stage in [slot.vs, slot.ps].into_iter().flatten() {
-        if let Some(dst) = regs.get_mut(usize::from(stage.reg)) {
-            let comp = usize::from(stage.component);
+fn write_slice(
+    regs: &mut [[f32; 4]; 256],
+    slot: EngineRegisterSlot,
+    vals: &[f32],
+    stage: Option<ConstantStage>,
+) {
+    for s in stage_slots(slot, stage) {
+        if let Some(dst) = regs.get_mut(usize::from(s.reg)) {
+            let comp = usize::from(s.component);
             for (i, &v) in vals.iter().enumerate() {
                 if let Some(lane) = dst.get_mut(comp + i) {
                     *lane = v;
@@ -452,11 +539,16 @@ fn write_slice(regs: &mut [[f32; 4]; 256], slot: EngineRegisterSlot, vals: &[f32
     }
 }
 
-fn write_sh_coef(regs: &mut [[f32; 4]; 256], slot: EngineRegisterSlot, sh_coef: &[[f32; 4]; 7]) {
-    for stage in [slot.vs, slot.ps].into_iter().flatten() {
-        let count = usize::from(stage.count).min(7);
+fn write_sh_coef(
+    regs: &mut [[f32; 4]; 256],
+    slot: EngineRegisterSlot,
+    sh_coef: &[[f32; 4]; 7],
+    stage: Option<ConstantStage>,
+) {
+    for s in stage_slots(slot, stage) {
+        let count = usize::from(s.count).min(7);
         for (idx, &coef) in sh_coef.iter().take(count).enumerate() {
-            if let Some(dst) = regs.get_mut(usize::from(stage.reg).saturating_add(idx)) {
+            if let Some(dst) = regs.get_mut(usize::from(s.reg).saturating_add(idx)) {
                 *dst = coef;
             }
         }
@@ -467,15 +559,16 @@ fn write_light_param(
     regs: &mut [[f32; 4]; 256],
     slot: EngineRegisterSlot,
     frame: &NativeFrameUniforms,
+    stage: Option<ConstantStage>,
 ) {
-    for stage in [slot.vs, slot.ps].into_iter().flatten() {
-        let base = usize::from(stage.reg);
-        if stage.count >= 1
+    for s in stage_slots(slot, stage) {
+        let base = usize::from(s.reg);
+        if s.count >= 1
             && let Some(dst) = regs.get_mut(base)
         {
             *dst = [0.0, 0.0, 0.0, 0.0];
         }
-        if stage.count >= 2
+        if s.count >= 2
             && let Some(dst) = regs.get_mut(base.saturating_add(1))
         {
             *dst = [
@@ -485,7 +578,7 @@ fn write_light_param(
                 0.0,
             ];
         }
-        if stage.count >= 3
+        if s.count >= 3
             && let Some(dst) = regs.get_mut(base.saturating_add(2))
         {
             *dst = [

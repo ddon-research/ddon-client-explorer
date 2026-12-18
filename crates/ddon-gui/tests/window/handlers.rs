@@ -94,7 +94,7 @@ fn build_harness(client: &SyntheticClient) -> Harness<'static, Explorer> {
     let mut h = Harness::builder()
         .with_size(eframe::egui::vec2(1280.0, 840.0))
         .with_accessibility_check(false)
-        .with_max_steps(32)
+        .with_max_steps(128)
         .build_ui_state(|ui, explorer: &mut Explorer| explorer.ui(ui), explorer);
     h.run();
     h
@@ -173,63 +173,35 @@ fn valid_mfx() -> (Vec<u8>, u32, u32) {
 
 /// Direct3D 9 `vs_3_0` token stream with a `CTAB` (`D3DXSHADER_CONSTANTTABLE`) comment block.
 fn sample_spkg() -> Vec<u8> {
-    let hdr: [u32; 16] = [
-        28,
-        64,
-        0xfffe_0300,
-        1,
-        28,
+    use ddon_client_test::fixture::shader::{ctab, package, sm3};
+    let comment = ctab::ctab_comment_with(
+        sm3::VS_3_0,
+        "fxc",
+        "vs_3_0",
         0,
-        68,
-        76,
-        2,
-        4,
-        48,
-        0,
-        0x0003_0002,
-        0x0004_0004,
-        1,
-        0,
-    ];
-    let body: [u32; 10] = [
-        0x0200_001f,
-        0x8000_0000,
-        0x900f_0000,
-        0x0200_001f,
-        0x8000_0000,
-        0xe00f_0000,
-        0x0200_0001,
-        0xe00f_0000,
-        0x90e4_0000,
-        0x0000_ffff,
-    ];
-    let mut ctab: Vec<u8> = hdr.iter().flat_map(|w| w.to_le_bytes()).collect();
-    ctab.extend_from_slice(b"fxc\0vs_3_0\0\0g_WVP\0\0\0");
-    let words = u32::try_from(1 + ctab.len() / 4).expect("fits");
-    let mut code: Vec<u8> = [0xfffe_0300u32, 0x0000_fffe | (words << 16)]
-        .into_iter()
-        .flat_map(u32::to_le_bytes)
-        .collect();
-    code.extend_from_slice(b"CTAB");
-    code.extend(ctab);
-    code.extend(body.iter().flat_map(|w| w.to_le_bytes()));
-    let prog = spkg::Program {
-        reserved: false,
-        compiled: true,
-        regcount: 2,
-        crc: 0x1234_5678,
-        code,
-    };
-    spkg::ShaderPackage {
+        &[ctab::CtabEntry::matrix("g_WVP", 0, 4, 4)],
+    );
+    let code = sm3::assemble_words(
+        sm3::VS_3_0,
+        Some(&comment),
+        &[
+            0x0200_001f,
+            0x8000_0000,
+            0x900f_0000,
+            0x0200_001f,
+            0x8000_0000,
+            0xe00f_0000,
+            0x0200_0001,
+            0xe00f_0000,
+            0x90e4_0000,
+        ],
+    );
+    let mut pkg = package::empty_package();
+    pkg.vertex.push(package::program(code, 2, 0x1234_5678));
+    package::write_spkg(&spkg::ShaderPackage {
         shader_version: 0x0001_0021,
-        data: spkg::PackageData::V36(spkg::Package {
-            buckets: vec![0; spkg::TABLE_SIZE],
-            vertex: vec![prog],
-            ..serde_json::from_str(r#"{"buckets":[],"shaders":[],"params":[],"resources":[],"inputs":[],"vertex":[],"pixel":[],"geometry":[],"tables":[]}"#).expect("pkg")
-        }),
-    }
-    .write(Layout::Pc)
-    .expect("spkg")
+        data: spkg::PackageData::V36(pkg),
+    })
 }
 
 #[test]

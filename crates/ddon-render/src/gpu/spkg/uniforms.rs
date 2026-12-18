@@ -28,7 +28,8 @@ pub(super) const DEFAULT_SAMPLER: Sampler = Sampler {
 /// Uploaded per-material native `.spkg` uniform buffers and resolved texture views.
 pub(in crate::gpu) struct SpkgSurface {
     pub(super) binding: NativeShaderBinding,
-    pub(super) c_buffer: Buffer,
+    pub(super) vs_c_buffer: Buffer,
+    pub(super) ps_c_buffer: Buffer,
     pub(super) group0: Arc<BindGroup>,
     pub(super) sampler_views: BTreeMap<u8, (TextureView, Sampler, usize)>,
 }
@@ -206,10 +207,12 @@ impl Renderer {
                 out.push(None);
                 continue;
             };
-            let c_bytes = binding.pack_float_constants_with_frame(&initial_frame);
+            let vs_c_bytes = binding.pack_vs_float_constants_with_frame(&initial_frame);
+            let ps_c_bytes = binding.pack_ps_float_constants_with_frame(&initial_frame);
             let i_bytes = binding.pack_int_constants();
             let b_bytes = binding.pack_bool_constants();
-            let c_buffer = self.buffer_aligned(&c_bytes, BufferUsages::UNIFORM);
+            let vs_c_buffer = self.buffer_aligned(&vs_c_bytes, BufferUsages::UNIFORM);
+            let ps_c_buffer = self.buffer_aligned(&ps_c_bytes, BufferUsages::UNIFORM);
             let i_buffer = self.buffer_aligned(&i_bytes, BufferUsages::UNIFORM);
             let b_buffer = self.buffer_aligned(&b_bytes, BufferUsages::UNIFORM);
             let group0 = Arc::new(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -218,7 +221,7 @@ impl Renderer {
                 entries: &[
                     wgpu::BindGroupEntry {
                         binding: 0,
-                        resource: c_buffer.as_entire_binding(),
+                        resource: vs_c_buffer.as_entire_binding(),
                     },
                     wgpu::BindGroupEntry {
                         binding: 1,
@@ -226,6 +229,18 @@ impl Renderer {
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
+                        resource: b_buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: ps_c_buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 4,
+                        resource: i_buffer.as_entire_binding(),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 5,
                         resource: b_buffer.as_entire_binding(),
                     },
                 ],
@@ -249,7 +264,8 @@ impl Renderer {
             }
             out.push(Some(SpkgSurface {
                 binding: binding.clone(),
-                c_buffer,
+                vs_c_buffer,
+                ps_c_buffer,
                 group0,
                 sampler_views,
             }));
@@ -260,9 +276,11 @@ impl Renderer {
     pub(super) fn build_instanced_group0(
         &self,
         binding: &NativeShaderBinding,
-        c_bytes: &[u8; SPKG_FLOAT_UNIFORM_BYTES],
+        vs_c_bytes: &[u8; SPKG_FLOAT_UNIFORM_BYTES],
+        ps_c_bytes: &[u8; SPKG_FLOAT_UNIFORM_BYTES],
     ) -> Arc<BindGroup> {
-        let c_buf = self.buffer_aligned(c_bytes, BufferUsages::UNIFORM);
+        let vs_c_buf = self.buffer_aligned(vs_c_bytes, BufferUsages::UNIFORM);
+        let ps_c_buf = self.buffer_aligned(ps_c_bytes, BufferUsages::UNIFORM);
         let i_buf = self.buffer_aligned(&binding.pack_int_constants(), BufferUsages::UNIFORM);
         let b_buf = self.buffer_aligned(&binding.pack_bool_constants(), BufferUsages::UNIFORM);
         Arc::new(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -271,7 +289,7 @@ impl Renderer {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: c_buf.as_entire_binding(),
+                    resource: vs_c_buf.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
@@ -279,6 +297,18 @@ impl Renderer {
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
+                    resource: b_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: ps_c_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: i_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
                     resource: b_buf.as_entire_binding(),
                 },
             ],

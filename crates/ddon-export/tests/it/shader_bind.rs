@@ -8,7 +8,7 @@ use ddon_client::core::Word;
 use ddon_client::material::{ClassName, MaterialClass, NamedMaterial, TextureRef};
 use ddon_client::shader::{
     CBUFFER, ConstantBuffer, Effect, FUNCTION, Kept, Object, ObjectBody, Pass, TECHNIQUE,
-    Technique, TechniquePass, Variable, object_id,
+    Technique, TechniquePass, object_id,
 };
 use ddon_client::shader_package::key::{
     AlphaTest, AmbientMask, ColorSpace, Dissolve, DrawState, Fog, Instancing, Lambert, Lighting,
@@ -18,57 +18,16 @@ use ddon_client::shader_package::{
     Package, PackageData, Program, Shader as PackageShader, ShaderInput, ShaderPackage,
     ShaderTable, TABLE_SIZE,
 };
+use ddon_client_test::fixture::shader::{ctab, mfx, sm3};
 use ddon_export::shader::{
     ResolveSpkgError, SpkgTextureDimension, SpkgVertexAttrKind, TechniqueSelector,
     resolve_spkg_binding,
 };
 use std::collections::BTreeMap;
 
-const TEMP: u32 = 0;
-pub(super) const INPUT: u32 = 1;
-pub(super) const CONST: u32 = 2;
-pub(super) const OUTPUT: u32 = 6;
-pub(super) const COLOROUT: u32 = 8;
-const SAMPLER: u32 = 10;
-const XYZW: u32 = 0xe4;
-
-const fn kind(kind: u32) -> u32 {
-    ((kind & 7) << 28) | (((kind >> 3) & 3) << 11)
-}
-
-pub(super) const fn dst(register: u32, number: u32, mask: u32) -> u32 {
-    0x8000_0000 | kind(register) | (mask << 16) | number
-}
-
-pub(super) const fn src(register: u32, number: u32) -> u32 {
-    0x8000_0000 | kind(register) | (XYZW << 16) | number
-}
-
-pub(super) fn op(opcode: u32, control: u32, params: &[u32]) -> Vec<u32> {
-    let length = u32::try_from(params.len()).expect("small");
-    let mut tokens = vec![opcode | (control << 16) | (length << 24)];
-    tokens.extend_from_slice(params);
-    tokens
-}
-
-pub(super) fn dcl(usage: u32, index: u32, register: u32, number: u32) -> Vec<u32> {
-    op(
-        31,
-        0,
-        &[
-            0x8000_0000 | usage | (index << 16),
-            dst(register, number, 0xf),
-        ],
-    )
-}
-
-pub(super) fn dcl_sampler(texture: u32, number: u32) -> Vec<u32> {
-    op(
-        31,
-        0,
-        &[0x8000_0000 | (texture << 27), dst(SAMPLER, number, 0xf)],
-    )
-}
+pub(super) use mfx::make_variable;
+pub(super) use sm3::{COLOROUT, CONST, INPUT, OUTPUT, dcl, dcl_sampler, dst, op, src};
+use sm3::{SAMPLER, TEMP};
 
 pub(super) struct CtabEntry<'a> {
     pub(super) name: &'a str,
@@ -79,108 +38,25 @@ pub(super) struct CtabEntry<'a> {
 }
 
 pub(super) fn ctab_comment(version: u32, target: &str, entries: &[CtabEntry<'_>]) -> Vec<u32> {
-    let mut table = Vec::new();
-    let header_size = 28usize;
-    let info_size = 20usize;
-    let infos_start = header_size;
-    let type_info_start = infos_start + entries.len() * info_size;
-    // One shared 12-byte D3DXSHADER_TYPEINFO block (class=1, kind=3, rows=1, cols=4, elem=1, members=0).
-    let mut string_cursor = type_info_start + 12;
-    let mut name_offsets = Vec::new();
-    let mut default_offsets = Vec::new();
-    let mut strings_and_defaults = Vec::new();
-
-    for entry in entries {
-        name_offsets.push(u32::try_from(string_cursor).expect("small"));
-        let bytes = entry.name.as_bytes();
-        strings_and_defaults.extend_from_slice(bytes);
-        strings_and_defaults.push(0);
-        string_cursor += bytes.len() + 1;
-    }
-    let creator_offset = u32::try_from(string_cursor).expect("small");
-    strings_and_defaults.extend_from_slice(b"test-fxc\0");
-    string_cursor += 9;
-    let target_offset = u32::try_from(string_cursor).expect("small");
-    strings_and_defaults.extend_from_slice(target.as_bytes());
-    strings_and_defaults.push(0);
-    string_cursor += target.len() + 1;
-    while string_cursor % 4 != 0 {
-        strings_and_defaults.push(0);
-        string_cursor += 1;
-    }
-    for entry in entries {
-        if let Some(val) = entry.default {
-            default_offsets.push(u32::try_from(string_cursor).expect("small"));
-            for f in val {
-                strings_and_defaults.extend_from_slice(&f.to_le_bytes());
+    let specs: Vec<ctab::CtabEntry<'_>> = entries
+        .iter()
+        .map(|e| {
+            let entry = ctab::CtabEntry::vector(e.name, e.register_set, e.index, e.count);
+            match e.default {
+                Some(def) => entry.with_default(def),
+                None => entry,
             }
-            string_cursor += 16;
-        } else {
-            default_offsets.push(0);
-        }
-    }
-
-    for word in [
-        28u32,
-        creator_offset,
-        version,
-        u32::try_from(entries.len()).expect("small"),
-        u32::try_from(infos_start).expect("small"),
-        0u32,
-        target_offset,
-    ] {
-        table.extend_from_slice(&word.to_le_bytes());
-    }
-    for ((entry, name_off), def_off) in entries.iter().zip(name_offsets).zip(default_offsets) {
-        table.extend_from_slice(&name_off.to_le_bytes());
-        for half in [entry.register_set, entry.index, entry.count, 0u16] {
-            table.extend_from_slice(&half.to_le_bytes());
-        }
-        table.extend_from_slice(&u32::try_from(type_info_start).expect("small").to_le_bytes());
-        table.extend_from_slice(&def_off.to_le_bytes());
-    }
-    for half in [1u16, 3, 1, 4, 1, 0] {
-        table.extend_from_slice(&half.to_le_bytes());
-    }
-    table.extend_from_slice(&strings_and_defaults);
-    while table.len() % 4 != 0 {
-        table.push(0);
-    }
-    let length = u32::try_from(table.len() / 4 + 1).expect("small");
-    let mut out = vec![0xfffe | (length << 16), u32::from_le_bytes(*b"CTAB")];
-    for chunk in table.as_chunks::<4>().0 {
-        out.push(u32::from_le_bytes(*chunk));
-    }
-    out
+        })
+        .collect();
+    ctab::ctab_comment(version, target, &specs)
 }
 
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "adapter preserves owned Option<Vec<u32>> signature for sibling test modules"
+)]
 pub(super) fn assemble(version: u32, ctab: Option<Vec<u32>>, body: &[Vec<u32>]) -> Vec<u8> {
-    std::iter::once(version)
-        .chain(ctab.into_iter().flatten())
-        .chain(body.iter().flatten().copied())
-        .chain(std::iter::once(0x0000_ffff))
-        .flat_map(u32::to_le_bytes)
-        .collect()
-}
-
-pub(super) fn make_variable(name: &str, offset: u16, size: u16, packed: bool) -> Variable {
-    Variable {
-        name: Some(Text::from(name.as_bytes())),
-        attr: if packed { 0x8000 } else { 0 },
-        ctype: if size == 1 { 2 } else { 3 },
-        size,
-        type_info: if size == 1 {
-            0
-        } else {
-            (u32::from(size) << 4) | (1 << 20)
-        },
-        sname: None,
-        sindex: 0,
-        offset,
-        svalue: 0,
-        annotations: Vec::new(),
-        initial_values: None,
-    }
+    sm3::assemble(version, ctab.as_deref(), body)
 }
 
 fn dummy_function_objects(start: usize) -> Vec<Option<Object>> {
@@ -699,6 +575,65 @@ fn zeros_screen_half_pixel_offset_in_vs_ctab() {
         .map(|(_, val)| *val)
         .expect("c12");
     assert_eq!(c12, [0.0, 0.0, 0.0, 0.0]);
+}
+
+#[test]
+fn ps_matrix_constants_do_not_clobber_vs_matrix_slots() {
+    let effect = build_test_effect("TMaterialStd");
+    let vs_ctab = ctab_comment(
+        0xfffe_0300,
+        "vs_3_0",
+        &[CtabEntry {
+            name: "fWorld",
+            register_set: 2,
+            index: 1,
+            count: 3,
+            default: None,
+        }],
+    );
+    let vs = assemble(
+        0xfffe_0300,
+        Some(vs_ctab),
+        &[
+            dcl(0, 0, INPUT, 0),
+            dcl(0, 0, OUTPUT, 0),
+            op(20, 0, &[dst(OUTPUT, 0, 0xf), src(INPUT, 0), src(CONST, 1)]),
+        ],
+    );
+    let ps_ctab = ctab_comment(
+        0xffff_0300,
+        "ps_3_0",
+        &[CtabEntry {
+            name: "fWorld",
+            register_set: 2,
+            index: 9,
+            count: 4,
+            default: None,
+        }],
+    );
+    let ps = assemble(
+        0xffff_0300,
+        Some(ps_ctab),
+        &[op(1, 0, &[dst(COLOROUT, 0, 0xf), src(CONST, 9)])],
+    );
+    let draw = forward_draw_state();
+    let id = compute_id(&effect, &draw);
+    let package = package_with_shader(id, vs, ps);
+
+    let resolved = resolve_spkg_binding(
+        &effect,
+        &package,
+        TechniqueSelector::Name("TMaterialStd"),
+        &named_material("TMaterialStd"),
+        &draw,
+    )
+    .expect("resolves");
+
+    assert_eq!(resolved.matrix_slots.world, Some(1));
+    assert_eq!(
+        resolved.matrix_slots.world_rows,
+        ddon_export::shader::SpkgMatrixRows::Three
+    );
 }
 
 #[test]

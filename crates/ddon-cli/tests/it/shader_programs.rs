@@ -646,37 +646,7 @@ fn programs_compile_and_match_against_the_package(
 }
 
 pub(super) fn write_mock_fxc(folder: &Path, name: &str, bytes_file: Option<&Path>) -> PathBuf {
-    #[cfg(windows)]
-    {
-        let path = folder.join(format!("{name}.cmd"));
-        let body = match bytes_file {
-            Some(src) => format!(
-                "@echo off\r\ncopy /y \"{}\" \"%~8\" >nul\r\n",
-                src.display()
-            ),
-            None => {
-                "@echo off\r\n>&2 echo mock.hlsl(1,1): error X3000: mock failure\r\nexit /b 1\r\n"
-                    .to_owned()
-            }
-        };
-        std::fs::write(&path, body).expect("mock fxc writes");
-        path
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let path = folder.join(format!("{name}.sh"));
-        let body = match bytes_file {
-            Some(src) => format!("#!/bin/sh\ncp \"{}\" \"$8\"\n", src.display()),
-            None => "#!/bin/sh\necho \"mock.hlsl(1,1): error X3000: mock failure\" >&2\nexit 1\n"
-                .to_owned(),
-        };
-        std::fs::write(&path, body).expect("mock fxc writes");
-        let mut perms = std::fs::metadata(&path).expect("meta").permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(&path, perms).expect("chmod");
-        path
-    }
+    ddon_client_test::fixture::shader::mock_fxc::write_mock_fxc(folder, name, bytes_file)
 }
 
 pub(super) fn dir_filenames(dir: &Path) -> Vec<String> {

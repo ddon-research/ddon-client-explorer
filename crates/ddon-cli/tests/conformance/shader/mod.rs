@@ -4,6 +4,7 @@
 //! input-layout handles resolve through the effect file's layouts.
 //! The PS4 client's (`DDON_PS4_CLIENT_DIR`, its `nativePS4`) read through the PS4 layout.
 
+mod gpu_draw;
 mod hlsl_verify;
 mod packages;
 mod proven;

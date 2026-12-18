@@ -5,7 +5,7 @@ use super::shader_bridge::{
     HANDLE_ID_SHIFT, array_vec_var, block, fn_obj, head_zero, playout_elem, playout_obj,
     scalar_var, struct_obj, struct_var, var, vec_var,
 };
-use super::shader_bridge_parity::{cbuffer_obj, render_program};
+use super::shader_bridge_lowering::{cbuffer_obj, render_program};
 use ddon_schema::shader::{
     Attribute, BridgeRequest, Effect, Expression, FunctionBody, Sequence, Stage, Statement,
     ValueType, object_id,

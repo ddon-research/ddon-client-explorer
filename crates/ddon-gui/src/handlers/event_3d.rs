@@ -1,7 +1,7 @@
 //! Live 3D cutscene preview for `rScheduler` (`.sdl`) timelines: loads [`LiveEvent`] in the
 //! background, evaluates posed actor meshes/skeletons, animated `.lcm` camera vs Orbit override,
 //! punctual lights, optional stage geometry, and `.gmd` subtitle banner synced with
-//! [`TimelineState::frame`].
+//! [`super::timeline::TimelineState::frame`].
 
 use super::SelectionKey;
 pub use super::event_3d_paint::paint_event_3d_preview;
@@ -16,7 +16,7 @@ use ddon_render::{Bounds, Camera, Scene};
 use eframe::egui;
 use std::sync::mpsc::{Receiver, channel};
 
-/// Interactive 3D cutscene preview player paired with `rScheduler` [`TimelineState`].
+/// Interactive 3D cutscene preview player paired with `rScheduler` [`super::timeline::TimelineState`].
 #[expect(
     clippy::struct_excessive_bools,
     reason = "UI toggles for preview layers, camera mode, and loading flag"

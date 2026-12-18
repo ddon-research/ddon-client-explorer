@@ -1,7 +1,8 @@
 //! Unit tests for `shader_package::synth`: `.spkg` mutation, bucket-0 sentinel preservation,
 //! `ShaderInput::crc`, `build_pc_params`, and shader/request forking round-trips.
-#![expect(clippy::expect_used, reason = "test helpers and cases fail via expect")]
 
+use ddon_client_test::fixture::shader::ctab::{self, ctab_comment_with, target_for_version};
+use ddon_client_test::fixture::shader::sm3;
 use ddon_schema::core::Resource;
 use ddon_schema::shader::{
     CBUFFER, ConstantBuffer, Effect, Object, ObjectBody, SAMPLER, SAMPLERCMP, Sampler, TEXTURE,
@@ -17,24 +18,12 @@ use ddon_schema::shader_package::{
 use ddon_schema::{Layout, Text};
 use rstest::rstest;
 
-fn encode_words(words: &[u32]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(words.len() * 4);
-    for word in words {
-        out.extend_from_slice(&word.to_le_bytes());
-    }
-    out
-}
-
 const fn inst(opcode: u16, len: u32) -> u32 {
-    (opcode as u32) | ((len & 0xf) << 24)
+    sm3::inst(opcode, len, 0, false)
 }
 
 const fn reg_token(kind: u32, number: u32, swizzle_or_mask: u32) -> u32 {
-    0x8000_0000
-        | (number & 0x7ff)
-        | ((kind & 7) << 28)
-        | ((kind & 0x18) << 8)
-        | ((swizzle_or_mask & 0xff) << 16)
+    sm3::reg_token(kind, number, swizzle_or_mask, 0)
 }
 
 struct CtabEntry<'a> {
@@ -46,80 +35,32 @@ struct CtabEntry<'a> {
 }
 
 fn build_sm3_with_ctab(version_token: u32, entries: &[CtabEntry<'_>], body: &[u32]) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(&version_token.to_le_bytes());
-
-    if !entries.is_empty() {
-        let count = u32::try_from(entries.len()).expect("count fits u32");
-        let header_size = 28_u32;
-        let info_table_offset = header_size;
-        let info_entry_size = 20_u32;
-        let type_info_size = 16_u32;
-        let type_table_offset = info_table_offset + count * info_entry_size;
-        let strings_offset = type_table_offset + count * type_info_size;
-
-        let mut string_blob = Vec::new();
-        let creator_offset = strings_offset + u32::try_from(string_blob.len()).expect("fits");
-        string_blob.extend_from_slice(b"fxc\0");
-        let target_offset = strings_offset + u32::try_from(string_blob.len()).expect("fits");
-        let target = if (version_token >> 16) == 0xfffe {
-            b"vs_3_0\0"
-        } else {
-            b"ps_3_0\0"
-        };
-        string_blob.extend_from_slice(target);
-
-        let mut name_offsets = Vec::with_capacity(entries.len());
-        for entry in entries {
-            let off = strings_offset + u32::try_from(string_blob.len()).expect("fits");
-            name_offsets.push(off);
-            string_blob.extend_from_slice(entry.name.as_bytes());
-            string_blob.push(0);
-        }
-        while !string_blob.len().is_multiple_of(4) {
-            string_blob.push(0);
-        }
-
-        let mut ctab = Vec::new();
-        for word in [
-            header_size,
-            creator_offset,
+    let comment = (!entries.is_empty()).then(|| {
+        let specs: Vec<ctab::CtabEntry<'_>> = entries
+            .iter()
+            .map(|e| {
+                ctab::CtabEntry::typed(
+                    e.name,
+                    e.reg_set,
+                    e.reg_index,
+                    e.reg_count,
+                    1,
+                    e.type_kind,
+                    1,
+                    4,
+                    1,
+                )
+            })
+            .collect();
+        ctab_comment_with(
             version_token,
-            count,
-            info_table_offset,
-            0_u32,
-            target_offset,
-        ] {
-            ctab.extend_from_slice(&word.to_le_bytes());
-        }
-        for (idx, entry) in entries.iter().enumerate() {
-            let type_off = type_table_offset + u32::try_from(idx).expect("fits") * type_info_size;
-            ctab.extend_from_slice(&name_offsets[idx].to_le_bytes());
-            ctab.extend_from_slice(&entry.reg_set.to_le_bytes());
-            ctab.extend_from_slice(&entry.reg_index.to_le_bytes());
-            ctab.extend_from_slice(&entry.reg_count.to_le_bytes());
-            ctab.extend_from_slice(&0_u16.to_le_bytes());
-            ctab.extend_from_slice(&type_off.to_le_bytes());
-            ctab.extend_from_slice(&0_u32.to_le_bytes());
-        }
-        for entry in entries {
-            // D3DXSHADER_TYPEINFO (12 bytes) + 4 bytes padding.
-            for word in [1_u16, entry.type_kind, 1, 4, 1, 0, 0, 0] {
-                ctab.extend_from_slice(&word.to_le_bytes());
-            }
-        }
-        ctab.extend_from_slice(&string_blob);
-
-        let comment_words = u32::try_from(1 + ctab.len() / 4).expect("fits");
-        let comment_tok = 0x0000_fffe | (comment_words << 16);
-        out.extend_from_slice(&comment_tok.to_le_bytes());
-        out.extend_from_slice(b"CTAB");
-        out.extend_from_slice(&ctab);
-    }
-
-    out.extend_from_slice(&encode_words(body));
-    out.extend_from_slice(&0x0000_ffff_u32.to_le_bytes());
-    out
+            "fxc",
+            target_for_version(version_token),
+            0,
+            &specs,
+        )
+    });
+    sm3::assemble_words(version_token, comment.as_deref(), body)
 }
 
 fn minimal_vs() -> Vec<u8> {

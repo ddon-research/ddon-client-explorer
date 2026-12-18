@@ -5,16 +5,13 @@ use ddon_client::core::Resource;
 use ddon_client::dti::{class_id, type_id_of_class};
 use ddon_client::model::ModelFile;
 use ddon_client::motion_list::codec::TrackType as MotionTrackType;
-use ddon_client::scheduler::{
-    Key, MetaText, Name, Resource as SdlResource, Schedule, Scheduler, Track, Value,
-};
+use ddon_client::scheduler::Value;
 use ddon_client::shader::Shader;
 use ddon_client::shader_package::{Package, PackageData, Program, ShaderPackage, TABLE_SIZE};
 use ddon_client::stream_request::{SoundStreamRequest, StreamFormat, StreamInfo, StreamRequest};
 use ddon_client::tbl2::types::{F32, List};
 use ddon_client::tbl2::{CEventParam, EventParam, Tbl2Body};
 use ddon_client::texture::{Header, Image, Texture};
-use ddon_client::wave::{Chunk, Wave};
 use ddon_client::{BuildNumber, Layout, Text};
 use ddon_client_fs::VersionList;
 use ddon_client_test::client::SyntheticClient;
@@ -292,133 +289,22 @@ pub(super) fn shader_package_client() -> SyntheticClient {
 }
 
 fn build_pcm_wave_bytes() -> Vec<u8> {
-    let rate: u32 = 48_000;
-    let channels: u16 = 1;
-    let mut fmt = Vec::new();
-    for half in [1u16, channels] {
-        fmt.extend(half.to_le_bytes());
-    }
-    for word in [rate, rate * 2] {
-        fmt.extend(word.to_le_bytes());
-    }
-    for half in [2u16, 16] {
-        fmt.extend(half.to_le_bytes());
-    }
-    let samples = vec![0i16; 160];
-    let data: Vec<u8> = samples.into_iter().flat_map(i16::to_le_bytes).collect();
-    Wave {
-        chunks: vec![Chunk::read(*b"fmt ", fmt), Chunk::Data { bytes: data }],
-        trailer: Vec::new(),
-    }
-    .write(Layout::Pc)
-    .expect("wave writes")
-}
-
-fn push_scheduler_prop(
-    tracks: &mut Vec<Track>,
-    offset: &mut u32,
-    track_type: u8,
-    name: &str,
-    keys: Vec<(u32, Value)>,
-) {
-    let count_u16 = u16::try_from(keys.len()).expect("small key count");
-    let count = u32::from(count_u16);
-    let kf_off = ddon_client::core::RelOffset(Some(*offset));
-    *offset += count * 4 + 4;
-    let kv_off = ddon_client::core::RelOffset(Some(*offset));
-    *offset += count * 16 + 16;
-    let built_keys = keys
-        .into_iter()
-        .map(|(frame, value)| Key {
-            frame: Some(frame),
-            mode: Some(1),
-            value,
-        })
-        .collect();
-    tracks.push(Track {
-        track_type,
-        prop_type: track_type,
-        key_num: Some(count_u16),
-        parent_index: 1,
-        name: Name::Meta(MetaText {
-            at: None,
-            text: Text::from(name),
-        }),
-        prop_index: 0,
-        unit_group: 0,
-        key_frame: kf_off,
-        key_value: kv_off,
-        keys: built_keys,
-    });
+    ddon_client_test::fixture::event::silent_pcm_wave_bytes(48_000, 160)
 }
 
 fn build_event_scheduler() -> Vec<u8> {
-    let mut tracks = vec![
-        Track {
-            track_type: 1,
-            prop_type: 0,
-            key_num: None,
-            parent_index: 0,
-            name: Name::Meta(MetaText {
-                at: None,
-                text: Text::from("Root"),
-            }),
-            prop_index: 0,
-            unit_group: 0,
-            key_frame: ddon_client::core::RelOffset(None),
-            key_value: ddon_client::core::RelOffset(None),
-            keys: Vec::new(),
-        },
-        Track {
-            track_type: 2,
-            prop_type: 2,
-            key_num: Some(0),
-            parent_index: 0,
-            name: Name::Meta(MetaText {
-                at: None,
-                text: Text::from("snd01"),
-            }),
-            prop_index: class_id("uSoundStream"),
-            unit_group: 0,
-            key_frame: ddon_client::core::RelOffset(None),
-            key_value: ddon_client::core::RelOffset(None),
-            keys: Vec::new(),
-        },
-    ];
-    let mut offset = 0u32;
+    use ddon_client_test::fixture::event::scheduler::{ScheduleBuilder, res_val};
+    let mut b = ScheduleBuilder::new();
+    let snd = b.unit("snd01", class_id("uSoundStream"), 0);
     let dti = type_id_of_class("rSoundStreamRequest").expect("dti");
-    push_scheduler_prop(
-        &mut tracks,
-        &mut offset,
+    b.prop_simple(
+        snd,
         13,
         "mpStream",
-        vec![(
-            0,
-            Value::Resource(Some(SdlResource::new(
-                None,
-                dti,
-                Text::from("sound\\stream\\st0007ev001"),
-            ))),
-        )],
+        vec![(0, res_val(dti, "sound\\stream\\st0007ev001"))],
     );
-    push_scheduler_prop(
-        &mut tracks,
-        &mut offset,
-        6,
-        "mStreamId",
-        vec![(0, Value::Int(1))],
-    );
-    Scheduler::V22(Schedule {
-        crc: 0,
-        frame_max: 30,
-        floor_frame: false,
-        reserved: 0,
-        base_track: 0,
-        meta_data: ddon_client::core::RelOffset(Some(offset)),
-        tracks,
-    })
-    .write(Layout::Pc)
-    .expect("scheduler writes")
+    b.prop_simple(snd, 6, "mStreamId", vec![(0, Value::Int(1))]);
+    b.finish(30, 0, false)
 }
 
 pub(super) fn event_with_stage_client() -> SyntheticClient {
