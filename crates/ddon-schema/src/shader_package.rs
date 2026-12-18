@@ -35,6 +35,7 @@ pub mod key;
 pub mod program;
 mod shader;
 pub mod sm3;
+pub mod synth;
 
 use crate::core::model;
 use crate::core::{

@@ -89,24 +89,7 @@ impl Package {
     /// Refused where no entry of the table has the id, and where the table names past its
     /// own entries or the shaders.
     pub fn shader(&self, id: u64) -> Result<&Shader, Error> {
-        if id == 0 {
-            return Err(UNKNOWN_SHADER_ID);
-        }
-        let bucket = usize::try_from(id & 0xfff).map_err(|_| TABLE_PAST_THE_LISTS)?;
-        let head = self.buckets.get(bucket).ok_or(TABLE_PAST_THE_LISTS)?;
-        let mut entry = usize::try_from(*head).map_err(|_| TABLE_PAST_THE_LISTS)?;
-        // A bucket's chain visits each entry at most once.
-        for _ in 0..self.tables.len() {
-            let table = self.tables.get(entry).ok_or(TABLE_PAST_THE_LISTS)?;
-            if table.id == id {
-                let index = usize::try_from(table.index).map_err(|_| TABLE_PAST_THE_LISTS)?;
-                return self.shaders.get(index).ok_or(TABLE_PAST_THE_LISTS);
-            }
-            if table.next == 0 {
-                break;
-            }
-            entry = usize::try_from(table.next).map_err(|_| TABLE_PAST_THE_LISTS)?;
-        }
-        Err(UNKNOWN_SHADER_ID)
+        let index = self.shader_index(id)?;
+        self.shaders.get(index).ok_or(TABLE_PAST_THE_LISTS)
     }
 }

@@ -21,8 +21,8 @@ description: "Task list for Spec 045: NativeSpkg Full 3D Rendering, .spkg Author
 ## Phase 2 (Wave 2): `.spkg` Synthesis, Shared-Program Forking & `.mfx` Editing (`US2`)
 
 - [x] T004 [P] [US2] Audit `sub_12E3200` (`02030004.expanded.pe.i64` private copy, deleted afterward) read-only via `idalib` to verify PC `param_info` bits `20..32` and `ShaderInput::crc`, documenting findings in `research/spkg-param-layout.md` (`B2978`)
-- [ ] T005 [US2] Implement pure `.spkg` mutation & PC param synthesis APIs in `crates/ddon-schema/src/shader_package/` (`shader_index`, `append_program`, `fork_shader_for_request`, `fork_program`, sentinel-safe `upsert_request`, `build_pc_params`, `add_shader_entry`) with unit tests (`B2978`)
-- [ ] T006 [US2] Implement CLI `shader replace --hlsl --fork` (`--shader` / `--request-id` / `--effect`), `shader add`, and `shader mfx {inspect, export-json, import-json}` with unit tests + `WAVE2-REV-1` adversarial review (`B2979`)
+- [x] T005 [US2] Implement pure `.spkg` mutation & PC param synthesis APIs in `crates/ddon-schema/src/shader_package/` (`shader_index`, `append_program`, `fork_shader_for_request`, `fork_program`, sentinel-safe `upsert_request`, `build_pc_params`, `add_shader_entry`) with unit tests (`B2978`)
+- [x] T006 [US2] Implement CLI `shader replace --hlsl --fork` (`--shader` / `--request-id` / `--effect`), `shader add`, and `shader mfx {inspect, export-json, import-json}` with unit tests + `WAVE2-REV-1` adversarial review (`B2979`)
 
 ---
 
@@ -53,8 +53,8 @@ description: "Task list for Spec 045: NativeSpkg Full 3D Rendering, .spkg Author
 
 - [x] B2976 [high] MFX-SWITCH-INT4 (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-1` Wave 1, T001, T003): `backward_switch` arm isolation + `int4`/`uint4` packed cbuffer slots.
 - [x] B2977 [high] MFX-PS-VS-LINK (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-1` Wave 1, T002, T003): paired-VS semantic filtering on PS struct interpolators (`446/446` `100%` `small+client`).
-- [ ] B2978 [high] SPKG-SYNTH-CORE (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-2` Wave 2, T004–T005): `sub_12E3200` audit + pure `.spkg` fork/add/`build_pc_params`/sentinel-safe table upsert.
-- [ ] B2979 [high] SPKG-CLI-MFX (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-2` Wave 2, T006): `shader replace --fork`, `shader add`, and `shader mfx` CLI workflows.
+- [x] B2978 [high] SPKG-SYNTH-CORE (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-2` Wave 2, T004–T005): `sub_12E3200` audit + pure `.spkg` fork/add/`build_pc_params`/sentinel-safe table upsert.
+- [x] B2979 [high] SPKG-CLI-MFX (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-2` Wave 2, T006): `shader replace --fork`, `shader add`, and `shader mfx` CLI workflows.
 - [ ] B2980 [high] RENDER-PLAYOUT (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-3` Wave 3, T007–T008): `SHADER::playout` `NativeVertexLayout` co-packing + engine uniform injection.
 - [ ] B2981 [high] RENDER-SKIN-HDR (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-3` Wave 3, T008–T009): `tMatrixMap` `Rgba32Float` GPU skinning + linear HDR decode + GUI `DrawState` resolution.
 - [ ] B2982 [high] RENDER-LPP-CORE (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-4` Wave 4, T010): 3-stage Light Pre-Pass (`G-Buffer` -> `light_accum0` -> `pass=0`) in `ddon-render`.

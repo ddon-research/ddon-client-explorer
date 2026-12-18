@@ -9,8 +9,10 @@
 //! from the file `programs.json` names; `replace` gives one program new bytes. Both lay the
 //! package's offsets and sizes out again.
 
+mod add;
 mod disasm;
 mod hlsl;
+mod mfx;
 mod naga;
 mod replace;
 mod reverse;
@@ -55,9 +57,12 @@ enum ShaderCommand {
     /// `programs.json` names.
     Pack(PackArgs),
     /// Write a shader package with one program's bytes replaced by a file's (or compiled from
-    /// HLSL with `--hlsl`). A binary file that is not a Direct3D 9 token stream of the
-    /// program's stage is refused.
+    /// HLSL with `--hlsl`), or fork a shared program onto a target shader or request (`--fork`).
     Replace(replace::ReplaceArgs),
+    /// Synthesize and append a brand-new vertex/pixel shader entry to a PC `.spkg` package.
+    Add(add::AddArgs),
+    /// Inspect or round-trip `.mfx` effect files through JSON.
+    Mfx(mfx::MfxArgs),
     /// Compile an HLSL source file against a shader package program's target and `CTAB` flags,
     /// verify L1 ABI / L2 semantic / L3 canonical equivalence, and optionally write the bytecode.
     Compile(replace::CompileArgs),
@@ -355,6 +360,8 @@ pub(crate) fn run(
         ShaderCommand::Extract(args) => extract(args, context, out),
         ShaderCommand::Pack(args) => pack(args, out),
         ShaderCommand::Replace(args) => replace::run_replace(args, out),
+        ShaderCommand::Add(args) => add::run(args, out),
+        ShaderCommand::Mfx(args) => mfx::run(args, out),
         ShaderCommand::Compile(args) => replace::run_compile(args, out),
         ShaderCommand::Hlsl(args) => hlsl::run(args, out),
         ShaderCommand::Naga(args) => naga::run(args, out),
@@ -634,4 +641,34 @@ fn write_package(
     let count = programs_of(package)?.listed().len();
     writeln!(out, "wrote {} ({count} programs)", path.display())?;
     Ok(())
+}
+
+/// Parses a 64-bit id in decimal or `0x`-prefixed hexadecimal.
+pub(super) fn parse_u64_id(text: &str) -> Result<u64, String> {
+    let trimmed = text.trim();
+    let parsed = match trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+    {
+        Some(hex) => u64::from_str_radix(hex, 16),
+        None => trimmed.parse::<u64>(),
+    };
+    parsed.map_err(|error| format!("{text}: invalid 64-bit id ({error})"))
+}
+
+/// Reads an `.mfx` effect file and ensures its version is parsed rather than kept as bytes.
+pub(super) fn read_effect_file(
+    path: &Path,
+    layout: Layout,
+) -> Result<ddon_client::shader::Shader, Failure> {
+    let bytes = std::fs::read(path).map_err(Failure::Input)?;
+    let shader = ddon_client::shader::Shader::read(&bytes, layout)
+        .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))?;
+    if shader.effect().is_none() {
+        return Err(Failure::Refused(format!(
+            "{}: an effect file of this version is kept as bytes",
+            path.display()
+        )));
+    }
+    Ok(shader)
 }
