@@ -4,33 +4,17 @@
 //! [`TimelineState::frame`].
 
 use super::SelectionKey;
-use super::event_3d_paint::{
-    append_scene, paint_camera_gizmo, paint_ground_grid, paint_lights, paint_meshes,
-    paint_skeletons, paint_subtitle_banner,
-};
-use super::timeline::TimelineState;
+pub use super::event_3d_paint::paint_event_3d_preview;
+use super::event_3d_scene::{LoadedBundle, append_scene, build_bundle, camera_from_evaluated};
 use crate::content::{Records, Selected};
 use crate::model3d::Framing;
-use crate::orbit::{Orbit, valid_aspect};
-use crate::sound::Player;
+use crate::orbit::Orbit;
 use ddon_client::Layout;
-use ddon_client::core::Resource;
-use ddon_client::event_list::EventName;
-use ddon_client::scheduler::Scheduler;
-use ddon_export::convo_graph::TimelinePreview;
-use ddon_export::event::Source;
 use ddon_export::event::live::{LiveEvent, LiveEventFrame};
 use ddon_render::glam::{Mat4, Vec3};
-use ddon_render::{Bounds, Camera, Image, Input, Projection, Scene, SceneError};
-use eframe::egui::{self, Color32, Sense, Ui, Vec2};
+use ddon_render::{Bounds, Camera, Scene};
+use eframe::egui;
 use std::sync::mpsc::{Receiver, channel};
-
-struct LoadedBundle {
-    live: LiveEvent,
-    actor_scenes: Vec<Option<Scene>>,
-    stage_scene: Option<Scene>,
-    bounds: Option<Bounds>,
-}
 
 /// Interactive 3D cutscene preview player paired with `rScheduler` [`TimelineState`].
 #[expect(
@@ -60,7 +44,7 @@ pub struct Event3dPlayer {
     pub actor_scenes: Vec<Option<Scene>>,
     /// Decoded stage context scene when [`Self::include_stage`] is active.
     pub stage_scene: Option<Scene>,
-    loading: bool,
+    pub(super) loading: bool,
     pending: Option<Receiver<Result<LoadedBundle, String>>>,
 }
 
@@ -239,258 +223,4 @@ impl Event3dPlayer {
         }
         combined
     }
-}
-
-fn camera_from_evaluated(cam: &ddon_export::event::live::EvaluatedCamera, aspect: f32) -> Camera {
-    let (eye, tgt) = (Vec3::from_array(cam.eye), Vec3::from_array(cam.target));
-    let target = if (tgt - eye).length_squared() < 1.0e-4 {
-        eye + Vec3::NEG_Z
-    } else {
-        tgt
-    };
-    Camera {
-        eye,
-        target,
-        up: Vec3::from_array(cam.up).normalize_or(Vec3::Y),
-        fov_y: cam.fov_deg.clamp(5.0, 140.0).to_radians(),
-        aspect: valid_aspect(aspect),
-        near: cam.near.max(0.5),
-        far: cam.far.unwrap_or(100_000.0).max(cam.near + 10.0),
-        projection: Projection::Perspective,
-    }
-}
-
-fn build_bundle(
-    bytes: &[u8],
-    archive: &str,
-    entry_path: &str,
-    records: &Records,
-    layout: Layout,
-    include_stage: bool,
-) -> Result<LoadedBundle, String> {
-    let schedule = match Scheduler::read(bytes, layout) {
-        Ok(Scheduler::V22(sched)) => sched,
-        Ok(Scheduler::Unknown { version, .. }) => {
-            return Err(format!("unsupported rScheduler v{version}"));
-        }
-        Err(err) => return Err(err.to_string()),
-    };
-    let own = (archive != crate::state::LOOSE).then_some(archive);
-    let stage_no = include_stage
-        .then(|| infer_stage_no(archive, entry_path))
-        .flatten();
-    let src = Source {
-        index: &records.index,
-        source: records.source.as_ref(),
-        cipher: &records.cipher,
-        effect: records.effect(),
-        layout,
-    };
-    let live = LiveEvent::from_schedules(&src, &[&schedule], own, entry_path.to_owned(), stage_no);
-    let actor_scenes: Vec<Option<Scene>> = live
-        .actors
-        .iter()
-        .map(|a| a.model_glb.as_deref().and_then(decode_glb_scene))
-        .collect();
-    let stage_scene = live.stage_glb.as_deref().and_then(decode_glb_scene);
-    let bounds = compute_live_bounds(&live, &actor_scenes);
-    Ok(LoadedBundle {
-        live,
-        actor_scenes,
-        stage_scene,
-        bounds,
-    })
-}
-
-fn decode_glb_scene(glb: &[u8]) -> Option<Scene> {
-    let none = |uri: &str| {
-        Err(SceneError::Resource {
-            uri: uri.to_owned(),
-            reason: "unexpected external URI".to_owned(),
-        })
-    };
-    let decode = |bytes: &[u8]| -> Result<Image, SceneError> {
-        let d = ddon_export::texture::decode_png(bytes)
-            .map_err(|e| SceneError::ImageDecode(e.to_string()))?;
-        Ok(Image {
-            width: d.width(),
-            height: d.height(),
-            pixels: d.into_raw(),
-        })
-    };
-    Scene::read(&Input {
-        document: glb,
-        file: &none,
-        decode: &decode,
-    })
-    .ok()
-}
-
-fn infer_stage_no(archive: &str, entry_path: &str) -> Option<u16> {
-    if let Some(ev) = EventName::of_archive(&archive.replace('\\', "/")) {
-        return Some(ev.stage);
-    }
-    entry_path
-        .split(['/', '\\', '.'])
-        .find_map(|p| EventName::parse(p).map(|e| e.stage))
-}
-
-fn compute_live_bounds(live: &LiveEvent, actor_scenes: &[Option<Scene>]) -> Option<Bounds> {
-    let (mut pts, f0) = (Vec::new(), live.evaluate(0.0));
-    for (idx, actor) in f0.actors.iter().enumerate() {
-        let p = Vec3::from_array(actor.translation);
-        pts.extend([
-            p + Vec3::new(-80.0, 0.0, -80.0),
-            p + Vec3::new(80.0, 180.0, 80.0),
-        ]);
-        for &(a, b) in &actor.bone_segments {
-            pts.extend([Vec3::from_array(a), Vec3::from_array(b)]);
-        }
-        if let Some(Some(sc)) = actor_scenes.get(idx)
-            && let Some(b) = sc.bounds()
-        {
-            let m = Mat4::from_cols_array(&actor.world_matrix);
-            pts.extend([m.transform_point3(b.min), m.transform_point3(b.max)]);
-        }
-    }
-    if let Some(cam) = &f0.camera {
-        pts.extend([Vec3::from_array(cam.eye), Vec3::from_array(cam.target)]);
-    }
-    Bounds::of(pts)
-}
-
-/// Renders the embedded interactive 3D Cutscene Preview panel (controls, viewport, actor meshes,
-/// posed skeletons, light gizmos, camera frustum, and active subtitle banner) synced with `tl`.
-pub fn paint_event_3d_preview(
-    player: &mut Event3dPlayer,
-    tl: &mut TimelineState,
-    preview: &TimelinePreview,
-    records: Option<&Records>,
-    selected: Option<&Selected>,
-    audio_player: &mut Player,
-    ui: &mut Ui,
-) {
-    if let Some(sel) = selected {
-        player.ensure(sel, records, Layout::Pc, ui.ctx());
-    }
-    draw_preview_toolbar(player, tl, preview, records, selected, audio_player, ui);
-    if player.loading {
-        ui.horizontal(|ui| {
-            ui.spinner();
-            ui.weak("Resolving cutscene 3D actors, camera, and lights...");
-        });
-    }
-    if let Some(Err(why)) = &player.live {
-        ui.colored_label(
-            Color32::from_rgb(240, 130, 110),
-            format!("3D preview note: {why}"),
-        );
-    }
-
-    let eval = player.evaluate_frame(tl.frame);
-    let size = Vec2::new(
-        ui.available_width().max(200.0),
-        (ui.available_height() * 0.48).clamp(180.0, 320.0),
-    );
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 4.0, Color32::from_rgb(18, 22, 28));
-
-    if response.dragged() {
-        let delta = response.drag_delta();
-        if delta != Vec2::ZERO {
-            player.use_cutscene_camera = false;
-            player.orbit.yaw -= delta.x * 0.008;
-            player.orbit.pitch =
-                (player.orbit.pitch + delta.y * 0.008).clamp(-Orbit::MAX_PITCH, Orbit::MAX_PITCH);
-        }
-    }
-    if response.hovered() {
-        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll.abs() > 0.1 {
-            player.use_cutscene_camera = false;
-            player.orbit.distance = (player.orbit.distance
-                * (1.0 - scroll * 0.002).clamp(0.5, 2.0))
-            .clamp(10.0, 100_000.0);
-        }
-    }
-
-    let aspect = valid_aspect(rect.width() / rect.height());
-    let camera = player.camera_for_frame(eval.as_ref(), aspect);
-    let vp = camera.view_projection();
-
-    paint_ground_grid(&painter, rect, vp);
-    if let Some(frame_eval) = &eval {
-        if player.show_meshes {
-            paint_meshes(&painter, rect, &camera, player, frame_eval);
-        }
-        if player.show_skeletons {
-            paint_skeletons(&painter, rect, vp, frame_eval);
-        }
-        if player.show_lights {
-            paint_lights(&painter, rect, vp, frame_eval);
-        }
-        if player.show_frustum
-            && !player.use_cutscene_camera
-            && let Some(cut_cam) = &frame_eval.camera
-        {
-            paint_camera_gizmo(&painter, rect, vp, cut_cam);
-        }
-    }
-    paint_subtitle_banner(&painter, rect, tl, preview, eval.as_ref());
-}
-
-fn draw_preview_toolbar(
-    player: &mut Event3dPlayer,
-    tl: &mut TimelineState,
-    preview: &TimelinePreview,
-    records: Option<&Records>,
-    selected: Option<&Selected>,
-    audio_player: &mut Player,
-    ui: &mut Ui,
-) {
-    ui.horizontal_wrapped(|ui| {
-        ui.strong("3D Cutscene Preview");
-        let play_text = if tl.playing { "Pause 3D" } else { "Play 3D" };
-        if ui.small_button(play_text).clicked() {
-            tl.toggle_play(records, selected, audio_player);
-        }
-        if ui.small_button("Prev").clicked() {
-            tl.step_back(records, selected, audio_player);
-        }
-        if ui.small_button("Next").clicked() {
-            tl.step_forward(records, selected, audio_player);
-        }
-        ui.separator();
-        let has_cam = player
-            .live
-            .as_ref()
-            .and_then(|r| r.as_ref().ok())
-            .is_some_and(|l| !l.cameras.is_empty());
-        ui.selectable_value(&mut player.use_cutscene_camera, true, "Cutscene Cam");
-        ui.selectable_value(&mut player.use_cutscene_camera, false, "Orbit Cam");
-        if ui.small_button("Frame").clicked()
-            && let Some(Ok(live)) = &player.live
-            && let Some(bounds) = compute_live_bounds(live, &player.actor_scenes)
-        {
-            player.orbit = Orbit::fitting(Framing {
-                framed: bounds,
-                whole: bounds,
-            });
-        }
-        ui.checkbox(&mut player.show_meshes, "Meshes");
-        ui.checkbox(&mut player.show_skeletons, "Skeletons");
-        ui.checkbox(&mut player.show_lights, "Lights");
-        ui.checkbox(&mut player.include_stage, "Stage");
-        if let Some(Ok(live)) = &player.live {
-            let tag = if has_cam { "" } else { " (orbit)" };
-            ui.weak(format!(
-                "{} actors, {} cams, {} lights{tag}",
-                live.actors.len(),
-                live.cameras.len(),
-                live.lights.len()
-            ));
-        }
-        let _ = preview.frame_max;
-    });
 }

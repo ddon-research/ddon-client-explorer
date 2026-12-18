@@ -1,15 +1,17 @@
 //! Extract, program-replace, and folder-pack pipelines for `rShaderPackage` (`.spkg`).
 
 use super::import::{ImportRequest, StagedImport};
-use super::{ExportPayload, selected_record};
+use super::{ExportPayload, ShaderFormat, selected_record, stem_of};
 use crate::edit::{EditKey, key_of_selected};
 use crate::state::State;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::shader_package::ShaderPackage;
+use ddon_client::shader::{Dialect, Shader};
 use ddon_client::shader_package::program::{self, Listed, Stage};
+use ddon_client::shader_package::{ShaderPackage, hlsl};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 #[derive(Debug, Serialize)]
@@ -212,5 +214,97 @@ pub fn import_shader_pack_files(
         class: "rShaderPackage",
         label: format!("programs.json -> .spkg ({count} programs)"),
         bytes,
+    })
+}
+
+/// Exports shaders from the selected `rShaderPackage` (`.spkg`) as HLSL or WGSL, or an
+/// `rShader2` (`.mfx`) effect file as HLSL source.
+pub fn export_shader(state: &State, format: ShaderFormat) -> Result<ExportPayload, String> {
+    let selected = selected_record(state)?;
+    let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
+    let layout = state.client_build().layout();
+    let stem = stem_of(&selected.entry.path);
+    match selected.entry.class {
+        "rShader2" => export_mfx_shader(bytes, layout, &stem, format),
+        "rShaderPackage" => export_spkg_shader(bytes, layout, format),
+        other => Err(format!(
+            "shader export requires rShaderPackage or rShader2, not {other}"
+        )),
+    }
+}
+
+fn export_mfx_shader(
+    bytes: &[u8],
+    layout: Layout,
+    stem: &str,
+    format: ShaderFormat,
+) -> Result<ExportPayload, String> {
+    if format == ShaderFormat::Wgsl {
+        return Err(
+            "WGSL export applies to rShaderPackage (.spkg), not rShader2 (.mfx)".to_owned(),
+        );
+    }
+    let shader = Shader::read(bytes, layout).map_err(|error| error.to_string())?;
+    let effect = shader
+        .effect()
+        .ok_or_else(|| "this effect file version has no layout here".to_owned())?;
+    let source = effect.effect_source(Dialect::Tree);
+    Ok(ExportPayload::SingleFile {
+        title: "Export Effect HLSL".to_owned(),
+        default_name: format!("{stem}.hlsl"),
+        filter_name: "HLSL Shader (*.hlsl)".to_owned(),
+        extensions: vec!["hlsl".to_owned()],
+        bytes: source.text.into_bytes(),
+        sidecars: BTreeMap::new(),
+    })
+}
+
+fn export_spkg_shader(
+    bytes: &[u8],
+    layout: Layout,
+    format: ShaderFormat,
+) -> Result<ExportPayload, String> {
+    let package = ShaderPackage::read(bytes, layout).map_err(|error| error.to_string())?;
+    let package = package
+        .package()
+        .ok_or_else(|| "this shader package version has no layout here".to_owned())?;
+    let ext = format.extension();
+    let mut files = BTreeMap::new();
+    let mut refusals = String::new();
+    for listed in package.listed() {
+        let stage_tag = match listed.stage {
+            Stage::Vertex => "vs",
+            Stage::Pixel => "ps",
+            Stage::Geometry => "gs",
+        };
+        let file = format!("{:04}_{stage_tag}_{:#x}.{ext}", listed.index, listed.offset);
+        let code = &listed.program.code;
+        let output = match format {
+            ShaderFormat::Hlsl => program::read_token_stream(code)
+                .map_err(|error| error.to_string())
+                .and_then(|_| hlsl::decompile(code).map_err(|error| error.to_string())),
+            ShaderFormat::Wgsl => ddon_export::shader::translate(code)
+                .and_then(|translated| translated.wgsl())
+                .map_err(|error| error.to_string()),
+        };
+        match output {
+            Ok(text) => {
+                files.insert(file, text.into_bytes());
+            }
+            Err(why) => {
+                let _ = writeln!(refusals, "{file}\t{why}");
+            }
+        }
+    }
+    if files.is_empty() {
+        let first = refusals.lines().next().unwrap_or("no programs exported");
+        return Err(format!("no {} programs exported: {first}", format.label()));
+    }
+    if !refusals.is_empty() {
+        files.insert("refusals.tsv".to_owned(), refusals.into_bytes());
+    }
+    Ok(ExportPayload::Folder {
+        title: format!("Export Shader Package {}", format.label()),
+        files,
     })
 }

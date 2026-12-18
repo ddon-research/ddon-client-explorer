@@ -1,16 +1,19 @@
-//! Viewport painting and posed-scene composition helpers for [`super::event_3d`].
+//! Egui viewport panel, toolbar, and painting helpers for [`super::event_3d`].
 
 use super::event_3d::Event3dPlayer;
+use super::event_3d_scene::{compute_live_bounds, draw_verts};
 use super::geom3d::project_point;
 use super::timeline::TimelineState;
-use crate::model3d::part_colour;
-use crate::orbit::valid_aspect;
+use crate::content::{Records, Selected};
+use crate::model3d::{Framing, part_colour};
+use crate::orbit::{Orbit, valid_aspect};
+use crate::sound::Player;
+use ddon_client::Layout;
 use ddon_export::convo_graph::TimelinePreview;
 use ddon_export::event::live::{EvaluatedCamera, LightKind, LiveEventFrame};
 use ddon_render::glam::{Mat4, Vec3};
-use ddon_render::skinning::deform_vertices;
-use ddon_render::{Camera, Draw, Scene, Vertex};
-use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke, Vec2};
+use ddon_render::{Camera, Scene};
+use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
 struct ProjectedTri {
     depth: f32,
@@ -24,7 +27,143 @@ struct ViewProj {
     rect: Rect,
 }
 
-pub(super) fn paint_ground_grid(painter: &Painter, rect: Rect, vp: Mat4) {
+/// Renders the embedded interactive 3D Cutscene Preview panel (controls, viewport, actor meshes,
+/// posed skeletons, light gizmos, camera frustum, and active subtitle banner) synced with `tl`.
+pub fn paint_event_3d_preview(
+    player: &mut Event3dPlayer,
+    tl: &mut TimelineState,
+    preview: &TimelinePreview,
+    records: Option<&Records>,
+    selected: Option<&Selected>,
+    audio_player: &mut Player,
+    ui: &mut Ui,
+) {
+    if let Some(sel) = selected {
+        player.ensure(sel, records, Layout::Pc, ui.ctx());
+    }
+    draw_preview_toolbar(player, tl, preview, records, selected, audio_player, ui);
+    if player.loading {
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.weak("Resolving cutscene 3D actors, camera, and lights...");
+        });
+    }
+    if let Some(Err(why)) = &player.live {
+        ui.colored_label(
+            Color32::from_rgb(240, 130, 110),
+            format!("3D preview note: {why}"),
+        );
+    }
+
+    let eval = player.evaluate_frame(tl.frame);
+    let size = Vec2::new(
+        ui.available_width().max(200.0),
+        (ui.available_height() * 0.48).clamp(180.0, 320.0),
+    );
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click_and_drag());
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4.0, Color32::from_rgb(18, 22, 28));
+
+    if response.dragged() {
+        let delta = response.drag_delta();
+        if delta != Vec2::ZERO {
+            player.use_cutscene_camera = false;
+            player.orbit.yaw -= delta.x * 0.008;
+            player.orbit.pitch =
+                (player.orbit.pitch + delta.y * 0.008).clamp(-Orbit::MAX_PITCH, Orbit::MAX_PITCH);
+        }
+    }
+    if response.hovered() {
+        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+        if scroll.abs() > 0.1 {
+            player.use_cutscene_camera = false;
+            player.orbit.distance = (player.orbit.distance
+                * (1.0 - scroll * 0.002).clamp(0.5, 2.0))
+            .clamp(10.0, 100_000.0);
+        }
+    }
+
+    let aspect = valid_aspect(rect.width() / rect.height());
+    let camera = player.camera_for_frame(eval.as_ref(), aspect);
+    let vp = camera.view_projection();
+
+    paint_ground_grid(&painter, rect, vp);
+    if let Some(frame_eval) = &eval {
+        if player.show_meshes {
+            paint_meshes(&painter, rect, &camera, player, frame_eval);
+        }
+        if player.show_skeletons {
+            paint_skeletons(&painter, rect, vp, frame_eval);
+        }
+        if player.show_lights {
+            paint_lights(&painter, rect, vp, frame_eval);
+        }
+        if player.show_frustum
+            && !player.use_cutscene_camera
+            && let Some(cut_cam) = &frame_eval.camera
+        {
+            paint_camera_gizmo(&painter, rect, vp, cut_cam);
+        }
+    }
+    paint_subtitle_banner(&painter, rect, tl, preview, eval.as_ref());
+}
+
+fn draw_preview_toolbar(
+    player: &mut Event3dPlayer,
+    tl: &mut TimelineState,
+    preview: &TimelinePreview,
+    records: Option<&Records>,
+    selected: Option<&Selected>,
+    audio_player: &mut Player,
+    ui: &mut Ui,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.strong("3D Cutscene Preview");
+        let play_text = if tl.playing { "Pause 3D" } else { "Play 3D" };
+        if ui.small_button(play_text).clicked() {
+            tl.toggle_play(records, selected, audio_player);
+        }
+        if ui.small_button("Prev").clicked() {
+            tl.step_back(records, selected, audio_player);
+        }
+        if ui.small_button("Next").clicked() {
+            tl.step_forward(records, selected, audio_player);
+        }
+        ui.separator();
+        let has_cam = player
+            .live
+            .as_ref()
+            .and_then(|r| r.as_ref().ok())
+            .is_some_and(|l| !l.cameras.is_empty());
+        ui.selectable_value(&mut player.use_cutscene_camera, true, "Cutscene Cam");
+        ui.selectable_value(&mut player.use_cutscene_camera, false, "Orbit Cam");
+        if ui.small_button("Frame").clicked()
+            && let Some(Ok(live)) = &player.live
+            && let Some(bounds) = compute_live_bounds(live, &player.actor_scenes)
+        {
+            player.orbit = Orbit::fitting(Framing {
+                framed: bounds,
+                whole: bounds,
+            });
+        }
+        ui.checkbox(&mut player.show_meshes, "Meshes");
+        ui.checkbox(&mut player.show_skeletons, "Skeletons");
+        ui.checkbox(&mut player.show_lights, "Lights");
+        ui.checkbox(&mut player.include_stage, "Stage");
+        if let Some(Ok(live)) = &player.live {
+            let tag = if has_cam { "" } else { " (orbit)" };
+            ui.weak(format!(
+                "{} actors, {} cams, {} lights{tag}",
+                live.actors.len(),
+                live.cameras.len(),
+                live.lights.len()
+            ));
+        }
+        let _ = preview.frame_max;
+    });
+}
+
+fn paint_ground_grid(painter: &Painter, rect: Rect, vp: Mat4) {
     let grid = Stroke::new(1.0, Color32::from_gray(42));
     let ax = [
         Stroke::new(1.2, Color32::from_rgb(130, 55, 55)),
@@ -44,26 +183,7 @@ pub(super) fn paint_ground_grid(painter: &Painter, rect: Rect, vp: Mat4) {
     }
 }
 
-fn draw_verts<'a>(
-    scene: &'a Scene,
-    draw_idx: usize,
-    skin_mats: &[Vec<Mat4>],
-    joint_mats: &[Mat4],
-    posed: &'a mut Vec<Vertex>,
-) -> &'a [Vertex] {
-    let draw = &scene.draws[draw_idx];
-    if !joint_mats.is_empty()
-        && let Some(dskin) = scene.draw_skins.get(draw_idx).and_then(Option::as_ref)
-        && let Some(mats) = skin_mats.get(dskin.skin)
-    {
-        deform_vertices(&draw.vertices, &dskin.vertices, mats, posed);
-        posed.as_slice()
-    } else {
-        draw.vertices.as_slice()
-    }
-}
-
-pub(super) fn paint_meshes(
+fn paint_meshes(
     painter: &Painter,
     rect: Rect,
     camera: &Camera,
@@ -172,7 +292,7 @@ fn collect_scene_tris(
     }
 }
 
-pub(super) fn paint_skeletons(painter: &Painter, rect: Rect, vp: Mat4, eval: &LiveEventFrame) {
+fn paint_skeletons(painter: &Painter, rect: Rect, vp: Mat4, eval: &LiveEventFrame) {
     let bone = Stroke::new(2.0, Color32::from_rgb(90, 225, 255));
     for actor in &eval.actors {
         for &(a, b) in &actor.bone_segments {
@@ -197,7 +317,7 @@ pub(super) fn paint_skeletons(painter: &Painter, rect: Rect, vp: Mat4, eval: &Li
     }
 }
 
-pub(super) fn paint_lights(painter: &Painter, rect: Rect, vp: Mat4, eval: &LiveEventFrame) {
+fn paint_lights(painter: &Painter, rect: Rect, vp: Mat4, eval: &LiveEventFrame) {
     for light in eval.lights.iter().filter(|l| l.visible) {
         let pos = Vec3::from_array(light.position);
         let color = rgb3(light.color, 1.0);
@@ -215,7 +335,7 @@ pub(super) fn paint_lights(painter: &Painter, rect: Rect, vp: Mat4, eval: &LiveE
     }
 }
 
-pub(super) fn paint_camera_gizmo(painter: &Painter, rect: Rect, vp: Mat4, cam: &EvaluatedCamera) {
+fn paint_camera_gizmo(painter: &Painter, rect: Rect, vp: Mat4, cam: &EvaluatedCamera) {
     let (eye, target) = (Vec3::from_array(cam.eye), Vec3::from_array(cam.target));
     let fwd = (target - eye).normalize_or(Vec3::NEG_Z);
     let right = fwd
@@ -247,7 +367,7 @@ pub(super) fn paint_camera_gizmo(painter: &Painter, rect: Rect, vp: Mat4, cam: &
     }
 }
 
-pub(super) fn paint_subtitle_banner(
+fn paint_subtitle_banner(
     painter: &Painter,
     rect: Rect,
     tl: &TimelineState,
@@ -273,35 +393,6 @@ pub(super) fn paint_subtitle_banner(
         FontId::proportional(14.0),
         Color32::from_rgb(250, 250, 235),
     );
-}
-
-pub(super) fn append_scene(dst: &mut Scene, src: &Scene, world: Mat4, joint_mats: &[Mat4]) {
-    let mat_offset = dst.materials.len();
-    dst.materials.extend(src.materials.iter().cloned());
-    let skin_mats: Vec<Vec<Mat4>> = src
-        .skins
-        .iter()
-        .map(|s| s.skin_matrices(joint_mats))
-        .collect();
-    let mut posed = Vec::new();
-    for (draw_idx, draw) in src.draws.iter().enumerate() {
-        let base_verts = draw_verts(src, draw_idx, &skin_mats, joint_mats, &mut posed);
-        let vertices: Vec<Vertex> = base_verts
-            .iter()
-            .map(|&v| Vertex {
-                position: world
-                    .transform_point3(Vec3::from_array(v.position))
-                    .to_array(),
-                ..v
-            })
-            .collect();
-        dst.draws.push(Draw {
-            vertices,
-            indices: draw.indices.clone(),
-            material: draw.material + mat_offset,
-            mesh: dst.draws.len(),
-        });
-    }
 }
 
 #[expect(

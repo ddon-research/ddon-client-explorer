@@ -26,8 +26,8 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 
 ## Wave D: God-File Separation of Concerns (`US4`)
 
-- [ ] T007 [US4] Decompose `ddon-gui` god-files (`shader_diag.rs`, `material.rs`, `table.rs`, `view2d.rs`, `objects_view.rs`, `export_io.rs`, `event_3d.rs`) separating pure logic from egui presentation (`B2992`)
-- [ ] T008 [US4] Decompose `ddon-render/src/gpu/frame.rs` & `scene/build.rs` into focused submodules + `WAVED-REV-1` adversarial review (`B2993`)
+- [x] T007 [US4] Decompose `ddon-gui` god-files (`shader_diag.rs`, `material.rs`, `table.rs`, `view2d.rs`, `objects_view.rs`, `export_io.rs`, `event_3d.rs`) separating pure logic from egui presentation (`B2992`)
+- [x] T008 [US4] Decompose `ddon-render/src/gpu/frame.rs` & `scene/build.rs` into focused submodules + `WAVED-REV-1` adversarial review (`B2993`)
 
 ## Wave E: Black-Box Equivalence-Class Tests, Test Kit & 5-Pillar Closure (`US5`)
 
@@ -44,7 +44,7 @@ description: "Task list for Spec 046: Hexagonal Architecture, DDD Separation & B
 - [x] B2989 [high] ARCH-ADAPTERS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-b` Wave B, T004): Shared `FxcRunner` in `ddon-client-fs`, centralized GLB/`probe_spkg_binding` in `ddon-export`.
 - [x] B2990 [high] ARCH-NEWTYPES (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T005): Semantic newtypes/enums & `struct_excessive_bools` elimination.
 - [x] B2991 [high] ARCH-TYPED-ERRORS (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-c` Wave C, T006): Replace library `Result<_, String>` with typed `thiserror` enums.
-- [ ] B2992 [medium] ARCH-GUI-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T007): Separate pure domain cores from egui views in `ddon-gui` god-files.
-- [ ] B2993 [medium] ARCH-RENDER-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T008): Decompose `ddon-render/src/gpu/frame.rs` & `scene/build.rs`.
+- [x] B2992 [medium] ARCH-GUI-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T007): Separate pure domain cores from egui views in `ddon-gui` god-files.
+- [x] B2993 [medium] ARCH-RENDER-SPLIT (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-d` Wave D, T008): Decompose `ddon-render/src/gpu/frame.rs` & `scene/build.rs`.
 - [ ] B2994 [high] TEST-EQUIV-CONSOL (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-e` Wave E, T009): `ddon-client-test` shader/event fixtures, real SPKG GPU conformance, `rstest` equivalence-class tables.
 - [ ] B2995 [medium] RETRO-046 (`specs/046-hexagonal-architecture-and-test-refactor/tasks.md#wave-e` Wave E, T010): Full gate verification, `research/retrospective.md`, and 5-pillar closure.
