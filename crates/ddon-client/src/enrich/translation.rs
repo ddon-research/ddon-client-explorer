@@ -7,8 +7,8 @@
 //! (`\quest\q00000001.arc` and `ui\00_message\quest_info\q00000001_00.gmd` are
 //! `quest/q00000001/ui/00_message/quest_info/q00000001_00.gmd`), compared without case.
 
+use rustc_hash::FxHashMap;
 use std::borrow::Cow;
-use std::collections::HashMap;
 
 /// Why a translation did not read.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -29,7 +29,7 @@ pub struct Translated {
 /// The translation's messages, by message file and index.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Translation {
-    messages: HashMap<String, HashMap<u32, Translated>>,
+    messages: FxHashMap<String, FxHashMap<u32, Translated>>,
     count: usize,
 }
 
@@ -53,7 +53,7 @@ impl Translation {
                 .ok_or(TranslationError::Column(column))?;
         }
         let [japanese, english, gmd, arc, index] = at;
-        let mut messages: HashMap<String, HashMap<u32, Translated>> = HashMap::new();
+        let mut messages: FxHashMap<String, FxHashMap<u32, Translated>> = FxHashMap::default();
         let mut count = 0usize;
         let mut scratch = String::with_capacity(128);
         for record in reader.records() {

@@ -8,7 +8,8 @@ use crate::shader_package::key::{
     AmbientMask, DeferredLight, Dissolve, DrawState, Lighting, PASS_TRANSPARENT, RequestHead,
     States, request_words, shader_id,
 };
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rustc_hash::{FxBuildHasher, FxHashMap, FxHashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Sentinel value placed in every state slot when measuring which slots a [`DrawState`] writes.
 const SENTINEL: u32 = 0xffff_ffff;
@@ -31,8 +32,8 @@ pub(super) struct RequestMatch {
     pub(super) encode_targets: u32,
 }
 
-fn build_object_id_map(effect: &Effect) -> HashMap<u32, usize> {
-    let mut map = HashMap::with_capacity(effect.objects.len());
+fn build_object_id_map(effect: &Effect) -> FxHashMap<u32, usize> {
+    let mut map = FxHashMap::with_capacity_and_hasher(effect.objects.len(), FxBuildHasher);
     for (index, object) in effect.objects.iter().enumerate() {
         if let Some(name) = object.as_ref().and_then(|o| o.name.as_ref()) {
             map.entry(object_id(name.as_bytes())).or_insert(index);
@@ -43,7 +44,7 @@ fn build_object_id_map(effect: &Effect) -> HashMap<u32, usize> {
 
 fn apply_draw_indexed(
     effect: &Effect,
-    by_id: &HashMap<u32, usize>,
+    by_id: &FxHashMap<u32, usize>,
     draw: &DrawState,
     brdf: usize,
     states: &mut States,
@@ -111,7 +112,7 @@ pub(super) fn precompute_draw_writes(
         .map(|&info| (info, enumerate_draws(info)))
         .collect();
     let mut unique_draws: Vec<DrawState> = Vec::new();
-    let mut seen_draws = std::collections::HashSet::new();
+    let mut seen_draws = FxHashSet::default();
     for (_, list) in &per_info {
         for &draw in list {
             let key = format!("{draw:?}");
@@ -142,8 +143,8 @@ pub(super) fn precompute_draw_writes(
         };
         Some((apply_with_brdf(brdf_default)?, apply_with_brdf(0)?))
     });
-    let mut by_draw_key: HashMap<String, (SlotWrites, SlotWrites)> =
-        HashMap::with_capacity(unique_draws.len());
+    let mut by_draw_key: FxHashMap<String, (SlotWrites, SlotWrites)> =
+        FxHashMap::with_capacity_and_hasher(unique_draws.len(), FxBuildHasher);
     for (draw, result) in unique_draws.into_iter().zip(computed) {
         if let Some(writes) = result {
             by_draw_key.insert(format!("{draw:?}"), writes);
@@ -235,7 +236,7 @@ pub(super) fn build_distinct_suffixes(
 pub(super) fn match_requests(
     distinct: &[(Vec<u32>, SuffixSource)],
     heads: &[[u32; 4]],
-    valid_ids: &HashMap<u64, usize>,
+    valid_ids: &FxHashMap<u64, usize>,
 ) -> Vec<RequestMatch> {
     let indexed: Vec<(usize, &Vec<u32>)> = distinct
         .iter()

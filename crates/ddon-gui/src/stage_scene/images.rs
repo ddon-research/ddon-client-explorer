@@ -2,7 +2,7 @@
 //! fits, as its file is built, and an image two files hold added to the stage's scene once.
 
 use ddon_render::{Image, Scene, SceneImage};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// The longest side of an image a stage draws, in pixels: a larger one is halved until it
@@ -95,7 +95,7 @@ struct SeenImage<'a>(&'a SceneImage, usize);
 /// added once.
 #[derive(Default)]
 pub(super) struct Images<'a> {
-    seen: HashMap<u64, Vec<SeenImage<'a>>>,
+    seen: FxHashMap<u64, Vec<SeenImage<'a>>>,
     /// How many images were found added already.
     pub(super) shared: usize,
 }

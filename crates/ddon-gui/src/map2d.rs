@@ -14,7 +14,7 @@ use eframe::egui::{
     self, Align2, Color32, ColorImage, FontId, Pos2, Rect, Sense, Stroke, TextureHandle,
     TextureOptions, TextureWrapMode, Ui, Vec2, WidgetInfo,
 };
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 /// The zoom at and above which each marker's name is drawn beside it.
@@ -27,7 +27,7 @@ const FOCUS_MIN_ZOOM: f32 = 0.5;
 /// The tiles uploaded, by their plan id, floor and place; and how many were.
 #[derive(Default)]
 pub(crate) struct Tiles {
-    uploaded: HashMap<(u64, usize, usize), TextureHandle>,
+    uploaded: FxHashMap<(u64, usize, usize), TextureHandle>,
     plan: u64,
     count: usize,
 }

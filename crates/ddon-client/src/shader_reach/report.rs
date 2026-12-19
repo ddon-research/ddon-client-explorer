@@ -8,7 +8,8 @@ use super::{MaterialHit, ReachReport, ShaderRecordRef};
 use crate::shader::Effect;
 use crate::shader_package::key::States;
 use crate::shader_package::{Package, Shader as PackageShader};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use rustc_hash::{FxBuildHasher, FxHashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 fn shader_index_of(package: &Package, shader: &PackageShader, hint: u32) -> Option<usize> {
     if let Some(index) = usize::try_from(hint).ok()
@@ -25,8 +26,8 @@ fn shader_index_of(package: &Package, shader: &PackageShader, hint: u32) -> Opti
         .position(|candidate| std::ptr::eq(candidate, shader))
 }
 
-pub(super) fn valid_table_ids(package: &Package) -> HashMap<u64, usize> {
-    let mut ids = HashMap::with_capacity(package.tables.len());
+pub(super) fn valid_table_ids(package: &Package) -> FxHashMap<u64, usize> {
+    let mut ids = FxHashMap::with_capacity_and_hasher(package.tables.len(), FxBuildHasher);
     for entry in &package.tables {
         if let Ok(shader) = package.shader(entry.id)
             && let Some(shader_index) = shader_index_of(package, shader, entry.index)
@@ -97,7 +98,7 @@ pub fn package_shader_refs(package: &Package) -> BTreeMap<usize, Vec<ShaderRecor
 pub(super) fn assemble_report(
     effect: &Effect,
     package: &Package,
-    valid_ids: &HashMap<u64, usize>,
+    valid_ids: &FxHashMap<u64, usize>,
     heads: &[[u32; 4]],
     textures: usize,
     textures_read: usize,

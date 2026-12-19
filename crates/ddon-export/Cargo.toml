@@ -20,14 +20,17 @@ ddon-client = { workspace = true, optional = true }
 ddon-render-api = { workspace = true, optional = true }
 base16ct = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
 glam = { workspace = true, optional = true }
 gltf = { workspace = true, optional = true }
+hashlink = { workspace = true, optional = true }
 bmfont_rs = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 font8x8 = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 image_dds = { workspace = true, optional = true }
 naga = { workspace = true, optional = true }
+rustc-hash = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
@@ -83,7 +86,7 @@ shader = [
     "dep:thiserror",
 ]
 # A screen's draw list drawn into an RGBA image (`gui_raster`), and editable screen documents (`gui`).
-gui = ["texture", "dep:font8x8", "dep:tiny-skia", "dep:serde_json", "ddon-client/document"]
+gui = ["texture", "dep:font8x8", "dep:rustc-hash", "dep:tiny-skia", "dep:serde_json", "ddon-client/document"]
 # An rGUIFont or rBrowserFont as a BMFont with PNG pages, and back; its pages as RGBA with
 # their glyphs' rectangles.
 font = ["texture", "dep:bmfont_rs", "dep:encoding_rs", "dep:serde_json"]
@@ -93,8 +96,10 @@ font = ["texture", "dep:bmfont_rs", "dep:encoding_rs", "dep:serde_json"]
 model = [
     "texture",
     "dep:base64",
+    "dep:bytes",
     "dep:glam",
     "dep:gltf",
+    "dep:hashlink",
     "dep:serde_json",
 ]
 # An rTexture's pixels as DDS, RGBA images or PNG files, and back.

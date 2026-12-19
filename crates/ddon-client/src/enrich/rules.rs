@@ -7,7 +7,7 @@ use super::{
     FURNITURE_LAYOUT_NAMES, INSTITUTION_NAMES, ITEM_NAMES, NPC_CLASS_NAMES, NPC_NAMES, NameKind,
     SPOT_CATEGORY, STAGE_NAMES, TUTORIAL_GUIDE, TUTORIAL_GUIDE_CATEGORY,
 };
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::OnceLock;
 
 /// One field whose value is looked up: the document's class, the struct's type name and the
@@ -79,9 +79,9 @@ pub(super) enum CrossLookup {
 
 /// Every cross-field rule that applies to `class`.
 pub(super) fn cross_rules_for(class: &str) -> &'static [&'static CrossRule] {
-    static BY_CLASS: OnceLock<HashMap<&'static str, Vec<&'static CrossRule>>> = OnceLock::new();
+    static BY_CLASS: OnceLock<FxHashMap<&'static str, Vec<&'static CrossRule>>> = OnceLock::new();
     let map = BY_CLASS.get_or_init(|| {
-        let mut map: HashMap<&'static str, Vec<&'static CrossRule>> = HashMap::new();
+        let mut map: FxHashMap<&'static str, Vec<&'static CrossRule>> = FxHashMap::default();
         for rule in CROSS_RULES {
             map.entry(rule.class).or_default().push(rule);
         }
@@ -172,7 +172,7 @@ pub(super) fn all_rules() -> impl Iterator<Item = &'static Rule> {
 
 /// Pre-indexed rules for a single document class, keyed by `(record, field)`.
 pub(super) struct ClassRules {
-    by_holder: HashMap<(&'static str, &'static str), &'static Rule>,
+    by_holder: FxHashMap<(&'static str, &'static str), &'static Rule>,
 }
 
 impl ClassRules {
@@ -183,13 +183,13 @@ impl ClassRules {
 
 /// Every rule that applies to `class`, indexed by `(record, field)`.
 pub(super) fn rules_for(class: &str) -> Option<&'static ClassRules> {
-    static BY_CLASS: OnceLock<HashMap<&'static str, ClassRules>> = OnceLock::new();
+    static BY_CLASS: OnceLock<FxHashMap<&'static str, ClassRules>> = OnceLock::new();
     let map = BY_CLASS.get_or_init(|| {
-        let mut map: HashMap<&'static str, ClassRules> = HashMap::new();
+        let mut map: FxHashMap<&'static str, ClassRules> = FxHashMap::default();
         for rule in all_rules() {
             map.entry(rule.class)
                 .or_insert_with(|| ClassRules {
-                    by_holder: HashMap::new(),
+                    by_holder: FxHashMap::default(),
                 })
                 .by_holder
                 .entry((rule.record, rule.field))

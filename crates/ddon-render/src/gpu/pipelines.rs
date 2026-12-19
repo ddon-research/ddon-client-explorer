@@ -3,7 +3,7 @@
 use super::{COLOR, DEPTH, SAMPLES};
 use crate::plan::{CullMode, INSTANCE_BYTES, PipelineKey, VERTEX_BYTES};
 use crate::scene::{BlendMode, DepthState};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 use wgpu::{
     BindGroupLayout, BindGroupLayoutEntry, BindingType, BlendComponent, BlendFactor,
@@ -100,7 +100,7 @@ pub(super) fn build_render_pipeline(device: &Device, spec: &PipelineSpec<'_>) ->
 /// Thread-safe lazy cache of compiled [`RenderPipeline`] instances keyed by [`PipelineKey`].
 #[derive(Default)]
 pub(super) struct PipelineCache {
-    map: RwLock<HashMap<PipelineKey, Arc<RenderPipeline>>>,
+    map: RwLock<FxHashMap<PipelineKey, Arc<RenderPipeline>>>,
 }
 
 impl PipelineCache {

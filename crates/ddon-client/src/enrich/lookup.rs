@@ -11,14 +11,14 @@ use super::{
 use crate::core::Resource;
 use crate::msg_set::{MsgSet, Slot};
 use crate::{Layout, Text};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
 /// Parsed `rMsgSet` serial tables: group serial to its enabled messages' GMD indices, and
 /// message serial to its GMD index.
 pub(super) struct MsgSetIndex {
-    groups: HashMap<u32, Vec<u32>>,
-    messages: HashMap<u32, u32>,
+    groups: FxHashMap<u32, Vec<u32>>,
+    messages: FxHashMap<u32, u32>,
 }
 
 impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
@@ -119,7 +119,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         if cross_rules.is_empty() {
             return;
         }
-        let mut records: HashMap<(&str, &str), Vec<(&str, i128)>> = HashMap::new();
+        let mut records: FxHashMap<(&str, &str), Vec<(&str, i128)>> = FxHashMap::default();
         for leaf in &walked.leaves {
             let Some(holder) = leaf.holder else { continue };
             if !cross_rules.iter().any(|rule| rule.record == holder.record) {
@@ -262,8 +262,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 let MsgSet::V3(set) = MsgSet::read(&bytes, Layout::Pc).ok()? else {
                     return None;
                 };
-                let mut groups = HashMap::new();
-                let mut messages = HashMap::new();
+                let mut groups = FxHashMap::default();
+                let mut messages = FxHashMap::default();
                 for Slot(group) in set.groups {
                     let Some(group) = group else { continue };
                     let mut gmd_indices = Vec::new();

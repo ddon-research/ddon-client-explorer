@@ -5,7 +5,7 @@ use super::super::program::{Constant, RegisterSet, Stage, read_token_stream};
 use super::super::sm3::{self, opcode, register_type};
 use super::SynthError;
 use crate::shader::{CBUFFER, Effect, ObjectBody, SAMPLER, SAMPLERCMP, TEXTURE};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Synthesized PC parameter words, resource bindings, and output descriptor for a VS/PS pair.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,18 +21,18 @@ pub struct BuiltPcParams {
 }
 
 struct EffectIndex {
-    cbufs: HashMap<String, u32>,
-    cbuf_vars: HashMap<String, (u32, u32)>,
-    samplers: HashMap<String, u32>,
-    textures: HashMap<String, u32>,
+    cbufs: FxHashMap<String, u32>,
+    cbuf_vars: FxHashMap<String, (u32, u32)>,
+    samplers: FxHashMap<String, u32>,
+    textures: FxHashMap<String, u32>,
 }
 
 impl EffectIndex {
     fn build(effect: &Effect) -> Result<Self, SynthError> {
-        let mut cbufs = HashMap::new();
-        let mut cbuf_vars = HashMap::new();
-        let mut samplers = HashMap::new();
-        let mut textures = HashMap::new();
+        let mut cbufs = FxHashMap::default();
+        let mut cbuf_vars = FxHashMap::default();
+        let mut samplers = FxHashMap::default();
+        let mut textures = FxHashMap::default();
 
         for (idx, slot) in effect.objects.iter().enumerate() {
             let Some(object) = slot else {

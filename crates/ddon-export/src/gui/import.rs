@@ -12,7 +12,7 @@ use ddon_client::gui::values::{ControlPoint, TextLayout, Value, Vertical};
 use ddon_client::gui::{Gui, Screen};
 use ddon_client::tbl2::types::{Array, Bool, F32};
 use ddon_client::{Layout, Text};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// Compiles `doc` back into `.gui` bytes against `source_bytes`.
 ///
@@ -641,7 +641,7 @@ pub(super) fn overflow(what: &'static str) -> GuiError {
 #[derive(Default)]
 pub(super) struct StringTable {
     texts: Vec<Text>,
-    offsets: HashMap<Vec<u8>, u32>,
+    offsets: FxHashMap<Vec<u8>, u32>,
     next_offset: usize,
 }
 

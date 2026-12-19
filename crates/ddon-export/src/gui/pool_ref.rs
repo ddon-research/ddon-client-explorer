@@ -3,7 +3,7 @@
 use super::{ParamType, PoolKind, PoolRef};
 use ddon_client::gui::sections::Sections;
 use ddon_client::gui::values::{Horizontal, Value, Vertical};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 pub(super) struct PoolTracker {
     pub(super) init_refs: Vec<PoolRef>,
@@ -35,8 +35,8 @@ struct TrackerState {
     len8: u32,
     len32: u32,
     len128: u32,
-    placed32: HashMap<Vec<u8>, u32>,
-    placed128: HashMap<Vec<u8>, u32>,
+    placed32: FxHashMap<Vec<u8>, u32>,
+    placed128: FxHashMap<Vec<u8>, u32>,
 }
 
 impl TrackerState {
@@ -66,7 +66,7 @@ impl TrackerState {
 
 fn place_dedup(
     cursor: &mut u32,
-    placed: &mut HashMap<Vec<u8>, u32>,
+    placed: &mut FxHashMap<Vec<u8>, u32>,
     pool: PoolKind,
     run: Vec<u8>,
     len: u32,

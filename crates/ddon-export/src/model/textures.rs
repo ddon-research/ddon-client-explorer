@@ -11,29 +11,30 @@ use super::error::ModelTextureError;
 use super::sidecar::{MaterialMap, TextureMap, TextureOrigin};
 use crate::gltf_builder::Builder;
 use crate::texture::{GpuTexture, Pixels, encode_png, gpu_texture};
+use bytes::Bytes;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::texture::Texture;
 use gltf::json::{Image, Index};
+use hashlink::LinkedHashMap;
 use sha2::{Digest as _, Sha256};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Maximum encoded PNG bytes retained by [`TextureCache`] at once (128 MiB).
 const MAX_CACHE_BYTES: usize = 128 * 1024 * 1024;
 
 type CacheKey = ([u8; 32], Layout);
-type CachedPng = Result<Arc<Vec<u8>>, ModelTextureError>;
+type CachedPng = Result<Bytes, ModelTextureError>;
 
 struct CacheEntry {
-    value: Arc<Vec<u8>>,
+    value: Bytes,
     bytes: usize,
 }
 
 struct CacheState {
-    entries: HashMap<CacheKey, CacheEntry>,
     /// Least-recently-used key at the front, most-recently-used at the back.
-    order: VecDeque<CacheKey>,
+    entries: LinkedHashMap<CacheKey, CacheEntry>,
     total_bytes: usize,
     max_bytes: usize,
 }
@@ -41,8 +42,7 @@ struct CacheState {
 impl Default for CacheState {
     fn default() -> Self {
         Self {
-            entries: HashMap::new(),
-            order: VecDeque::new(),
+            entries: LinkedHashMap::new(),
             total_bytes: 0,
             max_bytes: MAX_CACHE_BYTES,
         }
@@ -50,48 +50,38 @@ impl Default for CacheState {
 }
 
 impl CacheState {
-    fn touch(&mut self, key: &CacheKey) {
-        if let Some(pos) = self.order.iter().position(|entry| entry == key) {
-            self.order.remove(pos);
-            self.order.push_back(*key);
-        }
+    fn get(&mut self, key: &CacheKey) -> Option<Bytes> {
+        self.entries.to_back(key).map(|entry| entry.value.clone())
     }
 
-    fn get(&mut self, key: &CacheKey) -> Option<Arc<Vec<u8>>> {
-        let value = Arc::clone(&self.entries.get(key)?.value);
-        self.touch(key);
-        Some(value)
-    }
-
-    fn insert(&mut self, key: CacheKey, png: Arc<Vec<u8>>) -> Arc<Vec<u8>> {
-        if let Some(existing) = self.entries.get(&key) {
-            let value = Arc::clone(&existing.value);
-            self.touch(&key);
-            return value;
+    fn insert(&mut self, key: CacheKey, png: Bytes) -> Bytes {
+        if let Some(existing) = self.entries.to_back(&key) {
+            return existing.value.clone();
         }
-        let bytes = png.capacity();
+        let bytes = png.len();
         if bytes > self.max_bytes {
             return png;
         }
         while self.total_bytes.saturating_add(bytes) > self.max_bytes {
-            let Some(oldest) = self.order.pop_front() else {
+            let Some((_, removed)) = self.entries.pop_front() else {
                 break;
             };
-            if let Some(removed) = self.entries.remove(&oldest) {
-                self.total_bytes = self.total_bytes.saturating_sub(removed.bytes);
-            }
+            self.total_bytes = self.total_bytes.saturating_sub(removed.bytes);
         }
         self.total_bytes = self.total_bytes.saturating_add(bytes);
-        self.order.push_back(key);
         self.entries.insert(
             key,
             CacheEntry {
-                value: Arc::clone(&png),
+                value: png.clone(),
                 bytes,
             },
         );
         png
     }
+}
+
+fn into_shared_bytes(encoded: Vec<u8>) -> Bytes {
+    Bytes::from(encoded.into_boxed_slice())
 }
 
 /// Thread-safe, byte-bounded LRU cache of decoded and PNG-encoded `.tex` images shared across
@@ -121,7 +111,7 @@ impl TextureCache {
                 return Ok(hit);
             }
         }
-        let encoded = Arc::new(encode()?);
+        let encoded = into_shared_bytes(encode()?);
         let mut guard = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         Ok(guard.insert(key, encoded))
     }
@@ -145,7 +135,7 @@ pub(super) struct Images {
     /// where the lookup found it.
     converted: BTreeMap<String, Converted>,
     /// The PNG files, by name, shared with [`TextureCache`] until emitted.
-    files: BTreeMap<String, Arc<Vec<u8>>>,
+    files: BTreeMap<String, Bytes>,
     /// Direct GPU textures (`GpuTexture::Compressed` or `GpuTexture::Rgba8`), by name.
     gpu_files: BTreeMap<String, GpuTexture>,
     /// The glTF texture made of each file.
@@ -277,7 +267,7 @@ impl Images {
                             Ok(encode_png(&rgba_of(&bytes, source)?)?)
                         })?
                     } else {
-                        Arc::new(encode_png(&rgba_of(&bytes, source)?)?)
+                        into_shared_bytes(encode_png(&rgba_of(&bytes, source)?)?)
                     };
                     Ok(self.add_shared(stem, png))
                 }
@@ -307,10 +297,10 @@ impl Images {
     /// The PNG `bytes` as a file named after the glTF file and `stem`, numbered where the name
     /// is taken: its file name.
     pub(super) fn add(&mut self, stem: &str, bytes: Vec<u8>) -> String {
-        self.add_shared(stem, Arc::new(bytes))
+        self.add_shared(stem, into_shared_bytes(bytes))
     }
 
-    fn add_shared(&mut self, stem: &str, bytes: Arc<Vec<u8>>) -> String {
+    fn add_shared(&mut self, stem: &str, bytes: Bytes) -> String {
         let file = self.next_name(stem);
         self.files.insert(file.clone(), bytes);
         file
@@ -357,7 +347,7 @@ impl Images {
         self.files
             .into_iter()
             .filter(|(file, _)| named.contains(file))
-            .map(|(file, bytes)| (file, Arc::unwrap_or_clone(bytes)))
+            .map(|(file, bytes)| (file, Vec::from(bytes)))
             .collect()
     }
 
@@ -372,7 +362,7 @@ impl Images {
             .files
             .into_iter()
             .filter(|(file, _)| named.contains(file))
-            .map(|(file, bytes)| (file, Arc::unwrap_or_clone(bytes)))
+            .map(|(file, bytes)| (file, Vec::from(bytes)))
             .collect();
         ViewerImages { textures, files }
     }

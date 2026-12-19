@@ -4,6 +4,7 @@
 
 use super::Holder;
 use crate::dti::ResPathId;
+use smallvec::SmallVec;
 use std::collections::BTreeMap;
 
 /// A contiguous range of entries inside a holder backing vector.
@@ -133,16 +134,12 @@ pub(super) fn with_lower_ascii<R>(s: &str, f: impl FnOnce(&str) -> R) -> R {
     if !s.bytes().any(|byte| byte.is_ascii_uppercase()) {
         return f(s);
     }
-    let mut buf = [0u8; 128];
-    if let Some(slot) = buf.get_mut(..s.len()) {
-        for (dst, src) in slot.iter_mut().zip(s.bytes()) {
-            *dst = src.to_ascii_lowercase();
-        }
-        if let Ok(lower) = std::str::from_utf8(slot) {
-            return f(lower);
-        }
+    let mut buf = SmallVec::<[u8; 128]>::with_capacity(s.len());
+    buf.extend(s.bytes().map(|byte| byte.to_ascii_lowercase()));
+    match std::str::from_utf8(&buf) {
+        Ok(lower) => f(lower),
+        Err(_) => f(&s.to_ascii_lowercase()),
     }
-    f(&s.to_ascii_lowercase())
 }
 
 /// Passes the normalized loose path form of `s` (`\` as `/`, ASCII lowercased) to `f`, using
@@ -154,20 +151,18 @@ pub(super) fn with_normalized_loose<R>(s: &str, f: impl FnOnce(&str) -> R) -> R 
     {
         return f(s);
     }
-    let mut buf = [0u8; 256];
-    if let Some(slot) = buf.get_mut(..s.len()) {
-        for (dst, src) in slot.iter_mut().zip(s.bytes()) {
-            *dst = if src == b'\\' {
-                b'/'
-            } else {
-                src.to_ascii_lowercase()
-            };
+    let mut buf = SmallVec::<[u8; 256]>::with_capacity(s.len());
+    buf.extend(s.bytes().map(|byte| {
+        if byte == b'\\' {
+            b'/'
+        } else {
+            byte.to_ascii_lowercase()
         }
-        if let Ok(norm) = std::str::from_utf8(slot) {
-            return f(norm);
-        }
+    }));
+    match std::str::from_utf8(&buf) {
+        Ok(norm) => f(norm),
+        Err(_) => f(&normalize_loose(s)),
     }
-    f(&normalize_loose(s))
 }
 
 pub(super) fn to_usize(value: u32) -> usize {

@@ -165,6 +165,14 @@ schemars = "1.2.3"
 # The client index's cache file: the archives' tables in postcard's compact serde encoding
 # (MIT OR Apache-2.0).
 postcard = { version = "1.2.0", default-features = false, features = ["use-std"] }
+# Fast non-cryptographic maps, order-preserving LRU caches, shared byte slices, stack-first
+# buffers and Bloom filters (`rustc-hash`, `hashlink`, `smallvec`, `fastbloom`: MIT OR Apache-2.0;
+# `bytes`: MIT).
+rustc-hash = "2.1.4"
+hashlink = "0.12.3"
+bytes = "1.12.2"
+smallvec = "1.16.6"
+fastbloom = { version = "0.17.0", default-features = false, features = ["std"] }
 # Test case tables, one named row per input class (MIT OR Apache-2.0).
 rstest = { version = "0.29.0", default-features = false }
 # Tests: a document checked against its class's JSON Schema (jsonschema, MIT), without its

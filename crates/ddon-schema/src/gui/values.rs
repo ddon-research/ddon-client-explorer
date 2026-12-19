@@ -14,7 +14,7 @@ use super::types::{ParamType, PoolKind};
 use crate::Error;
 use crate::core::model;
 use crate::tbl2::types::{Array, Bool, F32};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// The pools' alignment.
 const ALIGN: usize = 16;
@@ -244,8 +244,8 @@ pub(crate) struct Pools {
     pub(crate) values8: Vec<u8>,
     pub(crate) values32: Vec<u8>,
     pub(crate) values128: Vec<u8>,
-    placed32: HashMap<Vec<u8>, u32>,
-    placed128: HashMap<Vec<u8>, u32>,
+    placed32: FxHashMap<Vec<u8>, u32>,
+    placed128: FxHashMap<Vec<u8>, u32>,
 }
 
 impl Pools {

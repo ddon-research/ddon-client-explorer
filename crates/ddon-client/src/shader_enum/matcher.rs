@@ -5,17 +5,19 @@ use super::EnumError;
 use super::crc_gf2::{CrcGf2, FNV_BASIS, fnv1_continue};
 use crate::shader_package::key::RequestHead;
 use crate::shader_package::{Package, Shader as PackageShader};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use fastbloom::BloomFilter;
+use rustc_hash::{FxBuildHasher, FxHashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 /// Number of `encode_targets` values per input-layout set (`0..64`).
 const ENCODE_TARGETS: u32 = 64;
 /// Number of bits in the `16 MiB` Bloom filter (`2^27`).
 const BLOOM_BITS: usize = 1 << 27;
-/// Number of `u64` words in the `16 MiB` Bloom filter.
-const BLOOM_WORDS: usize = BLOOM_BITS / 64;
-/// Bitmask for `27`-bit Bloom indices.
-const BLOOM_MASK: u64 = (BLOOM_BITS as u64) - 1;
+/// Number of hashes per inserted/queried CRC-32 value.
+const BLOOM_HASHES: u32 = 4;
+/// Deterministic non-zero seed for the Bloom filter's default 64-bit hasher.
+const BLOOM_SEED: u128 = 0x9e37_79b9_7f4a_7c15_517c_c1b7_2722_0a95;
 /// Number of `u64` words in the `512 MiB` exact bitset (`2^32` bits).
 pub(super) const BITSET_WORDS: usize = 1 << 26;
 /// Preallocated lazy `OnceLock` slots for `PlayoutBloom` suffix lengths.
@@ -106,7 +108,7 @@ fn build_heads(layout_sets: &[[u32; 4]], crc: &CrcGf2) -> (Vec<HeadInfo>, Vec<Ve
 }
 
 fn build_table(package: &Package, group_of: &BTreeMap<[u32; 4], usize>) -> Vec<TableEntry> {
-    let mut seen_ids = HashSet::with_capacity(package.tables.len());
+    let mut seen_ids = FxHashSet::with_capacity_and_hasher(package.tables.len(), FxBuildHasher);
     let mut table = Vec::new();
     for entry in &package.tables {
         if entry.id == 0 || !seen_ids.insert(entry.id) {
@@ -153,7 +155,7 @@ fn shader_index_of(package: &Package, shader: &PackageShader, hint: u32) -> Opti
 /// Sorted `D_n` pairs (`(crc0 << 32) | (head_idx << 16) | table_idx`) with a Bloom filter.
 pub(super) struct BloomLengthTable {
     dn: Vec<u64>,
-    bloom: Vec<u64>,
+    bloom: BloomFilter,
 }
 
 /// Sorted `D_n` pairs paired with a borrowed `512 MiB` exact bitset slice.
@@ -198,7 +200,9 @@ impl BloomLengthTable {
             .map(|h| crc.carry_zeros(h.crc_reg, suffix_len))
             .collect();
         let mut dn = Vec::with_capacity(pkg.table.len() * 64);
-        let mut bloom = vec![0u64; BLOOM_WORDS];
+        let mut bloom = BloomFilter::with_num_bits(BLOOM_BITS)
+            .seed(&BLOOM_SEED)
+            .hashes(BLOOM_HASHES);
 
         for (ti, entry) in pkg.table.iter().enumerate() {
             let Some(group) = entry.layout_group else {
@@ -207,7 +211,7 @@ impl BloomLengthTable {
             let t_u64 = u64::try_from(ti).unwrap_or(0);
             for &hi in &pkg.heads_by_group[group] {
                 let crc0 = head_carries[hi] ^ entry.high32;
-                bloom_insert(&mut bloom, crc0);
+                bloom.insert(&crc0);
                 let h_u64 = u64::try_from(hi).unwrap_or(0);
                 dn.push((u64::from(crc0) << 32) | (h_u64 << 16) | t_u64);
             }
@@ -218,7 +222,7 @@ impl BloomLengthTable {
 
     #[inline]
     pub(super) fn may_contain(&self, crc0: u32) -> bool {
-        bloom_contains(&self.bloom, crc0)
+        self.bloom.contains(&crc0)
     }
 
     #[cold]
@@ -307,47 +311,4 @@ fn lookup_dn_slice(dn: &[u64], crc0: u32) -> &[u64] {
         hi += 1;
     }
     &dn[lo..hi]
-}
-
-#[inline]
-fn bloom_idx(shifted: u64) -> usize {
-    usize::try_from(shifted & BLOOM_MASK).unwrap_or(0)
-}
-
-#[inline]
-fn set_bit(words: &mut [u64], bit: usize) {
-    words[bit >> 6] |= 1u64 << (bit & 63);
-}
-
-#[inline]
-fn test_bit(words: &[u64], bit: usize) -> bool {
-    (words[bit >> 6] >> (bit & 63)) & 1 != 0
-}
-
-#[inline]
-fn bloom_insert(words: &mut [u64], crc0: u32) {
-    let z1 = u64::from(crc0.wrapping_add(0x9e37_79b9)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    set_bit(words, bloom_idx(z1 >> 37));
-    let z2 = (z1 ^ (z1 >> 30)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    set_bit(words, bloom_idx(z2 >> 37));
-    set_bit(words, bloom_idx(z2 >> 10));
-    let z3 = (z2 ^ (z2 >> 27)).wrapping_mul(0x2545_f491_4f6c_dd1d);
-    set_bit(words, bloom_idx(z3 >> 37));
-}
-
-#[inline]
-fn bloom_contains(words: &[u64], crc0: u32) -> bool {
-    let z1 = u64::from(crc0.wrapping_add(0x9e37_79b9)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    if !test_bit(words, bloom_idx(z1 >> 37)) {
-        return false;
-    }
-    let z2 = (z1 ^ (z1 >> 30)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    if !test_bit(words, bloom_idx(z2 >> 37)) {
-        return false;
-    }
-    if !test_bit(words, bloom_idx(z2 >> 10)) {
-        return false;
-    }
-    let z3 = (z2 ^ (z2 >> 27)).wrapping_mul(0x2545_f491_4f6c_dd1d);
-    test_bit(words, bloom_idx(z3 >> 37))
 }

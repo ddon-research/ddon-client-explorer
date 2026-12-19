@@ -24,8 +24,10 @@ dhat = { workspace = true, optional = true }
 eframe.workspace = true
 egui_dock.workspace = true
 globset.workspace = true
+hashlink.workspace = true
 rfd.workspace = true
 rodio.workspace = true
+rustc-hash.workspace = true
 serde.workspace = true
 serde-saphyr.workspace = true
 serde_json.workspace = true

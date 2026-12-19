@@ -9,7 +9,7 @@ use crate::npc_ledger_list::NpcLedgerList;
 use crate::stage_list::StageList;
 use crate::tbl2::EnemyGroup;
 use crate::{Layout, Text};
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 
 /// A table that gives a value of one kind the number its name is found by, read from one file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -135,7 +135,10 @@ impl Table {
 
 /// `rStageList` pairs mapping `stage_id` (parsed from `STAGE_NAME_<id>` keys in `STAGE_NAMES`)
 /// to `mMessageId`.
-pub(super) fn stage_id_pairs(bytes: &[u8], names: &HashMap<u32, Text>) -> Option<Vec<(u32, u32)>> {
+pub(super) fn stage_id_pairs(
+    bytes: &[u8],
+    names: &FxHashMap<u32, Text>,
+) -> Option<Vec<(u32, u32)>> {
     let StageList::V34(stages) = StageList::read(bytes, Layout::Pc).ok()? else {
         return None;
     };

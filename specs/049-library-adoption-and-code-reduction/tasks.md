@@ -16,8 +16,8 @@ description: "Task list for Spec 049: Library Adoption & Self-Implemented Code R
 
 ## Wave 2: Hashing, `O(1)` LRU Caches, Blocked Bloom Filter & Buffers (`US2`)
 
-- [ ] T003 [US2] Replace `BoundedLru` (`ddon-gui`) and `TextureCache::CacheState` (`ddon-export`) with `O(1)` `hashlink`, and switch private `HashMap`/`HashSet` lookups to `rustc-hash` (`FxHashMap`/`FxHashSet`) (`B3018`)
-- [ ] T004 [US2] Replace unblocked 16 MiB Bloom filter with `fastbloom` (`ddon-client`), and adopt `bytes` (`ddon-export`) and `smallvec` (`ddon-client`) + `WAVE2-REV-1` review (`B3019`)
+- [x] T003 [US2] Replace `BoundedLru` (`ddon-gui`) and `TextureCache::CacheState` (`ddon-export`) with `O(1)` `hashlink`, and switch private `HashMap`/`HashSet` lookups to `rustc-hash` (`FxHashMap`/`FxHashSet`) (`B3018`)
+- [x] T004 [US2] Replace unblocked 16 MiB Bloom filter with `fastbloom` (`ddon-client`), and adopt `bytes` (`ddon-export`) and `smallvec` (`ddon-client`) + `WAVE2-REV-1` review (`B3019`)
 
 ## Wave 3: Zero-Copy GPU Packing & SIMD Mipmaps (`US3`)
 
@@ -40,8 +40,8 @@ description: "Task list for Spec 049: Library Adoption & Self-Implemented Code R
 
 - [x] B3016 [high] LIB-CORE-DROPINS (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-1` Wave 1, T001): `tempfile`, `base16ct`, `bitflags`.
 - [x] B3017 [high] LIB-AUDIO-FONT (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-1` Wave 1, T002): `symphonia-codec-vorbis` (drops `lewton`) & `font8x8`.
-- [ ] B3018 [high] LIB-LRU-FXHASH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-2` Wave 2, T003): `hashlink` `O(1)` LRUs & `rustc-hash`.
-- [ ] B3019 [high] LIB-BLOOM-BUFS (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-2` Wave 2, T004): `fastbloom`, `bytes`, `smallvec`.
+- [x] B3018 [high] LIB-LRU-FXHASH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-2` Wave 2, T003): `hashlink` `O(1)` LRUs & `rustc-hash`.
+- [x] B3019 [high] LIB-BLOOM-BUFS (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-2` Wave 2, T004): `fastbloom`, `bytes`, `smallvec`.
 - [ ] B3020 [high] LIB-BYTEMUCK (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T005): Safe `bytemuck::cast_slice` in `ddon-render`.
 - [ ] B3021 [high] LIB-SIMDRESIZE (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T006): SIMD `fast_image_resize` mipmaps/resize.
 - [ ] B3022 [high] LIB-GUI-CSV-SEARCH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T007): `csv`, `nucleo-matcher`, `memchr`.

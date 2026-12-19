@@ -16,7 +16,7 @@
 use super::{HashNode, Index, IndexEntry, MAX_HASH};
 use crate::Error;
 use crate::core::{Bits, JAMCRC, Ps4Zeros, SignedWord, Word, derived, pack_bits};
-use std::collections::HashMap;
+use rustc_hash::{FxBuildHasher, FxHashMap};
 
 /// The keys as the file holds them: their `INDEX` records and the hash table's nodes.
 pub(super) struct Keys {
@@ -112,7 +112,10 @@ pub(super) fn keys(
         .map(|index| Hashes::of(index.name.as_bytes()))
         .collect();
     // `Some(name)` records the sole name seen so far; `None` marks a distinct-name collision.
-    let mut names = HashMap::<(usize, u32, u32), Option<&[u8]>>::with_capacity(indices.len());
+    let mut names = FxHashMap::<(usize, u32, u32), Option<&[u8]>>::with_capacity_and_hasher(
+        indices.len(),
+        FxBuildHasher,
+    );
     for (index, hash) in indices.iter().zip(&hashes) {
         let name = index.name.as_bytes();
         names

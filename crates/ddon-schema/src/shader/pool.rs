@@ -4,8 +4,7 @@
 //! text and a NUL is the one a name is written at, so a name reads back to the same offset.
 
 use crate::{Error, Text, wide};
-use std::collections::HashMap;
-use std::collections::hash_map::RandomState;
+use rustc_hash::{FxBuildHasher, FxHashMap};
 use std::hash::{BuildHasher, Hasher};
 
 /// The pool's bytes as read.
@@ -14,7 +13,7 @@ pub(super) struct Pool<'a> {
 }
 
 /// Each text the pool holds before a NUL, at the first offset that holds it.
-pub(super) struct PoolIndex<'a>(HashMap<&'a [u8], u64>);
+pub(super) struct PoolIndex<'a>(FxHashMap<&'a [u8], u64>);
 
 /// The refusal of a pool whose last text has no NUL after it.
 pub const POOL_UNENDED: Error = Error::Invalid {
@@ -50,7 +49,7 @@ impl<'a> Pool<'a> {
     }
 
     pub(super) fn index(&self) -> PoolIndex<'a> {
-        let mut index = HashMap::with_capacity(self.bytes.len());
+        let mut index = FxHashMap::with_capacity_and_hasher(self.bytes.len(), FxBuildHasher);
         for_each_suffix(self.bytes, 0, |text, at| {
             index.entry(text).or_insert(at);
         });
@@ -119,7 +118,7 @@ const EMPTY_RANGE: SuffixRange = SuffixRange {
 struct SuffixIndex {
     slots: Vec<SuffixRange>,
     len: usize,
-    state: RandomState,
+    state: FxBuildHasher,
 }
 
 impl SuffixIndex {
@@ -128,7 +127,7 @@ impl SuffixIndex {
         Self {
             slots: vec![EMPTY_RANGE; cap],
             len: 0,
-            state: RandomState::new(),
+            state: FxBuildHasher,
         }
     }
 

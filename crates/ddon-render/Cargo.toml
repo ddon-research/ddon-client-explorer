@@ -13,6 +13,7 @@ publish = false
 ddon-render-api.workspace = true
 glam.workspace = true
 gltf.workspace = true
+rustc-hash.workspace = true
 thiserror.workspace = true
 wgpu.workspace = true
 

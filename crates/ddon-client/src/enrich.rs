@@ -46,8 +46,9 @@ use crate::dti::{ResPathId, class_of};
 use crate::gui_message::GuiMessage;
 use enum_lookup::{enumerator, flags};
 use rules::{Lookup, MessageFile, cross_rules_for, rules_for};
+use rustc_hash::FxHashMap;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use table::Table;
@@ -304,8 +305,8 @@ const fn key(key: String) -> At {
 /// A message file's messages, its keys' indices, and each index's first key.
 struct Gmd {
     messages: Vec<Text>,
-    keys: HashMap<Text, u32>,
-    names: HashMap<u32, Text>,
+    keys: FxHashMap<Text, u32>,
+    names: FxHashMap<u32, Text>,
 }
 
 /// A message that names a value: its file, its index and key in it, and its text, which may be
@@ -327,7 +328,7 @@ pub struct Message {
 type Cell<V> = Arc<OnceLock<Option<Arc<V>>>>;
 
 /// The cell of `key` in `cells`, made on first use.
-fn cell<K: Eq + Hash, V>(cells: &Mutex<HashMap<K, Cell<V>>>, key: K) -> Cell<V> {
+fn cell<K: Eq + Hash, V>(cells: &Mutex<FxHashMap<K, Cell<V>>>, key: K) -> Cell<V> {
     let mut cells = cells.lock().unwrap_or_else(PoisonError::into_inner);
     Arc::clone(cells.entry(key).or_default())
 }
@@ -339,9 +340,9 @@ pub struct Enricher<R> {
     read: R,
     translation: Option<Translation>,
     resources: Option<Resources>,
-    tables: Mutex<HashMap<Table, Cell<HashMap<u32, u32>>>>,
-    gmds: Mutex<HashMap<String, Cell<Gmd>>>,
-    msg_sets: Mutex<HashMap<String, Cell<lookup::MsgSetIndex>>>,
+    tables: Mutex<FxHashMap<Table, Cell<FxHashMap<u32, u32>>>>,
+    gmds: Mutex<FxHashMap<String, Cell<Gmd>>>,
+    msg_sets: Mutex<FxHashMap<String, Cell<lookup::MsgSetIndex>>>,
     /// Where a document's names go.
     #[cfg(feature = "document")]
     placement: crate::document::Placement,
@@ -355,9 +356,9 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             read,
             translation,
             resources: None,
-            tables: Mutex::new(HashMap::new()),
-            gmds: Mutex::new(HashMap::new()),
-            msg_sets: Mutex::new(HashMap::new()),
+            tables: Mutex::new(FxHashMap::default()),
+            gmds: Mutex::new(FxHashMap::default()),
+            msg_sets: Mutex::new(FxHashMap::default()),
             #[cfg(feature = "document")]
             placement: crate::document::Placement::Keyed,
         }
@@ -700,7 +701,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     }
 
     /// `table`'s numbers by value, the first pair's where two share a value.
-    fn table(&self, table: Table) -> Option<Arc<HashMap<u32, u32>>> {
+    fn table(&self, table: Table) -> Option<Arc<FxHashMap<u32, u32>>> {
         cell(&self.tables, table)
             .get_or_init(|| {
                 let bytes = (self.read)(table.path())?;
@@ -710,7 +711,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 } else {
                     table.pairs(&bytes)?
                 };
-                let mut by_value = HashMap::new();
+                let mut by_value = FxHashMap::default();
                 for (value, number) in pairs {
                     by_value.entry(value).or_insert(number);
                 }
@@ -727,8 +728,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 let GuiMessage::V10302(package) = GuiMessage::read(&bytes, Layout::Pc).ok()? else {
                     return None;
                 };
-                let mut keys = HashMap::new();
-                let mut names = HashMap::new();
+                let mut keys = FxHashMap::default();
+                let mut names = FxHashMap::default();
                 for index in package.indices {
                     names
                         .entry(index.index)

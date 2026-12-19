@@ -10,7 +10,7 @@ use crate::scene::{
     CompressedFormat, CompressedImage, Image, Material, MaterialPatch, Sampler, SceneImage,
     UvTransform, Wrap,
 };
-use std::collections::HashMap;
+use rustc_hash::FxHashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use wgpu::{BindGroup, Buffer, BufferUsages, CommandEncoder, Texture, TextureFormat, TextureView};
 
@@ -62,7 +62,7 @@ pub(super) struct UploadedSurfaces {
 /// share uploaded textures.
 #[derive(Default)]
 pub struct TextureCache {
-    views: HashMap<(u64, u8), TextureView>,
+    views: FxHashMap<(u64, u8), TextureView>,
     shared: usize,
 }
 
