@@ -1,13 +1,18 @@
 //! Pure shading-tier selection and native `.spkg` shader binding descriptors.
 
+mod deferred;
 mod uniform_cache;
 mod uniforms;
 
 pub use ddon_render_api::{
     ChannelTransform as NativeChannelTransform, DepthState, MatrixRegisterSlots, MatrixRows,
-    VertexAttr as NativeVertexAttr, VertexAttrKind as NativeVertexAttrKind,
+    NativePassKind, VertexAttr as NativeVertexAttr, VertexAttrKind as NativeVertexAttrKind,
     VertexChannel as NativeVertexChannel, VertexLayout as NativeVertexLayout,
     VertexSlot as NativeVertexSlot,
+};
+pub use deferred::{
+    decode_gbuffer_normal, decode_log2_depth, encode_gbuffer_normal, encode_log2_depth,
+    eval_deferred_brdf,
 };
 pub(crate) use uniform_cache::FloatConstantStageCache;
 use uniforms::{ConstantStage, pack_float_constants_inner};
@@ -129,7 +134,10 @@ pub struct NativeShaderBinding {
     pub vs_wgsl: Arc<str>,
     /// Translated and validated WGSL fragment shader module (`ps_main` -> `main`).
     pub ps_wgsl: Arc<str>,
-    /// Initial DX9 float constants `(c_reg, [x, y, z, w])`.
+    /// Initial vertex-stage DX9 float constants `(c_reg, [x, y, z, w])`. When non-empty,
+    /// overrides [`Self::float_constants`] when seeding vertex-stage constants.
+    pub vs_float_constants: Vec<(u16, [f32; 4])>,
+    /// Initial pixel-stage (or shared legacy) DX9 float constants `(c_reg, [x, y, z, w])`.
     pub float_constants: Vec<(u16, [f32; 4])>,
     /// Initial DX9 integer constants `(i_reg, [x, y, z, w])`.
     pub int_constants: Vec<(u8, [i32; 4])>,
@@ -150,6 +158,10 @@ pub struct NativeShaderBinding {
     /// Optional `SHADER::playout`-derived co-packed vertex layout; when `Some` and non-empty,
     /// overrides [`Self::vertex_streams`] and packs a dedicated per-draw vertex buffer.
     pub vertex_layout: Option<NativeVertexLayout>,
+    /// Pass topology (`Forward` or `LightPrePass`).
+    pub pass_kind: NativePassKind,
+    /// Paired G-buffer pass binding (`pass=1` or `pass=2`) when `pass_kind` is `LightPrePass`.
+    pub gbuffer_pass: Option<Box<NativeShaderBinding>>,
     /// Whether this shader executes cleanly in the forward viewport pass (single target `oC0`).
     pub forward_compatible: bool,
     /// Diagnostic reason when `forward_compatible` is `false` or execution falls back.
@@ -231,10 +243,18 @@ impl NativeShaderBinding {
         }
     }
 
+    fn vs_seed_floats(&self) -> &[(u16, [f32; 4])] {
+        if self.vs_float_constants.is_empty() {
+            &self.float_constants
+        } else {
+            &self.vs_float_constants
+        }
+    }
+
     /// Builds a pre-packed vertex-stage constant buffer cache and dynamic patch list.
     pub(crate) fn vs_float_constant_cache(&self) -> FloatConstantStageCache {
         FloatConstantStageCache::new(
-            &self.float_constants,
+            self.vs_seed_floats(),
             self.matrix_slots,
             &self.engine_slots,
             ConstantStage::Vertex,
@@ -277,15 +297,16 @@ impl NativeShaderBinding {
         )
     }
 
-    /// Packs the 4096-byte vertex-stage `c0..c255` uniform buffer from [`Self::float_constants`],
-    /// [`Self::matrix_slots`], vertex-stage [`Self::engine_slots`], and `frame`.
+    /// Packs the 4096-byte vertex-stage `c0..c255` uniform buffer from [`Self::vs_float_constants`]
+    /// (falling back to [`Self::float_constants`] when empty), [`Self::matrix_slots`],
+    /// vertex-stage [`Self::engine_slots`], and `frame`.
     #[must_use]
     pub fn pack_vs_float_constants_with_frame(
         &self,
         frame: &NativeFrameUniforms,
     ) -> [u8; SPKG_FLOAT_UNIFORM_BYTES] {
         pack_float_constants_inner(
-            &self.float_constants,
+            self.vs_seed_floats(),
             self.matrix_slots,
             &self.engine_slots,
             frame,

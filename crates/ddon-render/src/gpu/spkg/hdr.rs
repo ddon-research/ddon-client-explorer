@@ -137,6 +137,7 @@ impl SpkgHdrBlit {
                 sample_count: SAMPLES,
                 alpha_to_coverage: false,
                 color_format: COLOR,
+                extra_color_format: None,
                 blend: None,
             },
         );

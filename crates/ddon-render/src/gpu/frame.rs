@@ -9,7 +9,7 @@ pub(super) mod steps;
 pub use crate::plan::Shot;
 pub(super) use encode::draw_shot_variant;
 
-use super::spkg::{SpkgHdrTarget, SpkgSkinMaps, SpkgSurface, SpkgVertexCache};
+use super::spkg::{SpkgHdrTarget, SpkgLppTarget, SpkgSkinMaps, SpkgSurface, SpkgVertexCache};
 use super::upload::{SurfaceState, copy, read_back};
 use super::{Renderer, now};
 use crate::RenderError;
@@ -147,6 +147,7 @@ pub struct Target {
     pub(super) resolved: Texture,
     pub(super) resolved_view: TextureView,
     pub(super) spkg_hdr: OnceLock<SpkgHdrTarget>,
+    pub(super) spkg_lpp: OnceLock<SpkgLppTarget>,
 }
 
 impl Target {

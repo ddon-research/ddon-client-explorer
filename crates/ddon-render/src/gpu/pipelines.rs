@@ -49,12 +49,33 @@ pub(super) struct PipelineSpec<'a> {
     pub(super) sample_count: u32,
     pub(super) alpha_to_coverage: bool,
     pub(super) color_format: TextureFormat,
+    pub(super) extra_color_format: Option<TextureFormat>,
     pub(super) blend: Option<BlendState>,
 }
 
 /// Compiles a [`RenderPipeline`] from `spec`, centralizing the shared `DEPTH`, stencil,
 /// multisample, write-mask, and compilation-option defaults.
 pub(super) fn build_render_pipeline(device: &Device, spec: &PipelineSpec<'_>) -> RenderPipeline {
+    let primary_target = Some(ColorTargetState {
+        format: spec.color_format,
+        blend: spec.blend,
+        write_mask: ColorWrites::ALL,
+    });
+    let targets_arr: [Option<ColorTargetState>; 2];
+    let targets: &[Option<ColorTargetState>] = if let Some(extra_fmt) = spec.extra_color_format {
+        targets_arr = [
+            primary_target,
+            Some(ColorTargetState {
+                format: extra_fmt,
+                blend: None,
+                write_mask: ColorWrites::ALL,
+            }),
+        ];
+        &targets_arr
+    } else {
+        targets_arr = [primary_target, None];
+        &targets_arr[..1]
+    };
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(spec.label),
         layout: Some(spec.layout),
@@ -86,11 +107,7 @@ pub(super) fn build_render_pipeline(device: &Device, spec: &PipelineSpec<'_>) ->
             module: spec.fragment_module,
             entry_point: Some(spec.fragment_entry),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(ColorTargetState {
-                format: spec.color_format,
-                blend: spec.blend,
-                write_mask: ColorWrites::ALL,
-            })],
+            targets,
         }),
         multiview_mask: None,
         cache: None,
@@ -297,6 +314,7 @@ fn create_pipeline(
             sample_count: SAMPLES,
             alpha_to_coverage: key.alpha_to_coverage,
             color_format: COLOR,
+            extra_color_format: None,
             blend: Some(blend_state),
         },
     )

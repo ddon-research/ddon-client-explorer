@@ -157,6 +157,7 @@ impl Renderer {
             resolved_view: resolved.create_view(&default),
             resolved,
             spkg_hdr: OnceLock::new(),
+            spkg_lpp: OnceLock::new(),
         }
     }
 

@@ -192,7 +192,7 @@ fn real_material_resolves_texture_crcs_and_zeros_half_pixel_offset() {
         .half_pixel_offset
         .expect("expected fScreenHalfPixelOffset register in CTAB");
     let half_pixel_val = binding
-        .float_constants
+        .vs_float_constants
         .iter()
         .find(|(reg, _)| *reg == half_pixel_reg)
         .map(|(_, val)| *val);

@@ -25,10 +25,12 @@ pub(crate) use spkg_binding::FloatConstantStageCache;
 pub use spkg_binding::{
     DepthState, EngineRegisterSlot, MatrixRegisterSlots, MatrixRows, NativeChannelTransform,
     NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,
-    NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
+    NativePassKind, NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
     NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot,
     ParseShadingTierError, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
-    SPKG_INT_UNIFORM_BYTES, ShadingTier, StageRegisterSlot, encode_matrix_map_texels,
+    SPKG_INT_UNIFORM_BYTES, ShadingTier, StageRegisterSlot, decode_gbuffer_normal,
+    decode_log2_depth, encode_gbuffer_normal, encode_log2_depth, encode_matrix_map_texels,
+    eval_deferred_brdf,
 };
 
 use crate::camera::Bounds;

@@ -569,7 +569,7 @@ fn zeros_screen_half_pixel_offset_in_vs_ctab() {
 
     assert_eq!(resolved.matrix_slots.half_pixel_offset, Some(12));
     let c12 = resolved
-        .float_constants
+        .vs_float_constants
         .iter()
         .find(|(reg, _)| *reg == 12)
         .map(|(_, val)| *val)

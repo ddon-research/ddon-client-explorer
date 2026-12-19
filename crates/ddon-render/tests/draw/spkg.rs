@@ -4,9 +4,10 @@
 use super::{BLUE, SIZE, center, renderer, solid_image, sub_quad, view};
 use ddon_render::{
     BlendMode, DepthState, Look, Material, MatrixRegisterSlots, NativeChannelTransform,
-    NativeEngineUniformSlots, NativeOutputEncode, NativeShaderBinding, NativeVertexAttr,
-    NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, Sampler,
-    Scene, Shading, ShadingTier, TechniqueFamily, TechniqueKind, Texture, UvTransform, View, Wrap,
+    NativeEngineUniformSlots, NativeOutputEncode, NativePassKind, NativeShaderBinding,
+    NativeVertexAttr, NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout,
+    NativeVertexSlot, Sampler, Scene, Shading, ShadingTier, TechniqueFamily, TechniqueKind,
+    Texture, UvTransform, View, Wrap,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -53,6 +54,7 @@ fn native_binding(shader_id: u64, forward_compatible: bool, ps_wgsl: &str) -> Na
         vs_wgsl: Arc::from(NATIVE_VS_WGSL),
         ps_wgsl: Arc::from(ps_wgsl),
         // c[4] tints white texture to bright magenta (1.0, 0.0, 1.0, 1.0).
+        vs_float_constants: Vec::new(),
         float_constants: vec![(4, [1.0, 0.0, 1.0, 1.0])],
         int_constants: Vec::new(),
         bool_constants: Vec::new(),
@@ -75,6 +77,8 @@ fn native_binding(shader_id: u64, forward_compatible: bool, ps_wgsl: &str) -> Na
             },
         ],
         vertex_layout: None,
+        pass_kind: NativePassKind::Forward,
+        gbuffer_pass: None,
         forward_compatible,
         fallback_reason: if forward_compatible {
             None
@@ -364,6 +368,7 @@ fn copacked_test_binding() -> NativeShaderBinding {
         draw_pass: Some(12),
         vs_wgsl: Arc::from(COPACKED_VS_WGSL),
         ps_wgsl: Arc::from(COPACKED_PS_WGSL),
+        vs_float_constants: Vec::new(),
         float_constants: Vec::new(),
         int_constants: Vec::new(),
         bool_constants: Vec::new(),
@@ -398,6 +403,8 @@ fn copacked_test_binding() -> NativeShaderBinding {
                 },
             ],
         }),
+        pass_kind: NativePassKind::Forward,
+        gbuffer_pass: None,
         forward_compatible: true,
         fallback_reason: None,
     }

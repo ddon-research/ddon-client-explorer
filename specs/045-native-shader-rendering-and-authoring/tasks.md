@@ -36,8 +36,8 @@ description: "Task list for Spec 045: NativeSpkg Full 3D Rendering, .spkg Author
 
 ## Phase 4 (Wave 4): `NativeSpkg` 3D Viewer Phase 2 — DDON 3-Stage Light Pre-Pass (`US4`)
 
-- [ ] T010 [US4] Implement lazy 3-stage Light Pre-Pass in `crates/ddon-render/` (`pass=1/2` G-buffer pass -> `deferred_light.wgsl` using `FDeferredLightingDecodeNormal` + `FBRDFDeferredLighting` -> `light_accum0` feeding `tLightAccumulationTexture0`/`tDepthMap` into `pass=0` shading) with CPU + GPU pixel tests (`B2982`)
-- [ ] T011 [US4] Pair G-buffer (`pass=1/2`) and shading (`pass=0`) bindings in `ddon-export` & `ddon-gui` (`shader_attach.rs`, `shader_diag.rs`) with dual-pass **VS #N** / **PS #N** jumps + `WAVE4-REV-1` adversarial review (`B2983`)
+- [x] T010 [US4] Implement lazy 3-stage Light Pre-Pass in `crates/ddon-render/` (`pass=1/2` G-buffer pass -> `deferred_light.wgsl` using `FDeferredLightingDecodeNormal` + `FBRDFDeferredLighting` -> `light_accum0` feeding `tLightAccumulationTexture0`/`tDepthMap` into `pass=0` shading) with CPU + GPU pixel tests (`B2982`)
+- [x] T011 [US4] Pair G-buffer (`pass=1/2`) and shading (`pass=0`) bindings in `ddon-export` & `ddon-gui` (`shader_attach.rs`, `shader_diag.rs`) with dual-pass **VS #N** / **PS #N** jumps + `WAVE4-REV-1` adversarial review (`B2983`)
 
 ---
 
@@ -57,7 +57,7 @@ description: "Task list for Spec 045: NativeSpkg Full 3D Rendering, .spkg Author
 - [x] B2979 [high] SPKG-CLI-MFX (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-2` Wave 2, T006): `shader replace --fork`, `shader add`, and `shader mfx` CLI workflows.
 - [x] B2980 [high] RENDER-PLAYOUT (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-3` Wave 3, T007–T008): `SHADER::playout` `NativeVertexLayout` co-packing + engine uniform injection.
 - [x] B2981 [high] RENDER-SKIN-HDR (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-3` Wave 3, T008–T009): `tMatrixMap` `Rgba32Float` GPU skinning + linear HDR decode + GUI `DrawState` resolution.
-- [ ] B2982 [high] RENDER-LPP-CORE (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-4` Wave 4, T010): 3-stage Light Pre-Pass (`G-Buffer` -> `light_accum0` -> `pass=0`) in `ddon-render`.
-- [ ] B2983 [medium] GUI-LPP-DIAG (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-4` Wave 4, T011): paired `pass=1/2` + `pass=0` binding and diagnostics in `ddon-gui`.
+- [x] B2982 [high] RENDER-LPP-CORE (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-4` Wave 4, T010): 3-stage Light Pre-Pass (`G-Buffer` -> `light_accum0` -> `pass=0`) in `ddon-render`.
+- [x] B2983 [medium] GUI-LPP-DIAG (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-4` Wave 4, T011): paired `pass=1/2` + `pass=0` binding and diagnostics in `ddon-gui`.
 - [ ] B2984 [medium] GATES-DOCS-AGENTS (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-5` Wave 5, T012–T013): fast conformance gates, `.agents/agents/*.md` cleanup, manual doc sync + `ddon-editor` + `zensical --strict`.
 - [ ] B2985 [medium] RETRO-045 (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-5` Wave 5, T014): full verification, `research/retrospective.md`, and 5-pillar closure (`docs, tests, performance, tools, harness`).

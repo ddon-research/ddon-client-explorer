@@ -2,7 +2,9 @@
 //! textures, and neutral engine fallback textures.
 
 use super::super::pipelines::layout;
-use super::super::{COLOR, Renderer, Uploaded};
+use super::super::{Renderer, Uploaded};
+use super::fallbacks::{create_matrix_map_texture, write_matrix_map_texels};
+use super::lpp::LppViews;
 use super::{SpkgCompiledPipeline, SpkgPipelineKey, SpkgSamplerDim};
 use crate::RenderError;
 use crate::camera::Camera;
@@ -10,15 +12,19 @@ use crate::plan::{ScenePlan, sampler_index};
 use crate::scene::{
     FloatConstantStageCache, Material, NativeFrameMatrices, NativeFrameUniforms, NativeSamplerRole,
     NativeShaderBinding, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES,
-    Sampler, Scene, Wrap, encode_matrix_map_texels,
+    Sampler, Scene, Wrap,
 };
 use glam::Mat4;
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
+use rustc_hash::FxHashMap;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use wgpu::{
     BindGroup, BindGroupLayout, BindGroupLayoutEntry, BindingType, Buffer, BufferUsages, Device,
-    ShaderStages, Texture, TextureFormat, TextureView, TextureViewDimension,
+    ShaderStages, Texture, TextureView,
 };
+
+static NEXT_SURFACE_ID: AtomicU64 = AtomicU64::new(1);
 
 pub(super) const DEFAULT_SAMPLER: Sampler = Sampler {
     wrap_u: Wrap::Repeat,
@@ -42,12 +48,15 @@ pub(super) struct InstancedGroup0Slot {
     pub(super) group0: Arc<BindGroup>,
 }
 
-type SpkgGroup1Cache = RwLock<HashMap<(SpkgPipelineKey, Option<usize>), Arc<BindGroup>>>;
+type SpkgGroup1Cache = RwLock<FxHashMap<(SpkgPipelineKey, Option<usize>), Arc<BindGroup>>>;
 
 /// Uploaded per-material native `.spkg` uniform buffers, pre-packed constant caches, resolved
-/// texture views, and cached `Group 1` bind groups.
+/// texture views, non-LPP cached `Group 1` bind groups, and optional paired G-buffer surface.
 pub(in crate::gpu) struct SpkgSurface {
+    pub(super) surface_id: u64,
+    pub(super) surface_gen: AtomicU64,
     pub(super) binding: NativeShaderBinding,
+    pub(super) gbuffer: Option<Box<SpkgSurface>>,
     pub(super) vs_c_buffer: Buffer,
     pub(super) ps_c_buffer: Buffer,
     pub(super) group0: Arc<BindGroup>,
@@ -85,10 +94,14 @@ impl SpkgSurface {
     }
 
     pub(in crate::gpu) fn invalidate_group1(&self) {
+        self.surface_gen.fetch_add(1, Ordering::Relaxed);
         self.group1_cache
             .write()
             .unwrap_or_else(PoisonError::into_inner)
             .clear();
+        if let Some(gb) = &self.gbuffer {
+            gb.invalidate_group1();
+        }
     }
 }
 
@@ -99,7 +112,7 @@ pub(in crate::gpu) struct SpkgSkinMaps {
     per_skin: Vec<Texture>,
     per_skin_views: Vec<TextureView>,
     identity_view: Option<TextureView>,
-    draw_skins: HashMap<(usize, i32), usize>,
+    draw_skins: FxHashMap<(usize, i32), usize>,
 }
 
 impl SpkgSkinMaps {
@@ -126,7 +139,7 @@ impl SpkgSkinMaps {
             per_skin.push(tex);
             per_skin_views.push(view);
         }
-        let mut draw_skins = HashMap::new();
+        let mut draw_skins = FxHashMap::default();
         let valid_draws = scene
             .draws
             .iter()
@@ -189,70 +202,6 @@ impl SpkgSkinMaps {
     }
 }
 
-/// Lazy fallback views and nearest non-filtering sampler shared across native `.spkg` draws.
-pub(super) struct SpkgFallbacks {
-    white_cube: OnceLock<TextureView>,
-    white_3d: OnceLock<TextureView>,
-    white_1d: OnceLock<TextureView>,
-    light_accum_neutral: OnceLock<TextureView>,
-    identity_matrix_map: OnceLock<TextureView>,
-    non_filtering_sampler: OnceLock<wgpu::Sampler>,
-}
-
-impl SpkgFallbacks {
-    pub(super) const fn new() -> Self {
-        Self {
-            white_cube: OnceLock::new(),
-            white_3d: OnceLock::new(),
-            white_1d: OnceLock::new(),
-            light_accum_neutral: OnceLock::new(),
-            identity_matrix_map: OnceLock::new(),
-            non_filtering_sampler: OnceLock::new(),
-        }
-    }
-
-    pub(super) fn non_filtering_sampler(&self, device: &Device) -> &wgpu::Sampler {
-        self.non_filtering_sampler.get_or_init(|| {
-            device.create_sampler(&wgpu::SamplerDescriptor {
-                label: Some("ddon-render spkg non-filtering"),
-                address_mode_u: wgpu::AddressMode::ClampToEdge,
-                address_mode_v: wgpu::AddressMode::ClampToEdge,
-                address_mode_w: wgpu::AddressMode::ClampToEdge,
-                mag_filter: wgpu::FilterMode::Nearest,
-                min_filter: wgpu::FilterMode::Nearest,
-                mipmap_filter: wgpu::MipmapFilterMode::Nearest,
-                ..wgpu::SamplerDescriptor::default()
-            })
-        })
-    }
-
-    pub(super) fn identity_matrix_map(&self, renderer: &Renderer) -> &TextureView {
-        self.identity_matrix_map
-            .get_or_init(|| create_matrix_map_texture(renderer, 1, &[]).1)
-    }
-
-    pub(super) fn light_accum_neutral(&self, renderer: &Renderer) -> &TextureView {
-        self.light_accum_neutral
-            .get_or_init(|| create_1x1_rgba8_unorm(renderer, [204, 204, 204, 64]))
-    }
-
-    pub(super) fn fallback_view<'a>(
-        &'a self,
-        renderer: &'a Renderer,
-        dim: SpkgSamplerDim,
-    ) -> Result<&'a TextureView, RenderError> {
-        match dim {
-            SpkgSamplerDim::D2 => renderer.white_view(),
-            SpkgSamplerDim::D2Unfilterable => Ok(self.identity_matrix_map(renderer)),
-            SpkgSamplerDim::Cube => Ok(self
-                .white_cube
-                .get_or_init(|| create_fallback_cube(renderer))),
-            SpkgSamplerDim::D3 => Ok(self.white_3d.get_or_init(|| create_fallback_3d(renderer))),
-            SpkgSamplerDim::D1 => Ok(self.white_1d.get_or_init(|| create_fallback_1d(renderer))),
-        }
-    }
-}
-
 impl Renderer {
     pub(in crate::gpu) fn create_spkg_surfaces(
         &self,
@@ -270,60 +219,91 @@ impl Renderer {
                 out.push(None);
                 continue;
             };
-            let vs_constants = binding.vs_float_constant_cache();
-            let ps_constants = binding.ps_float_constant_cache();
-            let mut vs_c_bytes = *vs_constants.base_bytes();
-            let mut ps_c_bytes = *ps_constants.base_bytes();
-            vs_constants.patch_into(&initial_frame, &mut vs_c_bytes);
-            ps_constants.patch_into(&initial_frame, &mut ps_c_bytes);
-            let i_bytes = binding.pack_int_constants();
-            let b_bytes = binding.pack_bool_constants();
-            let vs_c_buffer = self.buffer_aligned(&vs_c_bytes, BufferUsages::UNIFORM);
-            let ps_c_buffer = self.buffer_aligned(&ps_c_bytes, BufferUsages::UNIFORM);
-            let i_buffer = self.buffer_aligned(&i_bytes, BufferUsages::UNIFORM);
-            let b_buffer = self.buffer_aligned(&b_bytes, BufferUsages::UNIFORM);
-            let group0 = self.create_spkg_group0(
-                "ddon-render spkg group0",
-                &vs_c_buffer,
-                &ps_c_buffer,
-                &i_buffer,
-                &b_buffer,
-            );
-            let mut sampler_views = BTreeMap::new();
-            for (&slot, &image_idx) in &binding.sampler_slots {
-                let view = if let Some(view) = textures.get(image_idx).and_then(Option::as_ref) {
-                    view.clone()
-                } else {
-                    let w = if let Some(v) = white_cache {
-                        v
-                    } else {
-                        let v = self.white_view()?;
-                        white_cache = Some(v);
-                        v
-                    };
-                    w.clone()
-                };
-                let sampler = material_sampler_for_image(material, image_idx);
-                sampler_views.insert(slot, (view, sampler, sampler_index(sampler)));
-            }
-            out.push(Some(SpkgSurface {
-                binding: binding.clone(),
-                vs_c_buffer,
-                ps_c_buffer,
-                group0,
-                sampler_views,
-                vs_constants,
-                ps_constants,
-                i_bytes,
-                b_bytes,
-                staging: Mutex::new(Box::new(SpkgConstantStaging {
-                    vs: vs_c_bytes,
-                    ps: ps_c_bytes,
-                })),
-                group1_cache: RwLock::new(HashMap::new()),
-            }));
+            let surf = self.create_single_spkg_surface(
+                binding,
+                material,
+                textures,
+                &initial_frame,
+                &mut white_cache,
+            )?;
+            out.push(Some(surf));
         }
         Ok(out)
+    }
+
+    fn create_single_spkg_surface<'r>(
+        &'r self,
+        binding: &NativeShaderBinding,
+        material: &Material,
+        textures: &[Option<TextureView>],
+        initial_frame: &NativeFrameUniforms,
+        white_cache: &mut Option<&'r TextureView>,
+    ) -> Result<SpkgSurface, RenderError> {
+        let vs_constants = binding.vs_float_constant_cache();
+        let ps_constants = binding.ps_float_constant_cache();
+        let mut vs_c_bytes = *vs_constants.base_bytes();
+        let mut ps_c_bytes = *ps_constants.base_bytes();
+        vs_constants.patch_into(initial_frame, &mut vs_c_bytes);
+        ps_constants.patch_into(initial_frame, &mut ps_c_bytes);
+        let i_bytes = binding.pack_int_constants();
+        let b_bytes = binding.pack_bool_constants();
+        let vs_c_buffer = self.buffer_aligned(&vs_c_bytes, BufferUsages::UNIFORM);
+        let ps_c_buffer = self.buffer_aligned(&ps_c_bytes, BufferUsages::UNIFORM);
+        let i_buffer = self.buffer_aligned(&i_bytes, BufferUsages::UNIFORM);
+        let b_buffer = self.buffer_aligned(&b_bytes, BufferUsages::UNIFORM);
+        let group0 = self.create_spkg_group0(
+            "ddon-render spkg group0",
+            &vs_c_buffer,
+            &ps_c_buffer,
+            &i_buffer,
+            &b_buffer,
+        );
+        let mut sampler_views = BTreeMap::new();
+        for (&slot, &image_idx) in &binding.sampler_slots {
+            let view = if let Some(view) = textures.get(image_idx).and_then(Option::as_ref) {
+                view.clone()
+            } else {
+                let w = if let Some(v) = *white_cache {
+                    v
+                } else {
+                    let v = self.white_view()?;
+                    *white_cache = Some(v);
+                    v
+                };
+                w.clone()
+            };
+            let sampler = material_sampler_for_image(material, image_idx);
+            sampler_views.insert(slot, (view, sampler, sampler_index(sampler)));
+        }
+        let gbuffer = match binding.gbuffer_pass.as_deref() {
+            Some(gb_binding) => Some(Box::new(self.create_single_spkg_surface(
+                gb_binding,
+                material,
+                textures,
+                initial_frame,
+                white_cache,
+            )?)),
+            None => None,
+        };
+        Ok(SpkgSurface {
+            surface_id: NEXT_SURFACE_ID.fetch_add(1, Ordering::Relaxed),
+            surface_gen: AtomicU64::new(0),
+            binding: binding.clone(),
+            gbuffer,
+            vs_c_buffer,
+            ps_c_buffer,
+            group0,
+            sampler_views,
+            vs_constants,
+            ps_constants,
+            i_bytes,
+            b_bytes,
+            staging: Mutex::new(Box::new(SpkgConstantStaging {
+                vs: vs_c_bytes,
+                ps: ps_c_bytes,
+            })),
+            group1_cache: RwLock::new(FxHashMap::default()),
+        })
     }
 
     pub(super) fn write_instanced_group0(
@@ -432,10 +412,34 @@ impl Renderer {
         compiled: &SpkgCompiledPipeline,
         batch: usize,
         base_vertex: i32,
+        lpp_views: Option<LppViews<'_>>,
     ) -> Option<Arc<BindGroup>> {
         let skin_idx = uploaded
             .spkg_skin_maps
             .skin_index_for_draw(batch, base_vertex);
+        if let Some(lpp) = lpp_views {
+            let lpp_key = (
+                surf.surface_id,
+                surf.surface_gen.load(Ordering::Relaxed),
+                compiled.key,
+                skin_idx,
+            );
+            if let Some(cached) = lpp
+                .group1_cache
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&lpp_key)
+                .cloned()
+            {
+                return Some(cached);
+            }
+            let bg = self.create_spkg_group1(uploaded, surf, compiled, skin_idx, Some(lpp))?;
+            let mut guard = lpp
+                .group1_cache
+                .write()
+                .unwrap_or_else(PoisonError::into_inner);
+            return Some(Arc::clone(guard.entry(lpp_key).or_insert(bg)));
+        }
         let cache_key = (compiled.key, skin_idx);
         if let Some(cached) = surf
             .group1_cache
@@ -446,6 +450,22 @@ impl Renderer {
         {
             return Some(cached);
         }
+        let bg = self.create_spkg_group1(uploaded, surf, compiled, skin_idx, None)?;
+        let mut guard = surf
+            .group1_cache
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        Some(Arc::clone(guard.entry(cache_key).or_insert(bg)))
+    }
+
+    fn create_spkg_group1(
+        &self,
+        uploaded: &Uploaded,
+        surf: &SpkgSurface,
+        compiled: &SpkgCompiledPipeline,
+        skin_idx: Option<usize>,
+        lpp_views: Option<LppViews<'_>>,
+    ) -> Option<Arc<BindGroup>> {
         let mut resolved: Vec<(u32, &TextureView, &wgpu::Sampler)> =
             Vec::with_capacity(compiled.used_samplers.len());
         let non_filtering = self.spkg.fallbacks.non_filtering_sampler(&self.device);
@@ -454,12 +474,23 @@ impl Renderer {
             let binding_base = u32::from(slot) * 2;
             let role = surf.binding.sampler_roles.get(&slot).copied();
             let (view, sampler) = match (dim, role) {
-                (SpkgSamplerDim::D2Unfilterable, _) | (_, Some(NativeSamplerRole::MatrixMap)) => (
+                (_, Some(NativeSamplerRole::DepthMap)) => {
+                    if let Some(lpp) = lpp_views {
+                        (lpp.depth, non_filtering)
+                    } else {
+                        (self.white_view().ok()?, non_filtering)
+                    }
+                }
+                (_, Some(NativeSamplerRole::MatrixMap)) | (SpkgSamplerDim::D2Unfilterable, _) => (
                     uploaded.spkg_skin_maps.view_for_skin(self, skin_idx),
                     non_filtering,
                 ),
                 (SpkgSamplerDim::D2, Some(NativeSamplerRole::LightAccumulation0)) => {
-                    (self.spkg.fallbacks.light_accum_neutral(self), default_samp)
+                    if let Some(lpp) = lpp_views {
+                        (lpp.light_accum0, default_samp)
+                    } else {
+                        (self.spkg.fallbacks.light_accum_neutral(self), default_samp)
+                    }
                 }
                 (SpkgSamplerDim::D2, Some(NativeSamplerRole::LightMaskWhite)) => {
                     (self.white_view().ok()?, default_samp)
@@ -492,16 +523,13 @@ impl Renderer {
                 resource: wgpu::BindingResource::Sampler(sampler),
             });
         }
-        let bg = Arc::new(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("ddon-render spkg group1"),
-            layout: &compiled.group1_layout,
-            entries: &entries,
-        }));
-        let mut guard = surf
-            .group1_cache
-            .write()
-            .unwrap_or_else(PoisonError::into_inner);
-        Some(Arc::clone(guard.entry(cache_key).or_insert(bg)))
+        Some(Arc::new(self.device.create_bind_group(
+            &wgpu::BindGroupDescriptor {
+                label: Some("ddon-render spkg group1"),
+                layout: &compiled.group1_layout,
+                entries: &entries,
+            },
+        )))
     }
 }
 
@@ -554,226 +582,4 @@ fn material_sampler_for_image(material: &Material, image_idx: usize) -> Sampler 
         }
     }
     DEFAULT_SAMPLER
-}
-
-fn create_matrix_map_texture(
-    renderer: &Renderer,
-    joint_capacity: usize,
-    mats: &[Mat4],
-) -> (Texture, TextureView) {
-    let cap = joint_capacity.max(1);
-    let width = u32::try_from(cap.saturating_mul(3)).unwrap_or(3);
-    let tex = renderer.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("ddon-render spkg tMatrixMap"),
-        size: wgpu::Extent3d {
-            width,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: TextureFormat::Rgba32Float,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    write_matrix_map_texels(renderer, &tex, cap, mats);
-    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
-    (tex, view)
-}
-
-fn write_matrix_map_texels(
-    renderer: &Renderer,
-    tex: &Texture,
-    joint_capacity: usize,
-    mats: &[Mat4],
-) {
-    let cap = joint_capacity.max(1);
-    let mut padded = Vec::with_capacity(cap);
-    for idx in 0..cap {
-        padded.push(mats.get(idx).copied().unwrap_or(Mat4::IDENTITY));
-    }
-    let (width, texels) = encode_matrix_map_texels(&padded);
-    renderer.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: tex,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        bytemuck::cast_slice(&texels),
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(width.saturating_mul(16)),
-            rows_per_image: Some(1),
-        },
-        wgpu::Extent3d {
-            width,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-    );
-}
-
-fn create_1x1_rgba8_unorm(renderer: &Renderer, rgba: [u8; 4]) -> TextureView {
-    let tex = renderer.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("ddon-render spkg fallback 2d unorm"),
-        size: wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: TextureFormat::Rgba8Unorm,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    renderer.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &tex,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        &rgba,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(4),
-            rows_per_image: Some(1),
-        },
-        wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-    );
-    tex.create_view(&wgpu::TextureViewDescriptor::default())
-}
-
-fn create_fallback_cube(renderer: &Renderer) -> TextureView {
-    let tex = renderer.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("ddon-render spkg fallback cube"),
-        size: wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 6,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format: COLOR,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    for layer in 0..6 {
-        renderer.queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &tex,
-                mip_level: 0,
-                origin: wgpu::Origin3d {
-                    x: 0,
-                    y: 0,
-                    z: layer,
-                },
-                aspect: wgpu::TextureAspect::All,
-            },
-            &[255, 255, 255, 255],
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4),
-                rows_per_image: Some(1),
-            },
-            wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-        );
-    }
-    tex.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(TextureViewDimension::Cube),
-        ..Default::default()
-    })
-}
-
-fn create_fallback_3d(renderer: &Renderer) -> TextureView {
-    let tex = renderer.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("ddon-render spkg fallback 3d"),
-        size: wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D3,
-        format: COLOR,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    renderer.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &tex,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        &[255, 255, 255, 255],
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(4),
-            rows_per_image: Some(1),
-        },
-        wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-    );
-    tex.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(TextureViewDimension::D3),
-        ..Default::default()
-    })
-}
-
-fn create_fallback_1d(renderer: &Renderer) -> TextureView {
-    let tex = renderer.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("ddon-render spkg fallback 1d"),
-        size: wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D1,
-        format: COLOR,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    renderer.queue.write_texture(
-        wgpu::TexelCopyTextureInfo {
-            texture: &tex,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        &[255, 255, 255, 255],
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(4),
-            rows_per_image: Some(1),
-        },
-        wgpu::Extent3d {
-            width: 1,
-            height: 1,
-            depth_or_array_layers: 1,
-        },
-    );
-    tex.create_view(&wgpu::TextureViewDescriptor {
-        dimension: Some(TextureViewDimension::D1),
-        ..Default::default()
-    })
 }

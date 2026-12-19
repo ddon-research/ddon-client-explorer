@@ -14,10 +14,10 @@ use ddon_client::core::Resource;
 use ddon_client::index::Held;
 use ddon_client::material::{EffectNames, Material as ClientMaterial, MaterialClass};
 use ddon_client::shader::PassType;
-use ddon_export::shader::{draw_state_for_material_info, probe_spkg_binding};
+use ddon_export::shader::{SpkgPassKind, draw_state_for_material_info, probe_spkg_binding};
 use ddon_render::plan::{CullMode, PipelineKey, TechniqueShaderKind};
 use ddon_render::{
-    BlendMode, DepthState, Look, Material, NativeOutputEncode, NativeSamplerRole,
+    BlendMode, DepthState, Look, Material, NativeOutputEncode, NativePassKind, NativeSamplerRole,
     NativeShaderStatus, ShadingTier, TechniqueFamily, TechniqueKind,
 };
 use std::collections::BTreeMap;
@@ -55,6 +55,14 @@ pub struct MaterialShaderDiag {
     pub vs_index: Option<u32>,
     /// Resolved pixel program index in `.spkg`, when known.
     pub ps_index: Option<u32>,
+    /// Paired G-buffer pass 64-bit `sShader2::calcShaderID` hash for light pre-pass materials.
+    pub gbuffer_shader_id: Option<u64>,
+    /// Paired G-buffer pass vertex program index in `.spkg`.
+    pub gbuffer_vs_index: Option<u32>,
+    /// Paired G-buffer pass pixel program index in `.spkg`.
+    pub gbuffer_ps_index: Option<u32>,
+    /// Paired G-buffer technique pass index (`1` for 1-RT, `2` for 2-RT MRT).
+    pub gbuffer_pass: Option<u8>,
     /// Structured native shader execution status.
     pub status: NativeShaderStatus,
     /// Diagnostic reason whenever `NativeSpkg` falls back to Tier-1 `TechniqueMapped`.
@@ -122,8 +130,11 @@ pub fn diagnose_scene_material(
     });
     let resolved_bound = shader_id.is_some();
     let encode_targets = resolved_bound.then_some(encode_targets_of(output_encode));
+    let is_lpp =
+        binding.is_some_and(|b| matches!(b.pass_kind, NativePassKind::LightPrePass { .. }));
     let lighting_state = resolved_bound.then(|| {
-        if uses_light_accum
+        if is_lpp
+            || uses_light_accum
             || fallback_reason
                 .as_deref()
                 .is_some_and(|r| r.contains("Deferred"))
@@ -133,6 +144,22 @@ pub fn diagnose_scene_material(
             "Forward".to_owned()
         }
     });
+    let (gbuffer_shader_id, gbuffer_vs_index, gbuffer_ps_index, gbuffer_pass) =
+        binding.map_or((None, None, None, None), |b| {
+            let pass_num = match b.pass_kind {
+                NativePassKind::LightPrePass { gbuffer_pass, .. } => Some(gbuffer_pass),
+                NativePassKind::Forward => None,
+            };
+            match b.gbuffer_pass.as_deref() {
+                Some(gb) => (
+                    Some(gb.shader_id),
+                    Some(gb.vs_index),
+                    Some(gb.ps_index),
+                    pass_num.or(gb.draw_pass),
+                ),
+                None => (None, None, None, None),
+            }
+        });
     MaterialShaderDiag {
         index,
         name: material
@@ -152,6 +179,10 @@ pub fn diagnose_scene_material(
         shader_id,
         vs_index,
         ps_index,
+        gbuffer_shader_id,
+        gbuffer_vs_index,
+        gbuffer_ps_index,
+        gbuffer_pass,
         status,
         fallback_reason,
         output_encode,
@@ -340,6 +371,7 @@ fn build_mrl_material_diag(
     let package_error = records.shader_package().err().map(str::to_owned);
     let mut resolved_lighting = None;
     let mut resolved_encode = None;
+    let mut resolved_gbuffer = None;
     if let (Some(fx), Ok(pkg), Some(named_mat), Some(tech)) = (
         effect,
         records.shader_package(),
@@ -355,6 +387,13 @@ fn build_mrl_material_diag(
             Ok(resolved) => {
                 resolved_lighting = Some(format!("{:?}", draw_state.lighting));
                 resolved_encode = Some(draw_state.encode_targets);
+                if let Some(gb) = resolved.gbuffer_pass.as_deref() {
+                    let pass_num = match resolved.pass_kind {
+                        SpkgPassKind::LightPrePass { gbuffer_pass, .. } => Some(gbuffer_pass),
+                        SpkgPassKind::Forward => Some(gb.draw_pass),
+                    };
+                    resolved_gbuffer = Some((gb.shader_id, gb.vs_index, gb.ps_index, pass_num));
+                }
                 render_mat.native_shader = Some(model3d::to_native_shader_binding(
                     &resolved,
                     &BTreeMap::new(),
@@ -375,6 +414,12 @@ fn build_mrl_material_diag(
     }
     if let Some(enc) = resolved_encode {
         diag.encode_targets = Some(enc);
+    }
+    if let Some((gb_id, gb_vs, gb_ps, gb_pass)) = resolved_gbuffer {
+        diag.gbuffer_shader_id = Some(gb_id);
+        diag.gbuffer_vs_index = Some(gb_vs);
+        diag.gbuffer_ps_index = Some(gb_ps);
+        diag.gbuffer_pass = gb_pass;
     }
     Some(diag)
 }

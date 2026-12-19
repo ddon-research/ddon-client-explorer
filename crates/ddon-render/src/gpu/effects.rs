@@ -366,14 +366,16 @@ impl Renderer {
             shot,
         );
         let frame = self.frame(&draw_list.frame_uniform);
-        let native_steps =
-            self.prepare_spkg_draws(uploaded, &draw_list, &shot.camera, target.size());
-        let active_billboards = overlays.billboards.filter(|bb| !bb.steps.is_empty());
-        if let Some(billboards) = active_billboards {
-            let basis_bytes = pack_billboard_basis(&shot.camera);
-            self.queue
-                .write_buffer(&billboards.basis_buffer, 0, &basis_bytes);
-        }
+        let native_steps = self.prepare_spkg_draws(uploaded, &draw_list, &shot.camera, target);
+        self.encode_spkg_lpp_passes(
+            uploaded,
+            &draw_list,
+            &native_steps,
+            &shot.camera,
+            target,
+            encoder,
+        );
+        let active_billboards = self.prepare_active_billboards(overlays.billboards, &shot.camera);
         let has_hdr = has_spkg_hdr_steps(&native_steps);
         let has_raw_blend = has_hdr && has_raw_blend_steps(&draw_list.steps, &native_steps);
         let has_wire = overlays.wire.is_some_and(|w| w.vertex_count > 0);
@@ -402,12 +404,8 @@ impl Renderer {
                 &mut pass,
             );
             if !has_hdr {
-                if let Some(billboards) = active_billboards {
-                    self.encode_billboards_in_pass(
-                        billboards,
-                        &billboards.basis_bind_group,
-                        &mut pass,
-                    );
+                if let Some(bb) = active_billboards {
+                    self.encode_billboards_in_pass(bb, &bb.basis_bind_group, &mut pass);
                 }
                 if let Some(wire) = overlays.wire {
                     self.encode_wire_in_pass(wire, &frame, &mut pass);
@@ -415,16 +413,11 @@ impl Renderer {
             }
         }
         if has_hdr {
-            self.encode_spkg_hdr_passes(
-                uploaded,
-                &draw_list,
-                &native_steps,
-                HdrPassTarget {
-                    target,
-                    resolve_final: !has_post_hdr,
-                },
-                encoder,
-            );
+            let out = HdrPassTarget {
+                target,
+                resolve_final: !has_post_hdr,
+            };
+            self.encode_spkg_hdr_passes(uploaded, &draw_list, &native_steps, out, encoder);
         }
         if has_post_hdr {
             self.encode_post_hdr_overlays(
@@ -439,6 +432,18 @@ impl Renderer {
                 encoder,
             );
         }
+    }
+
+    fn prepare_active_billboards<'a>(
+        &self,
+        billboards: Option<&'a UploadedBillboards>,
+        camera: &crate::camera::Camera,
+    ) -> Option<&'a UploadedBillboards> {
+        let active = billboards.filter(|bb| !bb.steps.is_empty())?;
+        let basis_bytes = pack_billboard_basis(camera);
+        self.queue
+            .write_buffer(&active.basis_buffer, 0, &basis_bytes);
+        Some(active)
     }
 
     #[expect(

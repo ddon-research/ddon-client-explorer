@@ -10,6 +10,7 @@ use ddon_client::shader_package::program::{
 use std::collections::BTreeMap;
 
 pub(super) struct ExtractedConstants {
+    pub(super) vs_float_constants: Vec<(u16, [f32; 4])>,
     pub(super) float_constants: Vec<(u16, [f32; 4])>,
     pub(super) int_constants: Vec<(u8, [i32; 4])>,
     pub(super) bool_constants: Vec<(u8, u32)>,
@@ -26,7 +27,8 @@ struct EffectCBuffer<'e> {
 
 #[derive(Default)]
 struct ConstantAccumulator {
-    floats: BTreeMap<u16, [f32; 4]>,
+    vs_floats: BTreeMap<u16, [f32; 4]>,
+    ps_floats: BTreeMap<u16, [f32; 4]>,
     ints: BTreeMap<u8, [i32; 4]>,
     bools: BTreeMap<u8, u32>,
     matrices: SpkgMatrixSlots,
@@ -62,7 +64,8 @@ pub(super) fn extract_constants_and_samplers(
     let samplers = build_sampler_bindings(&combined_dims, &acc.samplers, material);
 
     ExtractedConstants {
-        float_constants: acc.floats.into_iter().collect(),
+        vs_float_constants: acc.vs_floats.into_iter().collect(),
+        float_constants: acc.ps_floats.into_iter().collect(),
         int_constants: acc.ints.into_iter().collect(),
         bool_constants: acc.bools.into_iter().collect(),
         matrix_slots: acc.matrices,
@@ -91,6 +94,13 @@ fn collect_cbuffers(effect: &Effect) -> Vec<EffectCBuffer<'_>> {
 }
 
 impl ConstantAccumulator {
+    fn stage_floats(&mut self, stage: Stage) -> &mut BTreeMap<u16, [f32; 4]> {
+        match stage {
+            Stage::Vertex => &mut self.vs_floats,
+            Stage::Pixel | Stage::Geometry => &mut self.ps_floats,
+        }
+    }
+
     fn apply_constant_table(
         &mut self,
         stage: Stage,
@@ -125,9 +135,10 @@ impl ConstantAccumulator {
         material: &NamedMaterial,
     ) {
         if let Some(words) = &constant.default {
+            let floats = self.stage_floats(stage);
             for (offset, chunk) in words.as_chunks::<4>().0.iter().enumerate() {
                 if let Ok(reg) = u16::try_from(usize::from(constant.index).saturating_add(offset)) {
-                    self.floats.insert(
+                    floats.insert(
                         reg,
                         [
                             f32::from_bits(chunk[0]),
@@ -158,15 +169,20 @@ impl ConstantAccumulator {
                 0,
                 constant.count,
             );
-            apply_unpacked_cbuffer(constant, cbufs, material, &mut self.floats);
+            let floats = match stage {
+                Stage::Vertex => &mut self.vs_floats,
+                Stage::Pixel | Stage::Geometry => &mut self.ps_floats,
+            };
+            apply_unpacked_cbuffer(constant, cbufs, material, floats);
         }
         let leaf = constant.name.rsplit('.').next().unwrap_or(&constant.name);
         if leaf == "fScreenHalfPixelOffset" {
+            let floats = self.stage_floats(stage);
             for offset in 0..constant.count {
                 if let Ok(reg) =
                     u16::try_from(usize::from(constant.index).saturating_add(usize::from(offset)))
                 {
-                    self.floats.insert(reg, [0.0; 4]);
+                    floats.insert(reg, [0.0; 4]);
                 }
             }
         }
@@ -208,7 +224,11 @@ impl ConstantAccumulator {
                         {
                             values.fill(0.0);
                         }
-                        let entry = self.floats.entry(target_reg).or_insert([0.0; 4]);
+                        let entry = match stage {
+                            Stage::Vertex => self.vs_floats.entry(target_reg),
+                            Stage::Pixel | Stage::Geometry => self.ps_floats.entry(target_reg),
+                        }
+                        .or_insert([0.0; 4]);
                         for (i, val) in values.iter().enumerate() {
                             if let Some(dst) = entry.get_mut(comp_start + i) {
                                 *dst = *val;

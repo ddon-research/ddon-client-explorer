@@ -37,13 +37,14 @@ mod translator;
 pub use crate::shader_bind::{
     MaterialTextureSlots, OrderedMaterialMeta, ResolveSpkgError, ResolvedSpkgBinding,
     SpkgChannelTransform, SpkgEngineSlot, SpkgEngineUniformSlots, SpkgMatrixRows, SpkgMatrixSlots,
-    SpkgOutputEncode, SpkgSamplerBinding, SpkgSamplerRole, SpkgStageSlot, SpkgTextureDimension,
-    SpkgTextureFormat, SpkgVertexAttr, SpkgVertexAttrKind, SpkgVertexChannel, SpkgVertexLayout,
-    SpkgVertexSlot, TechniqueSelector, UnresolvedMaterialBinding, collect_material_texture_formats,
-    collect_ordered_materials, collect_slot_images, draw_state_for_material_info,
-    effective_skin_weights, find_material_by_name, probe_spkg_binding,
-    probe_spkg_binding_with_textures, resolve_gltf_material_binding, resolve_program_pair,
-    resolve_spkg_binding, resolve_spkg_binding_with_textures, spkg_texture_format_from_header,
+    SpkgOutputEncode, SpkgPassKind, SpkgSamplerBinding, SpkgSamplerRole, SpkgStageSlot,
+    SpkgTextureDimension, SpkgTextureFormat, SpkgVertexAttr, SpkgVertexAttrKind, SpkgVertexChannel,
+    SpkgVertexLayout, SpkgVertexSlot, TechniqueSelector, UnresolvedMaterialBinding,
+    collect_material_texture_formats, collect_ordered_materials, collect_slot_images,
+    draw_state_for_material_info, effective_skin_weights, find_material_by_name,
+    probe_spkg_binding, probe_spkg_binding_with_textures, resolve_gltf_material_binding,
+    resolve_program_pair, resolve_spkg_binding, resolve_spkg_binding_with_textures,
+    spkg_texture_format_from_header,
 };
 
 use ddon_client::shader_package::program::{self, ProgramError, Stage};

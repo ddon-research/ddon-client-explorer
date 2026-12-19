@@ -253,6 +253,8 @@ pub enum SamplerRole<T = ()> {
     MatrixMap,
     /// Light accumulation buffer (`tLightAccumulationTexture0`).
     LightAccumulation0,
+    /// Scene depth buffer (`tDepthMap`).
+    DepthMap,
     /// White mask fallback (`tLightMaskMap` / `tAmbientMaskMap`).
     LightMaskWhite,
 }
@@ -261,6 +263,21 @@ impl<T: Default> Default for SamplerRole<T> {
     fn default() -> Self {
         Self::SceneTexture(T::default())
     }
+}
+
+/// Rendering pass topology for a native `.spkg` shader binding.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum NativePassKind {
+    /// Single-pass forward rendering directly into the color target.
+    #[default]
+    Forward,
+    /// Light pre-pass deferred rendering: G-buffer pass, deferred lighting, then shading pass.
+    LightPrePass {
+        /// Technique pass index producing the G-buffer (`1` for 1-RT, `2` for 2-RT MRT).
+        gbuffer_pass: u8,
+        /// Whether the G-buffer pass writes two color render targets (`oC0` and `oC1`).
+        mrt: bool,
+    },
 }
 
 /// Post-pixel-shader color target encoding mode derived from `DrawState::encode_targets`.

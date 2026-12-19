@@ -12,3 +12,4 @@ mod pipeline;
 mod plan;
 mod scene;
 mod spkg_binding;
+mod spkg_lpp;

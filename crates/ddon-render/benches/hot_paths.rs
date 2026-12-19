@@ -3,7 +3,7 @@
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::{
     MatrixRegisterSlots, MatrixRows, NativeEngineUniformSlots, NativeFrameMatrices,
-    NativeFrameUniforms, NativeOutputEncode, NativeShaderBinding, NativeVertexAttr,
+    NativeFrameUniforms, NativeOutputEncode, NativePassKind, NativeShaderBinding, NativeVertexAttr,
     NativeVertexAttrKind,
 };
 use divan::{AllocProfiler, Bencher, black_box};
@@ -36,6 +36,7 @@ fn synthetic_binding() -> NativeShaderBinding {
         ps_wgsl: Arc::from(
             "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }",
         ),
+        vs_float_constants: Vec::new(),
         float_constants,
         int_constants: vec![(0, [1, 2, 3, 4])],
         bool_constants: vec![(0, 1)],
@@ -58,6 +59,8 @@ fn synthetic_binding() -> NativeShaderBinding {
             kind: NativeVertexAttrKind::Position,
         }],
         vertex_layout: None,
+        pass_kind: NativePassKind::Forward,
+        gbuffer_pass: None,
         forward_compatible: true,
         fallback_reason: None,
     }

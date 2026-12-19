@@ -12,7 +12,7 @@ use ddon_export::shader::{
     spkg_texture_format_from_header,
 };
 use ddon_render::{
-    Material, MatrixRegisterSlots, NativeEngineUniformSlots, NativeOutputEncode,
+    Material, MatrixRegisterSlots, NativeEngineUniformSlots, NativeOutputEncode, NativePassKind,
     NativeShaderBinding, Scene,
 };
 use serde_json::Value;
@@ -139,6 +139,7 @@ pub(super) fn unresolved_fallback_binding(
         draw_pass: Some(draw_pass),
         vs_wgsl: Arc::from(""),
         ps_wgsl: Arc::from(""),
+        vs_float_constants: Vec::new(),
         float_constants: Vec::new(),
         int_constants: Vec::new(),
         bool_constants: Vec::new(),
@@ -149,6 +150,8 @@ pub(super) fn unresolved_fallback_binding(
         output_encode: NativeOutputEncode::Raw,
         vertex_streams: Vec::new(),
         vertex_layout: None,
+        pass_kind: NativePassKind::Forward,
+        gbuffer_pass: None,
         forward_compatible: false,
         fallback_reason: Some(reason),
     }

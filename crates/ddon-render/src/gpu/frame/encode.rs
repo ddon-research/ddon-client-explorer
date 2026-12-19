@@ -46,8 +46,15 @@ impl Renderer {
             &uploaded.lights,
         );
         let frame = self.frame(&draw_list.frame_uniform);
-        let native_steps =
-            self.prepare_spkg_draws(uploaded, &draw_list, &shot.camera, target.size());
+        let native_steps = self.prepare_spkg_draws(uploaded, &draw_list, &shot.camera, target);
+        self.encode_spkg_lpp_passes(
+            uploaded,
+            &draw_list,
+            &native_steps,
+            &shot.camera,
+            target,
+            encoder,
+        );
         let has_hdr = has_spkg_hdr_steps(&native_steps);
         let has_raw_blend = has_hdr && has_raw_blend_steps(&draw_list.steps, &native_steps);
         let main_filter = if has_hdr {

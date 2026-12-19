@@ -46,6 +46,7 @@ pub(super) fn create_wire_pipeline(
             sample_count: SAMPLES,
             alpha_to_coverage: false,
             color_format: COLOR,
+            extra_color_format: None,
             blend: Some(BlendState::ALPHA_BLENDING),
         },
     )
@@ -92,6 +93,7 @@ pub(super) fn create_billboard_pipeline(
             sample_count: SAMPLES,
             alpha_to_coverage: false,
             color_format: COLOR,
+            extra_color_format: None,
             blend: Some(blend_state),
         },
     )

@@ -1,7 +1,9 @@
 //! Instanced frame encoding, pass dispatch, and offscreen instanced rendering.
 
 use super::super::Renderer;
-use super::super::spkg::{HdrPassTarget, NativeDrawStep, surviving_instance_models};
+use super::super::spkg::{
+    HdrPassTarget, NativeDrawStep, has_spkg_lpp_steps, surviving_instance_models,
+};
 use super::super::upload::TextureCache;
 use super::steps::{
     StepFilter, begin_clear_pass, begin_load_pass, has_raw_instanced_blend_steps,
@@ -94,11 +96,23 @@ impl Renderer {
                 &surviving_models,
                 lights,
                 &shot.camera,
-                target.size(),
+                target,
             )
         } else {
             Vec::new()
         };
+        if has_spkg_lpp_steps(&native_steps) {
+            self.encode_spkg_instanced_lpp_passes(
+                prototypes,
+                &draw_list,
+                &native_steps,
+                &instance_buffer.buffer,
+                &shot.camera,
+                lights,
+                target,
+                encoder,
+            );
+        }
         self.encode_instanced_passes(
             prototypes,
             &draw_list,

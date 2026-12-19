@@ -236,6 +236,43 @@ pub(super) fn build_spkg_with_ids(shader_version: u32, ia_handle: u32, ids: &[u6
     )
 }
 
+pub(super) fn build_spkg_with_dual_passes(
+    shader_version: u32,
+    ia_handle: u32,
+    shading_id: u64,
+    gbuffer_id: u64,
+) -> Vec<u8> {
+    let mut pkg = package::empty_package();
+    pkg.shaders.push(package::shader_entry(0, 0, 0, 0, 0));
+    pkg.shaders.push(package::shader_entry(1, 1, 0, 0, 0));
+    pkg.inputs.push(ddon_client::shader_package::ShaderInput {
+        layouts: [ia_handle, 0, 0, 0],
+        crc: 0,
+    });
+    pkg.vertex
+        .push(package::program(vs_with_matrix_map(), 0, 0));
+    pkg.vertex
+        .push(package::program(vs_with_matrix_map(), 0, 1));
+    pkg.pixel
+        .push(package::program(ps_with_light_accum(), 0, 0));
+    pkg.pixel
+        .push(package::program(ps_with_light_accum(), 0, 1));
+    pkg.tables.push(ddon_client::shader_package::ShaderTable {
+        id: 0,
+        next: 0,
+        index: 0,
+        conflict: false,
+    });
+    pkg.upsert_request(shading_id, 0)
+        .expect("upsert shading shader");
+    pkg.upsert_request(gbuffer_id, 1)
+        .expect("upsert gbuffer shader");
+    package::write_spkg(&ddon_client::shader_package::ShaderPackage {
+        shader_version,
+        data: ddon_client::shader_package::PackageData::V36(pkg),
+    })
+}
+
 fn minimal_glb_with_pass(draw_pass: u8) -> Vec<u8> {
     let mut bin = Vec::new();
     for v in [[0.0f32, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] {

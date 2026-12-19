@@ -18,8 +18,9 @@ use ddon_export::shader::{
 };
 use ddon_render::glam::Vec3;
 use ddon_render::{
-    Camera, DepthState, Draw, Image, Look, Material, NativeSamplerRole, NativeShaderBinding,
-    Renderer, Sampler, Scene, Shading, ShadingTier, Shot, Texture, UvTransform, Vertex, Wrap,
+    Camera, DepthState, Draw, Image, Look, Material, NativePassKind, NativeSamplerRole,
+    NativeShaderBinding, Renderer, Sampler, Scene, Shading, ShadingTier, Shot, Texture,
+    UvTransform, Vertex, Wrap,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -124,6 +125,7 @@ fn to_native_binding(
         let role = match s.role {
             SpkgSamplerRole::MatrixMap => NativeSamplerRole::MatrixMap,
             SpkgSamplerRole::LightAccumulation0 => NativeSamplerRole::LightAccumulation0,
+            SpkgSamplerRole::DepthMap => NativeSamplerRole::DepthMap,
             SpkgSamplerRole::LightMaskWhite => NativeSamplerRole::LightMaskWhite,
             SpkgSamplerRole::SceneTexture(()) => {
                 sampler_slots.insert(s.sampler_index, fallback_image);
@@ -140,6 +142,7 @@ fn to_native_binding(
         draw_pass: Some(resolved.draw_pass),
         vs_wgsl: Arc::clone(&resolved.vs_wgsl),
         ps_wgsl: Arc::clone(&resolved.ps_wgsl),
+        vs_float_constants: resolved.vs_float_constants.clone(),
         float_constants: resolved.float_constants.clone(),
         int_constants: resolved.int_constants.clone(),
         bool_constants: resolved.bool_constants.clone(),
@@ -150,6 +153,8 @@ fn to_native_binding(
         output_encode: resolved.output_encode,
         vertex_streams: resolved.vertex_streams.clone(),
         vertex_layout: resolved.vertex_layout.clone(),
+        pass_kind: NativePassKind::Forward,
+        gbuffer_pass: None,
         forward_compatible: resolved.forward_compatible,
         fallback_reason: resolved.fallback_reason.clone(),
     }

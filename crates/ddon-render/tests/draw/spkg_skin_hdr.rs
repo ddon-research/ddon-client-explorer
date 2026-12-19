@@ -5,10 +5,10 @@ use super::{BLUE, SIZE, center, renderer, sub_quad, view};
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::{
     DepthState, DrawSkin, EngineRegisterSlot, Look, Material, MatrixRegisterSlots,
-    NativeChannelTransform, NativeEngineUniformSlots, NativeOutputEncode, NativeSamplerRole,
-    NativeShaderBinding, NativeVertexAttr, NativeVertexAttrKind, NativeVertexChannel,
-    NativeVertexLayout, NativeVertexSlot, Renderer, Scene, Shading, ShadingTier, Skin, SkinVertex,
-    View,
+    NativeChannelTransform, NativeEngineUniformSlots, NativeOutputEncode, NativePassKind,
+    NativeSamplerRole, NativeShaderBinding, NativeVertexAttr, NativeVertexAttrKind,
+    NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, Renderer, Scene, Shading,
+    ShadingTier, Skin, SkinVertex, View,
 };
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -95,6 +95,7 @@ fn tmatrixmap_skin_scene() -> Scene {
         draw_pass: Some(0),
         vs_wgsl: Arc::from(SKIN_TMAP_VS_WGSL),
         ps_wgsl: Arc::from(SOLID_COLOR_PS_WGSL),
+        vs_float_constants: Vec::new(),
         float_constants: Vec::new(),
         int_constants: Vec::new(),
         bool_constants: Vec::new(),
@@ -134,6 +135,8 @@ fn tmatrixmap_skin_scene() -> Scene {
                 },
             ],
         }),
+        pass_kind: NativePassKind::Forward,
+        gbuffer_pass: None,
         forward_compatible: true,
         fallback_reason: None,
     };
@@ -385,6 +388,7 @@ fn hdr_binding(shader_id: u64, encode: NativeOutputEncode, c4: [f32; 4]) -> Nati
         draw_pass: Some(0),
         vs_wgsl: Arc::from(HDR_VS_WGSL),
         ps_wgsl: Arc::from(HDR_ENCODE_PS_WGSL),
+        vs_float_constants: Vec::new(),
         float_constants: vec![(4, c4)],
         int_constants: Vec::new(),
         bool_constants: Vec::new(),
@@ -407,6 +411,8 @@ fn hdr_binding(shader_id: u64, encode: NativeOutputEncode, c4: [f32; 4]) -> Nati
             },
         ],
         vertex_layout: None,
+        pass_kind: NativePassKind::Forward,
+        gbuffer_pass: None,
         forward_compatible: true,
         fallback_reason: None,
     }

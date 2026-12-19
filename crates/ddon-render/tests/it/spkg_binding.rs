@@ -7,10 +7,10 @@ use ddon_render::{
     Alpha, BlendMode, Camera, DepthState, Draw, DrawSkin, EngineRegisterSlot, Look, Material,
     MaterialRole, MatrixRegisterSlots, MatrixRows, NativeChannelTransform,
     NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,
-    NativeShaderBinding, NativeShaderStatus, NativeVertexAttr, NativeVertexAttrKind,
-    NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, Projection, SPKG_BOOL_UNIFORM_BYTES,
-    SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, Scene, Shading, ShadingTier, Shot,
-    SkinVertex, StageRegisterSlot, TechniqueFamily, TechniqueKind, Vertex, View,
+    NativePassKind, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
+    NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot, Projection,
+    SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, Scene, Shading,
+    ShadingTier, Shot, SkinVertex, StageRegisterSlot, TechniqueFamily, TechniqueKind, Vertex, View,
     encode_matrix_map_texels, pack_co_packed_vertices,
 };
 use std::collections::BTreeMap;
@@ -29,6 +29,7 @@ fn sample_binding(forward_compatible: bool) -> NativeShaderBinding {
         ps_wgsl: Arc::from(
             "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }",
         ),
+        vs_float_constants: Vec::new(),
         float_constants: vec![(8, [0.25, 0.5, 0.75, 1.0])],
         int_constants: vec![(2, [10, -20, 30, 40])],
         bool_constants: vec![(3, 1), (4, 0)],
@@ -51,6 +52,8 @@ fn sample_binding(forward_compatible: bool) -> NativeShaderBinding {
             kind: NativeVertexAttrKind::Position,
         }],
         vertex_layout: None,
+        pass_kind: NativePassKind::Forward,
+        gbuffer_pass: None,
         forward_compatible,
         fallback_reason: if forward_compatible {
             None

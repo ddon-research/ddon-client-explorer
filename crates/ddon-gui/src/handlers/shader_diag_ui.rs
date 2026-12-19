@@ -139,31 +139,45 @@ fn draw_diag_spkg_row(
     vs_count: usize,
     jump_program: &mut Option<usize>,
 ) {
+    if let (Some(gb_vs), Some(gb_ps)) = (diag.gbuffer_vs_index, diag.gbuffer_ps_index) {
+        let gb_pass = diag.gbuffer_pass.unwrap_or(1);
+        ui.strong(format!("G-Buffer (pass={gb_pass})"));
+        ui.push_id("gbuffer_pass", |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if let Some(gb_id) = diag.gbuffer_shader_id {
+                    ui.monospace(format!("{} — id={gb_id:#018x}", diag.status_label()));
+                } else {
+                    ui.monospace(diag.status_label());
+                }
+                draw_program_jump_controls(ui, gb_vs, gb_ps, has_spkg, vs_count, jump_program);
+            });
+        });
+        ui.end_row();
+
+        ui.strong("Shading (pass=0)");
+        ui.push_id("shading_pass", |ui| {
+            match (diag.shader_id, diag.vs_index, diag.ps_index) {
+                (Some(id), Some(vs), Some(ps)) => {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.monospace(format!("{} — id={id:#018x}", diag.status_label()));
+                        draw_program_jump_controls(ui, vs, ps, has_spkg, vs_count, jump_program);
+                    });
+                }
+                _ => {
+                    ui.monospace(format!("{} — unresolved", diag.status_label()));
+                }
+            }
+        });
+        ui.end_row();
+        return;
+    }
+
     ui.strong(".spkg Shader");
     match (diag.shader_id, diag.vs_index, diag.ps_index) {
         (Some(id), Some(vs), Some(ps)) => {
             ui.horizontal_wrapped(|ui| {
                 ui.monospace(format!("{} — id={id:#018x}", diag.status_label()));
-                if has_spkg {
-                    if ui
-                        .button(format!("VS #{vs}"))
-                        .on_hover_text("Open vertex program in Shader Inspector")
-                        .clicked()
-                        && let Ok(vs_idx) = usize::try_from(vs)
-                    {
-                        *jump_program = Some(vs_idx);
-                    }
-                    if ui
-                        .button(format!("PS #{ps}"))
-                        .on_hover_text("Open pixel program in Shader Inspector")
-                        .clicked()
-                        && let Ok(ps_idx) = usize::try_from(ps)
-                    {
-                        *jump_program = Some(vs_count.saturating_add(ps_idx));
-                    }
-                } else {
-                    ui.monospace(format!("VS #{vs} / PS #{ps}"));
-                }
+                draw_program_jump_controls(ui, vs, ps, has_spkg, vs_count, jump_program);
             });
         }
         _ => {
@@ -171,6 +185,36 @@ fn draw_diag_spkg_row(
         }
     }
     ui.end_row();
+}
+
+fn draw_program_jump_controls(
+    ui: &mut Ui,
+    vs: u32,
+    ps: u32,
+    has_spkg: bool,
+    vs_count: usize,
+    jump_program: &mut Option<usize>,
+) {
+    if has_spkg {
+        if ui
+            .button(format!("VS #{vs}"))
+            .on_hover_text("Open vertex program in Shader Inspector")
+            .clicked()
+            && let Ok(vs_idx) = usize::try_from(vs)
+        {
+            *jump_program = Some(vs_idx);
+        }
+        if ui
+            .button(format!("PS #{ps}"))
+            .on_hover_text("Open pixel program in Shader Inspector")
+            .clicked()
+            && let Ok(ps_idx) = usize::try_from(ps)
+        {
+            *jump_program = Some(vs_count.saturating_add(ps_idx));
+        }
+    } else {
+        ui.monospace(format!("VS #{vs} / PS #{ps}"));
+    }
 }
 
 fn draw_diag_runtime_rows(ui: &mut Ui, diag: &MaterialShaderDiag) {

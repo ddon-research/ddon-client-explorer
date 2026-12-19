@@ -15,11 +15,11 @@ use ddon_client::shader_reach::{ReachError, find_root_package, read_effect};
 use ddon_export::collision;
 use ddon_export::model::resolved::{self, Lookups};
 use ddon_export::model::{Applied, Container};
-use ddon_export::shader::{ResolvedSpkgBinding, SpkgSamplerRole};
+use ddon_export::shader::{ResolvedSpkgBinding, SpkgPassKind, SpkgSamplerRole};
 use ddon_export::texture::{GpuTexture, decode_bc_to_rgba8};
 use ddon_render::{
     Alpha, Bounds, CompressedImage, DecodedImage, Image, Input, Material, MaterialRole,
-    NativeSamplerRole, NativeShaderBinding, Scene, TechniqueFamily, TechniqueKind,
+    NativePassKind, NativeSamplerRole, NativeShaderBinding, Scene, TechniqueFamily, TechniqueKind,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -296,6 +296,7 @@ pub fn to_native_shader_binding(
         let role = match s.role {
             SpkgSamplerRole::MatrixMap => NativeSamplerRole::MatrixMap,
             SpkgSamplerRole::LightAccumulation0 => NativeSamplerRole::LightAccumulation0,
+            SpkgSamplerRole::DepthMap => NativeSamplerRole::DepthMap,
             SpkgSamplerRole::LightMaskWhite => NativeSamplerRole::LightMaskWhite,
             SpkgSamplerRole::SceneTexture(()) => {
                 let Some(slot) = s.texture_slot.as_ref() else {
@@ -310,6 +311,16 @@ pub fn to_native_shader_binding(
         };
         sampler_roles.insert(s.sampler_index, role);
     }
+    let pass_kind = match resolved.pass_kind {
+        SpkgPassKind::Forward => NativePassKind::Forward,
+        SpkgPassKind::LightPrePass { gbuffer_pass, mrt } => {
+            NativePassKind::LightPrePass { gbuffer_pass, mrt }
+        }
+    };
+    let gbuffer_pass = resolved
+        .gbuffer_pass
+        .as_deref()
+        .map(|gb| Box::new(to_native_shader_binding(gb, slot_images)));
     NativeShaderBinding {
         shader_id: resolved.shader_id,
         vs_index: resolved.vs_index,
@@ -318,6 +329,7 @@ pub fn to_native_shader_binding(
         draw_pass: Some(resolved.draw_pass),
         vs_wgsl: Arc::clone(&resolved.vs_wgsl),
         ps_wgsl: Arc::clone(&resolved.ps_wgsl),
+        vs_float_constants: resolved.vs_float_constants.clone(),
         float_constants: resolved.float_constants.clone(),
         int_constants: resolved.int_constants.clone(),
         bool_constants: resolved.bool_constants.clone(),
@@ -328,6 +340,8 @@ pub fn to_native_shader_binding(
         output_encode: resolved.output_encode,
         vertex_streams: resolved.vertex_streams.clone(),
         vertex_layout: resolved.vertex_layout.clone(),
+        pass_kind,
+        gbuffer_pass,
         forward_compatible: resolved.forward_compatible,
         fallback_reason: resolved.fallback_reason.clone(),
     }

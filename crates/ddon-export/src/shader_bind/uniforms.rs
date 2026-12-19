@@ -35,6 +35,7 @@ pub(super) fn classify_sampler_role(
     match name {
         "tMatrixMap" => SpkgSamplerRole::MatrixMap,
         "tLightAccumulationTexture0" => SpkgSamplerRole::LightAccumulation0,
+        "tDepthMap" => SpkgSamplerRole::DepthMap,
         "tLightMaskMap" | "tAmbientMaskMap" => SpkgSamplerRole::LightMaskWhite,
         _ => SpkgSamplerRole::SceneTexture(()),
     }

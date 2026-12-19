@@ -73,6 +73,7 @@ impl Blit {
                 sample_count: 1,
                 alpha_to_coverage: false,
                 color_format: format,
+                extra_color_format: None,
                 blend: None,
             },
         );

@@ -3,8 +3,8 @@
 //! alpha-test, and instancing dimensions.
 
 use super::{
-    ResolveSpkgError, ResolvedSpkgBinding, SpkgTextureFormat, TechniqueSelector,
-    resolve_spkg_binding_with_textures,
+    ResolveSpkgError, ResolvedSpkgBinding, SpkgPassKind, SpkgTextureFormat, TechniqueSelector,
+    resolve_gbuffer_pass_binding, resolve_spkg_binding_with_textures,
 };
 use ddon_client::material::{MaterialClass, NamedMaterial, TextureRef};
 use ddon_client::shader::{Effect, PassType};
@@ -385,7 +385,35 @@ fn probe_env_grid(
                         ds,
                         ctx.texture_formats,
                     ) {
-                        Ok(res) => return Ok(Some(res)),
+                        Ok(mut res) => {
+                            if matches!(ds.lighting, Lighting::Deferred(_))
+                                && res.forward_compatible
+                            {
+                                let gbuffer_pass_num =
+                                    u8::try_from(ds.technique_pass()).unwrap_or(1);
+                                let mut gb_state = *ds;
+                                gb_state.encode_targets = 0x0;
+                                if let Ok(gb) = resolve_gbuffer_pass_binding(
+                                    ctx.effect,
+                                    ctx.package,
+                                    TechniqueSelector::Name(ctx.tech_name),
+                                    ctx.named,
+                                    &gb_state,
+                                    ctx.texture_formats,
+                                    gbuffer_pass_num,
+                                ) && gb.binding.forward_compatible
+                                    && !gb.binding.vs_wgsl.is_empty()
+                                    && !gb.binding.ps_wgsl.is_empty()
+                                {
+                                    res.pass_kind = SpkgPassKind::LightPrePass {
+                                        gbuffer_pass: gbuffer_pass_num,
+                                        mrt: gb.ps_writes_mrt,
+                                    };
+                                    res.gbuffer_pass = Some(Box::new(gb.binding));
+                                }
+                            }
+                            return Ok(Some(res));
+                        }
                         Err(
                             err @ (ResolveSpkgError::UnknownTechnique(_)
                             | ResolveSpkgError::NoPasses(_)

@@ -45,12 +45,13 @@ pub use scene::{
     ExtendedSurfaceKind, FallbackDecoder, Image, ImageDecoder, Input, Material, MaterialPatch,
     MaterialRole, MatrixRegisterSlots, MatrixRows, NativeChannelTransform,
     NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,
-    NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
+    NativePassKind, NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
     NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot,
     ParseShadingTierError, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
     SPKG_INT_UNIFORM_BYTES, Sampler, Scene, SceneError, SceneImage, SceneNode, SceneStats,
     ShadingTier, StageRegisterSlot, TechniqueFamily, TechniqueKind, Texture, UvTransform, Vertex,
-    WaterParams, Wrap, encode_matrix_map_texels,
+    WaterParams, Wrap, decode_gbuffer_normal, decode_log2_depth, encode_gbuffer_normal,
+    encode_log2_depth, encode_matrix_map_texels, eval_deferred_brdf,
 };
 pub use skinning::{
     DrawSkin, MAX_INFLUENCES, Skin, SkinVertex, deform_vertices, transform_rigid_vertices,

@@ -277,3 +277,92 @@ fn extracts_engine_uniform_slots_sampler_roles_and_output_encode() {
         SpkgOutputEncode::SrgbRrRgbI0x7
     );
 }
+
+#[test]
+fn vs_and_ps_float_constants_do_not_clobber_each_other_and_depth_map_classifies() {
+    let effect = build_test_effect("TMaterialStd");
+    let vs_ctab = ctab_comment(
+        0xfffe_0300,
+        "vs_3_0",
+        &[CtabEntry {
+            name: "fVsOnlySharedReg",
+            register_set: 2,
+            index: 5,
+            count: 1,
+            default: Some([1.0_f32, 2.0_f32, 3.0_f32, 4.0_f32]),
+        }],
+    );
+    let ps_ctab = ctab_comment(
+        0xffff_0300,
+        "ps_3_0",
+        &[
+            CtabEntry {
+                name: "fPsOnlySharedReg",
+                register_set: 2,
+                index: 5,
+                count: 1,
+                default: Some([9.0_f32, 8.0_f32, 7.0_f32, 6.0_f32]),
+            },
+            CtabEntry {
+                name: "SSPoint__tDepthMap",
+                register_set: 3,
+                index: 3,
+                count: 1,
+                default: None,
+            },
+        ],
+    );
+    let vs = assemble(
+        0xfffe_0300,
+        Some(vs_ctab),
+        &[
+            dcl(0, 0, INPUT, 0),
+            dcl(0, 0, OUTPUT, 0),
+            op(1, 0, &[dst(OUTPUT, 0, 0xf), src(INPUT, 0)]),
+        ],
+    );
+    let ps = assemble(
+        0xffff_0300,
+        Some(ps_ctab),
+        &[
+            dcl_sampler(2, 3),
+            op(1, 0, &[dst(COLOROUT, 0, 0xf), src(CONST, 5)]),
+        ],
+    );
+    let draw = forward_draw_state();
+    let id = compute_id(&effect, &draw);
+    let package = package_with_shader(id, vs, ps);
+    let resolved = resolve_spkg_binding(
+        &effect,
+        &package,
+        TechniqueSelector::Name("TMaterialStd"),
+        &named_material("TMaterialStd"),
+        &draw,
+    )
+    .expect("resolves");
+
+    assert_eq!(
+        resolved
+            .vs_float_constants
+            .iter()
+            .find(|(reg, _)| *reg == 5)
+            .map(|(_, val)| *val),
+        Some([1.0, 2.0, 3.0, 4.0])
+    );
+    assert_eq!(
+        resolved
+            .float_constants
+            .iter()
+            .find(|(reg, _)| *reg == 5)
+            .map(|(_, val)| *val),
+        Some([9.0, 8.0, 7.0, 6.0])
+    );
+    assert_eq!(
+        resolved
+            .samplers
+            .iter()
+            .find(|s| s.sampler_index == 3)
+            .map(|s| s.role),
+        Some(SpkgSamplerRole::DepthMap)
+    );
+}

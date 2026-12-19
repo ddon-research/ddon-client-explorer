@@ -57,7 +57,8 @@ pub struct SpkgTextureFormat {
 
 pub use ddon_render_api::{
     MatrixRegisterSlots as SpkgMatrixSlots, MatrixRows as SpkgMatrixRows,
-    VertexAttr as SpkgVertexAttr, VertexAttrKind as SpkgVertexAttrKind,
+    NativePassKind as SpkgPassKind, VertexAttr as SpkgVertexAttr,
+    VertexAttrKind as SpkgVertexAttrKind,
 };
 
 /// Texture dimension declared for a DX9 sampler `s#`.
@@ -107,7 +108,9 @@ pub struct ResolvedSpkgBinding {
     pub vs_wgsl: Arc<str>,
     /// Translated and validated WGSL pixel shader module (empty if translation failed).
     pub ps_wgsl: Arc<str>,
-    /// Initialized DX9 `c#` float constant values `(reg, [x, y, z, w])`.
+    /// Initialized vertex-stage DX9 `c#` float constant values `(reg, [x, y, z, w])`.
+    pub vs_float_constants: Vec<(u16, [f32; 4])>,
+    /// Initialized pixel-stage DX9 `c#` float constant values `(reg, [x, y, z, w])`.
     pub float_constants: Vec<(u16, [f32; 4])>,
     /// Initialized DX9 `i#` integer constant values `(reg, [x, y, z, w])`.
     pub int_constants: Vec<(u8, [i32; 4])>,
@@ -125,6 +128,10 @@ pub struct ResolvedSpkgBinding {
     pub vertex_streams: Vec<SpkgVertexAttr>,
     /// `SHADER::playout`-derived co-packed vertex layout, when resolved from `.mfx` `InputLayout`.
     pub vertex_layout: Option<SpkgVertexLayout>,
+    /// Pass topology (`Forward` or `LightPrePass`).
+    pub pass_kind: SpkgPassKind,
+    /// Paired G-buffer pass binding (`pass=1` or `pass=2`) when `pass_kind` is `LightPrePass`.
+    pub gbuffer_pass: Option<Box<ResolvedSpkgBinding>>,
     /// Whether this shader executes cleanly in the single-target forward viewport pass.
     pub forward_compatible: bool,
     /// Explanation when `forward_compatible` is `false`.
@@ -259,6 +266,52 @@ pub fn resolve_spkg_binding_with_textures(
     Ok(resolved)
 }
 
+/// Resolved G-buffer pass binding paired with whether the pixel shader actually writes `oC1`.
+pub(super) struct ResolvedGbufferPass {
+    pub(super) binding: ResolvedSpkgBinding,
+    pub(super) ps_writes_mrt: bool,
+}
+
+/// Resolves a paired G-buffer pass binding (`pass=1` for 1-RT, `pass=2` for 2-RT MRT),
+/// allowing `oC0` + `oC1` multi-render-target pixel outputs.
+pub(super) fn resolve_gbuffer_pass_binding(
+    effect: &Effect,
+    package: &ShaderPackage,
+    technique: TechniqueSelector<'_>,
+    material: &NamedMaterial,
+    draw_state: &DrawState,
+    texture_formats: &BTreeMap<String, SpkgTextureFormat>,
+    gbuffer_pass: u8,
+) -> Result<ResolvedGbufferPass, ResolveSpkgError> {
+    let pkg = package
+        .package()
+        .ok_or(ResolveSpkgError::UnsupportedPackageVersion)?;
+    let (technique_name, passes) = find_technique(effect, technique)?;
+    if passes.is_empty() {
+        return Err(ResolveSpkgError::NoPasses(technique_name));
+    }
+    let pass_idx = usize::from(gbuffer_pass)
+        .saturating_sub(1)
+        .min(passes.len() - 1);
+    let pass = &passes[pass_idx];
+    let states = build_states(effect, material, draw_state, texture_formats)?;
+    let (id, shader) = lookup_shader(effect, pkg, pass, &states, draw_state, &technique_name)?;
+    let draw_pass = u8::try_from(draw_state.scene_pass).unwrap_or(0);
+    let mut resolved = resolve_program_pair_with_mode(
+        effect,
+        pkg,
+        id,
+        shader,
+        material,
+        &technique_name,
+        draw_pass,
+        true,
+    )?;
+    resolved.binding.output_encode =
+        SpkgOutputEncode::from_encode_targets(draw_state.encode_targets);
+    Ok(resolved)
+}
+
 /// Resolves and translates an already-located `(shader_id, PackageShader)` pair against `effect`,
 /// `package`, and `material`.
 pub fn resolve_program_pair(
@@ -270,32 +323,48 @@ pub fn resolve_program_pair(
     technique_name: &str,
     draw_pass: u8,
 ) -> Result<ResolvedSpkgBinding, ResolveSpkgError> {
-    let vs_usize =
-        usize::try_from(shader.pvs.0).map_err(|_| ResolveSpkgError::ProgramOutOfBounds {
-            stage: "vs",
-            index: shader.pvs.0,
-        })?;
-    let ps_usize =
-        usize::try_from(shader.pps.0).map_err(|_| ResolveSpkgError::ProgramOutOfBounds {
-            stage: "ps",
-            index: shader.pps.0,
-        })?;
-    let vs_prog = package
-        .vertex
-        .get(vs_usize)
-        .ok_or(ResolveSpkgError::ProgramOutOfBounds {
-            stage: "vs",
-            index: shader.pvs.0,
-        })?;
-    let ps_prog = package
-        .pixel
-        .get(ps_usize)
-        .ok_or(ResolveSpkgError::ProgramOutOfBounds {
-            stage: "ps",
-            index: shader.pps.0,
-        })?;
-    let vs_index = u32::try_from(vs_usize).unwrap_or(u32::MAX);
-    let ps_index = u32::try_from(ps_usize).unwrap_or(u32::MAX);
+    Ok(resolve_program_pair_with_mode(
+        effect,
+        package,
+        id,
+        shader,
+        material,
+        technique_name,
+        draw_pass,
+        false,
+    )?
+    .binding)
+}
+
+fn lookup_program<'p, T>(
+    programs: &'p [T],
+    stage: &'static str,
+    index: u64,
+) -> Result<(u32, &'p T), ResolveSpkgError> {
+    let idx = usize::try_from(index)
+        .map_err(|_| ResolveSpkgError::ProgramOutOfBounds { stage, index })?;
+    let prog = programs
+        .get(idx)
+        .ok_or(ResolveSpkgError::ProgramOutOfBounds { stage, index })?;
+    Ok((u32::try_from(idx).unwrap_or(u32::MAX), prog))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal program pair resolver shares G-buffer MRT toggle with public wrapper"
+)]
+fn resolve_program_pair_with_mode(
+    effect: &Effect,
+    package: &Package,
+    id: u64,
+    shader: &PackageShader,
+    material: &NamedMaterial,
+    technique_name: &str,
+    draw_pass: u8,
+    allow_mrt_gbuffer: bool,
+) -> Result<ResolvedGbufferPass, ResolveSpkgError> {
+    let (vs_index, vs_prog) = lookup_program(&package.vertex, "vs", shader.pvs.0)?;
+    let (ps_index, ps_prog) = lookup_program(&package.pixel, "ps", shader.pps.0)?;
 
     let mut fallback_reason = check_technique_compatibility(technique_name);
     let playout = PlayoutTable::build(effect, package, shader);
@@ -309,7 +378,10 @@ pub fn resolve_program_pair(
         inspect_and_translate_ps(&ps_prog.code, &mut fallback_reason);
 
     if fallback_reason.is_none() {
-        if let Some(&mrt_idx) = ps_colors.iter().find(|&&c| c >= 1) {
+        let disallowed_mrt = ps_colors
+            .iter()
+            .find(|&&c| if allow_mrt_gbuffer { c >= 2 } else { c >= 1 });
+        if let Some(&mrt_idx) = disallowed_mrt {
             fallback_reason = Some(format!(
                 "pixel shader writes multi-render-target output oC{mrt_idx} (deferred G-buffer)"
             ));
@@ -330,25 +402,32 @@ pub fn resolve_program_pair(
         ps_samplers,
     );
 
-    Ok(ResolvedSpkgBinding {
-        shader_id: id,
-        vs_index,
-        ps_index,
-        technique_name: technique_name.to_owned(),
-        draw_pass,
-        vs_wgsl: Arc::from(vs.wgsl),
-        ps_wgsl: Arc::from(ps_wgsl),
-        float_constants: extracted.float_constants,
-        int_constants: extracted.int_constants,
-        bool_constants: extracted.bool_constants,
-        matrix_slots: extracted.matrix_slots,
-        engine_slots: extracted.engine_slots,
-        samplers: extracted.samplers,
-        output_encode: SpkgOutputEncode::Raw,
-        vertex_streams: vs.vertex_streams,
-        vertex_layout: vs.vertex_layout,
-        forward_compatible: fallback_reason.is_none(),
-        fallback_reason,
+    let ps_writes_mrt = ps_colors.contains(&1);
+    Ok(ResolvedGbufferPass {
+        binding: ResolvedSpkgBinding {
+            shader_id: id,
+            vs_index,
+            ps_index,
+            technique_name: technique_name.to_owned(),
+            draw_pass,
+            vs_wgsl: Arc::from(vs.wgsl),
+            ps_wgsl: Arc::from(ps_wgsl),
+            vs_float_constants: extracted.vs_float_constants,
+            float_constants: extracted.float_constants,
+            int_constants: extracted.int_constants,
+            bool_constants: extracted.bool_constants,
+            matrix_slots: extracted.matrix_slots,
+            engine_slots: extracted.engine_slots,
+            samplers: extracted.samplers,
+            output_encode: SpkgOutputEncode::Raw,
+            vertex_streams: vs.vertex_streams,
+            vertex_layout: vs.vertex_layout,
+            pass_kind: SpkgPassKind::Forward,
+            gbuffer_pass: None,
+            forward_compatible: fallback_reason.is_none(),
+            fallback_reason,
+        },
+        ps_writes_mrt,
     })
 }
 
