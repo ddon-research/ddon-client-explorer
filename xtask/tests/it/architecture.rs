@@ -6,15 +6,16 @@
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
+mod source_rules;
+
 use rstest::rstest;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 use xtask::architecture::{
-    ALLOWED_EDGES, FS_CRATE, FS_LIBRARY, HEAVY, LAYERS, Layer, NO_PATH_API, PURE_SOURCES, Package,
-    TABLE_DIR, Tables, Violation, allowed_edges, crates_of, file_system_source, heavy, layers,
-    packages, path_api, pure_source,
+    ALLOWED_EDGES, HEAVY, LAYERS, Layer, Package, TABLE_DIR, Tables, Violation, ZERO_DEPS,
+    allowed_edges, crates_of, heavy, layers, packages, zero_dependencies,
 };
 
 fn root() -> PathBuf {
@@ -54,6 +55,42 @@ fn assert_none(violations: &[Violation]) {
     assert!(lines.is_empty(), "{}", lines.join("\n"));
 }
 
+/// Pure crates excluded from public-API source checks: proc-macros and the workspace-hack crate.
+const PURE_EXCLUDED: [&str; 2] = ["ddon-schema-derive", "workspace-hack"];
+
+fn pure_library_crates(tables: &Tables) -> Vec<&str> {
+    crates_of(tables, Layer::Pure)
+        .into_iter()
+        .filter(|name| !PURE_EXCLUDED.contains(name))
+        .collect()
+}
+
+/// Each `.rs` file under `package`'s `src`, with its text.
+fn sources(package: &Package) -> &'static [(String, String)] {
+    static CACHE: OnceLock<BTreeMap<String, Vec<(String, String)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| {
+        let mut map = BTreeMap::new();
+        for pkg in workspace() {
+            let src = pkg.dir.join("src");
+            if !src.is_dir() {
+                continue;
+            }
+            let files: Vec<(String, String)> = walkdir::WalkDir::new(src)
+                .into_iter()
+                .map(|entry| entry.expect("the source folder walks"))
+                .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
+                .map(|entry| {
+                    let text = std::fs::read_to_string(entry.path()).expect("the source reads");
+                    (entry.path().display().to_string(), text)
+                })
+                .collect();
+            map.insert(pkg.name.clone(), files);
+        }
+        map
+    });
+    cache.get(&package.name).map_or(&[], Vec::as_slice)
+}
+
 #[test]
 fn each_crate_depends_only_on_the_workspace_crates_its_row_allows() {
     assert_none(&allowed_edges(tables(), workspace()));
@@ -67,23 +104,6 @@ fn a_crate_depends_only_on_the_layers_its_layer_may_use() {
 #[test]
 fn a_heavy_third_party_crate_stays_in_the_crates_its_row_names() {
     assert_none(&heavy(tables(), workspace()));
-}
-
-#[test]
-fn a_pure_crate_touches_no_file_system_environment_process_or_network() {
-    let tables = tables();
-    let pure = crates_of(tables, Layer::Pure);
-    assert!(!pure.is_empty(), "crates.tsv names no pure crate");
-    let mut violations = Vec::new();
-    for package in workspace()
-        .iter()
-        .filter(|package| pure.contains(&package.name.as_str()))
-    {
-        for (file, text) in sources(package) {
-            violations.extend(pure_source(file, text).expect("the source parses"));
-        }
-    }
-    assert_none(&violations);
 }
 
 /// A workspace of crates `a` (pure), `b` (adapter), `c` (app) and `k` (test kit), with one
@@ -190,41 +210,6 @@ fn a_crate_with_no_row_fails() {
     );
 }
 
-#[rstest]
-#[case::a_use_of_fs("use std::fs;", "std::fs")]
-#[case::a_use_in_a_group("use std::{env, io};", "std::env")]
-#[case::a_call_by_its_path("fn f() { let _ = std::fs::read(\"a\"); }", "std::fs::read")]
-#[case::a_type_by_its_path("fn f(_: std::process::Command) {}", "std::process::Command")]
-#[case::a_leading_colon("use ::std::net::TcpStream;", "std::net::TcpStream")]
-#[case::a_glob("use std::env::*;", "std::env::*")]
-#[case::a_std_glob("use std::*; fn f() { let _ = fs::read(\"a\"); }", "std::*")]
-#[case::an_aliased_std(
-    "use std as s; fn f() { let _ = s::fs::read(\"a\"); }",
-    "std::fs::read"
-)]
-#[case::a_self_aliased_std(
-    "use std::{self as s}; fn f() { let _ = s::env::var(\"A\"); }",
-    "std::env::var"
-)]
-fn a_planted_path_fails_the_pure_rule(#[case] source: &str, #[case] path: &str) {
-    let found = pure_source("src/lib.rs", source).expect("the source parses");
-    assert!(
-        found.iter().any(|violation| violation.rule == PURE_SOURCES
-            && violation.what.ends_with(&format!("names {path}"))),
-        "{found:?}"
-    );
-}
-
-#[rstest]
-#[case::io("use std::io::Read;")]
-#[case::a_module_named_like_one("mod fs { pub fn f() {} } use fs::f;")]
-#[case::a_longer_name("use std::fsx;")]
-#[case::an_aliased_io_use("use std as s; use s::io::Read;")]
-#[case::an_io_glob("use std::io::*;")]
-fn a_pure_source_passes(#[case] source: &str) {
-    assert_none(&pure_source("src/lib.rs", source).expect("the source parses"));
-}
-
 /// The schema crates and `ddon-client`, each declaring no dependency but `from`'s on `to`.
 fn schema_planted(from: &str, to: &str) -> Vec<Package> {
     let package = |name: &str| {
@@ -323,172 +308,16 @@ fn only_the_schema_api_depends_on_the_derives(#[case] from: &str, #[case] refuse
     assert_eq!(allowed, ["ddon-schema-api"]);
 }
 
-#[rstest]
-#[case::the_file_system("use std::fs;", "std::fs")]
-#[case::the_environment("fn f() { let _ = std::env::var(\"A\"); }", "std::env::var")]
-#[case::a_process("fn f(_: std::process::Command) {}", "std::process::Command")]
-fn the_schema_touches_no_file_system_environment_or_process(
-    #[case] source: &str,
-    #[case] path: &str,
-) {
-    let tables = tables();
-    let pure = crates_of(tables, Layer::Pure);
-    assert!(pure.contains(&"ddon-schema") && pure.contains(&"ddon-schema-api"));
-    let found = pure_source("crates/ddon-schema/src/lib.rs", source).expect("the source parses");
-    assert!(
-        found.iter().any(|violation| violation.rule == PURE_SOURCES
-            && violation.what.ends_with(&format!("names {path}"))),
-        "{found:?}"
-    );
-}
-
-/// The library crates whose public API names no file-system path: the schema, the client, the
-/// client's ports and the export.
-const PATHLESS: [&str; 4] = [
-    "ddon-schema",
-    "ddon-client",
-    "ddon-client-api",
-    "ddon-export",
-];
-
-/// Each `.rs` file under `package`'s `src`, with its text.
-fn sources(package: &Package) -> &'static [(String, String)] {
-    static CACHE: OnceLock<BTreeMap<String, Vec<(String, String)>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| {
-        let mut map = BTreeMap::new();
-        for pkg in workspace() {
-            let src = pkg.dir.join("src");
-            if !src.is_dir() {
-                continue;
-            }
-            let files: Vec<(String, String)> = walkdir::WalkDir::new(src)
-                .into_iter()
-                .map(|entry| entry.expect("the source folder walks"))
-                .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "rs"))
-                .map(|entry| {
-                    let text = std::fs::read_to_string(entry.path()).expect("the source reads");
-                    (entry.path().display().to_string(), text)
-                })
-                .collect();
-            map.insert(pkg.name.clone(), files);
-        }
-        map
-    });
-    cache.get(&package.name).map_or(&[], Vec::as_slice)
-}
-
 #[test]
-fn a_pure_crate_s_public_api_names_no_path_or_path_buf() {
-    let tables = tables();
-    let pure = crates_of(tables, Layer::Pure);
-    let mut violations = Vec::new();
-    for package in workspace()
-        .iter()
-        .filter(|package| PATHLESS.contains(&package.name.as_str()))
-    {
+fn ddon_render_api_declares_no_normal_or_build_dependencies() {
+    let zero = ["ddon-render-api"];
+    for name in zero {
         assert!(
-            pure.contains(&package.name.as_str()),
-            "{} is pure",
-            package.name
+            workspace().iter().any(|package| package.name == name),
+            "workspace is missing {name}"
         );
-        for (file, text) in sources(package) {
-            violations.extend(path_api(file, text).expect("the source parses"));
-        }
     }
-    assert_none(&violations);
-}
-
-#[test]
-fn only_ddon_client_fs_among_the_library_crates_touches_the_file_system() {
-    let tables = tables();
-    let mut library = crates_of(tables, Layer::Pure);
-    library.extend(crates_of(tables, Layer::Adapter));
-    assert!(library.contains(&FS_CRATE));
-    let mut violations = Vec::new();
-    for package in workspace()
-        .iter()
-        .filter(|package| library.contains(&package.name.as_str()))
-    {
-        for (file, text) in sources(package) {
-            violations
-                .extend(file_system_source(&package.name, file, text).expect("the source parses"));
-        }
-    }
-    assert_none(&violations);
-}
-
-#[rstest]
-#[case::a_function_s_argument("pub fn f(_: &std::path::Path) {}", "fn f names Path")]
-#[case::a_function_s_result(
-    "use std::path::PathBuf; pub fn f() -> PathBuf { PathBuf::new() }",
-    "fn f names PathBuf"
-)]
-#[case::inside_another_type("pub fn f(_: Option<&Path>) {}", "fn f names Path")]
-#[case::a_public_method(
-    "pub struct S; impl S { pub fn f(&self, _: &Path) {} }",
-    "fn f names Path"
-)]
-#[case::a_trait_s_method("pub trait T { fn f(&self, _: &Path); }", "fn f names Path")]
-#[case::a_trait_impl_s_method(
-    "impl From<&Path> for S { fn from(_: &Path) -> Self { S } }",
-    "fn from names Path"
-)]
-#[case::a_public_field("pub struct S { pub dir: PathBuf }", "S.dir names PathBuf")]
-#[case::a_variant_s_field("pub enum E { A(PathBuf) }", "E::A.0 names PathBuf")]
-#[case::in_a_public_module("pub mod m { pub fn f(_: &Path) {} }", "fn f names Path")]
-#[case::a_public_type_alias("pub type Bad = std::path::PathBuf;", "type Bad names PathBuf")]
-#[case::a_public_static(
-    "pub static BAD: Option<std::path::PathBuf> = None;",
-    "static BAD names PathBuf"
-)]
-#[case::a_public_const(
-    "pub const BAD: Option<&std::path::Path> = None;",
-    "const BAD names Path"
-)]
-#[case::a_public_reexport("pub use std::path::PathBuf;", "use names PathBuf")]
-fn a_planted_path_fails_the_path_api_rule(#[case] source: &str, #[case] what: &str) {
-    let found = path_api("src/lib.rs", source).expect("the source parses");
-    assert!(
-        found.iter().any(|violation| violation.rule == NO_PATH_API
-            && violation.what == format!("src/lib.rs: {what}")),
-        "{found:?}"
-    );
-}
-
-#[rstest]
-#[case::a_name_as_text("pub fn f(_: &str) {}")]
-#[case::a_private_function("fn f(_: &Path) {}")]
-#[case::a_crate_function("pub(crate) fn f(_: &Path) {}")]
-#[case::a_private_field("pub struct S { dir: PathBuf }")]
-#[case::a_private_method("pub struct S; impl S { fn f(&self, _: &Path) {} }")]
-#[case::a_private_module("mod m { pub fn f(_: &Path) {} }")]
-#[case::a_longer_name("pub fn f(_: &SourcePath) {}")]
-fn a_pathless_api_passes(#[case] source: &str) {
-    assert_none(&path_api("src/lib.rs", source).expect("the source parses"));
-}
-
-#[rstest]
-#[case::the_client("ddon-client", "use std::fs;", true)]
-#[case::the_schema("ddon-schema", "fn f() { let _ = std::fs::read(\"a\"); }", true)]
-#[case::the_ports("ddon-client-api", "fn f(_: std::fs::File) {}", true)]
-#[case::the_export(
-    "ddon-export",
-    "fn f() { let _ = std::fs::write(\"a\", b\"\"); }",
-    true
-)]
-#[case::the_folder_s_adapter(FS_CRATE, "use std::fs;", false)]
-#[case::no_file_system("ddon-client", "use std::io::Read;", false)]
-fn a_planted_file_system_use_fails_outside_ddon_client_fs(
-    #[case] package: &str,
-    #[case] source: &str,
-    #[case] refused: bool,
-) {
-    let found = file_system_source(package, "src/lib.rs", source).expect("the source parses");
-    assert_eq!(
-        found.iter().any(|violation| violation.rule == FS_LIBRARY),
-        refused,
-        "{found:?}"
-    );
+    assert_none(&zero_dependencies(&zero, workspace()));
 }
 
 /// The ports and the crates around them, each declaring no dependency but `from`'s on `to`.
@@ -557,18 +386,24 @@ fn the_export_reads_the_client_through_its_ports_never_the_folder(
 }
 
 #[rstest]
-#[case::the_file_system("use std::fs;", "std::fs")]
-#[case::the_environment("fn f() { let _ = std::env::var(\"A\"); }", "std::env::var")]
-#[case::a_process("fn f(_: std::process::Command) {}", "std::process::Command")]
-fn the_export_touches_no_file_system_environment_or_process(
-    #[case] source: &str,
-    #[case] path: &str,
+#[case::normal_external("serde", "null", true)]
+#[case::normal_workspace("workspace-hack", "null", true)]
+#[case::build_dep("cc", r#""build""#, true)]
+#[case::dev_dep("rstest", r#""dev""#, false)]
+fn a_planted_zero_dependency_edge_fails_its_rule(
+    #[case] dep: &str,
+    #[case] kind: &str,
+    #[case] refused: bool,
 ) {
-    assert!(crates_of(tables(), Layer::Pure).contains(&"ddon-export"));
-    let found = pure_source("crates/ddon-export/src/lib.rs", source).expect("the source parses");
-    assert!(
-        found.iter().any(|violation| violation.rule == PURE_SOURCES
-            && violation.what.ends_with(&format!("names {path}"))),
+    let metadata = format!(
+        r#"{{ "packages": [{{ "name": "ddon-render-api", "manifest_path": "/w/r/Cargo.toml",
+            "dependencies": [{{ "name": "{dep}", "kind": {kind} }}] }}] }}"#
+    );
+    let pkgs = packages(&metadata).expect("the metadata parses");
+    let found = zero_dependencies(&["ddon-render-api"], &pkgs);
+    assert_eq!(
+        found.iter().any(|violation| violation.rule == ZERO_DEPS),
+        refused,
         "{found:?}"
     );
 }

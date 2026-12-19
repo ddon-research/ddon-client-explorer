@@ -1,0 +1,36 @@
+id: no-raw-format-magic-in-apps
+valid:
+  - 'const LABEL: &str = "TEX";'
+  - 'const LABEL: &str = "glTF";'
+  - 'const EXT: &[u8] = b"TEXT";'
+  - 'const EXT: &[u8] = b"TEXTURE";'
+  - 'const EXT: &[u8] = b"glTF2";'
+  - 'const EXT: &[u8] = b"BINARY";'
+  - 'const EXT: &[u8] = b"JSONL";'
+  - 'const EXT: &[u8] = br"BINARY";'
+  - 'const MAGIC: u32 = 0x1234_5678;'
+  - 'const OTHER: u32 = 0x4654_6C68;'
+  - 'const OTHER: u32 = 0x4E494200;'
+  - |
+    // Header magic is b"TEX\0" or 0x46546C67 in the format spec.
+    fn f() {}
+invalid:
+  - 'const MAGIC: &[u8] = b"TEX\0";'
+  - 'const MAGIC: &[u8] = b"TEX";'
+  - 'const MAGIC: &[u8] = b"glTF";'
+  - 'const MAGIC: &[u8] = b"BIN";'
+  - 'const MAGIC: &[u8] = b"BIN\0";'
+  - 'const MAGIC: &[u8] = b"BIN\x00";'
+  - 'const MAGIC: &[u8] = b"JSON";'
+  - 'const MAGIC: &[u8] = br"TEX";'
+  - 'const MAGIC: &[u8] = br#"BIN"#;'
+  - 'const MAGIC: &[u8] = br#"JSON"#;'
+  - 'const MAGIC: &[u8] = br"glTF";'
+  - 'const MAGIC: u32 = 0x46546C67;'
+  - 'const MAGIC: u32 = 0x4654_6C67;'
+  - 'const MAGIC: u32 = 0x46546c67u32;'
+  - 'const MAGIC: u32 = 0x4E4942;'
+  - 'const MAGIC: u32 = 0x4E4F534A;'
+  - 'const MAGIC: u32 = 0x00584554;'
+  - 'fn is_tex(bytes: &[u8]) -> bool { bytes.starts_with(b"TEX\0") }'
+  - 'fn is_glb(magic: u32) -> bool { magic == 0x4654_6C67 }'

@@ -1,0 +1,15 @@
+id: no-raw-format-magic-in-apps
+message: "Use the format's shared constant or reader from `ddon-client` or `ddon-export` instead of hardcoding a container or header magic literal in an application crate."
+language: rust
+severity: error
+files:
+  - "crates/ddon-gui/src/**/*.rs"
+  - "crates/ddon-cli/src/**/*.rs"
+rule:
+  any:
+    - kind: string_literal
+      regex: '^b"(TEX(\\0|\\x00)?|BIN(\\0|\\x00)?|JSON|glTF)"$'
+    - kind: raw_string_literal
+      regex: '^br#?"(TEX|BIN|JSON|glTF)"#?$'
+    - kind: integer_literal
+      regex: '^(?i)0x(4654_?6c67|004e_?4942|4e_?4942|4e4f_?534a|0058_?4554|58_?4554)(_?(u|i)(16|32|64|128|size))?$'
