@@ -20,6 +20,7 @@ ddon-client = { workspace = true, features = ["document"] }
 ddon-client-fs.workspace = true
 ddon-export = { workspace = true, features = ["document", "font", "gui", "model", "shader", "sound", "texture"] }
 ddon-render.workspace = true
+dhat = { workspace = true, optional = true }
 eframe.workspace = true
 egui_dock.workspace = true
 globset.workspace = true
@@ -29,12 +30,21 @@ serde.workspace = true
 serde-saphyr.workspace = true
 serde_json.workspace = true
 
+[features]
+# Enables heap allocation profiling via `dhat::Alloc` and `DHAT_OUT`.
+dhat-heap = ["dep:dhat"]
+
 [dev-dependencies]
+divan.workspace = true
 ddon-client-api.workspace = true
 ddon-client-test = { workspace = true, features = ["model"] }
 egui_kittest.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
+
+[[bench]]
+name = "hot_paths"
+harness = false
 
 [lints]
 workspace = true

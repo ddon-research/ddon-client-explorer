@@ -112,6 +112,7 @@ texture = [
 
 [dev-dependencies]
 ddon-client-test = { workspace = true, features = ["model"] }
+divan.workspace = true
 glam.workspace = true
 gltf.workspace = true
 image.workspace = true
@@ -124,6 +125,11 @@ which.workspace = true
 [[test]]
 name = "conformance"
 required-features = ["document", "font", "model"]
+
+[[bench]]
+name = "hot_paths"
+harness = false
+required-features = ["shader", "texture"]
 
 [lints]
 workspace = true

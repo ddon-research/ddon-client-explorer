@@ -17,7 +17,18 @@ use std::time::Instant;
 /// Interactive search debounce delay in seconds for the live window.
 const LIVE_SEARCH_DEBOUNCE_SECS: f64 = 0.15;
 
+#[cfg(feature = "dhat-heap")]
+#[global_allocator]
+static ALLOC: dhat::Alloc = dhat::Alloc;
+
 fn main() -> eframe::Result {
+    #[cfg(feature = "dhat-heap")]
+    let _profiler = {
+        let path = std::env::var_os("DHAT_OUT")
+            .filter(|value| !value.is_empty())
+            .map_or_else(|| PathBuf::from("dhat-heap.json"), PathBuf::from);
+        dhat::Profiler::builder().file_name(path).build()
+    };
     let settings = platform::load_settings();
     let options = platform::options(&settings);
     let initial_window = settings.window.clone();

@@ -28,3 +28,4 @@ nanoaudio-core	ddon-export
 bmfont_rs	ddon-export
 serde-saphyr	ddon-schema ddon-cli ddon-gui
 naga	ddon-export
+dhat	ddon-cli ddon-gui

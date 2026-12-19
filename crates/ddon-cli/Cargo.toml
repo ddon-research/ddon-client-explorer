@@ -22,6 +22,7 @@ path = "src/main.rs"
 [dependencies]
 base64.workspace = true
 clap.workspace = true
+dhat = { workspace = true, optional = true }
 globset.workspace = true
 gltf.workspace = true
 glam.workspace = true
@@ -45,6 +46,10 @@ ddon-export = { workspace = true, features = ["document", "font", "gui", "model"
 ddon-render.workspace = true
 walkdir.workspace = true
 workspace-hack.workspace = true
+
+[features]
+# Enables heap allocation profiling via `dhat::Alloc` and `DHAT_OUT`.
+dhat-heap = ["dep:dhat"]
 
 [dev-dependencies]
 ddon-client-test = { workspace = true, features = ["model"] }

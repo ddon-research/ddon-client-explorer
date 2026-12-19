@@ -44,8 +44,13 @@ document = ["ddon-schema/document"]
 [dev-dependencies]
 ddon-client-test.workspace = true
 crc.workspace = true
+divan.workspace = true
 rstest.workspace = true
 serde_json.workspace = true
+
+[[bench]]
+name = "hot_paths"
+harness = false
 
 [lints]
 workspace = true

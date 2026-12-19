@@ -32,6 +32,10 @@ exact-versions = true
 # them, and the workspace-hack would put them under every crate.
 [traversal-excludes]
 workspace-members = ["ddon-render-api", "ddon-render", "ddon-gui"]
+third-party = [
+    # Benchmark-only harness: keeps `divan`'s `clap` features out of `workspace-hack` unification.
+    { name = "divan" },
+]
 
 # A heavy crate stays in the crates `xtask/architecture/externals.tsv` names, so the
 # workspace-hack depends on none of them.
@@ -63,4 +67,5 @@ third-party = [
     { name = "bmfont_rs" },
     { name = "serde-saphyr" },
     { name = "naga" },
+    { name = "dhat" },
 ]

@@ -166,6 +166,10 @@ rstest = { version = "0.29.0", default-features = false }
 # Tests: a document checked against its class's JSON Schema (jsonschema, MIT), without its
 # network and file resolvers.
 jsonschema = { version = "0.64.0", default-features = false }
+# Heap and CPU profiling (`dhat-heap` feature on `ddon-cli` and `ddon-gui`, MIT OR Apache-2.0) and
+# microbenchmarks (`[dev-dependencies]`, MIT OR Apache-2.0).
+dhat = "0.3.3"
+divan = "0.1.21"
 # xtask only: its error context, the coverage report and the file walk (MIT OR Apache-2.0;
 # serde_json MIT OR Apache-2.0; walkdir Unlicense OR MIT).
 anyhow = "1.0.105"
@@ -274,9 +278,22 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.wgpu-hal]
 opt-level = 3
+# Texture block codecs optimised in dev and test builds so PNG import and DDS decode stay fast.
+[profile.dev.package.texpresso]
+opt-level = 3
+[profile.dev.package.image_dds]
+opt-level = 3
+[profile.dev.package.bcdec_rs]
+opt-level = 3
 
 [profile.release]
 strip = true
+
+# Release-speed builds with full PDB symbols for sampling and heap profilers (`cargo xtask profile`).
+[profile.profiling]
+inherits = "release"
+debug = true
+strip = false
 
 # The published executables: fat LTO in one codegen unit (`cargo build --profile dist`).
 [profile.dist]

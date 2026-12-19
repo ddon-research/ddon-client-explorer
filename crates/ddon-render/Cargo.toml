@@ -17,7 +17,12 @@ thiserror.workspace = true
 wgpu.workspace = true
 
 [dev-dependencies]
+divan.workspace = true
 rstest.workspace = true
+
+[[bench]]
+name = "hot_paths"
+harness = false
 
 [lints]
 workspace = true

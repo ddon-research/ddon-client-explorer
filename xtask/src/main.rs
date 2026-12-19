@@ -12,6 +12,7 @@
 )]
 
 mod coverage;
+mod profile;
 mod sizes;
 mod tbl2;
 
@@ -137,6 +138,8 @@ enum Task {
         #[arg(long)]
         dry_run: bool,
     },
+    /// Profiles CPU (`samply`), heap (`dhat`), build timings, or binary size (`cargo-bloat`).
+    Profile(profile::ProfileArgs),
     /// Writes ddon-client's rTbl2 class table from a C++ source tree's headers and
     /// `loadData` bodies.
     Tbl2 {
@@ -270,6 +273,7 @@ fn run(task: Task) -> Result<()> {
             Ok(())
         }
         Task::CleanStale { days, dry_run } => clean_stale(&root, days, dry_run),
+        Task::Profile(args) => profile::run(&root, args),
         Task::Tbl2 { source, check } => tbl2::run(&root, &source, mode(check)),
         Task::Schemas { check } => xtask::schemas::run(&root, mode(check)),
         Task::Dti { source, check } => xtask::dti::run(&root, &source, mode(check)),
