@@ -31,8 +31,8 @@ description: "Task list for Spec 049: Library Adoption & Self-Implemented Code R
 
 ## Wave 5: Full Gates, Retrospective & Closure (`US5`)
 
-- [ ] T009 [US5] Pass unfiltered `hakari`, `deny`, `lint`, `public-api --check`, `xtask`, `doc`, `conformance sound texture shader map_stitch index`, and `RUST_TEST_THREADS=1 cargo xtask check` (`B3024`)
-- [ ] T010 [US5] Write `research/retrospective.md` with LOC/crate deltas and 5-pillar revalidation across `docs`, `tests`, `performance`, `tools`, and `harness`, close Spec `049`, return `.specify/active-specs.json` to `["045"]`, commit signed & push (`B3025`)
+- [x] T009 [US5] Pass unfiltered `hakari`, `deny`, `lint`, `public-api --check`, `xtask`, `doc`, `conformance sound texture shader map_stitch index`, and `RUST_TEST_THREADS=1 cargo xtask check` (`B3024`)
+- [x] T010 [US5] Write `research/retrospective.md` with LOC/crate deltas and 5-pillar revalidation across `docs`, `tests`, `performance`, `tools`, and `harness`, close Spec `049`, return `.specify/active-specs.json` to `["045"]`, commit signed & push (`B3025`)
 
 ---
 
@@ -46,5 +46,5 @@ description: "Task list for Spec 049: Library Adoption & Self-Implemented Code R
 - [x] B3021 [high] LIB-SIMDRESIZE (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T006): SIMD `fast_image_resize` mipmaps/resize.
 - [x] B3022 [high] LIB-GUI-CSV-SEARCH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T007): `csv` & `memchr::memmem` (`nucleo-matcher` dropped after review).
 - [x] B3023 [high] LIB-GUI-BVH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T008): `obvhs` stage click-picking (substitutes `bvh`).
-- [ ] B3024 [high] LIB-VERIFY-049 (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-5` Wave 5, T009): Unfiltered final gates & conformance.
-- [ ] B3025 [medium] RETRO-049 (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.
+- [x] B3024 [high] LIB-VERIFY-049 (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-5` Wave 5, T009): Unfiltered final gates & conformance.
+- [x] B3025 [medium] RETRO-049 (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.

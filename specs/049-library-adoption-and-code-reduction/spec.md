@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Active
+**Status**: Closed
 
 **Input**: Replace hand-rolled algorithms, codecs, parsers, data structures, and utility boilerplate across all workspace crates with maintained, high-performance, MIT-compatible Rust crates (`MSRV <= 1.89`, `unsafe_code = "forbid"`), reducing self-implemented code surface while keeping zero breaking public API changes and full byte-for-byte conformance parity.
 
