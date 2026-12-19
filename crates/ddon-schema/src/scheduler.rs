@@ -33,7 +33,8 @@ mod block;
 mod tracks;
 
 pub use tracks::{
-    Indexed, Key, MetaText, Name, Problem, Resource, Track, TrackType, Unit, Value, Warning,
+    Indexed, Key, KeyframeMode, MetaText, Name, Problem, Resource, Track, TrackType, Unit, Value,
+    Warning,
 };
 
 /// `sizeof(HEADER)` and `sizeof(TRACK)` in the PC layout.

@@ -23,7 +23,7 @@
 //! padding member.
 
 use super::{PC, PS4, Refused, Side, put, slice, u32_at, wide_at, zeros};
-use crate::gui::values::STRING;
+use crate::gui::ParamType;
 
 /// The class's two translations.
 pub(crate) const CROSSING: super::Crossing = super::Crossing { to_ps4, to_pc };
@@ -273,7 +273,9 @@ fn record(walk: &mut Walk<'_>, parts: &[Part]) -> Result<(), Refused> {
             Ps4Pad => walk.pad(PS4, 4, "a record's padding")?,
             PcPad(len) => walk.pad(PC, len, "a record's padding")?,
             Type => {
-                if walk.image.get(walk.at) == Some(&STRING) {
+                if walk.image.get(walk.at).copied().map(ParamType::from_raw)
+                    == Some(ParamType::String)
+                {
                     return Err(Refused::Layout(
                         "a parameter of type PARAM_TYPE_STRING, whose uintptr values differ in \
                          width",

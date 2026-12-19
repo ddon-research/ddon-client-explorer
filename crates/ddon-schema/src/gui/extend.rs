@@ -14,6 +14,7 @@
 //! that does not start a block of its kind.
 
 use super::records::{Instance, Key, Object};
+use super::types::KeyMode;
 use crate::Error;
 use crate::core::{Zeros, model};
 use crate::tbl2::types::{Array, F32};
@@ -172,7 +173,7 @@ fn owners(objects: &[Object], instances: &[Instance], keys: &[Key]) -> Vec<(u32,
         .filter(|(offset, _)| *offset != NONE)
         .chain(
             keys.iter()
-                .filter(|key| key.mode == MODE_HERMITE2)
+                .filter(|key| KeyMode::from_raw(key.mode) == KeyMode::Hermite2)
                 .map(|key| (key.curve_offset, Kind::HermiteCurve)),
         )
         .collect();

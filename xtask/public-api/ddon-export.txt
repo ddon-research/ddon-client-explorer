@@ -126,6 +126,7 @@ pub fn ddon_export::collision::distance(&ddon_export::collision::ImportSource<'_
 pub fn ddon_export::collision::export(&ddon_export::collision::ExportSource<'_>) -> core::result::Result<ddon_export::collision::Exported, ddon_export::collision::CollisionError>
 pub fn ddon_export::collision::import(&ddon_export::collision::ImportSource<'_>) -> core::result::Result<ddon_export::collision::Imported, ddon_export::collision::CollisionError>
 pub mod ddon_export::convo_graph
+pub use ddon_export::convo_graph::KeyframeMode
 pub enum ddon_export::convo_graph::ConvoGraphError
 pub ddon_export::convo_graph::ConvoGraphError::InvalidStructure
 pub ddon_export::convo_graph::ConvoGraphError::InvalidStructure::class: &'static str
@@ -148,16 +149,6 @@ pub ddon_export::convo_graph::DialogueNodeKind::Dialogue
 pub ddon_export::convo_graph::DialogueNodeKind::Root
 pub ddon_export::convo_graph::DialogueNodeKind::Task
 pub ddon_export::convo_graph::DialogueNodeKind::Terminal
-pub enum ddon_export::convo_graph::KeyframeMode
-pub ddon_export::convo_graph::KeyframeMode::Constant
-pub ddon_export::convo_graph::KeyframeMode::Hermite
-pub ddon_export::convo_graph::KeyframeMode::Linear
-pub ddon_export::convo_graph::KeyframeMode::Offset
-pub ddon_export::convo_graph::KeyframeMode::OffsetFloat
-pub ddon_export::convo_graph::KeyframeMode::Other(u8)
-pub ddon_export::convo_graph::KeyframeMode::Trigger
-impl ddon_export::convo_graph::KeyframeMode
-pub const fn ddon_export::convo_graph::KeyframeMode::from_raw(core::option::Option<u8>) -> Self
 pub enum ddon_export::convo_graph::SampledValue
 pub ddon_export::convo_graph::SampledValue::Bool(bool)
 pub ddon_export::convo_graph::SampledValue::EmptyResource
@@ -187,26 +178,6 @@ pub ddon_export::convo_graph::TimelineCueKind::Event
 pub ddon_export::convo_graph::TimelineCueKind::Resource
 pub ddon_export::convo_graph::TimelineCueKind::Sound
 pub ddon_export::convo_graph::TimelineCueKind::Subtitle
-pub enum ddon_export::convo_graph::TrackKind
-pub ddon_export::convo_graph::TrackKind::Bool
-pub ddon_export::convo_graph::TrackKind::Event
-pub ddon_export::convo_graph::TrackKind::Float
-pub ddon_export::convo_graph::TrackKind::Float64
-pub ddon_export::convo_graph::TrackKind::Int
-pub ddon_export::convo_graph::TrackKind::Int64
-pub ddon_export::convo_graph::TrackKind::Matrix
-pub ddon_export::convo_graph::TrackKind::Object
-pub ddon_export::convo_graph::TrackKind::Other(u8)
-pub ddon_export::convo_graph::TrackKind::Ref
-pub ddon_export::convo_graph::TrackKind::Resource
-pub ddon_export::convo_graph::TrackKind::Root
-pub ddon_export::convo_graph::TrackKind::Scheduler
-pub ddon_export::convo_graph::TrackKind::String
-pub ddon_export::convo_graph::TrackKind::System
-pub ddon_export::convo_graph::TrackKind::Unit
-pub ddon_export::convo_graph::TrackKind::Vector
-impl ddon_export::convo_graph::TrackKind
-pub const fn ddon_export::convo_graph::TrackKind::from_track_type(ddon_schema::scheduler::tracks::TrackType) -> Self
 pub struct ddon_export::convo_graph::DialogueEdge
 pub ddon_export::convo_graph::DialogueEdge::condition: core::option::Option<alloc::string::String>
 pub ddon_export::convo_graph::DialogueEdge::from: u32
@@ -245,11 +216,11 @@ pub fn ddon_export::convo_graph::GmdLookup::len(&self) -> usize
 pub struct ddon_export::convo_graph::SampledTrack
 pub ddon_export::convo_graph::SampledTrack::interpolated: bool
 pub ddon_export::convo_graph::SampledTrack::key_index: usize
-pub ddon_export::convo_graph::SampledTrack::mode: ddon_export::convo_graph::KeyframeMode
+pub ddon_export::convo_graph::SampledTrack::mode: ddon_schema::scheduler::tracks::KeyframeMode
 pub ddon_export::convo_graph::SampledTrack::name: alloc::string::String
 pub ddon_export::convo_graph::SampledTrack::parent_index: u32
 pub ddon_export::convo_graph::SampledTrack::track_index: usize
-pub ddon_export::convo_graph::SampledTrack::track_type: ddon_export::convo_graph::TrackKind
+pub ddon_export::convo_graph::SampledTrack::track_type: ddon_schema::scheduler::tracks::TrackType
 pub ddon_export::convo_graph::SampledTrack::unit_group: u64
 pub ddon_export::convo_graph::SampledTrack::value: ddon_export::convo_graph::SampledValue
 pub ddon_export::convo_graph::SampledTrack::value_summary: alloc::string::String
@@ -291,7 +262,7 @@ pub ddon_export::convo_graph::TimelineCue::unit_name: alloc::string::String
 pub struct ddon_export::convo_graph::TimelineKeyframe
 pub ddon_export::convo_graph::TimelineKeyframe::frame: u32
 pub ddon_export::convo_graph::TimelineKeyframe::has_frame: bool
-pub ddon_export::convo_graph::TimelineKeyframe::mode: ddon_export::convo_graph::KeyframeMode
+pub ddon_export::convo_graph::TimelineKeyframe::mode: ddon_schema::scheduler::tracks::KeyframeMode
 pub ddon_export::convo_graph::TimelineKeyframe::raw_mode: core::option::Option<u8>
 pub ddon_export::convo_graph::TimelineKeyframe::value: ddon_export::convo_graph::SampledValue
 pub ddon_export::convo_graph::TimelineKeyframe::value_summary: alloc::string::String
@@ -324,7 +295,7 @@ pub ddon_export::convo_graph::TimelineTrack::name: alloc::string::String
 pub ddon_export::convo_graph::TimelineTrack::parent_index: u32
 pub ddon_export::convo_graph::TimelineTrack::prop_index: u32
 pub ddon_export::convo_graph::TimelineTrack::prop_type: u8
-pub ddon_export::convo_graph::TimelineTrack::track_type: ddon_export::convo_graph::TrackKind
+pub ddon_export::convo_graph::TimelineTrack::track_type: ddon_schema::scheduler::tracks::TrackType
 pub ddon_export::convo_graph::TimelineTrack::track_type_id: u8
 pub ddon_export::convo_graph::TimelineTrack::unit_group: u64
 pub type ddon_export::convo_graph::MessageLookup<'a> = core::option::Option<&'a dyn core::ops::function::Fn(u32) -> core::option::Option<alloc::string::String>>
@@ -594,7 +565,7 @@ pub ddon_export::event::Exported::subtitles: core::option::Option<ddon_export::e
 pub ddon_export::event::Exported::timeline: ddon_export::event::TimelineDocument
 pub struct ddon_export::event::KeyEntry
 pub ddon_export::event::KeyEntry::frame: core::option::Option<u32>
-pub ddon_export::event::KeyEntry::mode: core::option::Option<u8>
+pub ddon_export::event::KeyEntry::mode: core::option::Option<ddon_schema::scheduler::tracks::KeyframeMode>
 pub ddon_export::event::KeyEntry::value: ddon_export::event::TrackValue
 pub struct ddon_export::event::PlaceholderEntry
 pub ddon_export::event::PlaceholderEntry::kind: ddon_export::event::PlaceholderKind
@@ -857,6 +828,9 @@ pub fn ddon_export::gltf_read::from_slice(&[u8]) -> core::result::Result<gltf::G
 pub fn ddon_export::gltf_read::split_document(&[u8]) -> core::result::Result<ddon_export::gltf_read::GlbChunks<'_>, ddon_export::gltf_read::GlbError>
 pub fn ddon_export::gltf_read::split_glb_chunks(&[u8]) -> core::result::Result<ddon_export::gltf_read::GlbChunks<'_>, ddon_export::gltf_read::GlbError>
 pub mod ddon_export::gui
+pub use ddon_export::gui::KeyMode
+pub use ddon_export::gui::ParamType
+pub use ddon_export::gui::PoolKind
 pub enum ddon_export::gui::ExtendDoc
 pub ddon_export::gui::ExtendDoc::AnimControl(ddon_schema::gui::extend::AnimControl)
 pub ddon_export::gui::ExtendDoc::ChildAnimationRoot
@@ -890,46 +864,6 @@ pub enum ddon_export::gui::ImportKind
 pub ddon_export::gui::ImportKind::Identical
 pub ddon_export::gui::ImportKind::Rebuilt
 pub ddon_export::gui::ImportKind::ValuesEdited
-pub enum ddon_export::gui::KeyMode
-pub ddon_export::gui::KeyMode::Constant
-pub ddon_export::gui::KeyMode::EaseIn
-pub ddon_export::gui::KeyMode::EaseOut
-pub ddon_export::gui::KeyMode::Hermite
-pub ddon_export::gui::KeyMode::Hermite2
-pub ddon_export::gui::KeyMode::Linear
-pub ddon_export::gui::KeyMode::Offset
-pub ddon_export::gui::KeyMode::OffsetF
-pub ddon_export::gui::KeyMode::Other(u8)
-pub ddon_export::gui::KeyMode::Trigger
-impl ddon_export::gui::KeyMode
-pub const fn ddon_export::gui::KeyMode::from_raw(u8) -> Self
-pub const fn ddon_export::gui::KeyMode::to_raw(self) -> u8
-pub enum ddon_export::gui::ParamType
-pub ddon_export::gui::ParamType::AnimEvent
-pub ddon_export::gui::ParamType::Animation
-pub ddon_export::gui::ParamType::Bool
-pub ddon_export::gui::ParamType::Event
-pub ddon_export::gui::ParamType::Float
-pub ddon_export::gui::ParamType::Font
-pub ddon_export::gui::ParamType::FontFilter
-pub ddon_export::gui::ParamType::GeneralResource
-pub ddon_export::gui::ParamType::GuiResource
-pub ddon_export::gui::ParamType::InitBool
-pub ddon_export::gui::ParamType::InitInt
-pub ddon_export::gui::ParamType::Int
-pub ddon_export::gui::ParamType::Message
-pub ddon_export::gui::ParamType::Other(u8)
-pub ddon_export::gui::ParamType::Resource
-pub ddon_export::gui::ParamType::Sequence
-pub ddon_export::gui::ParamType::String
-pub ddon_export::gui::ParamType::Texture
-pub ddon_export::gui::ParamType::Unknown
-pub ddon_export::gui::ParamType::Variable
-pub ddon_export::gui::ParamType::Vector
-impl ddon_export::gui::ParamType
-pub const fn ddon_export::gui::ParamType::from_raw(u8) -> Self
-pub const fn ddon_export::gui::ParamType::pool_kind(self) -> ddon_export::gui::PoolKind
-pub const fn ddon_export::gui::ParamType::to_raw(self) -> u8
 pub enum ddon_export::gui::ParamValueDoc
 pub ddon_export::gui::ParamValueDoc::Alignment(ddon_export::gui::AlignmentValue)
 pub ddon_export::gui::ParamValueDoc::Bool(bool)
@@ -937,11 +871,6 @@ pub ddon_export::gui::ParamValueDoc::Float(ddon_schema::tbl2::types::F32)
 pub ddon_export::gui::ParamValueDoc::Int(i64)
 pub ddon_export::gui::ParamValueDoc::Text(ddon_schema_api::Text)
 pub ddon_export::gui::ParamValueDoc::Vector([ddon_schema::tbl2::types::F32; 4])
-pub enum ddon_export::gui::PoolKind
-pub ddon_export::gui::PoolKind::Inline
-pub ddon_export::gui::PoolKind::Values128
-pub ddon_export::gui::PoolKind::Values32
-pub ddon_export::gui::PoolKind::Values8
 pub struct ddon_export::gui::ActionDoc
 pub ddon_export::gui::ActionDoc::action_type: u32
 pub ddon_export::gui::ActionDoc::object_index: u32
@@ -1041,7 +970,7 @@ pub ddon_export::gui::ImportOutcome::kind: ddon_export::gui::ImportKind
 pub ddon_export::gui::ImportOutcome::need_counters: ddon_export::gui::NeedCounters
 pub struct ddon_export::gui::InitParamDoc
 pub ddon_export::gui::InitParamDoc::name: core::option::Option<ddon_schema_api::Text>
-pub ddon_export::gui::InitParamDoc::param_type: ddon_export::gui::ParamType
+pub ddon_export::gui::InitParamDoc::param_type: ddon_schema::gui::types::ParamType
 pub ddon_export::gui::InitParamDoc::pool_ref: core::option::Option<ddon_export::gui::PoolRef>
 pub ddon_export::gui::InitParamDoc::value: ddon_export::gui::ParamValueDoc
 pub struct ddon_export::gui::InstanceDoc
@@ -1057,13 +986,13 @@ pub struct ddon_export::gui::KeyDoc
 pub ddon_export::gui::KeyDoc::curve: core::option::Option<ddon_schema::gui::extend::HermiteCurve>
 pub ddon_export::gui::KeyDoc::curve_offset: core::option::Option<u32>
 pub ddon_export::gui::KeyDoc::frame: u32
-pub ddon_export::gui::KeyDoc::mode: ddon_export::gui::KeyMode
+pub ddon_export::gui::KeyDoc::mode: ddon_schema::gui::types::KeyMode
 pub ddon_export::gui::KeyDoc::value: core::option::Option<ddon_export::gui::ParamValueDoc>
 pub struct ddon_export::gui::KeyedParamDoc
 pub ddon_export::gui::KeyedParamDoc::inline_value: core::option::Option<u32>
 pub ddon_export::gui::KeyedParamDoc::keys: alloc::vec::Vec<ddon_export::gui::KeyDoc>
 pub ddon_export::gui::KeyedParamDoc::name: core::option::Option<ddon_schema_api::Text>
-pub ddon_export::gui::KeyedParamDoc::param_type: ddon_export::gui::ParamType
+pub ddon_export::gui::KeyedParamDoc::param_type: ddon_schema::gui::types::ParamType
 pub ddon_export::gui::KeyedParamDoc::parent_id: u32
 pub ddon_export::gui::KeyedParamDoc::pool_ref: core::option::Option<ddon_export::gui::PoolRef>
 pub struct ddon_export::gui::LinkedDoc
@@ -1108,7 +1037,7 @@ pub ddon_export::gui::ObjectDoc::name: core::option::Option<ddon_schema_api::Tex
 pub ddon_export::gui::ObjectDoc::sequences: alloc::vec::Vec<ddon_export::gui::ObjSequenceDoc>
 pub struct ddon_export::gui::PoolRef
 pub ddon_export::gui::PoolRef::offset: u32
-pub ddon_export::gui::PoolRef::pool: ddon_export::gui::PoolKind
+pub ddon_export::gui::PoolRef::pool: ddon_schema::gui::types::PoolKind
 pub struct ddon_export::gui::ResolvedPaths
 pub ddon_export::gui::ResolvedPaths::fonts: alloc::collections::btree::map::BTreeMap<u32, alloc::string::String>
 pub ddon_export::gui::ResolvedPaths::general_resources: alloc::collections::btree::map::BTreeMap<(u32, u32), alloc::string::String>
@@ -2620,33 +2549,16 @@ pub fn ddon_export::sound::import_wave(&ddon_schema::wave::Wave, &ddon_export::s
 pub fn ddon_export::sound::read_source(&[u8]) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
 pub fn ddon_export::sound::rewrap_stream(&ddon_schema::sound_source_ogg::OggVorbis, &[u8]) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::sound_source_ogg::OggVorbis>, ddon_export::sound::ImportError>
 pub mod ddon_export::stage
+pub use ddon_export::stage::StageLightKind
 pub mod ddon_export::stage::lights
-pub enum ddon_export::stage::lights::StageLightKind
-pub ddon_export::stage::lights::StageLightKind::Ambient
-pub ddon_export::stage::lights::StageLightKind::Ambient::day_color: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Ambient::night_color: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Directional
-pub ddon_export::stage::lights::StageLightKind::Directional::day_color: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Directional::direction: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Directional::night_color: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Hemisphere
-pub ddon_export::stage::lights::StageLightKind::Hemisphere::ground_day: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Hemisphere::ground_night: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Hemisphere::sky_day: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Hemisphere::sky_night: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Point
-pub ddon_export::stage::lights::StageLightKind::Point::day_color: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Point::end: f32
-pub ddon_export::stage::lights::StageLightKind::Point::night_color: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Point::position: [f32; 3]
-pub ddon_export::stage::lights::StageLightKind::Point::start: f32
+pub use ddon_export::stage::lights::StageLightKind
 pub struct ddon_export::stage::lights::SchedulerModelUnit
 pub ddon_export::stage::lights::SchedulerModelUnit::draw_mode: u32
 pub ddon_export::stage::lights::SchedulerModelUnit::matrix: glam::f32::sse2::mat4::Mat4
 pub ddon_export::stage::lights::SchedulerModelUnit::model_path: alloc::string::String
 pub ddon_export::stage::lights::SchedulerModelUnit::name: alloc::string::String
 pub struct ddon_export::stage::lights::StageLight
-pub ddon_export::stage::lights::StageLight::kind: ddon_export::stage::lights::StageLightKind
+pub ddon_export::stage::lights::StageLight::kind: ddon_render_api::light::SceneLight
 pub ddon_export::stage::lights::StageLight::name: alloc::string::String
 impl ddon_export::stage::lights::StageLight
 pub fn ddon_export::stage::lights::StageLight::scaled(&self, f32) -> Self
@@ -2689,25 +2601,6 @@ pub ddon_export::stage::StageError::Skipped(alloc::string::String)
 pub ddon_export::stage::StageError::UnsupportedVersion
 pub ddon_export::stage::StageError::UnsupportedVersion::kind: &'static str
 pub ddon_export::stage::StageError::UnsupportedVersion::version: u32
-pub enum ddon_export::stage::StageLightKind
-pub ddon_export::stage::StageLightKind::Ambient
-pub ddon_export::stage::StageLightKind::Ambient::day_color: [f32; 3]
-pub ddon_export::stage::StageLightKind::Ambient::night_color: [f32; 3]
-pub ddon_export::stage::StageLightKind::Directional
-pub ddon_export::stage::StageLightKind::Directional::day_color: [f32; 3]
-pub ddon_export::stage::StageLightKind::Directional::direction: [f32; 3]
-pub ddon_export::stage::StageLightKind::Directional::night_color: [f32; 3]
-pub ddon_export::stage::StageLightKind::Hemisphere
-pub ddon_export::stage::StageLightKind::Hemisphere::ground_day: [f32; 3]
-pub ddon_export::stage::StageLightKind::Hemisphere::ground_night: [f32; 3]
-pub ddon_export::stage::StageLightKind::Hemisphere::sky_day: [f32; 3]
-pub ddon_export::stage::StageLightKind::Hemisphere::sky_night: [f32; 3]
-pub ddon_export::stage::StageLightKind::Point
-pub ddon_export::stage::StageLightKind::Point::day_color: [f32; 3]
-pub ddon_export::stage::StageLightKind::Point::end: f32
-pub ddon_export::stage::StageLightKind::Point::night_color: [f32; 3]
-pub ddon_export::stage::StageLightKind::Point::position: [f32; 3]
-pub ddon_export::stage::StageLightKind::Point::start: f32
 pub struct ddon_export::stage::Drawn
 pub ddon_export::stage::Drawn::edge: ddon_client::deps::Edge
 pub ddon_export::stage::Drawn::instances: alloc::vec::Vec<ddon_export::scene::Instance>
@@ -2735,7 +2628,7 @@ pub ddon_export::stage::SkippedPlacement::key: ddon_client::deps::ResourceKey
 pub ddon_export::stage::SkippedPlacement::kind: ddon_export::stage::PlacementSkipKind
 pub ddon_export::stage::SkippedPlacement::reason: alloc::string::String
 pub struct ddon_export::stage::StageLight
-pub ddon_export::stage::StageLight::kind: ddon_export::stage::lights::StageLightKind
+pub ddon_export::stage::StageLight::kind: ddon_render_api::light::SceneLight
 pub ddon_export::stage::StageLight::name: alloc::string::String
 impl ddon_export::stage::lights::StageLight
 pub fn ddon_export::stage::lights::StageLight::scaled(&self, f32) -> Self
@@ -2758,14 +2651,7 @@ pub fn ddon_export::stage::stem(&ddon_client::deps::ResourceKey) -> alloc::strin
 pub type ddon_export::stage::LayoutRead<T> = core::result::Result<(alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>, T), ddon_export::stage::StageError>
 pub type ddon_export::stage::Plan = alloc::collections::btree::map::BTreeMap<(ddon_export::stage::Layer, ddon_client::deps::ResourceKey), ddon_export::stage::Drawn>
 pub mod ddon_export::texture
-pub enum ddon_export::texture::BcFormat
-pub ddon_export::texture::BcFormat::Bc1
-pub ddon_export::texture::BcFormat::Bc2
-pub ddon_export::texture::BcFormat::Bc3
-pub ddon_export::texture::BcFormat::Bc4
-pub ddon_export::texture::BcFormat::Bc5Snorm
-pub ddon_export::texture::BcFormat::Bc5Unorm
-pub ddon_export::texture::BcFormat::Bc7
+pub use ddon_export::texture::CompressedFormat
 pub enum ddon_export::texture::ConvertError
 pub ddon_export::texture::ConvertError::Codec(alloc::string::String)
 pub ddon_export::texture::ConvertError::Coverage(&'static str)
@@ -2816,10 +2702,9 @@ impl core::fmt::Display for ddon_export::texture::Fidelity
 pub fn ddon_export::texture::Fidelity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum ddon_export::texture::GpuTexture
 pub ddon_export::texture::GpuTexture::Compressed
-pub ddon_export::texture::GpuTexture::Compressed::format: ddon_export::texture::BcFormat
+pub ddon_export::texture::GpuTexture::Compressed::format: ddon_render_api::texture::CompressedFormat
 pub ddon_export::texture::GpuTexture::Compressed::height: u32
 pub ddon_export::texture::GpuTexture::Compressed::mips: alloc::vec::Vec<alloc::vec::Vec<u8>>
-pub ddon_export::texture::GpuTexture::Compressed::srgb: bool
 pub ddon_export::texture::GpuTexture::Compressed::width: u32
 pub ddon_export::texture::GpuTexture::Rgba8
 pub ddon_export::texture::GpuTexture::Rgba8::height: u32
@@ -2867,7 +2752,7 @@ pub ddon_export::texture::Pngs::coverage: ddon_export::texture::Coverage
 pub ddon_export::texture::Pngs::files: &'a [alloc::vec::Vec<u8>]
 pub ddon_export::texture::Pngs::recorded: &'a [core::option::Option<ddon_export::texture::PixelHash>]
 pub fn ddon_export::texture::codec(impl core::fmt::Display) -> ddon_export::texture::ConvertError
-pub fn ddon_export::texture::decode_bc_to_rgba8(u32, u32, ddon_export::texture::BcFormat, &[u8]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::decode_bc_to_rgba8(u32, u32, ddon_render_api::texture::CompressedFormat, &[u8]) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::decode_png(&[u8]) -> core::result::Result<image::images::buffer::RgbaImage, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::encode_png(&image::images::buffer::RgbaImage) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::encode_rgba_png(u32, u32, alloc::vec::Vec<u8>) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>

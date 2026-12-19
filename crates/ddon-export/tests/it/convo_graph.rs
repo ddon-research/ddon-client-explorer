@@ -13,10 +13,10 @@ use ddon_client::Layout;
 use ddon_client::Text;
 use ddon_client::core::{Resource, Rest};
 use ddon_client::dti::{class_id, type_id_of_class};
-use ddon_client::scheduler::{MetaText, Scheduler, Value};
+use ddon_client::scheduler::{MetaText, Scheduler, TrackType, Value};
 use ddon_client_test::fixture::event::scheduler::{ScheduleBuilder, res_val};
 use ddon_export::convo_graph::{
-    ConvoGraphError, KeyframeMode, SampledValue, TimelineCueKind, TimelinePreview, TrackKind,
+    ConvoGraphError, KeyframeMode, SampledValue, TimelineCueKind, TimelinePreview,
 };
 use rstest::rstest;
 use std::error::Error as _;
@@ -111,9 +111,9 @@ fn timeline_preview_extracts_hierarchy_and_cues(#[case] layout: Layout) {
     assert_eq!(preview.crc, 0x1234_5678);
     assert_eq!(preview.frame_max, 60);
     assert!(preview.floor_frame);
-    assert_eq!(preview.tracks[0].track_type, TrackKind::Root);
+    assert_eq!(preview.tracks[0].track_type, TrackType::Root);
     assert_eq!(preview.tracks[0].depth, 0);
-    assert_eq!(preview.tracks[1].track_type, TrackKind::Unit);
+    assert_eq!(preview.tracks[1].track_type, TrackType::Unit);
     assert_eq!(preview.tracks[1].depth, 1);
     assert_eq!(preview.tracks[1].unit_group, 1);
     assert_eq!(

@@ -2,7 +2,7 @@
 
 use super::scheduler::{
     KeyframeMode, SampledTrack, SampledValue, TimelineKeyframe, TimelinePreview, TimelineSample,
-    TimelineTrack, TrackKind, summarize_value,
+    TimelineTrack, TrackType, summarize_value,
 };
 use std::collections::BTreeSet;
 
@@ -45,7 +45,7 @@ fn find_owning_unit(tracks: &[TimelineTrack], start_idx: usize) -> Option<&Timel
     let mut seen = BTreeSet::new();
     while seen.insert(cur) {
         let track = tracks.get(cur)?;
-        if matches!(track.track_type, TrackKind::Unit | TrackKind::System) {
+        if matches!(track.track_type, TrackType::Unit | TrackType::System) {
             return Some(track);
         }
         if cur == 0 {
@@ -284,7 +284,7 @@ fn collect_active_units(
     }
     let mut active = Vec::new();
     for track in tracks {
-        if !matches!(track.track_type, TrackKind::Unit | TrackKind::System) {
+        if !matches!(track.track_type, TrackType::Unit | TrackType::System) {
             continue;
         }
         if draw_disabled_units.contains(&track.index) {

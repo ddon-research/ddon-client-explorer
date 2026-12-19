@@ -9,9 +9,9 @@ use crate::state::State;
 use crate::tree::Tree;
 use crate::ux::{ErrorBanner, Severity};
 use ddon_client::pose::FRAMES_PER_SECOND;
+use ddon_client::scheduler::TrackType;
 use ddon_export::convo_graph::{
     KeyframeMode, TimelineCue, TimelineCueKind, TimelinePreview, TimelineSample, TimelineTrack,
-    TrackKind,
 };
 use eframe::egui::accesskit::Role;
 use eframe::egui::{
@@ -638,23 +638,23 @@ const fn cue_kind_label(kind: TimelineCueKind) -> &'static str {
     }
 }
 
-const fn track_kind_tag(kind: TrackKind) -> &'static str {
+const fn track_kind_tag(kind: TrackType) -> &'static str {
     match kind {
-        TrackKind::Root => "Root",
-        TrackKind::Unit => "Unit",
-        TrackKind::System => "Sys",
-        TrackKind::Scheduler => "Sdl",
-        TrackKind::Object => "Obj",
-        TrackKind::Int | TrackKind::Int64 => "Int",
-        TrackKind::Vector => "Vec",
-        TrackKind::Float | TrackKind::Float64 => "Flt",
-        TrackKind::Bool => "Bool",
-        TrackKind::Ref => "Ref",
-        TrackKind::Resource => "Res",
-        TrackKind::String => "Str",
-        TrackKind::Event => "Evt",
-        TrackKind::Matrix => "Mat",
-        TrackKind::Other(_) => "Prop",
+        TrackType::Root => "Root",
+        TrackType::Unit => "Unit",
+        TrackType::System => "Sys",
+        TrackType::Scheduler => "Sdl",
+        TrackType::Object => "Obj",
+        TrackType::Int | TrackType::Int64 => "Int",
+        TrackType::Vector => "Vec",
+        TrackType::Float | TrackType::Float64 => "Flt",
+        TrackType::Bool => "Bool",
+        TrackType::Ref => "Ref",
+        TrackType::Resource => "Res",
+        TrackType::String => "Str",
+        TrackType::Event => "Evt",
+        TrackType::Matrix => "Mat",
+        TrackType::Other(_) => "Prop",
     }
 }
 

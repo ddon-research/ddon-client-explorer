@@ -222,72 +222,54 @@ impl View2dSettings {
     }
 }
 
-/// Persisted surface shading mode for the 3D viewer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ShadingMode {
-    /// Raw material and vertex colours without lighting.
-    Unlit,
-    /// Fixed key light + flat ambient.
-    Lit,
-    /// Tangent-space normal mapping, specular, hemisphere ambient, and emissive.
-    Shaded,
-    /// Surface normals as RGB colours.
-    Normals,
-}
+mod opt_shading_serde {
+    use ddon_render::Shading;
+    use serde::{Deserialize, Deserializer, Serializer};
 
-impl From<Shading> for ShadingMode {
-    fn from(shading: Shading) -> Self {
-        match shading {
-            Shading::Unlit => Self::Unlit,
-            Shading::Lit => Self::Lit,
-            Shading::Shaded => Self::Shaded,
-            Shading::Normals => Self::Normals,
+    #[expect(
+        clippy::ref_option,
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde `with` serialize signature receives a reference to the field type"
+    )]
+    pub(super) fn serialize<S: Serializer>(
+        value: &Option<Shading>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        match value {
+            Some(shading) => serializer.serialize_str(shading.as_str()),
+            None => serializer.serialize_none(),
         }
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Shading>, D::Error> {
+        let name = Option::<String>::deserialize(deserializer)?;
+        name.map(|raw| raw.parse::<Shading>().map_err(serde::de::Error::custom))
+            .transpose()
     }
 }
 
-impl From<ShadingMode> for Shading {
-    fn from(mode: ShadingMode) -> Self {
-        match mode {
-            ShadingMode::Unlit => Self::Unlit,
-            ShadingMode::Lit => Self::Lit,
-            ShadingMode::Shaded => Self::Shaded,
-            ShadingMode::Normals => Self::Normals,
-        }
+mod shading_tier_serde {
+    use ddon_render::ShadingTier;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[expect(
+        clippy::trivially_copy_pass_by_ref,
+        reason = "serde `with` serialize signature receives a reference to the field type"
+    )]
+    pub(super) fn serialize<S: Serializer>(
+        value: &ShadingTier,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(value.as_str())
     }
-}
 
-/// Persisted 3D shading tier preference when [`ShadingMode::Shaded`] is active.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ShadingTierMode {
-    /// Baseline Blinn-Phong shader.
-    Standard,
-    /// MFX technique-mapped forward shaders (default).
-    #[default]
-    TechniqueMapped,
-    /// Native translated `.spkg` shaders with Tier-1 fallback.
-    NativeSpkg,
-}
-
-impl From<ShadingTier> for ShadingTierMode {
-    fn from(tier: ShadingTier) -> Self {
-        match tier {
-            ShadingTier::Standard => Self::Standard,
-            ShadingTier::TechniqueMapped => Self::TechniqueMapped,
-            ShadingTier::NativeSpkg => Self::NativeSpkg,
-        }
-    }
-}
-
-impl From<ShadingTierMode> for ShadingTier {
-    fn from(mode: ShadingTierMode) -> Self {
-        match mode {
-            ShadingTierMode::Standard => Self::Standard,
-            ShadingTierMode::TechniqueMapped => Self::TechniqueMapped,
-            ShadingTierMode::NativeSpkg => Self::NativeSpkg,
-        }
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<ShadingTier, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        raw.parse::<ShadingTier>().map_err(serde::de::Error::custom)
     }
 }
 
@@ -300,14 +282,18 @@ pub struct Look3dSettings {
     /// Legacy normal-shading flag; used only when `shading` is `None`.
     pub normal_shading: bool,
     /// Surface shading mode; when `None`, falls back to `normal_shading`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shading: Option<ShadingMode>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "opt_shading_serde"
+    )]
+    pub shading: Option<Shading>,
     /// Show helper and shadow-proxy primitives.
     #[serde(default)]
     pub show_helpers: bool,
     /// Active shading tier when `Shaded` is selected.
-    #[serde(default)]
-    pub shading_tier: ShadingTierMode,
+    #[serde(default, with = "shading_tier_serde")]
+    pub shading_tier: ShadingTier,
 }
 
 impl Default for Look3dSettings {
@@ -315,9 +301,9 @@ impl Default for Look3dSettings {
         Self {
             wireframe: false,
             normal_shading: false,
-            shading: Some(ShadingMode::Shaded),
+            shading: Some(Shading::Shaded),
             show_helpers: false,
-            shading_tier: ShadingTierMode::TechniqueMapped,
+            shading_tier: ShadingTier::TechniqueMapped,
         }
     }
 }
@@ -325,33 +311,19 @@ impl Default for Look3dSettings {
 impl Look3dSettings {
     /// Captures preferences from a live 3D [`Look`].
     pub const fn from_look(look: Look) -> Self {
-        let shading = match look.shading {
-            Shading::Unlit => ShadingMode::Unlit,
-            Shading::Lit => ShadingMode::Lit,
-            Shading::Shaded => ShadingMode::Shaded,
-            Shading::Normals => ShadingMode::Normals,
-        };
-        let shading_tier = match look.shading_tier {
-            ShadingTier::Standard => ShadingTierMode::Standard,
-            ShadingTier::TechniqueMapped => ShadingTierMode::TechniqueMapped,
-            ShadingTier::NativeSpkg => ShadingTierMode::NativeSpkg,
-        };
         Self {
             wireframe: matches!(look.fill, Fill::Edges),
             normal_shading: matches!(look.shading, Shading::Normals),
-            shading: Some(shading),
+            shading: Some(look.shading),
             show_helpers: matches!(look.proxies, ShadowProxies::Show),
-            shading_tier,
+            shading_tier: look.shading_tier,
         }
     }
 
     /// Converts into a live 3D [`Look`].
     pub const fn to_look(self) -> Look {
         let shading = match self.shading {
-            Some(ShadingMode::Unlit) => Shading::Unlit,
-            Some(ShadingMode::Lit) => Shading::Lit,
-            Some(ShadingMode::Shaded) => Shading::Shaded,
-            Some(ShadingMode::Normals) => Shading::Normals,
+            Some(shading) => shading,
             None => {
                 if self.normal_shading {
                     Shading::Normals
@@ -359,11 +331,6 @@ impl Look3dSettings {
                     Shading::Lit
                 }
             }
-        };
-        let shading_tier = match self.shading_tier {
-            ShadingTierMode::Standard => ShadingTier::Standard,
-            ShadingTierMode::TechniqueMapped => ShadingTier::TechniqueMapped,
-            ShadingTierMode::NativeSpkg => ShadingTier::NativeSpkg,
         };
         Look {
             fill: if self.wireframe {
@@ -377,7 +344,7 @@ impl Look3dSettings {
             } else {
                 ShadowProxies::Hide
             },
-            shading_tier,
+            shading_tier: self.shading_tier,
             ..Look::DEFAULT
         }
     }

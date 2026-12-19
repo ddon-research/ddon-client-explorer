@@ -8,7 +8,7 @@ use ddon_client::deps::ResourceKey;
 use ddon_client::index::{StageLayouts, StageTree, resolve_stage_layouts, stage_layout_count};
 use ddon_client::resolve::Origin;
 use ddon_client::shader::Effect;
-use ddon_export::stage::{self, Layer, PlacementSkipKind, StageLight, StageLightKind, StageSector};
+use ddon_export::stage::{self, Layer, PlacementSkipKind, StageSector};
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::plan::SceneLight;
 use std::collections::BTreeMap;
@@ -28,53 +28,6 @@ pub struct StagePlanMeta {
     pub auxiliary_lines: Vec<String>,
     /// Human-readable details for deferred gameplay/actor entries.
     pub deferred_lines: Vec<String>,
-}
-
-/// Maps a [`StageLight`] into a [`SceneLight`].
-#[must_use]
-pub fn stage_light_to_scene_light(light: &StageLight) -> SceneLight {
-    match light.kind {
-        StageLightKind::Point {
-            position,
-            day_color,
-            night_color,
-            start,
-            end,
-        } => SceneLight::Point {
-            position,
-            day_color,
-            night_color,
-            start,
-            end,
-        },
-        StageLightKind::Directional {
-            direction,
-            day_color,
-            night_color,
-        } => SceneLight::Directional {
-            direction,
-            day_color,
-            night_color,
-        },
-        StageLightKind::Hemisphere {
-            sky_day,
-            ground_day,
-            sky_night,
-            ground_night,
-        } => SceneLight::Hemisphere {
-            sky_day,
-            ground_day,
-            sky_night,
-            ground_night,
-        },
-        StageLightKind::Ambient {
-            day_color,
-            night_color,
-        } => SceneLight::Ambient {
-            day_color,
-            night_color,
-        },
-    }
 }
 
 /// The stage `id`'s plan, and the files of its tree.
@@ -201,7 +154,7 @@ fn plan_from_tree(
     let lights: Vec<SceneLight> = planned
         .lights
         .iter()
-        .map(|light| stage_light_to_scene_light(&light.scaled(FRAME)))
+        .map(|light| light.kind.scaled(FRAME))
         .collect();
     let auxiliary_count = planned.auxiliary_count();
     let deferred_count = planned.deferred_count();

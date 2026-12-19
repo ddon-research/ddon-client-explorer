@@ -5,7 +5,7 @@
 use ddon_client::core::Resource;
 use ddon_client::gui::extend::{
     ANIM_CONTROL, AnimControl, AnimSection, CHILD_ANIMATION_ROOT, ChildAnimationRoot, Extend,
-    HermiteCurve, MODE_HERMITE2, TEXTURE_SET, TextureSet, offsets,
+    HermiteCurve, TEXTURE_SET, TextureSet, offsets,
 };
 use ddon_client::gui::font_filters::{
     Border, FontFilter, GradationOverlay, Shadow, TextureBlend, TextureRef,
@@ -13,7 +13,7 @@ use ddon_client::gui::font_filters::{
 use ddon_client::gui::records::{InitParam, Instance, Key, Object, Param, Vertex};
 use ddon_client::gui::sections::Sections;
 use ddon_client::gui::values::Value;
-use ddon_client::gui::{Gui, Screen};
+use ddon_client::gui::{Gui, KeyMode, Screen};
 use ddon_client::tbl2::types::{Array, Bool, F32};
 use ddon_client::{Error, Layout, Text};
 use ddon_client_test::round_trip::{round_trip, set_word, word};
@@ -216,7 +216,7 @@ fn object(dti_id: u32, extend_data_offset: u32) -> Object {
 fn curve_key(curve_offset: u32) -> Key {
     Key {
         frame: 0,
-        mode: MODE_HERMITE2,
+        mode: KeyMode::Hermite2.to_raw(),
         curve_offset,
     }
 }

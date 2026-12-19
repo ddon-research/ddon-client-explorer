@@ -1,5 +1,6 @@
 //! ddon-schema's integration tests in one binary.
 
+mod enum_tables;
 mod model_vertex;
 mod shader_bridge;
 mod shader_bridge_control_flow;

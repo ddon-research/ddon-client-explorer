@@ -7,6 +7,7 @@ mod material_state;
 mod pose;
 mod spkg_binding;
 
+pub use ddon_render_api::{CompressedFormat, SceneLight};
 pub use error::SceneError;
 
 pub use material_state::{
@@ -19,8 +20,8 @@ pub use spkg_binding::{
     NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,
     NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
     NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot,
-    SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, ShadingTier,
-    StageRegisterSlot, encode_matrix_map_texels,
+    ParseShadingTierError, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
+    SPKG_INT_UNIFORM_BYTES, ShadingTier, StageRegisterSlot, encode_matrix_map_texels,
 };
 
 use crate::camera::Bounds;
@@ -38,67 +39,6 @@ pub struct Input<'a> {
     pub file: &'a dyn Fn(&str) -> Result<Vec<u8>, SceneError>,
     /// An encoded image (PNG, JPEG) as RGBA, or why it does not decode.
     pub decode: &'a dyn Fn(&[u8]) -> Result<Image, SceneError>,
-}
-
-/// Block-compressed texture format supported for direct GPU upload.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum CompressedFormat {
-    /// 4x4 BC1 blocks (8 bytes/block), linear.
-    Bc1Unorm,
-    /// 4x4 BC1 blocks (8 bytes/block), sRGB.
-    Bc1UnormSrgb,
-    /// 4x4 BC2 blocks (16 bytes/block), linear.
-    Bc2Unorm,
-    /// 4x4 BC2 blocks (16 bytes/block), sRGB.
-    Bc2UnormSrgb,
-    /// 4x4 BC3 blocks (16 bytes/block), linear.
-    Bc3Unorm,
-    /// 4x4 BC3 blocks (16 bytes/block), sRGB.
-    Bc3UnormSrgb,
-    /// 4x4 BC4 single-channel blocks (8 bytes/block), linear unsigned normalized.
-    Bc4Unorm,
-    /// 4x4 BC5 two-channel blocks (16 bytes/block), linear unsigned normalized.
-    Bc5Unorm,
-    /// 4x4 BC5 two-channel blocks (16 bytes/block), linear signed normalized.
-    Bc5Snorm,
-    /// 4x4 BC7 blocks (16 bytes/block), linear.
-    Bc7Unorm,
-    /// 4x4 BC7 blocks (16 bytes/block), sRGB.
-    Bc7UnormSrgb,
-}
-
-impl CompressedFormat {
-    /// Bytes per 4x4 texel block.
-    #[must_use]
-    pub const fn block_bytes(self) -> u32 {
-        match self {
-            Self::Bc1Unorm | Self::Bc1UnormSrgb | Self::Bc4Unorm => 8,
-            Self::Bc2Unorm
-            | Self::Bc2UnormSrgb
-            | Self::Bc3Unorm
-            | Self::Bc3UnormSrgb
-            | Self::Bc5Unorm
-            | Self::Bc5Snorm
-            | Self::Bc7Unorm
-            | Self::Bc7UnormSrgb => 16,
-        }
-    }
-
-    /// Returns the sRGB or linear variant of `self` when the format has one (`BC4`/`BC5` remain linear).
-    #[must_use]
-    pub const fn with_srgb(self, srgb: bool) -> Self {
-        match (self, srgb) {
-            (Self::Bc1Unorm | Self::Bc1UnormSrgb, true) => Self::Bc1UnormSrgb,
-            (Self::Bc1Unorm | Self::Bc1UnormSrgb, false) => Self::Bc1Unorm,
-            (Self::Bc2Unorm | Self::Bc2UnormSrgb, true) => Self::Bc2UnormSrgb,
-            (Self::Bc2Unorm | Self::Bc2UnormSrgb, false) => Self::Bc2Unorm,
-            (Self::Bc3Unorm | Self::Bc3UnormSrgb, true) => Self::Bc3UnormSrgb,
-            (Self::Bc3Unorm | Self::Bc3UnormSrgb, false) => Self::Bc3Unorm,
-            (Self::Bc7Unorm | Self::Bc7UnormSrgb, true) => Self::Bc7UnormSrgb,
-            (Self::Bc7Unorm | Self::Bc7UnormSrgb, false) => Self::Bc7Unorm,
-            (other, _) => other,
-        }
-    }
 }
 
 /// Software RGBA8 decoder fallback invoked when a device lacks `TEXTURE_COMPRESSION_BC`.
@@ -539,51 +479,6 @@ impl Default for Material {
             native_shader: None,
         }
     }
-}
-
-/// A light source attached to a [`Scene`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum SceneLight {
-    /// Omnidirectional point light with smooth distance attenuation over `[start, end]`.
-    Point {
-        /// World-space light position.
-        position: [f32; 3],
-        /// Linear RGB intensity/colour during daytime.
-        day_color: [f32; 3],
-        /// Linear RGB intensity/colour at night.
-        night_color: [f32; 3],
-        /// Inner distance where intensity begins to attenuate.
-        start: f32,
-        /// Outer distance where intensity reaches zero.
-        end: f32,
-    },
-    /// Infinite directional light (`direction` points from surface toward the light).
-    Directional {
-        /// Vector pointing from lit surfaces toward the light source.
-        direction: [f32; 3],
-        /// Linear RGB intensity/colour during daytime.
-        day_color: [f32; 3],
-        /// Linear RGB intensity/colour at night.
-        night_color: [f32; 3],
-    },
-    /// Sky/ground hemisphere fill light.
-    Hemisphere {
-        /// Upper-hemisphere linear RGB colour during daytime.
-        sky_day: [f32; 3],
-        /// Lower-hemisphere linear RGB colour during daytime.
-        ground_day: [f32; 3],
-        /// Upper-hemisphere linear RGB colour at night.
-        sky_night: [f32; 3],
-        /// Lower-hemisphere linear RGB colour at night.
-        ground_night: [f32; 3],
-    },
-    /// Constant ambient fill light.
-    Ambient {
-        /// Linear RGB ambient colour during daytime.
-        day_color: [f32; 3],
-        /// Linear RGB ambient colour at night.
-        night_color: [f32; 3],
-    },
 }
 
 /// What is drawn: the triangles, their materials, the images those read, and what was left

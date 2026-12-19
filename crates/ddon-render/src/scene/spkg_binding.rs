@@ -27,6 +27,11 @@ pub const SPKG_INT_UNIFORM_BYTES: usize = 16 * 16;
 /// Size in bytes of the DX9 `b0..b15` boolean constant uniform (`16 * 16`).
 pub const SPKG_BOOL_UNIFORM_BYTES: usize = 16 * 16;
 
+/// Error returned when parsing an unrecognized [`ShadingTier`] name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("unknown shading tier '{0}'")]
+pub struct ParseShadingTierError(pub String);
+
 /// Active viewport shading tier controlling how scene materials select GPU shaders.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ShadingTier {
@@ -37,6 +42,31 @@ pub enum ShadingTier {
     TechniqueMapped,
     /// Native `.spkg` translated Naga-WGSL VS+PS execution, falling back to [`Self::TechniqueMapped`].
     NativeSpkg,
+}
+
+impl ShadingTier {
+    /// Returns the canonical `snake_case` name of this shading tier.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Standard => "standard",
+            Self::TechniqueMapped => "technique_mapped",
+            Self::NativeSpkg => "native_spkg",
+        }
+    }
+}
+
+impl std::str::FromStr for ShadingTier {
+    type Err = ParseShadingTierError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "standard" => Ok(Self::Standard),
+            "technique_mapped" => Ok(Self::TechniqueMapped),
+            "native_spkg" => Ok(Self::NativeSpkg),
+            _ => Err(ParseShadingTierError(s.to_owned())),
+        }
+    }
 }
 
 /// Per-frame and per-draw transform matrices injected into [`MatrixRegisterSlots`].

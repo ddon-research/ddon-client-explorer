@@ -74,8 +74,8 @@ use crate::{Error, FieldRow, Layout, SEASON2, Text, VersionInfo, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 pub use edit::EffectEditError;
 pub use flat::{
-    RASTERIZER_DESC_SIZE, Rasterizer, RasterizerSwitches, SAMPLER_DESC_SIZE, Sampler,
-    TEXTURE_DESC_SIZE, Texture,
+    CullMode, FillMode, RASTERIZER_DESC_SIZE, Rasterizer, RasterizerSwitches, SAMPLER_DESC_SIZE,
+    Sampler, TEXTURE_DESC_SIZE, Texture,
 };
 pub use function::{
     FUNCTION_LIST_LENGTH, FUNCTION_LIST_OUTSIDE, Function, FunctionBody, FunctionObject,

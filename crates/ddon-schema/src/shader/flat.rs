@@ -65,6 +65,78 @@ pub struct Sampler {
     pub annotations: Vec<Variable>,
 }
 
+/// `nDraw::FILL_MODE` (`nDrawRasterizerState.h`): `0` is `Solid` and `1`/`2` follow D3D9 ordering
+/// (`Point`, `Wireframe`), while `nDraw::CULL_MODE` uses `None` (`0`) and `Back` (`2`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+pub enum FillMode {
+    Solid,
+    Point,
+    Wireframe,
+    /// A value the enumeration does not name.
+    Other(u8),
+}
+
+impl FillMode {
+    /// The fill mode of desc value `value`.
+    #[must_use]
+    pub const fn of(value: u8) -> Self {
+        match value {
+            0 => Self::Solid,
+            1 => Self::Point,
+            2 => Self::Wireframe,
+            other => Self::Other(other),
+        }
+    }
+}
+
+impl std::fmt::Display for FillMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Solid => f.write_str("Solid"),
+            Self::Point => f.write_str("Point"),
+            Self::Wireframe => f.write_str("Wireframe"),
+            Self::Other(other) => write!(f, "Other({other})"),
+        }
+    }
+}
+
+/// `nDraw::CULL_MODE` (`nDrawRasterizerState.h`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
+pub enum CullMode {
+    /// `0`: no face culling (double-sided).
+    None,
+    /// `1`: cull front-facing triangles.
+    Front,
+    /// `2`: cull back-facing triangles.
+    Back,
+    /// A value the enumeration does not name.
+    Other(u8),
+}
+
+impl CullMode {
+    /// The cull mode of desc value `value`.
+    #[must_use]
+    pub const fn of(value: u8) -> Self {
+        match value {
+            0 => Self::None,
+            1 => Self::Front,
+            2 => Self::Back,
+            other => Self::Other(other),
+        }
+    }
+}
+
+impl std::fmt::Display for CullMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::None => f.write_str("None"),
+            Self::Front => f.write_str("Front"),
+            Self::Back => f.write_str("Back"),
+            Self::Other(other) => write!(f, "Other({other})"),
+        }
+    }
+}
+
 /// A rasterizer state: `nDraw::RASTERIZER_DESC` and the object's annotations.
 #[model]
 #[derive(Clone, Debug, PartialEq)]
@@ -82,6 +154,26 @@ pub struct Rasterizer {
     pub dbias_clamp: f32,
     pub dbias_slope: f32,
     pub annotations: Vec<Variable>,
+}
+
+impl Rasterizer {
+    /// Decoded fill mode ([`FillMode`]).
+    #[must_use]
+    pub const fn fill(&self) -> FillMode {
+        FillMode::of(self.fill_mode)
+    }
+
+    /// Decoded cull mode ([`CullMode`]).
+    #[must_use]
+    pub const fn cull(&self) -> CullMode {
+        CullMode::of(self.cull_mode)
+    }
+
+    /// Whether this rasterizer state disables face culling ([`CullMode::None`]).
+    #[must_use]
+    pub const fn is_double_sided(&self) -> bool {
+        matches!(self.cull(), CullMode::None)
+    }
 }
 
 /// A rasterizer state's switches, a bit each.

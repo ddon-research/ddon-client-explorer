@@ -5,111 +5,10 @@ use super::xfs_util::text_to_string;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::dti::name_of;
-use ddon_client::scheduler::{Key, Name, Schedule, Scheduler, Track, TrackType, Value};
+use ddon_client::scheduler::{Key, Name, Schedule, Scheduler, Track, Value};
+pub use ddon_client::scheduler::{KeyframeMode, TrackType};
 use serde::Serialize;
 use std::collections::BTreeSet;
-
-/// Track kind classification corresponding to `rScheduler::TRACK::TYPE`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TrackKind {
-    /// Timeline root track (`TYPE_ROOT`).
-    Root,
-    /// Unit track (`TYPE_UNIT`), representing a scene/event actor, camera, sound, or telop.
-    Unit,
-    /// System track (`TYPE_SYSTEM`), representing a subsystem controller.
-    System,
-    /// Nested scheduler track (`TYPE_SCHEDULER`).
-    Scheduler,
-    /// Sub-object property group (`TYPE_OBJECT`).
-    Object,
-    /// Signed 32-bit integer property track (`TYPE_INT`).
-    Int,
-    /// Signed 64-bit integer property track (`TYPE_INT64`).
-    Int64,
-    /// Four-component float vector property track (`TYPE_VECTOR`).
-    Vector,
-    /// 32-bit float property track (`TYPE_FLOAT`).
-    Float,
-    /// 64-bit float property track (`TYPE_FLOAT64`).
-    Float64,
-    /// Boolean property track (`TYPE_BOOL`).
-    Bool,
-    /// Track reference index property (`TYPE_REF`).
-    Ref,
-    /// Resource reference property (`TYPE_RESOURCE`).
-    Resource,
-    /// String property track (`TYPE_STRING`).
-    String,
-    /// Event trigger word property (`TYPE_EVENT`).
-    Event,
-    /// 4x4 matrix property track (`TYPE_MATRIX`).
-    Matrix,
-    /// Unrecognized raw `track_type` byte.
-    Other(u8),
-}
-
-impl TrackKind {
-    /// Maps a `ddon_client::scheduler::TrackType` to [`TrackKind`].
-    #[must_use]
-    pub const fn from_track_type(kind: TrackType) -> Self {
-        match kind {
-            TrackType::Root => Self::Root,
-            TrackType::Unit => Self::Unit,
-            TrackType::System => Self::System,
-            TrackType::Scheduler => Self::Scheduler,
-            TrackType::Object => Self::Object,
-            TrackType::Int => Self::Int,
-            TrackType::Int64 => Self::Int64,
-            TrackType::Vector => Self::Vector,
-            TrackType::Float => Self::Float,
-            TrackType::Float64 => Self::Float64,
-            TrackType::Bool => Self::Bool,
-            TrackType::Ref => Self::Ref,
-            TrackType::Resource => Self::Resource,
-            TrackType::String => Self::String,
-            TrackType::Event => Self::Event,
-            TrackType::Matrix => Self::Matrix,
-            TrackType::Other(raw) => Self::Other(raw),
-        }
-    }
-}
-
-/// Keyframe curve interpolation mode (`rScheduler::KEY::MODE`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum KeyframeMode {
-    /// Holds the keyframe's value until the next keyframe (`MODE_CONSTANT`).
-    Constant,
-    /// Adds whole/integer frame delta since the keyframe (`MODE_OFFSET`).
-    Offset,
-    /// Fires at the keyframe's frame and holds the value (`MODE_TRIGGER`).
-    Trigger,
-    /// Linearly interpolates numeric values toward the next keyframe (`MODE_LINEAR`).
-    Linear,
-    /// Adds floating-point frame delta since the keyframe (`MODE_OFFSET_F`).
-    OffsetFloat,
-    /// Cubic Catmull-Rom / Hermite interpolation across neighboring keys (`MODE_HERMITE`).
-    Hermite,
-    /// An unrecognized interpolation mode byte.
-    Other(u8),
-}
-
-impl KeyframeMode {
-    /// Maps an optional raw `KEY::mode` byte to [`KeyframeMode`].
-    #[must_use]
-    pub const fn from_raw(raw: Option<u8>) -> Self {
-        match raw {
-            None | Some(0) => Self::Constant,
-            Some(1) => Self::Offset,
-            Some(2) => Self::Trigger,
-            Some(3) => Self::Linear,
-            Some(4) => Self::OffsetFloat,
-            Some(5) => Self::Hermite,
-            Some(other) => Self::Other(other),
-        }
-    }
-}
 
 /// Typed value stored in a [`TimelineKeyframe`] or returned by [`TimelinePreview::sample`].
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -179,7 +78,7 @@ pub struct TimelineTrack {
     /// Raw `prop_type` byte.
     pub prop_type: u8,
     /// Decoded track type.
-    pub track_type: TrackKind,
+    pub track_type: TrackType,
     /// Raw `track_type` byte.
     pub track_type_id: u8,
     /// Property index, or DTI class id for unit/system tracks.
@@ -243,7 +142,7 @@ pub struct SampledTrack {
     /// Track name.
     pub name: String,
     /// Decoded track type.
-    pub track_type: TrackKind,
+    pub track_type: TrackType,
     /// Index of the active base keyframe in [`TimelineTrack::keyframes`].
     pub key_index: usize,
     /// Interpolation mode of the active base keyframe.
@@ -379,12 +278,12 @@ fn compute_track_depths(tracks: &[Track]) -> Vec<usize> {
 }
 
 fn build_track(index: usize, track: &Track, depth: usize) -> TimelineTrack {
-    let track_type = TrackKind::from_track_type(track.kind());
+    let track_type = track.kind();
     let name = match &track.name {
         Name::Meta(meta) => text_to_string(&meta.text),
         Name::Word(word) => format!("0x{word:08x}"),
     };
-    let class_name = matches!(track_type, TrackKind::Unit | TrackKind::System)
+    let class_name = matches!(track_type, TrackType::Unit | TrackType::System)
         .then(|| name_of(track.prop_index).map(str::to_owned))
         .flatten();
     let mut keyframes: Vec<TimelineKeyframe> = track.keys.iter().map(build_keyframe).collect();
@@ -410,7 +309,7 @@ fn build_keyframe(key: &Key) -> TimelineKeyframe {
     TimelineKeyframe {
         frame: key.frame.unwrap_or(0),
         has_frame: key.frame.is_some(),
-        mode: KeyframeMode::from_raw(key.mode),
+        mode: key.mode_kind().unwrap_or(KeyframeMode::Constant),
         raw_mode: key.mode,
         value,
         value_summary,
@@ -467,7 +366,7 @@ fn find_owning_unit(tracks: &[TimelineTrack], start_idx: usize) -> Option<&Timel
     let mut seen = BTreeSet::new();
     while seen.insert(cur) {
         let track = tracks.get(cur)?;
-        if matches!(track.track_type, TrackKind::Unit | TrackKind::System) {
+        if matches!(track.track_type, TrackType::Unit | TrackType::System) {
             return Some(track);
         }
         if cur == 0 {

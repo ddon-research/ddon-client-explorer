@@ -10,7 +10,7 @@ mod gpu;
 mod import;
 
 pub use format::{ConvertError, Coverage, Extent, MtFormat, Pixels, Transform, codec};
-pub use gpu::{BcFormat, GpuTexture, decode_bc_to_rgba8};
+pub use gpu::{CompressedFormat, GpuTexture, decode_bc_to_rgba8};
 
 use ddon_client::Layout;
 use ddon_client::texture::{Image, Texture};

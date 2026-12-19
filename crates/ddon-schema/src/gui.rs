@@ -26,7 +26,10 @@ pub mod records;
 pub mod resources;
 pub mod sections;
 mod strings;
+mod types;
 pub mod values;
+
+pub use types::{KeyMode, ParamType, PoolKind};
 
 use crate::core::model;
 use crate::core::{

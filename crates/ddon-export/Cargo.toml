@@ -99,6 +99,7 @@ model = [
 # An rTexture's pixels as DDS, RGBA images or PNG files, and back.
 texture = [
     "dep:ddon-client",
+    "dep:ddon-render-api",
     "dep:base16ct",
     "dep:image",
     "dep:image_dds",

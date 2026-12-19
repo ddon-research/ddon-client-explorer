@@ -19,7 +19,8 @@ use crate::dti::name_of;
 use super::Schedule;
 
 /// `rScheduler::TRACK::TYPE`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum TrackType {
     Root,
     Unit,
@@ -182,6 +183,57 @@ impl Value {
     }
 }
 
+/// Keyframe curve interpolation mode (`rScheduler::KEY::MODE`).
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyframeMode {
+    /// Holds the keyframe's value until the next keyframe (`MODE_CONSTANT`, 0).
+    Constant,
+    /// Adds whole/integer frame delta since the keyframe (`MODE_OFFSET`, 1).
+    Offset,
+    /// Fires at the keyframe's frame and holds the value (`MODE_TRIGGER`, 2).
+    Trigger,
+    /// Linearly interpolates numeric values toward the next keyframe (`MODE_LINEAR`, 3).
+    Linear,
+    /// Adds floating-point frame delta since the keyframe (`MODE_OFFSET_F`, 4).
+    OffsetFloat,
+    /// Cubic Catmull-Rom / Hermite interpolation across neighboring keys (`MODE_HERMITE`, 5).
+    Hermite,
+    /// An unrecognized interpolation mode byte.
+    Other(u8),
+}
+
+impl KeyframeMode {
+    /// Maps a raw `KEY::mode` byte to [`KeyframeMode`].
+    #[must_use]
+    pub const fn of(raw: u8) -> Self {
+        match raw {
+            0 => Self::Constant,
+            1 => Self::Offset,
+            2 => Self::Trigger,
+            3 => Self::Linear,
+            4 => Self::OffsetFloat,
+            5 => Self::Hermite,
+            other => Self::Other(other),
+        }
+    }
+
+    /// Returns the raw `KEY::mode` byte.
+    #[must_use]
+    pub const fn to_raw(self) -> u8 {
+        match self {
+            Self::Constant => 0,
+            Self::Offset => 1,
+            Self::Trigger => 2,
+            Self::Linear => 3,
+            Self::OffsetFloat => 4,
+            Self::Hermite => 5,
+            Self::Other(other) => other,
+        }
+    }
+}
+
 /// One key: its frame and mode (`None` on a track with no `key_frame`) and its value.
 #[model]
 #[derive(Debug, Clone, PartialEq)]
@@ -194,6 +246,14 @@ pub struct Key {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<u8>,
     pub value: Value,
+}
+
+impl Key {
+    /// Decoded interpolation mode (`None` when the track has no `key_frame` table).
+    #[must_use]
+    pub fn mode_kind(&self) -> Option<KeyframeMode> {
+        self.mode.map(KeyframeMode::of)
+    }
 }
 
 /// `rScheduler::TRACK` with its name and its keys.

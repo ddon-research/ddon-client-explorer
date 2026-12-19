@@ -125,6 +125,45 @@ embedded!(CollNodes);
 embedded!(CollGeom);
 embedded!(AttackParam);
 
+/// `cCollGeom::mShape` geometry kind.
+#[model]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum ObjCollisionShapeKind {
+    /// Sphere (`0`).
+    Sphere,
+    /// Capsule (`1`).
+    Capsule,
+    /// Box (`2`).
+    Box,
+    /// An unrecognized shape kind code.
+    Other(u8),
+}
+
+impl ObjCollisionShapeKind {
+    /// Maps a raw `mShape` byte to [`ObjCollisionShapeKind`].
+    #[must_use]
+    pub const fn of(raw: u8) -> Self {
+        match raw {
+            0 => Self::Sphere,
+            1 => Self::Capsule,
+            2 => Self::Box,
+            other => Self::Other(other),
+        }
+    }
+
+    /// Returns the raw `mShape` byte.
+    #[must_use]
+    pub const fn to_raw(self) -> u8 {
+        match self {
+            Self::Sphere => 0,
+            Self::Capsule => 1,
+            Self::Box => 2,
+            Self::Other(other) => other,
+        }
+    }
+}
+
 /// One geometry record of a node: its shape's kind and extents.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
@@ -144,6 +183,14 @@ pub struct Shape {
     pub extent: [f32; 3],
     /// `mJnt0` and `mJnt1`: the joints the shape follows.
     pub joints: [i16; 2],
+}
+
+impl Shape {
+    /// Decoded shape kind ([`ObjCollisionShapeKind`]).
+    #[must_use]
+    pub const fn kind_enum(&self) -> ObjCollisionShapeKind {
+        ObjCollisionShapeKind::of(self.kind)
+    }
 }
 
 /// The refusal of an object collision whose version, or an embedded table's, has no layout

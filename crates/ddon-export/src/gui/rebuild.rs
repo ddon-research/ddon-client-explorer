@@ -6,7 +6,6 @@ use super::{
     AnimationDoc, ExtendDoc, FlowSectionDoc, GuiDocument, GuiError, InitParamDoc, InstanceDoc,
     KeyedParamDoc, NONE, ObjectDoc, SequenceDoc, resolve_dti,
 };
-use ddon_client::gui::Screen;
 use ddon_client::gui::extend::{ChildAnimationRoot, Extend, offsets as extend_offsets};
 use ddon_client::gui::flow::{
     Action, Flow, FlowConditions, FlowFunction, FlowProcess, InputCondition, SwitchCondition,
@@ -18,6 +17,7 @@ use ddon_client::gui::records::{
 };
 use ddon_client::gui::resources::{CameraSetting, GeneralResource, Linked, Texture};
 use ddon_client::gui::sections::Sections;
+use ddon_client::gui::{KeyMode, Screen};
 
 /// Rebuilds a [`Screen`] from `doc` with contiguous runs, pools, strings, and counters.
 pub(super) fn rebuild_screen(doc: &GuiDocument) -> Result<Screen, GuiError> {
@@ -597,8 +597,7 @@ fn emit_keyed_param(
     let value = compile_keyed_values(param, strings)?;
     for key in &param.keys {
         let key_idx = sections.keys.len();
-        let mode = key.mode.to_raw();
-        if mode == ddon_client::gui::extend::MODE_HERMITE2
+        if key.mode == KeyMode::Hermite2
             && let Some(curve) = key.curve
         {
             let block_index = extend_blocks.len();
@@ -610,7 +609,7 @@ fn emit_keyed_param(
         }
         sections.keys.push(Key {
             frame: key.frame,
-            mode,
+            mode: key.mode.to_raw(),
             curve_offset: key.curve_offset.unwrap_or(0),
         });
     }

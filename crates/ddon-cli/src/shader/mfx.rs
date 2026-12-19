@@ -166,7 +166,7 @@ fn object_detail(body: &ObjectBody) -> String {
             format!("filter={} aniso={}", samp.filter, samp.max_aniso)
         }
         ObjectBody::Rasterizer(rast) => {
-            format!("fill={} cull={}", rast.fill_mode, rast.cull_mode)
+            format!("fill={} cull={}", rast.fill(), rast.cull())
         }
         ObjectBody::Function(func) => format!(
             "locals={} objs={} deps={}",

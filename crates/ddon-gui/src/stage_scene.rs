@@ -41,7 +41,6 @@ pub use instanced::{InstancedStage, StageInstance};
 pub use pick::pick;
 pub use plan::{
     StagePlanMeta, load_layouts, load_layouts_detailed, plan, plan_detailed, plan_with,
-    stage_light_to_scene_light,
 };
 pub use zone_overlay::{build_zone_wire_overlay, load_stage_zones};
 

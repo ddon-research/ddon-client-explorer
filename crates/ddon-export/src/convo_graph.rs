@@ -20,7 +20,7 @@ pub use dialogue::{
 pub use fsm::{StateEdge, StateGraph, StateNode, StateNodeKind};
 pub use scheduler::{
     KeyframeMode, SampledTrack, SampledValue, TimelineCue, TimelineCueKind, TimelineKeyframe,
-    TimelinePreview, TimelineSample, TimelineTrack, TrackKind,
+    TimelinePreview, TimelineSample, TimelineTrack,
 };
 
 use std::fmt;

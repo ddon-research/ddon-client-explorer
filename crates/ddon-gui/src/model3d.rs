@@ -16,10 +16,10 @@ use ddon_export::collision;
 use ddon_export::model::resolved::{self, Lookups};
 use ddon_export::model::{Applied, Container};
 use ddon_export::shader::{ResolvedSpkgBinding, SpkgSamplerRole};
-use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8};
+use ddon_export::texture::{GpuTexture, decode_bc_to_rgba8};
 use ddon_render::{
-    Alpha, Bounds, CompressedFormat, CompressedImage, DecodedImage, Image, Input, Material,
-    MaterialRole, NativeSamplerRole, NativeShaderBinding, Scene, TechniqueFamily, TechniqueKind,
+    Alpha, Bounds, CompressedImage, DecodedImage, Image, Input, Material, MaterialRole,
+    NativeSamplerRole, NativeShaderBinding, Scene, TechniqueFamily, TechniqueKind,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -436,23 +436,9 @@ pub(crate) fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
             width,
             height,
             format,
-            srgb,
             mips,
         } => {
             let (w, h, fmt) = (*width, *height, *format);
-            let comp_fmt = match (fmt, *srgb) {
-                (BcFormat::Bc1, false) => CompressedFormat::Bc1Unorm,
-                (BcFormat::Bc1, true) => CompressedFormat::Bc1UnormSrgb,
-                (BcFormat::Bc2, false) => CompressedFormat::Bc2Unorm,
-                (BcFormat::Bc2, true) => CompressedFormat::Bc2UnormSrgb,
-                (BcFormat::Bc3, false) => CompressedFormat::Bc3Unorm,
-                (BcFormat::Bc3, true) => CompressedFormat::Bc3UnormSrgb,
-                (BcFormat::Bc4, _) => CompressedFormat::Bc4Unorm,
-                (BcFormat::Bc5Unorm, _) => CompressedFormat::Bc5Unorm,
-                (BcFormat::Bc5Snorm, _) => CompressedFormat::Bc5Snorm,
-                (BcFormat::Bc7, false) => CompressedFormat::Bc7Unorm,
-                (BcFormat::Bc7, true) => CompressedFormat::Bc7UnormSrgb,
-            };
             let mip0 = mips.first().cloned().unwrap_or_default();
             let fallback = Arc::new(move || {
                 let pixels = decode_bc_to_rgba8(w, h, fmt, &mip0)
@@ -466,7 +452,7 @@ pub(crate) fn gpu_to_decoded(gpu: &GpuTexture) -> DecodedImage {
             DecodedImage::Compressed(CompressedImage {
                 width: w,
                 height: h,
-                format: comp_fmt,
+                format: fmt,
                 mips: mips.clone(),
                 fallback: Some(fallback),
             })

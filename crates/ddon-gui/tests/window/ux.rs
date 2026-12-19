@@ -185,6 +185,20 @@ fn settings_json_round_trip_and_clamping() {
     let restored = ux::restore_dock(&bad);
     assert!(restored.find_tab(&Pane::Tree).is_some());
     assert!(restored.find_tab(&Pane::Text).is_some());
+
+    // Exact snake_case JSON shape preserved for shading and shading_tier.
+    let parsed: serde_json::Value = serde_json::from_str(&json).expect("valid json");
+    assert_eq!(parsed["look_3d"]["shading"], "shaded");
+    assert_eq!(parsed["look_3d"]["shading_tier"], "technique_mapped");
+    assert!(
+        Settings::from_json(r#"{"look_3d":{"shading":null,"shading_tier":"native_spkg"}}"#)
+            .expect("null shading parses")
+            .look_3d
+            .shading
+            .is_none()
+    );
+    assert!(Settings::from_json(r#"{"look_3d":{"shading":"bogus"}}"#).is_err());
+    assert!(Settings::from_json(r#"{"look_3d":{"shading_tier":"bogus"}}"#).is_err());
 }
 
 #[test]

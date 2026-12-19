@@ -411,3 +411,35 @@ fn image_kinds_classifies_extended_color_and_normal_slots() {
         ]
     );
 }
+
+#[test]
+fn shading_and_shading_tier_round_trip_as_snake_case() {
+    use ddon_render::{ParseShadingError, ParseShadingTierError, Shading, ShadingTier};
+
+    for (shading, expected) in [
+        (Shading::Unlit, "unlit"),
+        (Shading::Lit, "lit"),
+        (Shading::Shaded, "shaded"),
+        (Shading::Normals, "normals"),
+    ] {
+        assert_eq!(shading.as_str(), expected);
+        assert_eq!(expected.parse::<Shading>(), Ok(shading));
+    }
+    assert_eq!(
+        "invalid".parse::<Shading>(),
+        Err(ParseShadingError("invalid".to_owned()))
+    );
+
+    for (tier, expected) in [
+        (ShadingTier::Standard, "standard"),
+        (ShadingTier::TechniqueMapped, "technique_mapped"),
+        (ShadingTier::NativeSpkg, "native_spkg"),
+    ] {
+        assert_eq!(tier.as_str(), expected);
+        assert_eq!(expected.parse::<ShadingTier>(), Ok(tier));
+    }
+    assert_eq!(
+        "invalid".parse::<ShadingTier>(),
+        Err(ParseShadingTierError("invalid".to_owned()))
+    );
+}

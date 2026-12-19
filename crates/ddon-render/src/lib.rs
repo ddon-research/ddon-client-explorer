@@ -38,7 +38,7 @@ pub use gpu::{
     TextureCache, Unavailable, Uploaded, UploadedBillboards, UploadedOverlays, UploadedWire, View,
     pack_co_packed_vertices,
 };
-pub use plan::InstanceInput;
+pub use plan::{InstanceInput, ParseShadingError};
 pub use scene::{
     Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, CompressedFormat, CompressedImage,
     DecodedImage, DepthState, Draw, EngineRegisterSlot, EvaluatedPose, ExtendedMaterialParams,
@@ -47,9 +47,10 @@ pub use scene::{
     NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,
     NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
     NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot,
-    SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, Sampler, Scene,
-    SceneError, SceneNode, ShadingTier, StageRegisterSlot, TechniqueFamily, TechniqueKind, Texture,
-    UvTransform, Vertex, WaterParams, Wrap, encode_matrix_map_texels,
+    ParseShadingTierError, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
+    SPKG_INT_UNIFORM_BYTES, Sampler, Scene, SceneError, SceneNode, ShadingTier, StageRegisterSlot,
+    TechniqueFamily, TechniqueKind, Texture, UvTransform, Vertex, WaterParams, Wrap,
+    encode_matrix_map_texels,
 };
 pub use skinning::{
     DrawSkin, MAX_INFLUENCES, Skin, SkinVertex, deform_vertices, transform_rigid_vertices,

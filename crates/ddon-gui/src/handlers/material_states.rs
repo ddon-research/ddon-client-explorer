@@ -68,30 +68,16 @@ pub(super) fn decode_rasterizer(handle: u32, effect: Option<&Effect>) -> Decoded
 }
 
 fn format_rasterizer(r: &Rasterizer) -> String {
-    let fill = match r.fill_mode {
-        0 | 3 => "Solid",
-        2 => "Wireframe",
-        1 => "Point",
-        other => return format!("fill={other} cull={}", cull_name(r.cull_mode)),
-    };
+    let fill = r.fill();
+    let cull = r.cull();
     format!(
-        "fill={fill} cull={} front_ccw={} scissor={} msaa={} dbias={} slope={:.3}",
-        cull_name(r.cull_mode),
+        "fill={fill} cull={cull} front_ccw={} scissor={} msaa={} dbias={} slope={:.3}",
         r.switches.front_counter,
         r.switches.scissor_enable,
         r.switches.msaa_enable,
         r.dbias,
         r.dbias_slope
     )
-}
-
-const fn cull_name(mode: u8) -> &'static str {
-    match mode {
-        0 | 1 => "None",
-        2 => "Front",
-        3 => "Back",
-        _ => "Other",
-    }
 }
 
 pub(super) fn decode_depth_stencil(handle: u32, effect: Option<&Effect>) -> DecodedDepthStencil {

@@ -2,7 +2,16 @@
 //!
 //! These plain-data descriptors capture Direct3D 9 shader-package (`rShaderPackage`) matrix and
 //! engine constant-buffer register assignments, sampler semantic roles, color target output
-//! encodings, and vertex stream / `SHADER::playout` co-packed channel layouts.
+//! encodings, vertex stream / `SHADER::playout` co-packed channel layouts, scene lights,
+//! block-compressed texture formats, material sampler slots, and hardware blend equations.
+
+mod blend;
+mod light;
+mod texture;
+
+pub use blend::{BlendEquation, BlendFactor, BlendOp, ParseBlendFactorError, ParseBlendOpError};
+pub use light::SceneLight;
+pub use texture::{CompressedFormat, MaterialTextureSlot, ParseMaterialTextureSlotError};
 
 /// Error returned when converting an unsupported row count into [`MatrixRows`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

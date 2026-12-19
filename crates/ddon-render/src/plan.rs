@@ -43,6 +43,11 @@ pub const VERTEX_BYTES: u64 = 4 * (3 + 3 + 4 + 2 + 2 + 4);
 /// Size in bytes of the packed `Frame` uniform (`view_projection`, lighting controls, and 32 point lights).
 pub const FRAME_BYTES: usize = 64 + 16 * 6 + MAX_POINT_LIGHTS * 32;
 
+/// Error returned when parsing an unrecognized [`Shading`] mode name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[error("unknown shading mode '{0}'")]
+pub struct ParseShadingError(pub String);
+
 /// How a surface is coloured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shading {
@@ -56,6 +61,33 @@ pub enum Shading {
     /// Its normal's direction as a colour: x red, y green, z blue, each from -1 at 0 to 1 at
     /// full.
     Normals,
+}
+
+impl Shading {
+    /// Returns the canonical `snake_case` name of this shading mode.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unlit => "unlit",
+            Self::Lit => "lit",
+            Self::Shaded => "shaded",
+            Self::Normals => "normals",
+        }
+    }
+}
+
+impl std::str::FromStr for Shading {
+    type Err = ParseShadingError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "unlit" => Ok(Self::Unlit),
+            "lit" => Ok(Self::Lit),
+            "shaded" => Ok(Self::Shaded),
+            "normals" => Ok(Self::Normals),
+            _ => Err(ParseShadingError(s.to_owned())),
+        }
+    }
 }
 
 /// What of each triangle is drawn.
@@ -583,12 +615,7 @@ impl DrawList {
     /// Builds a deterministic human-readable snapshot of the frame configuration and draw steps.
     #[must_use]
     pub fn snapshot(&self) -> String {
-        let shading = match self.shading {
-            Shading::Unlit => "unlit",
-            Shading::Lit => "lit",
-            Shading::Shaded => "shaded",
-            Shading::Normals => "normals",
-        };
+        let shading = self.shading.as_str();
         let fill = match self.fill {
             Fill::Faces => "faces",
             Fill::Edges => "edges",

@@ -4,6 +4,7 @@ use super::super::{
     Alpha, DecodedImage, Image, Material, Sampler, SceneError, Texture, UvTransform, Wrap,
 };
 use super::{Builder, extras};
+use ddon_render_api::MaterialTextureSlot as Slot;
 use gltf::texture::{MagFilter, WrappingMode};
 
 impl Builder<'_> {
@@ -41,19 +42,24 @@ impl Builder<'_> {
             gltf::material::AlphaMode::Blend => Alpha::Blend,
         };
         let mut parsed = extras::parse_material_extras(material, base_color, alpha);
-        let mut slot_tex = |slots: &[&str], label: &str| -> Option<Texture> {
+        let mut slot_tex = |slots: &[Slot], label: &str| -> Option<Texture> {
             let (tex_idx, _) = slots
                 .iter()
-                .find_map(|name| parsed.slot_textures.get(*name).copied())?;
+                .find_map(|slot| parsed.slot_textures.get(slot).copied())?;
             let gltf_tex = self.document.textures().nth(tex_idx)?;
             self.texture_from(material, &gltf_tex, UvTransform::IDENTITY, label)
         };
-        parsed.extended.albedo_ex_texture =
-            slot_tex(&["tDDMaterialAlbedoMapEx", "tAlbedoMap2"], "albedo_ex");
-        parsed.extended.normal_ex_texture =
-            slot_tex(&["tDDMaterialNormalMapEx", "tNormalMap2"], "normal_ex");
-        parsed.extended.albedo_blend_texture = slot_tex(&["tAlbedoBlendMap"], "albedo_blend");
-        parsed.extended.lightmap_texture = slot_tex(&["tLightMap"], "lightmap");
+        let ext = &mut parsed.extended;
+        ext.albedo_ex_texture = slot_tex(
+            &[Slot::DdMaterialAlbedoMapEx, Slot::AlbedoMap2],
+            "albedo_ex",
+        );
+        ext.normal_ex_texture = slot_tex(
+            &[Slot::DdMaterialNormalMapEx, Slot::NormalMap2],
+            "normal_ex",
+        );
+        ext.albedo_blend_texture = slot_tex(&[Slot::AlbedoBlendMap], "albedo_blend");
+        ext.lightmap_texture = slot_tex(&[Slot::LightMap], "lightmap");
         let converted = Material {
             name: material.name().map(str::to_owned),
             base_color,

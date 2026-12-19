@@ -667,7 +667,7 @@ fn is_double_sided(effect: &Effect, info: Option<&MaterialInfo>) -> bool {
     let Ok(object) = effect.object_by_handle(info.rsstate) else {
         return false;
     };
-    matches!(&object.body, ObjectBody::Rasterizer(rast) if rast.cull_mode == 0)
+    matches!(&object.body, ObjectBody::Rasterizer(rast) if rast.is_double_sided())
 }
 
 /// `KHR_materials_specular` listed where a material of `root` holds it.

@@ -13,6 +13,7 @@ use ddon_client::shader_package::key::{
     AlphaTest, AmbientMask, ColorSpace, DeferredLight, Dissolve, DrawState, Fog, Instancing,
     Lambert, Lighting, Placement, TextureUsage,
 };
+use ddon_render_api::MaterialTextureSlot;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,21 +79,21 @@ struct ProbeContext<'a> {
 #[must_use]
 pub fn collect_slot_images(slots: &MaterialTextureSlots) -> BTreeMap<String, usize> {
     let mut map = BTreeMap::new();
-    let mut insert_if = |name: &str, image: Option<usize>| {
+    let mut insert_if = |slot: MaterialTextureSlot, image: Option<usize>| {
         if let Some(idx) = image {
-            map.insert(name.to_owned(), idx);
+            map.insert(slot.as_str().to_owned(), idx);
         }
     };
-    insert_if("tAlbedoMap", slots.albedo);
-    insert_if("tNormalMap", slots.normal);
-    insert_if("tSpecularMap", slots.specular);
-    insert_if("tEmissionMap", slots.emissive);
-    insert_if("tDDMaterialAlbedoMapEx", slots.albedo_ex);
-    insert_if("tAlbedoMap2", slots.albedo_ex);
-    insert_if("tDDMaterialNormalMapEx", slots.normal_ex);
-    insert_if("tNormalMap2", slots.normal_ex);
-    insert_if("tAlbedoBlendMap", slots.albedo_blend);
-    insert_if("tLightMap", slots.lightmap);
+    insert_if(MaterialTextureSlot::AlbedoMap, slots.albedo);
+    insert_if(MaterialTextureSlot::NormalMap, slots.normal);
+    insert_if(MaterialTextureSlot::SpecularMap, slots.specular);
+    insert_if(MaterialTextureSlot::EmissionMap, slots.emissive);
+    insert_if(MaterialTextureSlot::DdMaterialAlbedoMapEx, slots.albedo_ex);
+    insert_if(MaterialTextureSlot::AlbedoMap2, slots.albedo_ex);
+    insert_if(MaterialTextureSlot::DdMaterialNormalMapEx, slots.normal_ex);
+    insert_if(MaterialTextureSlot::NormalMap2, slots.normal_ex);
+    insert_if(MaterialTextureSlot::AlbedoBlendMap, slots.albedo_blend);
+    insert_if(MaterialTextureSlot::LightMap, slots.lightmap);
     map
 }
 

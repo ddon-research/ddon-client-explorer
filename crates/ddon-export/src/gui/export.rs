@@ -675,18 +675,18 @@ fn param_slice(
                             k_idx,
                         ))
                     };
-                    let (curve, curve_offset) =
-                        if key.mode == ddon_client::gui::extend::MODE_HERMITE2 {
-                            match sections.extend(key.curve_offset) {
-                                Some(Extend::HermiteCurve(c)) => (Some(*c), None),
-                                _ => (None, Some(key.curve_offset)),
-                            }
-                        } else {
-                            (None, (key.curve_offset != 0).then_some(key.curve_offset))
-                        };
+                    let mode = KeyMode::from_raw(key.mode);
+                    let (curve, curve_offset) = if mode == KeyMode::Hermite2 {
+                        match sections.extend(key.curve_offset) {
+                            Some(Extend::HermiteCurve(c)) => (Some(*c), None),
+                            _ => (None, Some(key.curve_offset)),
+                        }
+                    } else {
+                        (None, (key.curve_offset != 0).then_some(key.curve_offset))
+                    };
                     KeyDoc {
                         frame: key.frame,
-                        mode: KeyMode::from_raw(key.mode),
+                        mode,
                         value,
                         curve,
                         curve_offset,

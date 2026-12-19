@@ -349,7 +349,7 @@ fn streaming_pixel_hash_matches_known_digest_and_tracks_dimensions() {
 #[test]
 fn gpu_texture_passes_native_bcn_through_and_decodes_channel_transforms() {
     use ddon_client::texture::Texture;
-    use ddon_export::texture::{BcFormat, GpuTexture, decode_bc_to_rgba8, gpu_texture};
+    use ddon_export::texture::{CompressedFormat, GpuTexture, decode_bc_to_rgba8, gpu_texture};
 
     // 8x8 BC1_UNORM_SRGB (format 20) with 4 mips (8x8, 4x4, 2x2, 1x1).
     let mut red_block = [0u8; 8];
@@ -384,8 +384,7 @@ fn gpu_texture_passes_native_bcn_through_and_decodes_channel_transforms() {
         GpuTexture::Compressed {
             width: 8,
             height: 8,
-            format: BcFormat::Bc1,
-            srgb: true,
+            format: CompressedFormat::Bc1UnormSrgb,
             ref mips,
         } if mips.len() == 4
     ));
@@ -395,11 +394,13 @@ fn gpu_texture_passes_native_bcn_through_and_decodes_channel_transforms() {
         width,
         height,
         format,
-        srgb,
         mips,
     } = capped
     {
-        assert_eq!((width, height, format, srgb), (4, 4, BcFormat::Bc1, true));
+        assert_eq!(
+            (width, height, format),
+            (4, 4, CompressedFormat::Bc1UnormSrgb)
+        );
         assert_eq!(mips.len(), 3);
         let rgba = decode_bc_to_rgba8(width, height, format, &mips[0]).expect("decodes");
         assert_eq!(&rgba[0..4], &[255, 0, 0, 255]);

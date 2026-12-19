@@ -10,26 +10,12 @@
 //! to a multiple of 16 bytes. Every one of the client's 484 files gives its pools and every
 //! parameter's place back this way.
 
+use super::types::{ParamType, PoolKind};
 use crate::Error;
 use crate::core::model;
 use crate::tbl2::types::{Array, Bool, F32};
 use std::collections::HashMap;
 
-/// `nGUI::PARAM_TYPE_FLOAT`: a value in the 32-bit pool, a float.
-pub(crate) const FLOAT: u8 = 2;
-/// `nGUI::PARAM_TYPE_BOOL`: a value in the 8-bit pool.
-const BOOL: u8 = 3;
-/// `nGUI::PARAM_TYPE_VECTOR`: a value in the 128-bit pool.
-const VECTOR: u8 = 4;
-/// The types `setData` resolves into the 32-bit pool: `PARAM_TYPE_INT`, `FLOAT`, `STRING`
-/// (whose 32-bit value is the string's offset in the string pool), `TEXTURE`, `FONT`,
-/// `MESSAGE`, `VARIABLE`, `ANIMATION`, `EVENT`, `GUIRESOURCE`, `FONT_FILTER`, `SEQUENCE` and
-/// `GENERALRESOURCE`.
-const POOL32: [u8; 13] = [1, 2, 6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 19];
-/// `nGUI::PARAM_TYPE_STRING`.
-pub(crate) const STRING: u8 = 6;
-/// `nGUI::PARAM_TYPE_INIT_INT`: the value itself, a signed word.
-const INIT_INT: u8 = 18;
 /// The pools' alignment.
 const ALIGN: usize = 16;
 
@@ -68,12 +54,12 @@ enum Pool {
 
 impl Pool {
     /// The pool of `param_type`'s values, `None` for a type whose word is its value.
-    fn of(param_type: u8) -> Option<Self> {
-        match param_type {
-            BOOL => Some(Self::Values8),
-            VECTOR => Some(Self::Values128),
-            _ if POOL32.contains(&param_type) => Some(Self::Values32),
-            _ => None,
+    const fn of(param_type: u8) -> Option<Self> {
+        match ParamType::from_raw(param_type).pool_kind() {
+            PoolKind::Values8 => Some(Self::Values8),
+            PoolKind::Values32 => Some(Self::Values32),
+            PoolKind::Values128 => Some(Self::Values128),
+            PoolKind::Inline => None,
         }
     }
 
@@ -145,7 +131,7 @@ impl Value {
                     })
                     .collect::<Result<_, _>>()?,
             ),
-            Pool::Values32 if param_type == FLOAT => {
+            Pool::Values32 if ParamType::from_raw(param_type) == ParamType::Float => {
                 Self::Floats(words().map(|word| F32(f32::from_bits(word))).collect())
             }
             Pool::Values32 => Self::Ints(words().map(u32::cast_signed).collect()),
@@ -167,7 +153,7 @@ impl Value {
         let Self::Inline(word) = self else {
             return self;
         };
-        if param_type != INIT_INT {
+        if ParamType::from_raw(param_type) != ParamType::InitInt {
             return self;
         }
         match name {
@@ -225,13 +211,14 @@ impl Value {
     }
 
     /// The kind of value `param_type` selects, to name in a refusal.
-    fn kind(param_type: u8) -> &'static str {
+    const fn kind(param_type: u8) -> &'static str {
+        let kind = ParamType::from_raw(param_type);
         match Pool::of(param_type) {
             Some(Pool::Values8) => "bools",
-            Some(Pool::Values32) if param_type == FLOAT => "floats",
+            Some(Pool::Values32) if matches!(kind, ParamType::Float) => "floats",
             Some(Pool::Values32) => "ints",
             Some(Pool::Values128) => "vectors",
-            None if param_type == INIT_INT => "inline, control_point or text_layout",
+            None if matches!(kind, ParamType::InitInt) => "inline, control_point or text_layout",
             None => "inline",
         }
     }
@@ -239,13 +226,14 @@ impl Value {
     /// Whether this value is the kind `param_type` selects.
     fn fits(&self, param_type: u8) -> bool {
         let pool = Pool::of(param_type);
+        let kind = ParamType::from_raw(param_type);
         match self {
             Self::Bools(_) => pool == Some(Pool::Values8),
-            Self::Floats(_) => pool == Some(Pool::Values32) && param_type == FLOAT,
-            Self::Ints(_) => pool == Some(Pool::Values32) && param_type != FLOAT,
+            Self::Floats(_) => pool == Some(Pool::Values32) && kind == ParamType::Float,
+            Self::Ints(_) => pool == Some(Pool::Values32) && kind != ParamType::Float,
             Self::Vectors(_) => pool == Some(Pool::Values128),
             Self::Inline(_) => pool.is_none(),
-            Self::ControlPoint(_) | Self::TextLayout(_) => param_type == INIT_INT,
+            Self::ControlPoint(_) | Self::TextLayout(_) => kind == ParamType::InitInt,
         }
     }
 }

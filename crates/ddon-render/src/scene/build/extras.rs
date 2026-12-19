@@ -4,6 +4,7 @@ use super::super::{
     Alpha, BlendEquation, BlendFactor, BlendMode, BlendOp, DepthState, ExtendedMaterialParams,
     ExtendedSurfaceKind, MaterialRole, TechniqueFamily, TechniqueKind, WaterParams,
 };
+use ddon_render_api::MaterialTextureSlot;
 use gltf::json::Value;
 use std::collections::BTreeMap;
 
@@ -20,8 +21,8 @@ pub(super) struct ParsedMaterialExtras {
     pub(super) role: MaterialRole,
     pub(super) is_helper: bool,
     pub(super) extended: ExtendedMaterialParams,
-    /// Slot name (`tAlbedoMap2`, `tDDMaterialAlbedoMapEx`, ...) -> `(gltf_texture_index, tex_coord)`.
-    pub(super) slot_textures: BTreeMap<String, (usize, u32)>,
+    /// Slot identifier -> `(gltf_texture_index, tex_coord)`.
+    pub(super) slot_textures: BTreeMap<MaterialTextureSlot, (usize, u32)>,
 }
 
 /// Parses `material.extras()` together with glTF's `base_color` and `alpha` mode.
@@ -135,6 +136,9 @@ fn parse_ddon_extras(ddon: &Value, parsed: &mut ParsedMaterialExtras) {
     }
     if let Some(slots) = ddon.get("slot_textures").and_then(Value::as_object) {
         for (slot, entry) in slots {
+            let Some(slot) = MaterialTextureSlot::parse(slot) else {
+                continue;
+            };
             let Some(index) = entry
                 .get("index")
                 .and_then(Value::as_u64)
@@ -147,9 +151,7 @@ fn parse_ddon_extras(ddon: &Value, parsed: &mut ParsedMaterialExtras) {
                 .and_then(Value::as_u64)
                 .and_then(|v| u32::try_from(v).ok())
                 .unwrap_or(0);
-            parsed
-                .slot_textures
-                .insert(slot.clone(), (index, tex_coord));
+            parsed.slot_textures.insert(slot, (index, tex_coord));
         }
     }
 }

@@ -1,10 +1,87 @@
 pub mod ddon_render_api
+pub enum ddon_render_api::BlendFactor
+pub ddon_render_api::BlendFactor::ConstantColor
+pub ddon_render_api::BlendFactor::DestAlpha
+pub ddon_render_api::BlendFactor::DestColor
+pub ddon_render_api::BlendFactor::One
+pub ddon_render_api::BlendFactor::OneMinusConstantColor
+pub ddon_render_api::BlendFactor::OneMinusDestAlpha
+pub ddon_render_api::BlendFactor::OneMinusDestColor
+pub ddon_render_api::BlendFactor::OneMinusSrcAlpha
+pub ddon_render_api::BlendFactor::OneMinusSrcColor
+pub ddon_render_api::BlendFactor::Other(u8)
+pub ddon_render_api::BlendFactor::SrcAlpha
+pub ddon_render_api::BlendFactor::SrcAlphaSaturate
+pub ddon_render_api::BlendFactor::SrcColor
+pub ddon_render_api::BlendFactor::Zero
+impl ddon_render_api::BlendFactor
+pub const fn ddon_render_api::BlendFactor::as_str(self) -> core::option::Option<&'static str>
+pub fn ddon_render_api::BlendFactor::parse(&str) -> core::option::Option<Self>
+impl core::fmt::Display for ddon_render_api::BlendFactor
+pub fn ddon_render_api::BlendFactor::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::str::traits::FromStr for ddon_render_api::BlendFactor
+pub type ddon_render_api::BlendFactor::Err = ddon_render_api::ParseBlendFactorError
+pub fn ddon_render_api::BlendFactor::from_str(&str) -> core::result::Result<Self, Self::Err>
+pub enum ddon_render_api::BlendOp
+pub ddon_render_api::BlendOp::Add
+pub ddon_render_api::BlendOp::Max
+pub ddon_render_api::BlendOp::Min
+pub ddon_render_api::BlendOp::Other(u8)
+pub ddon_render_api::BlendOp::ReverseSubtract
+pub ddon_render_api::BlendOp::Subtract
+impl ddon_render_api::BlendOp
+pub const fn ddon_render_api::BlendOp::as_str(self) -> core::option::Option<&'static str>
+pub fn ddon_render_api::BlendOp::parse(&str) -> core::option::Option<Self>
+impl core::fmt::Display for ddon_render_api::BlendOp
+pub fn ddon_render_api::BlendOp::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::str::traits::FromStr for ddon_render_api::BlendOp
+pub type ddon_render_api::BlendOp::Err = ddon_render_api::ParseBlendOpError
+pub fn ddon_render_api::BlendOp::from_str(&str) -> core::result::Result<Self, Self::Err>
 pub enum ddon_render_api::ChannelTransform
 pub ddon_render_api::ChannelTransform::Identity
 pub ddon_render_api::ChannelTransform::S8Bias
 pub ddon_render_api::ChannelTransform::SignedNormToUnorm
 pub ddon_render_api::ChannelTransform::U16Bias
 pub ddon_render_api::ChannelTransform::U8nlCurve
+pub enum ddon_render_api::CompressedFormat
+pub ddon_render_api::CompressedFormat::Bc1Unorm
+pub ddon_render_api::CompressedFormat::Bc1UnormSrgb
+pub ddon_render_api::CompressedFormat::Bc2Unorm
+pub ddon_render_api::CompressedFormat::Bc2UnormSrgb
+pub ddon_render_api::CompressedFormat::Bc3Unorm
+pub ddon_render_api::CompressedFormat::Bc3UnormSrgb
+pub ddon_render_api::CompressedFormat::Bc4Unorm
+pub ddon_render_api::CompressedFormat::Bc5Snorm
+pub ddon_render_api::CompressedFormat::Bc5Unorm
+pub ddon_render_api::CompressedFormat::Bc7Unorm
+pub ddon_render_api::CompressedFormat::Bc7UnormSrgb
+impl ddon_render_api::CompressedFormat
+pub const fn ddon_render_api::CompressedFormat::block_bytes(self) -> u32
+pub const fn ddon_render_api::CompressedFormat::with_srgb(self, bool) -> Self
+pub enum ddon_render_api::MaterialTextureSlot
+pub ddon_render_api::MaterialTextureSlot::AlbedoBlendMap
+pub ddon_render_api::MaterialTextureSlot::AlbedoMap
+pub ddon_render_api::MaterialTextureSlot::AlbedoMap2
+pub ddon_render_api::MaterialTextureSlot::DdMaterialAlbedoMapEx
+pub ddon_render_api::MaterialTextureSlot::DdMaterialNormalMapEx
+pub ddon_render_api::MaterialTextureSlot::DetailNormalMap
+pub ddon_render_api::MaterialTextureSlot::EmissionMap
+pub ddon_render_api::MaterialTextureSlot::EnvMap
+pub ddon_render_api::MaterialTextureSlot::LightMap
+pub ddon_render_api::MaterialTextureSlot::NormalMap
+pub ddon_render_api::MaterialTextureSlot::NormalMap2
+pub ddon_render_api::MaterialTextureSlot::ReflectMap
+pub ddon_render_api::MaterialTextureSlot::SpecularMap
+pub ddon_render_api::MaterialTextureSlot::WaterNormalMap
+impl ddon_render_api::MaterialTextureSlot
+pub const ddon_render_api::MaterialTextureSlot::EXTENDED: [Self; 10]
+pub const fn ddon_render_api::MaterialTextureSlot::as_str(self) -> &'static str
+pub fn ddon_render_api::MaterialTextureSlot::parse(&str) -> core::option::Option<Self>
+impl core::fmt::Display for ddon_render_api::MaterialTextureSlot
+pub fn ddon_render_api::MaterialTextureSlot::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::str::traits::FromStr for ddon_render_api::MaterialTextureSlot
+pub type ddon_render_api::MaterialTextureSlot::Err = ddon_render_api::ParseMaterialTextureSlotError
+pub fn ddon_render_api::MaterialTextureSlot::from_str(&str) -> core::result::Result<Self, Self::Err>
 pub enum ddon_render_api::MatrixRows
 pub ddon_render_api::MatrixRows::Four
 pub ddon_render_api::MatrixRows::Three
@@ -27,6 +104,27 @@ pub ddon_render_api::SamplerRole::MatrixMap
 pub ddon_render_api::SamplerRole::SceneTexture(T)
 impl<T: core::default::Default> core::default::Default for ddon_render_api::SamplerRole<T>
 pub fn ddon_render_api::SamplerRole<T>::default() -> Self
+pub enum ddon_render_api::SceneLight
+pub ddon_render_api::SceneLight::Ambient
+pub ddon_render_api::SceneLight::Ambient::day_color: [f32; 3]
+pub ddon_render_api::SceneLight::Ambient::night_color: [f32; 3]
+pub ddon_render_api::SceneLight::Directional
+pub ddon_render_api::SceneLight::Directional::day_color: [f32; 3]
+pub ddon_render_api::SceneLight::Directional::direction: [f32; 3]
+pub ddon_render_api::SceneLight::Directional::night_color: [f32; 3]
+pub ddon_render_api::SceneLight::Hemisphere
+pub ddon_render_api::SceneLight::Hemisphere::ground_day: [f32; 3]
+pub ddon_render_api::SceneLight::Hemisphere::ground_night: [f32; 3]
+pub ddon_render_api::SceneLight::Hemisphere::sky_day: [f32; 3]
+pub ddon_render_api::SceneLight::Hemisphere::sky_night: [f32; 3]
+pub ddon_render_api::SceneLight::Point
+pub ddon_render_api::SceneLight::Point::day_color: [f32; 3]
+pub ddon_render_api::SceneLight::Point::end: f32
+pub ddon_render_api::SceneLight::Point::night_color: [f32; 3]
+pub ddon_render_api::SceneLight::Point::position: [f32; 3]
+pub ddon_render_api::SceneLight::Point::start: f32
+impl ddon_render_api::SceneLight
+pub fn ddon_render_api::SceneLight::scaled(&self, f32) -> Self
 pub enum ddon_render_api::VertexAttrKind
 pub ddon_render_api::VertexAttrKind::Color
 pub ddon_render_api::VertexAttrKind::Normal
@@ -61,6 +159,12 @@ pub ddon_render_api::VertexChannel::Uv0U
 pub ddon_render_api::VertexChannel::Uv0V
 pub ddon_render_api::VertexChannel::Uv1U
 pub ddon_render_api::VertexChannel::Uv1V
+pub struct ddon_render_api::BlendEquation
+pub ddon_render_api::BlendEquation::dest: ddon_render_api::BlendFactor
+pub ddon_render_api::BlendEquation::op: ddon_render_api::BlendOp
+pub ddon_render_api::BlendEquation::src: ddon_render_api::BlendFactor
+impl core::fmt::Display for ddon_render_api::BlendEquation
+pub fn ddon_render_api::BlendEquation::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_render_api::DepthState
 pub ddon_render_api::DepthState::test: bool
 pub ddon_render_api::DepthState::write: bool
@@ -126,6 +230,18 @@ pub ddon_render_api::MatrixRegisterSlots::world_rows: ddon_render_api::MatrixRow
 pub ddon_render_api::MatrixRegisterSlots::world_view_proj: core::option::Option<u16>
 impl ddon_render_api::MatrixRegisterSlots
 pub const fn ddon_render_api::MatrixRegisterSlots::uses_world(self) -> bool
+pub struct ddon_render_api::ParseBlendFactorError(pub alloc::string::String)
+impl core::error::Error for ddon_render_api::ParseBlendFactorError
+impl core::fmt::Display for ddon_render_api::ParseBlendFactorError
+pub fn ddon_render_api::ParseBlendFactorError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_render_api::ParseBlendOpError(pub alloc::string::String)
+impl core::error::Error for ddon_render_api::ParseBlendOpError
+impl core::fmt::Display for ddon_render_api::ParseBlendOpError
+pub fn ddon_render_api::ParseBlendOpError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+pub struct ddon_render_api::ParseMaterialTextureSlotError(pub alloc::string::String)
+impl core::error::Error for ddon_render_api::ParseMaterialTextureSlotError
+impl core::fmt::Display for ddon_render_api::ParseMaterialTextureSlotError
+pub fn ddon_render_api::ParseMaterialTextureSlotError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_render_api::StageRegisterSlot
 pub ddon_render_api::StageRegisterSlot::component: u8
 pub ddon_render_api::StageRegisterSlot::count: u16

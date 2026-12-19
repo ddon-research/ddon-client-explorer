@@ -7693,6 +7693,52 @@ pub const ddon_schema::gui::Gui::VERSIONS: &'static [ddon_schema_api::build::Ver
 pub fn ddon_schema::gui::Gui::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::gui::Gui::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::gui::Gui::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub enum ddon_schema::gui::KeyMode
+pub ddon_schema::gui::KeyMode::Constant
+pub ddon_schema::gui::KeyMode::EaseIn
+pub ddon_schema::gui::KeyMode::EaseOut
+pub ddon_schema::gui::KeyMode::Hermite
+pub ddon_schema::gui::KeyMode::Hermite2
+pub ddon_schema::gui::KeyMode::Linear
+pub ddon_schema::gui::KeyMode::Offset
+pub ddon_schema::gui::KeyMode::OffsetF
+pub ddon_schema::gui::KeyMode::Other(u8)
+pub ddon_schema::gui::KeyMode::Trigger
+impl ddon_schema::gui::KeyMode
+pub const fn ddon_schema::gui::KeyMode::from_raw(u8) -> Self
+pub const fn ddon_schema::gui::KeyMode::is_interpolated(self) -> bool
+pub const fn ddon_schema::gui::KeyMode::to_raw(self) -> u8
+pub enum ddon_schema::gui::ParamType
+pub ddon_schema::gui::ParamType::AnimEvent
+pub ddon_schema::gui::ParamType::Animation
+pub ddon_schema::gui::ParamType::Bool
+pub ddon_schema::gui::ParamType::Event
+pub ddon_schema::gui::ParamType::Float
+pub ddon_schema::gui::ParamType::Font
+pub ddon_schema::gui::ParamType::FontFilter
+pub ddon_schema::gui::ParamType::GeneralResource
+pub ddon_schema::gui::ParamType::GuiResource
+pub ddon_schema::gui::ParamType::InitBool
+pub ddon_schema::gui::ParamType::InitInt
+pub ddon_schema::gui::ParamType::Int
+pub ddon_schema::gui::ParamType::Message
+pub ddon_schema::gui::ParamType::Other(u8)
+pub ddon_schema::gui::ParamType::Resource
+pub ddon_schema::gui::ParamType::Sequence
+pub ddon_schema::gui::ParamType::String
+pub ddon_schema::gui::ParamType::Texture
+pub ddon_schema::gui::ParamType::Unknown
+pub ddon_schema::gui::ParamType::Variable
+pub ddon_schema::gui::ParamType::Vector
+impl ddon_schema::gui::ParamType
+pub const fn ddon_schema::gui::ParamType::from_raw(u8) -> Self
+pub const fn ddon_schema::gui::ParamType::pool_kind(self) -> ddon_schema::gui::PoolKind
+pub const fn ddon_schema::gui::ParamType::to_raw(self) -> u8
+pub enum ddon_schema::gui::PoolKind
+pub ddon_schema::gui::PoolKind::Inline
+pub ddon_schema::gui::PoolKind::Values128
+pub ddon_schema::gui::PoolKind::Values32
+pub ddon_schema::gui::PoolKind::Values8
 pub struct ddon_schema::gui::Screen
 pub ddon_schema::gui::Screen::attr: u32
 pub ddon_schema::gui::Screen::base_z: u8
@@ -10181,6 +10227,14 @@ pub const ddon_schema::obj_collision::ObjCollision::VERSIONS: &'static [ddon_sch
 pub fn ddon_schema::obj_collision::ObjCollision::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::obj_collision::ObjCollision::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::obj_collision::ObjCollision::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub enum ddon_schema::obj_collision::ObjCollisionShapeKind
+pub ddon_schema::obj_collision::ObjCollisionShapeKind::Box
+pub ddon_schema::obj_collision::ObjCollisionShapeKind::Capsule
+pub ddon_schema::obj_collision::ObjCollisionShapeKind::Other(u8)
+pub ddon_schema::obj_collision::ObjCollisionShapeKind::Sphere
+impl ddon_schema::obj_collision::ObjCollisionShapeKind
+pub const fn ddon_schema::obj_collision::ObjCollisionShapeKind::of(u8) -> Self
+pub const fn ddon_schema::obj_collision::ObjCollisionShapeKind::to_raw(self) -> u8
 pub struct ddon_schema::obj_collision::CollNode
 pub ddon_schema::obj_collision::CollNode::attr: u32
 pub ddon_schema::obj_collision::CollNode::col_node_flag: u32
@@ -10214,6 +10268,8 @@ pub ddon_schema::obj_collision::Shape::node: usize
 pub ddon_schema::obj_collision::Shape::node_id: u16
 pub ddon_schema::obj_collision::Shape::offsets: [[f32; 3]; 2]
 pub ddon_schema::obj_collision::Shape::radius: f32
+impl ddon_schema::obj_collision::Shape
+pub const fn ddon_schema::obj_collision::Shape::kind_enum(&self) -> ddon_schema::obj_collision::ObjCollisionShapeKind
 pub const ddon_schema::obj_collision::NO_LAYOUT: ddon_schema_api::Error
 pub mod ddon_schema::occluder
 pub enum ddon_schema::occluder::Occluder
@@ -10763,6 +10819,17 @@ pub fn ddon_schema::rigid_body::RigidBodyRecord::field_table(ddon_schema_api::La
 pub const ddon_schema::rigid_body::NUM_PARAMETER: ddon_schema_api::Error
 pub const ddon_schema::rigid_body::PARAMETER_SHAPE: ddon_schema_api::Error
 pub mod ddon_schema::scheduler
+pub enum ddon_schema::scheduler::KeyframeMode
+pub ddon_schema::scheduler::KeyframeMode::Constant
+pub ddon_schema::scheduler::KeyframeMode::Hermite
+pub ddon_schema::scheduler::KeyframeMode::Linear
+pub ddon_schema::scheduler::KeyframeMode::Offset
+pub ddon_schema::scheduler::KeyframeMode::OffsetFloat
+pub ddon_schema::scheduler::KeyframeMode::Other(u8)
+pub ddon_schema::scheduler::KeyframeMode::Trigger
+impl ddon_schema::scheduler::KeyframeMode
+pub const fn ddon_schema::scheduler::KeyframeMode::of(u8) -> Self
+pub const fn ddon_schema::scheduler::KeyframeMode::to_raw(self) -> u8
 pub enum ddon_schema::scheduler::Name
 pub ddon_schema::scheduler::Name::Meta(ddon_schema::scheduler::MetaText)
 pub ddon_schema::scheduler::Name::Word(u32)
@@ -10837,6 +10904,8 @@ pub struct ddon_schema::scheduler::Key
 pub ddon_schema::scheduler::Key::frame: core::option::Option<u32>
 pub ddon_schema::scheduler::Key::mode: core::option::Option<u8>
 pub ddon_schema::scheduler::Key::value: ddon_schema::scheduler::Value
+impl ddon_schema::scheduler::Key
+pub fn ddon_schema::scheduler::Key::mode_kind(&self) -> core::option::Option<ddon_schema::scheduler::KeyframeMode>
 pub struct ddon_schema::scheduler::MetaText
 pub ddon_schema::scheduler::MetaText::at: core::option::Option<u32>
 pub ddon_schema::scheduler::MetaText::text: ddon_schema_api::Text
@@ -10927,6 +10996,15 @@ pub ddon_schema::shader::ComparisonFunc::NotEqual
 pub ddon_schema::shader::ComparisonFunc::Other(u8)
 impl ddon_schema::shader::ComparisonFunc
 pub const fn ddon_schema::shader::ComparisonFunc::of(u8) -> Self
+pub enum ddon_schema::shader::CullMode
+pub ddon_schema::shader::CullMode::Back
+pub ddon_schema::shader::CullMode::Front
+pub ddon_schema::shader::CullMode::None
+pub ddon_schema::shader::CullMode::Other(u8)
+impl ddon_schema::shader::CullMode
+pub const fn ddon_schema::shader::CullMode::of(u8) -> Self
+impl core::fmt::Display for ddon_schema::shader::CullMode
+pub fn ddon_schema::shader::CullMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum ddon_schema::shader::Dialect
 pub ddon_schema::shader::Dialect::Direct3D9
 pub ddon_schema::shader::Dialect::Tree
@@ -10952,6 +11030,15 @@ pub ddon_schema::shader::EffectEditError::NotFound
 pub ddon_schema::shader::EffectEditError::NotFound::selector: alloc::string::String
 pub ddon_schema::shader::EffectEditError::TooManyInputStreams
 pub ddon_schema::shader::EffectEditError::TooManyInputStreams::count: usize
+pub enum ddon_schema::shader::FillMode
+pub ddon_schema::shader::FillMode::Other(u8)
+pub ddon_schema::shader::FillMode::Point
+pub ddon_schema::shader::FillMode::Solid
+pub ddon_schema::shader::FillMode::Wireframe
+impl ddon_schema::shader::FillMode
+pub const fn ddon_schema::shader::FillMode::of(u8) -> Self
+impl core::fmt::Display for ddon_schema::shader::FillMode
+pub fn ddon_schema::shader::FillMode::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub enum ddon_schema::shader::ObjectBody
 pub ddon_schema::shader::ObjectBody::Blend(ddon_schema::shader::BlendDesc)
 pub ddon_schema::shader::ObjectBody::ConstantBuffer(ddon_schema::shader::ConstantBuffer)
@@ -11330,6 +11417,10 @@ pub ddon_schema::shader::Rasterizer::dbias_slope: f32
 pub ddon_schema::shader::Rasterizer::fill_mode: u8
 pub ddon_schema::shader::Rasterizer::reserved: u32
 pub ddon_schema::shader::Rasterizer::switches: ddon_schema::shader::RasterizerSwitches
+impl ddon_schema::shader::Rasterizer
+pub const fn ddon_schema::shader::Rasterizer::cull(&self) -> ddon_schema::shader::CullMode
+pub const fn ddon_schema::shader::Rasterizer::fill(&self) -> ddon_schema::shader::FillMode
+pub const fn ddon_schema::shader::Rasterizer::is_double_sided(&self) -> bool
 pub struct ddon_schema::shader::RasterizerSwitches
 pub ddon_schema::shader::RasterizerSwitches::aline_enable: bool
 pub ddon_schema::shader::RasterizerSwitches::dclip_enable: bool

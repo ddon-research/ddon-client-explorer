@@ -1,8 +1,10 @@
 //! Unit tests for pure rendering shader-binding descriptors.
 
 use ddon_render_api::{
-    ChannelTransform, DepthState, EngineRegisterSlot, EngineUniformSlots, InvalidMatrixRows,
-    MatrixRegisterSlots, MatrixRows, OutputEncode, SamplerRole, StageRegisterSlot, VertexAttr,
+    BlendEquation, BlendFactor, BlendOp, ChannelTransform, CompressedFormat, DepthState,
+    EngineRegisterSlot, EngineUniformSlots, InvalidMatrixRows, MaterialTextureSlot,
+    MatrixRegisterSlots, MatrixRows, OutputEncode, ParseBlendFactorError, ParseBlendOpError,
+    ParseMaterialTextureSlotError, SamplerRole, SceneLight, StageRegisterSlot, VertexAttr,
     VertexAttrKind, VertexChannel, VertexLayout, VertexSlot,
 };
 use rstest::rstest;
@@ -110,4 +112,123 @@ fn depth_state_defaults_and_variants() {
         write: false,
     };
     assert_ne!(def, read_only);
+}
+
+#[test]
+fn scene_light_scaled_only_modifies_point_lights() {
+    let point = SceneLight::Point {
+        position: [100.0, -200.0, 300.0],
+        day_color: [1.0, 0.8, 0.6],
+        night_color: [0.5, 0.4, 0.3],
+        start: 50.0,
+        end: 250.0,
+    };
+    assert_eq!(
+        point.scaled(0.01),
+        SceneLight::Point {
+            position: [1.0, -2.0, 3.0],
+            day_color: [1.0, 0.8, 0.6],
+            night_color: [0.5, 0.4, 0.3],
+            start: 0.5,
+            end: 2.5,
+        }
+    );
+    let dir = SceneLight::Directional {
+        direction: [0.0, 1.0, 0.0],
+        day_color: [1.0; 3],
+        night_color: [0.2; 3],
+    };
+    assert_eq!(dir.scaled(0.01), dir);
+}
+
+#[rstest]
+#[case::bc1_unorm(CompressedFormat::Bc1Unorm, 8, CompressedFormat::Bc1UnormSrgb)]
+#[case::bc2_srgb(CompressedFormat::Bc2UnormSrgb, 16, CompressedFormat::Bc2UnormSrgb)]
+#[case::bc3_unorm(CompressedFormat::Bc3Unorm, 16, CompressedFormat::Bc3UnormSrgb)]
+#[case::bc4_stays_linear(CompressedFormat::Bc4Unorm, 8, CompressedFormat::Bc4Unorm)]
+#[case::bc5_unorm_stays_linear(CompressedFormat::Bc5Unorm, 16, CompressedFormat::Bc5Unorm)]
+#[case::bc5_snorm_stays_linear(CompressedFormat::Bc5Snorm, 16, CompressedFormat::Bc5Snorm)]
+#[case::bc7_unorm(CompressedFormat::Bc7Unorm, 16, CompressedFormat::Bc7UnormSrgb)]
+fn compressed_format_block_bytes_and_srgb(
+    #[case] fmt: CompressedFormat,
+    #[case] bytes: u32,
+    #[case] srgb: CompressedFormat,
+) {
+    assert_eq!(fmt.block_bytes(), bytes);
+    assert_eq!(fmt.with_srgb(true), srgb);
+    assert_eq!(srgb.with_srgb(false).block_bytes(), bytes);
+}
+
+#[test]
+fn blend_types_and_material_texture_slots_round_trip() {
+    for factor in [
+        BlendFactor::Zero,
+        BlendFactor::One,
+        BlendFactor::SrcColor,
+        BlendFactor::OneMinusSrcColor,
+        BlendFactor::SrcAlpha,
+        BlendFactor::OneMinusSrcAlpha,
+        BlendFactor::DestAlpha,
+        BlendFactor::OneMinusDestAlpha,
+        BlendFactor::DestColor,
+        BlendFactor::OneMinusDestColor,
+        BlendFactor::SrcAlphaSaturate,
+        BlendFactor::ConstantColor,
+        BlendFactor::OneMinusConstantColor,
+    ] {
+        let name = factor.as_str().expect("named factor");
+        assert_eq!(BlendFactor::parse(name), Some(factor));
+        assert_eq!(name.parse::<BlendFactor>(), Ok(factor));
+        assert_eq!(factor.to_string(), name);
+    }
+    assert_eq!(BlendFactor::Other(99).as_str(), None);
+    assert_eq!(BlendFactor::Other(99).to_string(), "Other(99)");
+    assert_eq!(
+        "Nope".parse::<BlendFactor>(),
+        Err(ParseBlendFactorError("Nope".to_owned()))
+    );
+
+    for op in [
+        BlendOp::Add,
+        BlendOp::Subtract,
+        BlendOp::ReverseSubtract,
+        BlendOp::Min,
+        BlendOp::Max,
+    ] {
+        let name = op.as_str().expect("named op");
+        assert_eq!(BlendOp::parse(name), Some(op));
+        assert_eq!(name.parse::<BlendOp>(), Ok(op));
+        assert_eq!(op.to_string(), name);
+    }
+    assert_eq!(BlendOp::Other(7).as_str(), None);
+    assert_eq!(BlendOp::Other(7).to_string(), "Other(7)");
+    assert_eq!(
+        "Nope".parse::<BlendOp>(),
+        Err(ParseBlendOpError("Nope".to_owned()))
+    );
+    let eq = BlendEquation {
+        src: BlendFactor::SrcAlpha,
+        dest: BlendFactor::OneMinusSrcAlpha,
+        op: BlendOp::Add,
+    };
+    assert_eq!(eq.to_string(), "SrcAlpha Add OneMinusSrcAlpha");
+
+    for slot in [
+        MaterialTextureSlot::AlbedoMap,
+        MaterialTextureSlot::NormalMap,
+        MaterialTextureSlot::SpecularMap,
+        MaterialTextureSlot::EmissionMap,
+    ]
+    .into_iter()
+    .chain(MaterialTextureSlot::EXTENDED)
+    {
+        let name = slot.as_str();
+        assert_eq!(MaterialTextureSlot::parse(name), Some(slot));
+        assert_eq!(name.parse::<MaterialTextureSlot>(), Ok(slot));
+        assert_eq!(slot.to_string(), name);
+    }
+    assert_eq!(
+        "tUnknown".parse::<MaterialTextureSlot>(),
+        Err(ParseMaterialTextureSlotError("tUnknown".to_owned()))
+    );
 }

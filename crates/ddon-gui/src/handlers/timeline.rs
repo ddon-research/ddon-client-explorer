@@ -12,9 +12,10 @@ use ddon_client::dti::type_id_of_class;
 use ddon_client::event_list::EventName;
 use ddon_client::gui_message::GuiMessage;
 use ddon_client::pose::FRAMES_PER_SECOND;
+use ddon_client::scheduler::TrackType;
 use ddon_export::convo_graph::{
     GmdLookup, SampledValue, TimelineCue, TimelineCueKind, TimelinePreview, TimelineSample,
-    TimelineTrack, TrackKind,
+    TimelineTrack,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -446,7 +447,7 @@ pub fn owning_unit(tracks: &[TimelineTrack], track_index: usize) -> Option<&Time
     let mut seen = BTreeSet::new();
     while seen.insert(cur) {
         let track = tracks.get(cur)?;
-        if matches!(track.track_type, TrackKind::Unit | TrackKind::System) {
+        if matches!(track.track_type, TrackType::Unit | TrackType::System) {
             return Some(track);
         }
         if cur == 0 {

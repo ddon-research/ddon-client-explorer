@@ -6,26 +6,8 @@ use super::format::{
 use crate::texture::ConvertError;
 use ddon_client::Layout;
 use ddon_client::texture::Image;
+pub use ddon_render_api::CompressedFormat;
 use image_dds::{ImageFormat, Surface};
-
-/// Block-compressed format carried through to GPU upload without PNG encoding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BcFormat {
-    /// 4x4 BC1 blocks (DXT1).
-    Bc1,
-    /// 4x4 BC2 blocks (DXT3).
-    Bc2,
-    /// 4x4 BC3 blocks (DXT5).
-    Bc3,
-    /// 4x4 BC4 single-channel blocks.
-    Bc4,
-    /// 4x4 BC5 unsigned two-channel blocks.
-    Bc5Unorm,
-    /// 4x4 BC5 signed two-channel blocks.
-    Bc5Snorm,
-    /// 4x4 BC7 blocks.
-    Bc7,
-}
 
 /// Raw GPU-ready texture data extracted from an `rTexture`: native BCn mip levels when no
 /// CPU channel transform is needed, or decoded RGBA8 pixels.
@@ -37,10 +19,8 @@ pub enum GpuTexture {
         width: u32,
         /// Height of mip 0 in `mips` (texels).
         height: u32,
-        /// Block compression format.
-        format: BcFormat,
-        /// Whether the `rTexture` header specifies sRGB color encoding.
-        srgb: bool,
+        /// Block compression format (including sRGB encoding where applicable).
+        format: CompressedFormat,
         /// Tightly packed mip levels starting from the selected top mip down to the smallest.
         mips: Vec<Vec<u8>>,
     },
@@ -57,19 +37,19 @@ pub enum GpuTexture {
     },
 }
 
-const fn direct_bc(format: MtFormat) -> Option<(BcFormat, bool)> {
+const fn direct_bc(format: MtFormat) -> Option<CompressedFormat> {
     if !matches!(format.transform, Transform::None) {
         return None;
     }
     match format.image {
-        ImageFormat::BC1RgbaUnorm => Some((BcFormat::Bc1, false)),
-        ImageFormat::BC1RgbaUnormSrgb => Some((BcFormat::Bc1, true)),
-        ImageFormat::BC2RgbaUnorm => Some((BcFormat::Bc2, false)),
-        ImageFormat::BC2RgbaUnormSrgb => Some((BcFormat::Bc2, true)),
-        ImageFormat::BC3RgbaUnorm => Some((BcFormat::Bc3, false)),
-        ImageFormat::BC3RgbaUnormSrgb => Some((BcFormat::Bc3, true)),
-        ImageFormat::BC7RgbaUnorm => Some((BcFormat::Bc7, false)),
-        ImageFormat::BC7RgbaUnormSrgb => Some((BcFormat::Bc7, true)),
+        ImageFormat::BC1RgbaUnorm => Some(CompressedFormat::Bc1Unorm),
+        ImageFormat::BC1RgbaUnormSrgb => Some(CompressedFormat::Bc1UnormSrgb),
+        ImageFormat::BC2RgbaUnorm => Some(CompressedFormat::Bc2Unorm),
+        ImageFormat::BC2RgbaUnormSrgb => Some(CompressedFormat::Bc2UnormSrgb),
+        ImageFormat::BC3RgbaUnorm => Some(CompressedFormat::Bc3Unorm),
+        ImageFormat::BC3RgbaUnormSrgb => Some(CompressedFormat::Bc3UnormSrgb),
+        ImageFormat::BC7RgbaUnorm => Some(CompressedFormat::Bc7Unorm),
+        ImageFormat::BC7RgbaUnormSrgb => Some(CompressedFormat::Bc7UnormSrgb),
         _ => None,
     }
 }
@@ -109,7 +89,7 @@ pub(crate) fn extract_gpu_texture(
             spec.mipmaps
         )));
     }
-    if let Some((bc, srgb)) = direct_bc(spec.format) {
+    if let Some(format) = direct_bc(spec.format) {
         let mut start_mip = 0u32;
         if let Some(limit) = max_side {
             let limit = limit.max(4);
@@ -144,8 +124,7 @@ pub(crate) fn extract_gpu_texture(
             return Ok(GpuTexture::Compressed {
                 width: top_w,
                 height: top_h,
-                format: bc,
-                srgb,
+                format,
                 mips,
             });
         }
@@ -183,17 +162,17 @@ pub(crate) fn extract_gpu_texture(
 pub fn decode_bc_to_rgba8(
     width: u32,
     height: u32,
-    format: BcFormat,
+    format: CompressedFormat,
     mip0: &[u8],
 ) -> Result<Vec<u8>, ConvertError> {
     let image_format = match format {
-        BcFormat::Bc1 => ImageFormat::BC1RgbaUnorm,
-        BcFormat::Bc2 => ImageFormat::BC2RgbaUnorm,
-        BcFormat::Bc3 => ImageFormat::BC3RgbaUnorm,
-        BcFormat::Bc4 => ImageFormat::BC4RUnorm,
-        BcFormat::Bc5Unorm => ImageFormat::BC5RgUnorm,
-        BcFormat::Bc5Snorm => ImageFormat::BC5RgSnorm,
-        BcFormat::Bc7 => ImageFormat::BC7RgbaUnorm,
+        CompressedFormat::Bc1Unorm | CompressedFormat::Bc1UnormSrgb => ImageFormat::BC1RgbaUnorm,
+        CompressedFormat::Bc2Unorm | CompressedFormat::Bc2UnormSrgb => ImageFormat::BC2RgbaUnorm,
+        CompressedFormat::Bc3Unorm | CompressedFormat::Bc3UnormSrgb => ImageFormat::BC3RgbaUnorm,
+        CompressedFormat::Bc4Unorm => ImageFormat::BC4RUnorm,
+        CompressedFormat::Bc5Unorm => ImageFormat::BC5RgUnorm,
+        CompressedFormat::Bc5Snorm => ImageFormat::BC5RgSnorm,
+        CompressedFormat::Bc7Unorm | CompressedFormat::Bc7UnormSrgb => ImageFormat::BC7RgbaUnorm,
     };
     let decoded = Surface {
         width,

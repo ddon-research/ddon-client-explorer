@@ -11,25 +11,8 @@ use crate::gui::extend::Extend;
 use crate::gui::records::{InitParam, Key, Param};
 use crate::gui::sections::Sections;
 use crate::gui::values::{ControlPoint, Horizontal, Value, Vertical};
+use crate::gui::{KeyMode, ParamType};
 use std::collections::BTreeMap;
-
-/// `nGUI::PARAM_TYPE_BOOL`.
-const BOOL: u8 = 3;
-/// `nGUI::KEY::MODE_OFFSET`.
-const MODE_OFFSET: u8 = 1;
-/// `nGUI::KEY::MODE_OFFSET_F`.
-const MODE_OFFSET_F: u8 = 4;
-/// `nGUI::KEY::MODE_HERMITE`.
-const MODE_HERMITE: u8 = 5;
-/// `nGUI::KEY::MODE_EASEIN`.
-const MODE_EASEIN: u8 = 6;
-/// `nGUI::KEY::MODE_EASEOUT`.
-const MODE_EASEOUT: u8 = 7;
-/// `nGUI::KEY::MODE_HERMITE2`.
-const MODE_HERMITE2: u8 = 8;
-/// The modes interpolated toward the next key: `LINEAR`, `HERMITE`, `EASEIN`, `EASEOUT` and
-/// `HERMITE2`; `CONSTANT` and `TRIGGER` hold.
-const INTERPOLATED: [u8; 5] = [3, MODE_HERMITE, MODE_EASEIN, MODE_EASEOUT, MODE_HERMITE2];
 
 /// A property's value.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -181,17 +164,17 @@ fn keyed(
         .rposition(|key| key_frame(key) <= whole)
         .unwrap_or(0);
     let key = keys.get(current)?;
-    let mode = key.mode;
+    let mode = KeyMode::from_raw(key.mode);
     let since = frame - key_frame(key);
-    if mode == MODE_OFFSET || mode == MODE_OFFSET_F {
+    if matches!(mode, KeyMode::Offset | KeyMode::OffsetF) {
         return value(current).map(|value| offset(value, since));
     }
     let Some(next) = keys.get(current + 1) else {
         return value(current);
     };
-    if param.param_type == BOOL || !INTERPOLATED.contains(&mode) {
-        if mode > MODE_HERMITE2 {
-            unread.0.push(format!("key mode {mode}"));
+    if ParamType::from_raw(param.param_type) == ParamType::Bool || !mode.is_interpolated() {
+        if let KeyMode::Other(raw) = mode {
+            unread.0.push(format!("key mode {raw}"));
         }
         return value(current);
     }
@@ -200,10 +183,10 @@ fn keyed(
     let (from, to) = (value(current)?, value(current + 1)?);
     let integer = matches!(from, Prop::Int(_));
     let weight = match mode {
-        MODE_EASEIN => ease_in(t),
-        MODE_EASEOUT => ease_out(t),
-        MODE_HERMITE2 if integer => return None,
-        MODE_HERMITE2 => {
+        KeyMode::EaseIn => ease_in(t),
+        KeyMode::EaseOut => ease_out(t),
+        KeyMode::Hermite2 if integer => return None,
+        KeyMode::Hermite2 => {
             let curve = match sections.extend(key.curve_offset) {
                 Some(Extend::HermiteCurve(curve)) => Some(HermiteCurve::of(curve)),
                 _ => None,
@@ -216,7 +199,7 @@ fn keyed(
             };
             curve.value(t)
         }
-        MODE_HERMITE if !integer => {
+        KeyMode::Hermite if !integer => {
             let before = value(current.saturating_sub(1))?;
             let after = if current + 2 < keys.len() {
                 value(current + 2)?

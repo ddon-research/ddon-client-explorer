@@ -4,52 +4,8 @@ use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::dti::name_of;
 use ddon_client::scheduler::{Scheduler, Track, Unit, Value};
+pub use ddon_render_api::SceneLight as StageLightKind;
 use glam::{Mat4, Quat, Vec3};
-
-/// Parameters of a stage light unit extracted from a stage light or effect scheduler.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum StageLightKind {
-    /// Omnidirectional point light with smooth distance falloff over `[start, end]`.
-    Point {
-        /// World-space position (stage centimetres before frame scaling).
-        position: [f32; 3],
-        /// Linear RGB daytime colour.
-        day_color: [f32; 3],
-        /// Linear RGB nighttime colour.
-        night_color: [f32; 3],
-        /// Inner distance where falloff begins.
-        start: f32,
-        /// Outer distance where intensity reaches zero.
-        end: f32,
-    },
-    /// Infinite directional light (`direction` points from lit surface toward the light).
-    Directional {
-        /// Normalized direction pointing toward the light source.
-        direction: [f32; 3],
-        /// Linear RGB daytime colour.
-        day_color: [f32; 3],
-        /// Linear RGB nighttime colour.
-        night_color: [f32; 3],
-    },
-    /// Sky/ground hemisphere fill light.
-    Hemisphere {
-        /// Upper-hemisphere daytime colour.
-        sky_day: [f32; 3],
-        /// Lower-hemisphere daytime colour.
-        ground_day: [f32; 3],
-        /// Upper-hemisphere nighttime colour.
-        sky_night: [f32; 3],
-        /// Lower-hemisphere nighttime colour.
-        ground_night: [f32; 3],
-    },
-    /// Constant ambient light.
-    Ambient {
-        /// Linear RGB daytime ambient colour.
-        day_color: [f32; 3],
-        /// Linear RGB nighttime ambient colour.
-        night_color: [f32; 3],
-    },
-}
 
 /// One light unit extracted from a stage scheduler.
 #[derive(Clone, Debug, PartialEq)]
@@ -65,25 +21,9 @@ impl StageLight {
     /// convert stage centimetres to metres).
     #[must_use]
     pub fn scaled(&self, scale: f32) -> Self {
-        let kind = match self.kind {
-            StageLightKind::Point {
-                position,
-                day_color,
-                night_color,
-                start,
-                end,
-            } => StageLightKind::Point {
-                position: position.map(|v| v * scale),
-                day_color,
-                night_color,
-                start: start * scale,
-                end: end * scale,
-            },
-            other => other,
-        };
         Self {
             name: self.name.clone(),
-            kind,
+            kind: self.kind.scaled(scale),
         }
     }
 }

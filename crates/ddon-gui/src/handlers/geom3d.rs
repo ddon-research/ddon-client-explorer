@@ -8,7 +8,7 @@ use ddon_client::camera_list::CameraList;
 use ddon_client::core::Resource;
 use ddon_client::motion_list::MotionList;
 use ddon_client::navigation::NavigationMesh;
-use ddon_client::obj_collision::{ObjCollision, Shape};
+use ddon_client::obj_collision::{ObjCollision, ObjCollisionShapeKind, Shape};
 use ddon_render::glam::{Mat4, Vec2, Vec3, Vec4};
 use ddon_render::{Alpha, Camera, Draw, Material, Scene, Vertex};
 use std::f32::consts::PI;
@@ -53,8 +53,9 @@ pub fn obj_collision_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
     Ok((scene, shapes.len()))
 }
 
-/// Tessellates one [`Shape`] into triangles: sphere (`kind == 0`), capsule (`kind == 1` or
-/// distinct endpoints), or box (`kind == 2` / non-zero `extent`).
+/// Tessellates one [`Shape`] into triangles: sphere ([`ObjCollisionShapeKind::Sphere`]), capsule
+/// ([`ObjCollisionShapeKind::Capsule`] or distinct endpoints), or box
+/// ([`ObjCollisionShapeKind::Box`] / non-zero `extent`).
 fn tessellate_shape(shape: &Shape) -> (Vec<Vertex>, Vec<u32>) {
     let p0 = Vec3::from_array(shape.offsets[0]);
     let p1 = Vec3::from_array(shape.offsets[1]);
@@ -66,14 +67,17 @@ fn tessellate_shape(shape: &Shape) -> (Vec<Vertex>, Vec<u32>) {
     };
     let has_extent = ext.length_squared() > 1.0e-4;
     let span = (p1 - p0).length();
-    if shape.kind == 2 || (shape.kind != 0 && shape.kind != 1 && has_extent) {
+    let kind = shape.kind_enum();
+    if kind == ObjCollisionShapeKind::Box
+        || (matches!(kind, ObjCollisionShapeKind::Other(_)) && has_extent)
+    {
         let half = Vec3::new(
             ext.x.abs().max(2.0),
             ext.y.abs().max(2.0),
             ext.z.abs().max(2.0),
         );
         box_mesh(p0, half)
-    } else if shape.kind == 1 || span > 1.0e-2 {
+    } else if kind == ObjCollisionShapeKind::Capsule || span > 1.0e-2 {
         capsule_mesh(p0, p1, r)
     } else {
         sphere_mesh(p0, r, 12, 8)

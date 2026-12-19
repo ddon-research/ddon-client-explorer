@@ -16,7 +16,7 @@ use ddon_client_test::fixture::gui::{Named, screen};
 use ddon_client_test::fixture::stage::{SCENERY, STAGE, STAGE_NAME};
 use ddon_export::stage::{StageLight, StageLightKind};
 use ddon_gui::objects::Kind;
-use ddon_gui::stage_scene::{self, SectorFilter, stage_light_to_scene_light};
+use ddon_gui::stage_scene::{self, SectorFilter};
 use ddon_gui::state::{ActivitySeverity, Flat, NavTarget, ObjectViewMode, Viewing};
 use ddon_gui::tabs::{self, ContentMode};
 use ddon_gui::ui::{Explorer, Pane};
@@ -409,19 +409,19 @@ fn activity_log_captures_events_and_toggles_in_status_and_view_menu() {
 }
 
 #[test]
-fn stage_light_maps_all_four_variants_to_scene_light() {
+fn stage_light_shares_scene_light_type_and_scales_point_lights() {
     let point = StageLight {
         name: "Torch".to_owned(),
         kind: StageLightKind::Point {
-            position: [1.0, 2.0, 3.0],
+            position: [100.0, 200.0, 300.0],
             day_color: [1.0, 0.8, 0.6],
             night_color: [0.5, 0.4, 0.3],
-            start: 2.0,
-            end: 8.0,
+            start: 200.0,
+            end: 800.0,
         },
     };
     assert!(matches!(
-        stage_light_to_scene_light(&point),
+        point.kind.scaled(0.01),
         SceneLight::Point { position, start, end, .. }
             if (position[0] - 1.0).abs() < 1e-6
                 && (position[1] - 2.0).abs() < 1e-6
@@ -437,10 +437,7 @@ fn stage_light_maps_all_four_variants_to_scene_light() {
             night_color: [0.1; 3],
         },
     };
-    assert!(matches!(
-        stage_light_to_scene_light(&dir),
-        SceneLight::Directional { .. }
-    ));
+    assert!(matches!(dir.kind, SceneLight::Directional { .. }));
     let hemi = StageLight {
         name: "Sky".to_owned(),
         kind: StageLightKind::Hemisphere {
@@ -450,10 +447,7 @@ fn stage_light_maps_all_four_variants_to_scene_light() {
             ground_night: [0.05; 3],
         },
     };
-    assert!(matches!(
-        stage_light_to_scene_light(&hemi),
-        SceneLight::Hemisphere { .. }
-    ));
+    assert!(matches!(hemi.kind, SceneLight::Hemisphere { .. }));
     let amb = StageLight {
         name: "Amb".to_owned(),
         kind: StageLightKind::Ambient {
@@ -461,10 +455,7 @@ fn stage_light_maps_all_four_variants_to_scene_light() {
             night_color: [0.1; 3],
         },
     };
-    assert!(matches!(
-        stage_light_to_scene_light(&amb),
-        SceneLight::Ambient { .. }
-    ));
+    assert!(matches!(amb.kind, SceneLight::Ambient { .. }));
 }
 
 fn stage_client_with_sector() -> SyntheticClient {

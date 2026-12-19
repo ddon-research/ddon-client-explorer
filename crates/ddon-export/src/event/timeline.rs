@@ -7,8 +7,8 @@ use ddon_client::event::{
     EventCompleteness, EventRecordInfo, EventResolution, ResourceCategory, TimelineResolution,
 };
 use ddon_client::resolve::{Origin, Status};
-use ddon_client::scheduler::{Schedule, Track, TrackType, Value};
-use serde::Serialize;
+use ddon_client::scheduler::{KeyframeMode, Schedule, Track, TrackType, Value};
+use serde::{Serialize, Serializer};
 use std::collections::BTreeMap;
 
 /// Full timeline JSON sidecar written alongside an exported event.
@@ -93,9 +93,14 @@ pub struct KeyEntry {
     /// Frame number (`None` when the track has no `key_frame` table).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<u32>,
-    /// Interpolation mode byte (`None` when the track has no `key_frame` table).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<u8>,
+    /// Interpolation mode (`None` when the track has no `key_frame` table); serialized as its
+    /// raw `KEY::mode` byte to keep `timeline.json` stable.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        serialize_with = "serialize_key_mode"
+    )]
+    pub mode: Option<KeyframeMode>,
     /// Typed key value.
     pub value: TrackValue,
 }
@@ -294,7 +299,7 @@ fn build_track(index: usize, track: &Track, locations: &LocationMap) -> TrackEnt
         .iter()
         .map(|key| KeyEntry {
             frame: key.frame,
-            mode: key.mode,
+            mode: key.mode_kind(),
             value: convert_value(&key.value, locations),
         })
         .collect();
@@ -309,6 +314,21 @@ fn build_track(index: usize, track: &Track, locations: &LocationMap) -> TrackEnt
         class,
         unit_group: track.unit_group,
         keys,
+    }
+}
+
+#[expect(
+    clippy::ref_option,
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde serialize_with requires a shared reference to the field"
+)]
+fn serialize_key_mode<S: Serializer>(
+    mode: &Option<KeyframeMode>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match mode {
+        Some(mode) => serializer.serialize_some(&mode.to_raw()),
+        None => serializer.serialize_none(),
     }
 }
 
