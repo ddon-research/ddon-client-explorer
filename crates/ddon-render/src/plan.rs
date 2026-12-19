@@ -442,21 +442,16 @@ fn frame_uniform_with_lights_from_parts(
         0.0,
     );
     let ambient_vec = Vec4::new(packed.ambient[0], packed.ambient[1], packed.ambient[2], 0.0);
-    let mut bytes = [0u8; FRAME_BYTES];
-    let header = view_projection
-        .to_cols_array()
-        .into_iter()
-        .chain(light.to_array())
-        .chain(camera_pos.to_array())
-        .chain(dir_vec.to_array())
-        .chain(hemi_sky_vec.to_array())
-        .chain(hemi_ground_vec.to_array())
-        .chain(ambient_vec.to_array())
-        .chain(packed.point_slots.into_iter().flatten());
-    for (dst, value) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(header) {
-        *dst = value.to_le_bytes();
-    }
-    bytes
+    let mut floats = [0.0_f32; FRAME_BYTES / 4];
+    floats[0..16].copy_from_slice(&view_projection.to_cols_array());
+    floats[16..20].copy_from_slice(&light.to_array());
+    floats[20..24].copy_from_slice(&camera_pos.to_array());
+    floats[24..28].copy_from_slice(&dir_vec.to_array());
+    floats[28..32].copy_from_slice(&hemi_sky_vec.to_array());
+    floats[32..36].copy_from_slice(&hemi_ground_vec.to_array());
+    floats[36..40].copy_from_slice(&ambient_vec.to_array());
+    floats[40..].copy_from_slice(packed.point_slots.as_flattened());
+    bytemuck::cast(floats)
 }
 
 /// Which render pass stage emits a [`DrawStep`].

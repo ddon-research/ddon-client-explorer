@@ -552,16 +552,10 @@ pub fn pack_surface_uniform(
         flag(slots.has_emissive),
     ];
     let ext = pack_extended_surface_floats(material, slots);
-    let mut slot = [0u8; SURFACE_BYTES];
-    for (dst, value) in slot
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(base.into_iter().chain(ext))
-    {
-        *dst = value.to_le_bytes();
-    }
-    slot
+    let mut floats = [0.0_f32; SURFACE_BYTES / 4];
+    floats[..24].copy_from_slice(&base);
+    floats[24..].copy_from_slice(&ext);
+    bytemuck::cast(floats)
 }
 
 fn pack_extended_surface_floats(material: &Material, slots: SurfaceTextureSlots) -> [f32; 36] {

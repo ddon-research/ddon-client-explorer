@@ -319,14 +319,7 @@ impl NativeShaderBinding {
             }
         }
         let mut bytes = [0u8; SPKG_INT_UNIFORM_BYTES];
-        for (dst, value) in bytes
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(regs.into_iter().flatten())
-        {
-            *dst = value.to_le_bytes();
-        }
+        bytes.copy_from_slice(bytemuck::cast_slice(&regs));
         bytes
     }
 
@@ -340,14 +333,7 @@ impl NativeShaderBinding {
             }
         }
         let mut bytes = [0u8; SPKG_BOOL_UNIFORM_BYTES];
-        for (dst, value) in bytes
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(regs.into_iter().flatten())
-        {
-            *dst = value.to_le_bytes();
-        }
+        bytes.copy_from_slice(bytemuck::cast_slice(&regs));
         bytes
     }
 }

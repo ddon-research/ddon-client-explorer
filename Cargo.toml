@@ -94,6 +94,8 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 # `texture --from png`: BC1, BC2 and BC3 blocks encoded by texpresso (MIT, pure Rust; libm,
 # MIT OR Apache-2.0), which builds for every target the workspace does.
 texpresso = "2.0.2"
+# SIMD RGBA8 image resizing for mipmap downsampling and texture import (MIT OR Apache-2.0).
+fast_image_resize = { version = "6.2.0", default-features = false, features = ["std", "only_u8x4"] }
 # `gui render`: a screen's quads filled into coverage masks without anti-aliasing by tiny-skia
 # (BSD-3-Clause; 0.12), the pixel shading and blending by the effect file's factors in a loop.
 # `cargo xtask compare-png`: SSIM and root mean square of two pictures (image-compare, MIT; 0.5).
@@ -127,8 +129,9 @@ nanoaudio-adpcm = "0.1.2"
 nanoaudio-core = "0.1.1"
 
 # `render`: a glTF document drawn offscreen through wgpu (MIT OR Apache-2.0) on Direct3D 12 or
-# Vulkan, its shaders in WGSL.
+# Vulkan, its shaders in WGSL; safe zero-copy GPU buffer casting (bytemuck, Zlib OR Apache-2.0 OR MIT).
 wgpu = { version = "30.0.2", default-features = false, features = ["std", "parking_lot", "dx12", "vulkan", "wgsl"] }
+bytemuck = { version = "1.25.2", default-features = false }
 # `shader`: a shader model 3 program translated into naga's IR (MIT OR Apache-2.0), checked by
 # its validator and written as WGSL; the version wgpu locks.
 naga = { version = "30.0.2", default-features = false, features = ["wgsl-out"] }

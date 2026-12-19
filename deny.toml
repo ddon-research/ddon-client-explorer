@@ -60,6 +60,7 @@ deny = [
     { crate = "image_dds", wrappers = ["ddon-export"] },
     { crate = "ddsfile", wrappers = ["image_dds"] },
     { crate = "texpresso", wrappers = ["ddon-export"] },
+    { crate = "fast_image_resize", wrappers = ["ddon-export", "ddon-render"] },
     { crate = "gltf", wrappers = ["ddon-cli", "ddon-client-test", "ddon-export", "ddon-render"] },
     # The window takes wgpu through eframe's renderer, never directly.
     { crate = "wgpu", wrappers = ["ddon-render", "egui-wgpu"] },

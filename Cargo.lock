@@ -1315,6 +1315,7 @@ dependencies = [
  "ddon-render-api",
  "divan",
  "encoding_rs",
+ "fast_image_resize",
  "flacenc",
  "font8x8",
  "glam",
@@ -1376,8 +1377,10 @@ dependencies = [
 name = "ddon-render"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "ddon-render-api",
  "divan",
+ "fast_image_resize",
  "glam",
  "gltf",
  "rstest",
@@ -1920,6 +1923,18 @@ dependencies = [
  "bit-set 0.8.0",
  "regex-automata",
  "regex-syntax",
+]
+
+[[package]]
+name = "fast_image_resize"
+version = "6.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f056f6b866ac980e0ebf973c6579170fa03285cb79d448435bd4d8fa2a74b511"
+dependencies = [
+ "cfg-if",
+ "document-features",
+ "num-traits",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

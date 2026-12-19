@@ -176,16 +176,10 @@ impl Renderer {
     /// Shared 1-element identity transform buffer for non-instanced [`Scene`] draws.
     pub(super) fn identity_instance_buffer(&self) -> &Buffer {
         self.identity_instance.get_or_init(|| {
-            let mut bytes = [0u8; 64];
-            for (dst, value) in bytes
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(Mat4::IDENTITY.to_cols_array())
-            {
-                *dst = value.to_le_bytes();
-            }
-            self.buffer_aligned(&bytes, BufferUsages::VERTEX)
+            self.buffer_aligned(
+                bytemuck::bytes_of(&Mat4::IDENTITY.to_cols_array()),
+                BufferUsages::VERTEX,
+            )
         })
     }
 

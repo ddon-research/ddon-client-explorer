@@ -10,7 +10,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+bytemuck.workspace = true
 ddon-render-api.workspace = true
+fast_image_resize.workspace = true
 glam.workspace = true
 gltf.workspace = true
 rustc-hash.workspace = true

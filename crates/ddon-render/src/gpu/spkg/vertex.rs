@@ -37,11 +37,10 @@ pub fn pack_co_packed_vertices(
             .unwrap_or(Vec3::ZERO);
         let inf = skin.and_then(|s| s.vertices.get(idx));
         for slot in &layout.slots {
-            for &(channel, transform) in &slot.channels {
-                let raw = sample_channel(vertex, binormal, inf, channel);
-                let encoded = apply_transform(raw, transform);
-                out.extend_from_slice(&encoded.to_le_bytes());
-            }
+            let encoded = slot.channels.map(|(channel, transform)| {
+                apply_transform(sample_channel(vertex, binormal, inf, channel), transform)
+            });
+            out.extend_from_slice(bytemuck::bytes_of(&encoded));
         }
     }
     out

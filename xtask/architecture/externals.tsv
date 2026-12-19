@@ -10,6 +10,7 @@ which	ddon-client-fs
 image	ddon-cli ddon-client-test ddon-export xtask
 image_dds	ddon-export
 texpresso	ddon-export
+fast_image_resize	ddon-export ddon-render
 gltf	ddon-cli ddon-client-test ddon-export ddon-render
 wgpu	ddon-render
 eframe	ddon-gui

@@ -26,6 +26,7 @@ gltf = { workspace = true, optional = true }
 hashlink = { workspace = true, optional = true }
 bmfont_rs = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
+fast_image_resize = { workspace = true, optional = true }
 font8x8 = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 image_dds = { workspace = true, optional = true }
@@ -107,6 +108,7 @@ texture = [
     "dep:ddon-client",
     "dep:ddon-render-api",
     "dep:base16ct",
+    "dep:fast_image_resize",
     "dep:image",
     "dep:image_dds",
     "dep:serde",

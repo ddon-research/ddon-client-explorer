@@ -594,12 +594,6 @@ fn write_matrix_map_texels(
         padded.push(mats.get(idx).copied().unwrap_or(Mat4::IDENTITY));
     }
     let (width, texels) = encode_matrix_map_texels(&padded);
-    let mut bytes = Vec::with_capacity(texels.len().saturating_mul(16));
-    for texel in texels {
-        for f in texel {
-            bytes.extend_from_slice(&f.to_le_bytes());
-        }
-    }
     renderer.queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: tex,
@@ -607,7 +601,7 @@ fn write_matrix_map_texels(
             origin: wgpu::Origin3d::ZERO,
             aspect: wgpu::TextureAspect::All,
         },
-        &bytes,
+        bytemuck::cast_slice(&texels),
         wgpu::TexelCopyBufferLayout {
             offset: 0,
             bytes_per_row: Some(width.saturating_mul(16)),

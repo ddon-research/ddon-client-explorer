@@ -365,15 +365,11 @@ fn push_vertex(dst: &mut Vec<u8>, vertex: &Vertex) {
         vertex.color[2],
         vertex.color[3],
     ];
-    for value in floats {
-        dst.extend_from_slice(&value.to_le_bytes());
-    }
+    dst.extend_from_slice(bytemuck::bytes_of(&floats));
 }
 
 fn push_indices(dst: &mut Vec<u8>, indices: &[u32]) {
-    for &index in indices {
-        dst.extend_from_slice(&index.to_le_bytes());
-    }
+    dst.extend_from_slice(bytemuck::cast_slice(indices));
 }
 
 /// Wireframe line-list index bytes (`[a, b, b, c, c, a]` per triangle); `None` when empty.
@@ -384,9 +380,7 @@ pub fn edges_bytes(edge_source: &[u32]) -> Option<Vec<u8>> {
     }
     let mut bytes = Vec::with_capacity(edge_source.len() * 8);
     for &[a, b, c] in edge_source.as_chunks::<3>().0 {
-        for index in [a, b, b, c, c, a] {
-            bytes.extend_from_slice(&index.to_le_bytes());
-        }
+        bytes.extend_from_slice(bytemuck::bytes_of(&[a, b, b, c, c, a]));
     }
     Some(bytes)
 }

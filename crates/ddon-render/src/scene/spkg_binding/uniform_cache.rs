@@ -82,10 +82,7 @@ impl FloatConstantStageCache {
         for &(reg, val) in float_constants {
             let offset = usize::from(reg) * REG_BYTES;
             if let Some(dst) = base_bytes.get_mut(offset..offset + REG_BYTES) {
-                for (lane, f) in val.into_iter().enumerate() {
-                    let s = lane * 4;
-                    dst[s..s + 4].copy_from_slice(&f.to_le_bytes());
-                }
+                dst.copy_from_slice(bytemuck::bytes_of(&val));
             }
         }
         let mut patches = Vec::new();
@@ -569,10 +566,7 @@ fn push_engine_slot(
 fn write_vec4(buf: &mut [u8; SPKG_FLOAT_UNIFORM_BYTES], reg: usize, val: [f32; 4]) {
     let offset = reg * REG_BYTES;
     if let Some(dst) = buf.get_mut(offset..offset + REG_BYTES) {
-        dst[0..4].copy_from_slice(&val[0].to_le_bytes());
-        dst[4..8].copy_from_slice(&val[1].to_le_bytes());
-        dst[8..12].copy_from_slice(&val[2].to_le_bytes());
-        dst[12..16].copy_from_slice(&val[3].to_le_bytes());
+        dst.copy_from_slice(bytemuck::bytes_of(&val));
     }
 }
 
@@ -594,15 +588,13 @@ fn write_matrix(
 }
 
 fn write_slice(buf: &mut [u8; SPKG_FLOAT_UNIFORM_BYTES], reg: usize, comp: usize, vals: &[f32]) {
-    let base = reg * REG_BYTES;
-    for (i, &v) in vals.iter().enumerate() {
-        let lane = comp + i;
-        if lane >= 4 {
-            break;
-        }
-        let offset = base + lane * 4;
-        if let Some(dst) = buf.get_mut(offset..offset + 4) {
-            dst.copy_from_slice(&v.to_le_bytes());
-        }
+    let max_len = vals.len().min(4usize.saturating_sub(comp));
+    if max_len == 0 {
+        return;
+    }
+    let offset = reg * REG_BYTES + comp * 4;
+    let bytes = bytemuck::cast_slice(&vals[..max_len]);
+    if let Some(dst) = buf.get_mut(offset..offset + bytes.len()) {
+        dst.copy_from_slice(bytes);
     }
 }

@@ -10,8 +10,9 @@
 use super::format::{ConvertError, Coverage, Extent, MtFormat, codec, unview};
 use ddon_client::Layout;
 use ddon_client::texture::{Header, Image};
+use fast_image_resize::images::{Image as FirImage, ImageRef as FirImageRef};
+use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::RgbaImage;
-use image::imageops::{self, FilterType};
 use image_dds::ddsfile::{Caps2, Dds, MiscFlag};
 use image_dds::{ImageFormat, Surface};
 
@@ -84,6 +85,10 @@ pub(crate) fn from_png(
     }
     let levels = u32::from(header.level_count);
     let mut encoded = Vec::new();
+    let mut resizer = Resizer::new();
+    let resize_options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
+        .use_alpha(false);
     for (layer, image) in images.iter().enumerate() {
         let mut base = image.clone();
         let found = Extent {
@@ -105,7 +110,23 @@ pub(crate) fn from_png(
         for level in 1..levels {
             let width = image_dds::mip_dimension(expected.width, level);
             let height = image_dds::mip_dimension(expected.height, level);
-            let rgba = imageops::resize(&prev, width, height, FilterType::Triangle);
+            let buf_len = width
+                .checked_mul(height)
+                .and_then(|n| n.checked_mul(4))
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or(ConvertError::RgbaLength { width, height })?;
+            let src_view =
+                FirImageRef::new(prev.width(), prev.height(), prev.as_raw(), PixelType::U8x4)
+                    .map_err(codec)?;
+            let mut dst_buf = vec![0u8; buf_len];
+            let mut dst_view =
+                FirImage::from_slice_u8(width, height, &mut dst_buf, PixelType::U8x4)
+                    .map_err(codec)?;
+            resizer
+                .resize(&src_view, &mut dst_view, &resize_options)
+                .map_err(codec)?;
+            let rgba = RgbaImage::from_raw(width, height, dst_buf)
+                .ok_or(ConvertError::RgbaLength { width, height })?;
             encoded.extend(encoder.encode(&rgba)?);
             prev = rgba;
         }

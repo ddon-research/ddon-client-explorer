@@ -150,11 +150,8 @@ impl SpkgHdrBlit {
         depth_src: &TextureView,
         mode: u32,
     ) -> BindGroup {
-        let mut bytes = [0u8; 16];
-        bytes[0..4].copy_from_slice(&mode.to_le_bytes());
-        bytes[4..8].copy_from_slice(&1.0_f32.to_le_bytes());
-        bytes[8..12].copy_from_slice(&1.0_f32.to_le_bytes());
-        let params = renderer.buffer_aligned(&bytes, BufferUsages::UNIFORM);
+        let words: [u32; 4] = [mode, 1.0_f32.to_bits(), 1.0_f32.to_bits(), 0];
+        let params = renderer.buffer_aligned(bytemuck::bytes_of(&words), BufferUsages::UNIFORM);
         renderer
             .device
             .create_bind_group(&wgpu::BindGroupDescriptor {

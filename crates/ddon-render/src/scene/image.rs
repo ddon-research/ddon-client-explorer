@@ -170,54 +170,37 @@ pub(crate) fn downsample_rgba(
     let len = usize::try_from(width * height * 4).unwrap_or(0);
     dst.clear();
     dst.resize(len, 0);
-    if src_width >= 2 && src_height >= 2 {
-        let src_stride = usize::try_from(src_width).unwrap_or(0) * 4;
-        let dst_stride = usize::try_from(width).unwrap_or(0) * 4;
-        for (dst_row, two_rows) in dst
-            .chunks_exact_mut(dst_stride)
-            .zip(src.chunks_exact(src_stride * 2))
-        {
-            let (row0, row1) = two_rows.split_at(src_stride);
-            for ((dst_px, c0), c1) in dst_row
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(row0.as_chunks::<8>().0)
-                .zip(row1.as_chunks::<8>().0)
-            {
-                for ch in 0..4 {
-                    let sum = u16::from(c0[ch])
-                        + u16::from(c0[ch + 4])
-                        + u16::from(c1[ch])
-                        + u16::from(c1[ch + 4]);
-                    #[expect(
-                        clippy::cast_possible_truncation,
-                        reason = "the rounded mean of four u8 channels is at most 255"
-                    )]
-                    let avg = ((sum + 2) >> 2) as u8;
-                    dst_px[ch] = avg;
-                }
-            }
+    if src_width == 1 && src_height == 1 {
+        if let (Some(dst_px), Some(src_px)) = (dst.get_mut(..4), src.get(..4)) {
+            dst_px.copy_from_slice(src_px);
         }
-    } else if src_width >= 2 || src_height >= 2 {
-        for (dst_px, pair) in dst
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(src.as_chunks::<8>().0)
-        {
-            for ch in 0..4 {
-                let sum = u16::from(pair[ch]) + u16::from(pair[ch + 4]);
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "the rounded mean of two u8 channels is at most 255"
-                )]
-                let avg = ((sum + 1) >> 1) as u8;
-                dst_px[ch] = avg;
-            }
-        }
-    } else if let (Some(dst_px), Some(src_px)) = (dst.get_mut(..4), src.get(..4)) {
-        dst_px.copy_from_slice(src_px);
+        return (width, height);
     }
+    let crop_w = f64::from(if src_width >= 2 { width * 2 } else { 1 });
+    let crop_h = f64::from(if src_height >= 2 { height * 2 } else { 1 });
+    let options = fast_image_resize::ResizeOptions::new()
+        .resize_alg(fast_image_resize::ResizeAlg::Convolution(
+            fast_image_resize::FilterType::Box,
+        ))
+        .crop(0.0, 0.0, crop_w, crop_h)
+        .use_alpha(false);
+    let Ok(src_view) = fast_image_resize::images::ImageRef::new(
+        src_width,
+        src_height,
+        src,
+        fast_image_resize::PixelType::U8x4,
+    ) else {
+        return (width, height);
+    };
+    let Ok(mut dst_view) = fast_image_resize::images::Image::from_slice_u8(
+        width,
+        height,
+        dst,
+        fast_image_resize::PixelType::U8x4,
+    ) else {
+        return (width, height);
+    };
+    let mut resizer = fast_image_resize::Resizer::new();
+    let _ = resizer.resize(&src_view, &mut dst_view, &options);
     (width, height)
 }

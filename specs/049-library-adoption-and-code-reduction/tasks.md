@@ -21,8 +21,8 @@ description: "Task list for Spec 049: Library Adoption & Self-Implemented Code R
 
 ## Wave 3: Zero-Copy GPU Packing & SIMD Mipmaps (`US3`)
 
-- [ ] T005 [US3] Replace manual `.to_le_bytes()` GPU packing across 11 files in `crates/ddon-render/src/` with zero-copy safe `bytemuck::cast_slice` (`B3020`)
-- [ ] T006 [US3] Replace scalar mipmap/resize code in `ddon-render` and `ddon-export` with SIMD `fast_image_resize` (`externals.tsv`/`deny.toml`) + `WAVE3-REV-1` review (`B3021`)
+- [x] T005 [US3] Replace manual `.to_le_bytes()` GPU packing across 11 files in `crates/ddon-render/src/` with zero-copy safe `bytemuck::cast_slice` (`B3020`)
+- [x] T006 [US3] Replace scalar mipmap/resize code in `ddon-render` and `ddon-export` with SIMD `fast_image_resize` (`externals.tsv`/`deny.toml`) + `WAVE3-REV-1` review (`B3021`)
 
 ## Wave 4: GUI CSV/TSV, SIMD Fuzzy Search & BVH Stage Picking (`US4`)
 
@@ -42,8 +42,8 @@ description: "Task list for Spec 049: Library Adoption & Self-Implemented Code R
 - [x] B3017 [high] LIB-AUDIO-FONT (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-1` Wave 1, T002): `symphonia-codec-vorbis` (drops `lewton`) & `font8x8`.
 - [x] B3018 [high] LIB-LRU-FXHASH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-2` Wave 2, T003): `hashlink` `O(1)` LRUs & `rustc-hash`.
 - [x] B3019 [high] LIB-BLOOM-BUFS (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-2` Wave 2, T004): `fastbloom`, `bytes`, `smallvec`.
-- [ ] B3020 [high] LIB-BYTEMUCK (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T005): Safe `bytemuck::cast_slice` in `ddon-render`.
-- [ ] B3021 [high] LIB-SIMDRESIZE (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T006): SIMD `fast_image_resize` mipmaps/resize.
+- [x] B3020 [high] LIB-BYTEMUCK (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T005): Safe `bytemuck::cast_slice` in `ddon-render`.
+- [x] B3021 [high] LIB-SIMDRESIZE (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T006): SIMD `fast_image_resize` mipmaps/resize.
 - [ ] B3022 [high] LIB-GUI-CSV-SEARCH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T007): `csv`, `nucleo-matcher`, `memchr`.
 - [ ] B3023 [high] LIB-GUI-BVH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T008): `bvh` stage click-picking.
 - [ ] B3024 [high] LIB-VERIFY-049 (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-5` Wave 5, T009): Unfiltered final gates & conformance.

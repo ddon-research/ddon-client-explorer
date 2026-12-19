@@ -110,14 +110,7 @@ impl InstancedPlan {
             offsets[instance.prototype] += 1;
             let start = slot * stride;
             let floats = instance.model.to_cols_array();
-            for (dst, value) in instance_bytes[start..start + stride]
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(floats)
-            {
-                *dst = value.to_le_bytes();
-            }
+            instance_bytes[start..start + stride].copy_from_slice(bytemuck::bytes_of(&floats));
         }
         Self {
             instance_bytes,

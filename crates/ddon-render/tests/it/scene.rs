@@ -330,10 +330,23 @@ fn downsample_matches_reference_across_dimensions(#[case] width: u32, #[case] he
         let actual = current.downsample().expect("valid image downsamples");
         let expected = reference_half(&current);
         assert_eq!(
-            actual, expected,
-            "mismatch downsampling {}x{}",
-            current.width, current.height
+            (actual.width, actual.height),
+            (expected.width, expected.height),
+            "size mismatch downsampling {}x{}",
+            current.width,
+            current.height
         );
+        assert_eq!(actual.pixels.len(), expected.pixels.len());
+        // Separable two-pass u8 box convolution rounds the horizontal pass before the
+        // vertical pass, so channels whose two row pairs both have odd sums differ by +1.
+        for (idx, (&act, &exp)) in actual.pixels.iter().zip(&expected.pixels).enumerate() {
+            assert!(
+                act.abs_diff(exp) <= 1,
+                "mismatch at byte {idx} downsampling {}x{}: actual={act}, expected={exp}",
+                current.width,
+                current.height
+            );
+        }
         if current.width == 1 && current.height == 1 {
             break;
         }

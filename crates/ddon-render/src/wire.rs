@@ -538,11 +538,10 @@ impl WireOverlay {
         for line in &self.lines {
             let color = line.color.to_array();
             for point in [line.start, line.end] {
-                for value in [
+                let vertex = [
                     point.x, point.y, point.z, color[0], color[1], color[2], color[3],
-                ] {
-                    bytes.extend_from_slice(&value.to_le_bytes());
-                }
+                ];
+                bytes.extend_from_slice(bytemuck::bytes_of(&vertex));
             }
         }
         bytes

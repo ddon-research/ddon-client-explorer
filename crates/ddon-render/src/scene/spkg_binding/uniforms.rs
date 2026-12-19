@@ -353,14 +353,7 @@ pub(super) fn pack_float_constants_inner(
     write_engine_post_and_skin(&mut regs, engine_slots, frame, stage);
 
     let mut bytes = [0u8; SPKG_FLOAT_UNIFORM_BYTES];
-    for (dst, value) in bytes
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(regs.into_iter().flatten())
-    {
-        *dst = value.to_le_bytes();
-    }
+    bytes.copy_from_slice(bytemuck::cast_slice(&regs));
     bytes
 }
 

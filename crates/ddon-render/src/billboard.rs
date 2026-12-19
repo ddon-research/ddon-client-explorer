@@ -293,16 +293,11 @@ pub fn pack_billboard_basis(camera: &Camera) -> [u8; BILLBOARD_BASIS_BYTES] {
     let vp = camera.view_projection().to_cols_array();
     let right_arr = Vec4::from((right, 0.0)).to_array();
     let up_arr = Vec4::from((up, 0.0)).to_array();
-    let mut bytes = [0u8; BILLBOARD_BASIS_BYTES];
-    for (dst, value) in bytes
-        .as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .zip(vp.into_iter().chain(right_arr).chain(up_arr))
-    {
-        *dst = value.to_le_bytes();
-    }
-    bytes
+    let mut floats = [0.0_f32; BILLBOARD_BASIS_BYTES / 4];
+    floats[0..16].copy_from_slice(&vp);
+    floats[16..20].copy_from_slice(&right_arr);
+    floats[20..24].copy_from_slice(&up_arr);
+    bytemuck::cast(floats)
 }
 
 fn ordered_indices(billboards: &[Billboard], camera: Option<&Camera>) -> Vec<usize> {
@@ -335,7 +330,7 @@ fn push_billboard_quad(
     let [u0, v0, u1, v1] = bb.uv_rect.unwrap_or([0.0, 0.0, 1.0, 1.0]);
     let uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
     for (local_xy, uv) in corners.into_iter().zip(uvs) {
-        for value in [
+        let vertex = [
             bb.position.x,
             bb.position.y,
             bb.position.z,
@@ -347,11 +342,9 @@ fn push_billboard_quad(
             bb.tint[1],
             bb.tint[2],
             bb.tint[3],
-        ] {
-            vertex_bytes.extend_from_slice(&value.to_le_bytes());
-        }
+        ];
+        vertex_bytes.extend_from_slice(bytemuck::bytes_of(&vertex));
     }
-    for offset in [0u32, 3, 2, 0, 2, 1] {
-        index_bytes.extend_from_slice(&(base_v + offset).to_le_bytes());
-    }
+    let indices = [0u32, 3, 2, 0, 2, 1].map(|offset| base_v + offset);
+    index_bytes.extend_from_slice(bytemuck::bytes_of(&indices));
 }
