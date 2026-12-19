@@ -141,7 +141,7 @@ fn show_shop_rows(
                 egui::Frame::group(ui.style()).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if let Some(icon_no) = row.icon_no {
-                            if let Some(Some(rgba)) = state.game.item_icons.get(&icon_no) {
+                            if let Some(Some(rgba)) = state.game.item_icons.get_lru(&icon_no) {
                                 let handle = icon_cache.texture(ui, icon_no, rgba);
                                 ui.image((handle.id(), egui::vec2(32.0, 32.0)));
                             } else {
@@ -317,7 +317,7 @@ fn show_craft_quality(
         }
         ui.horizontal(|ui| {
             if let Some(icon_no) = r.icon_no
-                && let Some(Some(rgba)) = state.game.item_icons.get(&icon_no)
+                && let Some(Some(rgba)) = state.game.item_icons.get_lru(&icon_no)
             {
                 let handle = icon_cache.texture(ui, icon_no, rgba);
                 ui.image((handle.id(), egui::vec2(24.0, 24.0)));

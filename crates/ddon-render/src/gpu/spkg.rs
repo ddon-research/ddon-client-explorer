@@ -6,7 +6,7 @@ mod vertex;
 
 use hdr::{HDR_FORMAT, SpkgHdrBlit};
 pub(super) use hdr::{HdrPassTarget, SpkgHdrTarget};
-use uniforms::{SpkgFallbacks, build_group1_layout};
+use uniforms::{InstancedGroup0Slot, SpkgFallbacks, build_group1_layout};
 pub(super) use uniforms::{SpkgSkinMaps, SpkgSurface};
 pub(super) use vertex::SpkgVertexCache;
 pub use vertex::pack_co_packed_vertices;
@@ -22,13 +22,12 @@ use crate::plan::{
 };
 use crate::scene::{
     BlendMode, DepthState, NativeFrameUniforms, NativeOutputEncode, NativeSamplerRole,
-    NativeShaderBinding, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES,
-    SceneLight, ShadingTier,
+    NativeShaderBinding, SPKG_BOOL_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES, SceneLight, ShadingTier,
 };
 use glam::Mat4;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::{Arc, OnceLock, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use vertex::{SpkgVertexAttributes, hash_vertex_binding};
 use wgpu::{
     BindGroup, BindGroupLayout, Buffer, Device, Face, FrontFace, PrimitiveTopology, RenderPipeline,
@@ -69,17 +68,20 @@ impl SpkgSamplerDim {
 }
 
 pub(super) struct SpkgCompiledPipeline {
+    pub(super) key: SpkgPipelineKey,
     pub(super) pipeline: Arc<RenderPipeline>,
     pub(super) group1_layout: BindGroupLayout,
     pub(super) used_samplers: Vec<(u8, SpkgSamplerDim)>,
 }
 
-/// Thread-safe lazy cache of compiled native `.spkg` pipelines, HDR decode blit, and fallback views.
+/// Thread-safe lazy cache of compiled native `.spkg` pipelines, HDR decode blit, fallback views,
+/// and reusable `uses_world` instanced `Group 0` uniform slots.
 pub(super) struct SpkgCache {
     pub(super) group0_layout: BindGroupLayout,
     pipelines: RwLock<HashMap<SpkgPipelineKey, Option<Arc<SpkgCompiledPipeline>>>>,
     hdr_blit: OnceLock<SpkgHdrBlit>,
     pub(in crate::gpu::spkg) fallbacks: SpkgFallbacks,
+    pub(in crate::gpu::spkg) instanced_group0_pool: Mutex<Vec<InstancedGroup0Slot>>,
 }
 
 impl SpkgCache {
@@ -101,6 +103,7 @@ impl SpkgCache {
             pipelines: RwLock::new(HashMap::new()),
             hdr_blit: OnceLock::new(),
             fallbacks: SpkgFallbacks::new(),
+            instanced_group0_pool: Mutex::new(Vec::new()),
         }
     }
 
@@ -169,7 +172,7 @@ impl SpkgCache {
 pub(super) struct NativeDrawStep {
     pub(super) pipeline: Arc<RenderPipeline>,
     pub(super) group0: Arc<BindGroup>,
-    pub(super) group1: BindGroup,
+    pub(super) group1: Arc<BindGroup>,
     pub(super) vertex_buffer: Option<Arc<Buffer>>,
     pub(super) output_encode: NativeOutputEncode,
 }
@@ -234,16 +237,15 @@ impl Renderer {
                 continue;
             };
             if updated_materials.insert(step.material) {
-                let vs_c_bytes = surf.binding.pack_vs_float_constants_with_frame(&frame);
-                let ps_c_bytes = surf.binding.pack_ps_float_constants_with_frame(&frame);
-                debug_assert_eq!(vs_c_bytes.len(), SPKG_FLOAT_UNIFORM_BYTES);
-                debug_assert_eq!(ps_c_bytes.len(), SPKG_FLOAT_UNIFORM_BYTES);
-                self.queue.write_buffer(&surf.vs_c_buffer, 0, &vs_c_bytes);
-                self.queue.write_buffer(&surf.ps_c_buffer, 0, &ps_c_bytes);
+                surf.write_float_constants(&self.queue, &frame);
             }
-            let Some(group1) =
-                self.build_spkg_group1(uploaded, surf, &compiled, step.batch, step.base_vertex)
-            else {
+            let Some(group1) = self.get_or_build_spkg_group1(
+                uploaded,
+                surf,
+                &compiled,
+                step.batch,
+                step.base_vertex,
+            ) else {
                 steps.push(None);
                 continue;
             };
@@ -272,6 +274,20 @@ impl Renderer {
         if draw_list.shading_tier != ShadingTier::NativeSpkg {
             return Vec::new();
         }
+        let base_frame = NativeFrameUniforms::from_camera_and_scene(
+            camera,
+            Mat4::IDENTITY,
+            lights,
+            viewport_size.0,
+            viewport_size.1,
+            1,
+        );
+        let mut proto_frames: Vec<Option<NativeFrameUniforms>> = if lights.is_empty() {
+            vec![None; prototypes.len()]
+        } else {
+            Vec::new()
+        };
+        let mut updated_materials = BTreeSet::new();
         draw_list
             .steps
             .iter()
@@ -282,12 +298,18 @@ impl Renderer {
                     instance_models,
                     lights,
                     camera,
-                    viewport_size,
+                    &base_frame,
+                    &mut proto_frames,
+                    &mut updated_materials,
                 )
             })
             .collect()
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "instanced step prep shares hoisted frame uniforms and material dedup set"
+    )]
     fn prepare_instanced_step(
         &self,
         prototypes: &[Option<&super::Uploaded>],
@@ -295,7 +317,9 @@ impl Renderer {
         instance_models: &[Mat4],
         lights: &[SceneLight],
         camera: &Camera,
-        viewport_size: (u32, u32),
+        base_frame: &NativeFrameUniforms,
+        proto_frames: &mut [Option<NativeFrameUniforms>],
+        updated_materials: &mut BTreeSet<(usize, usize)>,
     ) -> Option<NativeDrawStep> {
         if step.pass == DrawPass::Edges {
             return None;
@@ -319,30 +343,26 @@ impl Renderer {
         } else {
             Mat4::IDENTITY
         };
-        let active_lights = if lights.is_empty() {
-            &uploaded.lights
+        let proto_base = if lights.is_empty() && !uploaded.lights.is_empty() {
+            if let Some(slot) = proto_frames.get_mut(step.prototype) {
+                slot.get_or_insert_with(|| base_frame.with_lights(&uploaded.lights, camera))
+            } else {
+                base_frame
+            }
         } else {
-            lights
+            base_frame
         };
-        let frame = NativeFrameUniforms::from_camera_and_scene(
-            camera,
-            model,
-            active_lights,
-            viewport_size.0,
-            viewport_size.1,
-            uploaded.spkg_skin_maps.joint_capacity,
-        );
-        let vs_c_bytes = surf.binding.pack_vs_float_constants_with_frame(&frame);
-        let ps_c_bytes = surf.binding.pack_ps_float_constants_with_frame(&frame);
+        let frame = proto_base.with_model_and_skin(model, uploaded.spkg_skin_maps.joint_capacity);
         let group0 = if uses_world {
-            self.build_instanced_group0(&surf.binding, &vs_c_bytes, &ps_c_bytes)
+            self.write_instanced_group0(surf, &frame)
         } else {
-            self.queue.write_buffer(&surf.vs_c_buffer, 0, &vs_c_bytes);
-            self.queue.write_buffer(&surf.ps_c_buffer, 0, &ps_c_bytes);
+            if updated_materials.insert((step.prototype, step.material)) {
+                surf.write_float_constants(&self.queue, &frame);
+            }
             Arc::clone(&surf.group0)
         };
         let group1 =
-            self.build_spkg_group1(uploaded, surf, &compiled, step.batch, step.base_vertex)?;
+            self.get_or_build_spkg_group1(uploaded, surf, &compiled, step.batch, step.base_vertex)?;
         Some(NativeDrawStep {
             pipeline: Arc::clone(&compiled.pipeline),
             group0,
@@ -455,6 +475,7 @@ fn compile_spkg_pipeline(
     }
     let _ = (SPKG_INT_UNIFORM_BYTES, SPKG_BOOL_UNIFORM_BYTES);
     Some(Arc::new(SpkgCompiledPipeline {
+        key,
         pipeline: Arc::new(pipeline),
         group1_layout,
         used_samplers,

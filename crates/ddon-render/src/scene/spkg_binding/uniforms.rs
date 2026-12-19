@@ -181,19 +181,58 @@ impl NativeFrameUniforms {
         let (w, h) = (width.max(1) as f32, height.max(1) as f32);
         out.screen_size = [w, h];
         out.screen_inv_size = [1.0 / w, 1.0 / h];
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "skin joint matrix count is well within f32 exact integer range"
-        )]
-        let tex_width = skin_matrix_count.max(1).saturating_mul(3) as f32;
-        out.matrix_map_scale = 3.0 / tex_width;
-        out.matrix_map_offset = [0.5 / tex_width, 0.5];
-        out.matrix_map_inv_size = [1.0 / tex_width, 1.0, tex_width, 1.0];
+        let (scale, offset, inv_size) = matrix_map_params(skin_matrix_count);
+        out.matrix_map_scale = scale;
+        out.matrix_map_offset = offset;
+        out.matrix_map_inv_size = inv_size;
         let (dir, color) = resolve_key_light(lights, camera);
         out.key_light_dir = dir;
         out.key_light_color = color;
         out
     }
+
+    /// Returns a copy of `self` updated for a draw with object-to-world `world` and
+    /// `skin_matrix_count` joints, reusing precomputed camera inverses and key lighting.
+    #[must_use]
+    pub fn with_model_and_skin(&self, world: Mat4, skin_matrix_count: usize) -> Self {
+        let mut out = *self;
+        out.matrices.world = world;
+        out.matrices.world_view_proj = out.matrices.view_proj * world;
+        out.matrices.world_inverse_transpose = if world == Mat4::IDENTITY {
+            Mat4::IDENTITY
+        } else {
+            world.inverse().transpose()
+        };
+        let (scale, offset, inv_size) = matrix_map_params(skin_matrix_count);
+        out.matrix_map_scale = scale;
+        out.matrix_map_offset = offset;
+        out.matrix_map_inv_size = inv_size;
+        out
+    }
+
+    /// Returns a copy of `self` with key light direction and color resolved from `lights`
+    /// (falling back to `camera`).
+    #[must_use]
+    pub fn with_lights(&self, lights: &[SceneLight], camera: &Camera) -> Self {
+        let mut out = *self;
+        let (dir, color) = resolve_key_light(lights, camera);
+        out.key_light_dir = dir;
+        out.key_light_color = color;
+        out
+    }
+}
+
+fn matrix_map_params(skin_matrix_count: usize) -> (f32, [f32; 2], [f32; 4]) {
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "skin joint matrix count is well within f32 exact integer range"
+    )]
+    let tex_width = skin_matrix_count.max(1).saturating_mul(3) as f32;
+    (
+        3.0 / tex_width,
+        [0.5 / tex_width, 0.5],
+        [1.0 / tex_width, 1.0, tex_width, 1.0],
+    )
 }
 
 fn resolve_key_light(lights: &[SceneLight], camera: &Camera) -> ([f32; 3], [f32; 3]) {
@@ -258,7 +297,7 @@ pub(super) enum ConstantStage {
     Pixel,
 }
 
-fn stage_slots(
+pub(super) fn stage_slots(
     slot: EngineRegisterSlot,
     stage: Option<ConstantStage>,
 ) -> impl Iterator<Item = StageRegisterSlot> {

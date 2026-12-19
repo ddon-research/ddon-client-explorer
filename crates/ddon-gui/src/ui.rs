@@ -63,6 +63,7 @@ pub struct Explorer {
     theme_applied: Option<ThemeMode>,
     scale_applied: Option<f32>,
     last_opened_name: Option<String>,
+    last_client_generation: u64,
 }
 
 impl Explorer {
@@ -94,6 +95,7 @@ impl Explorer {
         state.open_folders.clone_from(&settings.open_folders);
         settings.view_2d.apply_to(&mut state.view);
         state.look = settings.look_3d.to_look();
+        let last_client_generation = state.generation();
         Ok(Self {
             dock,
             state,
@@ -114,6 +116,7 @@ impl Explorer {
             theme_applied: None,
             scale_applied: None,
             last_opened_name: None,
+            last_client_generation,
         })
     }
 
@@ -255,11 +258,23 @@ impl Explorer {
             }
             self.scale_applied = Some(self.settings.ui_scale);
         }
-        if let Opening::Open(name) = &self.state.opening
-            && self.last_opened_name.as_deref() != Some(name.as_str())
-        {
-            self.settings.remember_client(name);
-            self.last_opened_name = Some(name.clone());
+        if self.state.generation() != self.last_client_generation {
+            self.item_icons.clear();
+            self.last_client_generation = self.state.generation();
+        }
+        match &self.state.opening {
+            Opening::Open(name) => {
+                if self.last_opened_name.as_deref() != Some(name.as_str()) {
+                    self.item_icons.clear();
+                    self.settings.remember_client(name);
+                    self.last_opened_name = Some(name.clone());
+                }
+            }
+            Opening::Nothing | Opening::Indexing(_) | Opening::Failed(_) => {
+                if !self.item_icons.is_empty() {
+                    self.item_icons.clear();
+                }
+            }
         }
     }
 

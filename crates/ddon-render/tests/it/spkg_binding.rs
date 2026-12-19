@@ -719,3 +719,44 @@ fn overlapping_vs_and_ps_constant_slots_pack_independently() {
     assert_eq!(read_f32_reg(&vs_bytes, 10), [0.25, 0.5, 0.75, 1.0]);
     assert_eq!(read_f32_reg(&ps_bytes, 10), [0.25, 0.5, 0.75, 1.0]);
 }
+
+#[test]
+fn alpha_ref_none_skips_oob_component_and_preserves_overlapping_dynamic_slot() {
+    let mut binding = sample_binding(true);
+    binding.float_constants = vec![(10, [0.0, 0.0, 0.0, 1.0]), (11, [0.0, 0.0, 0.0, 1.0])];
+    binding.engine_slots = NativeEngineUniformSlots {
+        exposure: EngineRegisterSlot::ps_only(10, 0, 1),
+        alpha_ref: EngineRegisterSlot::ps_only(10, 0, 1),
+        ..NativeEngineUniformSlots::default()
+    };
+    let camera = Camera {
+        eye: Vec3::new(0.0, 2.0, 5.0),
+        target: Vec3::ZERO,
+        up: Vec3::Y,
+        fov_y: std::f32::consts::FRAC_PI_4,
+        aspect: 1.0,
+        near: 0.1,
+        far: 100.0,
+        projection: Projection::Perspective,
+    };
+    let mut frame =
+        NativeFrameUniforms::from_camera_and_scene(&camera, Mat4::IDENTITY, &[], 64, 64, 1);
+    assert!(frame.alpha_ref.is_none());
+
+    // Overlapping alpha_ref=None preserves the earlier dynamic exposure write.
+    let ps_overlap = binding.pack_ps_float_constants_with_frame(&frame);
+    assert_eq!(read_f32_reg(&ps_overlap, 10)[0], frame.exposure);
+
+    // Out-of-range component >= 4 must not bleed into register 11.
+    binding.engine_slots = NativeEngineUniformSlots {
+        exposure: EngineRegisterSlot::ps_only(11, 0, 1),
+        alpha_ref: EngineRegisterSlot::ps_only(10, 4, 1),
+        ..NativeEngineUniformSlots::default()
+    };
+    frame.alpha_ref = Some(0.25);
+    let ps_oob_some = binding.pack_ps_float_constants_with_frame(&frame);
+    assert_eq!(read_f32_reg(&ps_oob_some, 11)[0], frame.exposure);
+    frame.alpha_ref = None;
+    let ps_oob_none = binding.pack_ps_float_constants_with_frame(&frame);
+    assert_eq!(read_f32_reg(&ps_oob_none, 11)[0], frame.exposure);
+}

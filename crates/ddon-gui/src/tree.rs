@@ -289,35 +289,63 @@ impl Tree {
     /// [`Folders::AllOpen`].
     pub fn rows(&self, matching: &[usize], open: &Folders) -> Vec<Row> {
         let mut rows = Vec::new();
-        let mut stack: Vec<&str> = Vec::new();
+        let mut stack: Vec<(&str, usize)> = Vec::new();
+        let mut path_buf = String::new();
+        let mut open_depth = 0usize;
         for &at in matching {
             let Some(entry) = self.entry(at) else {
                 continue;
             };
-            let parts: Vec<&str> = entry.path.split('\\').collect();
-            let folders = &parts[..parts.len().saturating_sub(1)];
-            let common = stack
-                .iter()
-                .zip(folders)
-                .take_while(|(a, b)| a == b)
-                .count();
+            let Some((dir, _)) = entry.path.rsplit_once('\\') else {
+                stack.clear();
+                path_buf.clear();
+                open_depth = 0;
+                rows.push(Row::Entry {
+                    entry: at,
+                    depth: 0,
+                });
+                continue;
+            };
+            let mut iter = dir.split('\\');
+            let mut common = 0usize;
+            let mut first_new = None;
+            for part in &mut iter {
+                if let Some(&(seg, _)) = stack.get(common)
+                    && seg == part
+                {
+                    common += 1;
+                } else {
+                    first_new = Some(part);
+                    break;
+                }
+            }
             stack.truncate(common);
-            for (depth, folder) in folders.iter().enumerate().skip(common) {
-                stack.push(folder);
-                let path = stack.join("\\");
-                if open.shown(&stack[..depth]) {
-                    let is_open = open.is_open(&path);
+            let kept_len = stack.last().map_or(0, |&(_, end)| end);
+            path_buf.truncate(kept_len);
+            open_depth = open_depth.min(common);
+            for folder in first_new.into_iter().chain(iter) {
+                let depth = stack.len();
+                if depth > 0 {
+                    path_buf.push('\\');
+                }
+                path_buf.push_str(folder);
+                stack.push((folder, path_buf.len()));
+                if depth <= open_depth {
+                    let is_open = open.is_open(&path_buf);
+                    if is_open && open_depth == depth {
+                        open_depth = depth + 1;
+                    }
                     rows.push(Row::Folder {
-                        path,
+                        path: path_buf.clone(),
                         depth,
                         open: is_open,
                     });
                 }
             }
-            if open.shown(folders) {
+            if stack.len() <= open_depth {
                 rows.push(Row::Entry {
                     entry: at,
-                    depth: folders.len(),
+                    depth: stack.len(),
                 });
             }
         }
@@ -416,16 +444,6 @@ impl Folders {
         match self {
             Self::AllOpen => true,
             Self::Open(open) => open.contains(path),
-        }
-    }
-
-    /// Whether every folder of `folders` (a path's first parts) is open.
-    fn shown(&self, folders: &[&str]) -> bool {
-        match self {
-            Self::AllOpen => true,
-            Self::Open(open) => {
-                (1..=folders.len()).all(|depth| open.contains(&folders[..depth].join("\\")))
-            }
         }
     }
 }

@@ -17,6 +17,7 @@ use crate::ux::{CancelToken, History, JobProgress, ViewState, jobs};
 pub use crate::viewsound::{AudioMixMode, downmix_to_stereo};
 pub use activity_log::{ActivityEntry, ActivityLog, ActivitySeverity};
 pub use game::{Game, InspectorFocus, PendingTabFocus, PreviewKind, StageView, Viewing};
+pub use lru::{BoundedLru, ICON_CACHE_CAP};
 pub use map::{Flat, MapFocusPin, MapView, TileImage};
 pub use opener::Opener;
 pub use stage::{StageLayoutBundle, StageTreeBundle};
@@ -24,6 +25,7 @@ pub use stage::{StageLayoutBundle, StageTreeBundle};
 #[path = "ux/activity_log.rs"]
 pub mod activity_log;
 mod game;
+mod lru;
 mod map;
 mod opener;
 mod stage;

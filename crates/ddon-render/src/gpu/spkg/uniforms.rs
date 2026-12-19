@@ -3,17 +3,18 @@
 
 use super::super::pipelines::layout;
 use super::super::{COLOR, Renderer, Uploaded};
-use super::{SpkgCompiledPipeline, SpkgSamplerDim};
+use super::{SpkgCompiledPipeline, SpkgPipelineKey, SpkgSamplerDim};
 use crate::RenderError;
 use crate::camera::Camera;
 use crate::plan::{ScenePlan, sampler_index};
 use crate::scene::{
-    Material, NativeFrameMatrices, NativeFrameUniforms, NativeSamplerRole, NativeShaderBinding,
-    SPKG_FLOAT_UNIFORM_BYTES, Sampler, Scene, Wrap, encode_matrix_map_texels,
+    FloatConstantStageCache, Material, NativeFrameMatrices, NativeFrameUniforms, NativeSamplerRole,
+    NativeShaderBinding, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES, SPKG_INT_UNIFORM_BYTES,
+    Sampler, Scene, Wrap, encode_matrix_map_texels,
 };
 use glam::Mat4;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use wgpu::{
     BindGroup, BindGroupLayout, BindGroupLayoutEntry, BindingType, Buffer, BufferUsages, Device,
     ShaderStages, Texture, TextureFormat, TextureView, TextureViewDimension,
@@ -25,13 +26,70 @@ pub(super) const DEFAULT_SAMPLER: Sampler = Sampler {
     linear: true,
 };
 
-/// Uploaded per-material native `.spkg` uniform buffers and resolved texture views.
+struct SpkgConstantStaging {
+    vs: [u8; SPKG_FLOAT_UNIFORM_BYTES],
+    ps: [u8; SPKG_FLOAT_UNIFORM_BYTES],
+}
+
+/// Reusable GPU uniform buffers and `Group 0` bind group for per-instance `uses_world` draws.
+pub(super) struct InstancedGroup0Slot {
+    vs_c_buffer: Buffer,
+    ps_c_buffer: Buffer,
+    i_buffer: Buffer,
+    b_buffer: Buffer,
+    last_i_bytes: [u8; SPKG_INT_UNIFORM_BYTES],
+    last_b_bytes: [u8; SPKG_BOOL_UNIFORM_BYTES],
+    pub(super) group0: Arc<BindGroup>,
+}
+
+type SpkgGroup1Cache = RwLock<HashMap<(SpkgPipelineKey, Option<usize>), Arc<BindGroup>>>;
+
+/// Uploaded per-material native `.spkg` uniform buffers, pre-packed constant caches, resolved
+/// texture views, and cached `Group 1` bind groups.
 pub(in crate::gpu) struct SpkgSurface {
     pub(super) binding: NativeShaderBinding,
     pub(super) vs_c_buffer: Buffer,
     pub(super) ps_c_buffer: Buffer,
     pub(super) group0: Arc<BindGroup>,
     pub(super) sampler_views: BTreeMap<u8, (TextureView, Sampler, usize)>,
+    vs_constants: FloatConstantStageCache,
+    ps_constants: FloatConstantStageCache,
+    i_bytes: [u8; SPKG_INT_UNIFORM_BYTES],
+    b_bytes: [u8; SPKG_BOOL_UNIFORM_BYTES],
+    staging: Mutex<Box<SpkgConstantStaging>>,
+    group1_cache: SpkgGroup1Cache,
+}
+
+impl SpkgSurface {
+    pub(super) fn patch_constants_with<R>(
+        &self,
+        frame: &NativeFrameUniforms,
+        f: impl FnOnce(
+            &[u8; SPKG_FLOAT_UNIFORM_BYTES],
+            &[u8; SPKG_FLOAT_UNIFORM_BYTES],
+            &[u8; SPKG_INT_UNIFORM_BYTES],
+            &[u8; SPKG_BOOL_UNIFORM_BYTES],
+        ) -> R,
+    ) -> R {
+        let mut guard = self.staging.lock().unwrap_or_else(PoisonError::into_inner);
+        self.vs_constants.patch_into(frame, &mut guard.vs);
+        self.ps_constants.patch_into(frame, &mut guard.ps);
+        f(&guard.vs, &guard.ps, &self.i_bytes, &self.b_bytes)
+    }
+
+    pub(super) fn write_float_constants(&self, queue: &wgpu::Queue, frame: &NativeFrameUniforms) {
+        self.patch_constants_with(frame, |vs, ps, _, _| {
+            queue.write_buffer(&self.vs_c_buffer, 0, vs);
+            queue.write_buffer(&self.ps_c_buffer, 0, ps);
+        });
+    }
+
+    pub(in crate::gpu) fn invalidate_group1(&self) {
+        self.group1_cache
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
 }
 
 /// Per-scene `Rgba32Float` `tMatrixMap` GPU skinning textures and draw-to-skin mapping.
@@ -88,14 +146,20 @@ impl SpkgSkinMaps {
         }
     }
 
-    pub(super) fn view_for_draw<'a>(
+    pub(super) fn skin_index_for_draw(&self, batch: usize, base_vertex: i32) -> Option<usize> {
+        self.draw_skins
+            .get(&(batch, base_vertex))
+            .copied()
+            .filter(|&idx| idx < self.per_skin_views.len())
+    }
+
+    pub(super) fn view_for_skin<'a>(
         &'a self,
         renderer: &'a Renderer,
-        batch: usize,
-        base_vertex: i32,
+        skin_idx: Option<usize>,
     ) -> &'a TextureView {
-        if let Some(&skin_idx) = self.draw_skins.get(&(batch, base_vertex))
-            && let Some(view) = self.per_skin_views.get(skin_idx)
+        if let Some(idx) = skin_idx
+            && let Some(view) = self.per_skin_views.get(idx)
         {
             return view;
         }
@@ -206,44 +270,25 @@ impl Renderer {
                 out.push(None);
                 continue;
             };
-            let vs_c_bytes = binding.pack_vs_float_constants_with_frame(&initial_frame);
-            let ps_c_bytes = binding.pack_ps_float_constants_with_frame(&initial_frame);
+            let vs_constants = binding.vs_float_constant_cache();
+            let ps_constants = binding.ps_float_constant_cache();
+            let mut vs_c_bytes = *vs_constants.base_bytes();
+            let mut ps_c_bytes = *ps_constants.base_bytes();
+            vs_constants.patch_into(&initial_frame, &mut vs_c_bytes);
+            ps_constants.patch_into(&initial_frame, &mut ps_c_bytes);
             let i_bytes = binding.pack_int_constants();
             let b_bytes = binding.pack_bool_constants();
             let vs_c_buffer = self.buffer_aligned(&vs_c_bytes, BufferUsages::UNIFORM);
             let ps_c_buffer = self.buffer_aligned(&ps_c_bytes, BufferUsages::UNIFORM);
             let i_buffer = self.buffer_aligned(&i_bytes, BufferUsages::UNIFORM);
             let b_buffer = self.buffer_aligned(&b_bytes, BufferUsages::UNIFORM);
-            let group0 = Arc::new(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("ddon-render spkg group0"),
-                layout: &self.spkg.group0_layout,
-                entries: &[
-                    wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: vs_c_buffer.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 1,
-                        resource: i_buffer.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 2,
-                        resource: b_buffer.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 3,
-                        resource: ps_c_buffer.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 4,
-                        resource: i_buffer.as_entire_binding(),
-                    },
-                    wgpu::BindGroupEntry {
-                        binding: 5,
-                        resource: b_buffer.as_entire_binding(),
-                    },
-                ],
-            }));
+            let group0 = self.create_spkg_group0(
+                "ddon-render spkg group0",
+                &vs_c_buffer,
+                &ps_c_buffer,
+                &i_buffer,
+                &b_buffer,
+            );
             let mut sampler_views = BTreeMap::new();
             for (&slot, &image_idx) in &binding.sampler_slots {
                 let view = if let Some(view) = textures.get(image_idx).and_then(Option::as_ref) {
@@ -267,61 +312,140 @@ impl Renderer {
                 ps_c_buffer,
                 group0,
                 sampler_views,
+                vs_constants,
+                ps_constants,
+                i_bytes,
+                b_bytes,
+                staging: Mutex::new(Box::new(SpkgConstantStaging {
+                    vs: vs_c_bytes,
+                    ps: ps_c_bytes,
+                })),
+                group1_cache: RwLock::new(HashMap::new()),
             }));
         }
         Ok(out)
     }
 
-    pub(super) fn build_instanced_group0(
+    pub(super) fn write_instanced_group0(
         &self,
-        binding: &NativeShaderBinding,
-        vs_c_bytes: &[u8; SPKG_FLOAT_UNIFORM_BYTES],
-        ps_c_bytes: &[u8; SPKG_FLOAT_UNIFORM_BYTES],
+        surf: &SpkgSurface,
+        frame: &NativeFrameUniforms,
     ) -> Arc<BindGroup> {
-        let vs_c_buf = self.buffer_aligned(vs_c_bytes, BufferUsages::UNIFORM);
-        let ps_c_buf = self.buffer_aligned(ps_c_bytes, BufferUsages::UNIFORM);
-        let i_buf = self.buffer_aligned(&binding.pack_int_constants(), BufferUsages::UNIFORM);
-        let b_buf = self.buffer_aligned(&binding.pack_bool_constants(), BufferUsages::UNIFORM);
+        let mut pool = self
+            .spkg
+            .instanced_group0_pool
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let slot_idx = pool
+            .iter()
+            .position(|slot| Arc::strong_count(&slot.group0) == 1)
+            .unwrap_or_else(|| {
+                pool.push(self.alloc_instanced_group0_slot());
+                pool.len() - 1
+            });
+        let slot = &mut pool[slot_idx];
+        surf.patch_constants_with(frame, |vs, ps, i_bytes, b_bytes| {
+            self.queue.write_buffer(&slot.vs_c_buffer, 0, vs);
+            self.queue.write_buffer(&slot.ps_c_buffer, 0, ps);
+            if slot.last_i_bytes != *i_bytes {
+                self.queue.write_buffer(&slot.i_buffer, 0, i_bytes);
+                slot.last_i_bytes = *i_bytes;
+            }
+            if slot.last_b_bytes != *b_bytes {
+                self.queue.write_buffer(&slot.b_buffer, 0, b_bytes);
+                slot.last_b_bytes = *b_bytes;
+            }
+        });
+        Arc::clone(&slot.group0)
+    }
+
+    fn alloc_instanced_group0_slot(&self) -> InstancedGroup0Slot {
+        let zero_f = [0u8; SPKG_FLOAT_UNIFORM_BYTES];
+        let zero_i = [0u8; SPKG_INT_UNIFORM_BYTES];
+        let zero_b = [0u8; SPKG_BOOL_UNIFORM_BYTES];
+        let vs_c_buffer = self.buffer_aligned(&zero_f, BufferUsages::UNIFORM);
+        let ps_c_buffer = self.buffer_aligned(&zero_f, BufferUsages::UNIFORM);
+        let i_buffer = self.buffer_aligned(&zero_i, BufferUsages::UNIFORM);
+        let b_buffer = self.buffer_aligned(&zero_b, BufferUsages::UNIFORM);
+        let group0 = self.create_spkg_group0(
+            "ddon-render spkg instanced group0",
+            &vs_c_buffer,
+            &ps_c_buffer,
+            &i_buffer,
+            &b_buffer,
+        );
+        InstancedGroup0Slot {
+            vs_c_buffer,
+            ps_c_buffer,
+            i_buffer,
+            b_buffer,
+            last_i_bytes: zero_i,
+            last_b_bytes: zero_b,
+            group0,
+        }
+    }
+
+    fn create_spkg_group0(
+        &self,
+        label: &'static str,
+        vs_c_buffer: &Buffer,
+        ps_c_buffer: &Buffer,
+        i_buffer: &Buffer,
+        b_buffer: &Buffer,
+    ) -> Arc<BindGroup> {
         Arc::new(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("ddon-render spkg instanced group0"),
+            label: Some(label),
             layout: &self.spkg.group0_layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: vs_c_buf.as_entire_binding(),
+                    resource: vs_c_buffer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 1,
-                    resource: i_buf.as_entire_binding(),
+                    resource: i_buffer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 2,
-                    resource: b_buf.as_entire_binding(),
+                    resource: b_buffer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 3,
-                    resource: ps_c_buf.as_entire_binding(),
+                    resource: ps_c_buffer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 4,
-                    resource: i_buf.as_entire_binding(),
+                    resource: i_buffer.as_entire_binding(),
                 },
                 wgpu::BindGroupEntry {
                     binding: 5,
-                    resource: b_buf.as_entire_binding(),
+                    resource: b_buffer.as_entire_binding(),
                 },
             ],
         }))
     }
 
-    pub(super) fn build_spkg_group1(
+    pub(super) fn get_or_build_spkg_group1(
         &self,
         uploaded: &Uploaded,
         surf: &SpkgSurface,
         compiled: &SpkgCompiledPipeline,
         batch: usize,
         base_vertex: i32,
-    ) -> Option<BindGroup> {
+    ) -> Option<Arc<BindGroup>> {
+        let skin_idx = uploaded
+            .spkg_skin_maps
+            .skin_index_for_draw(batch, base_vertex);
+        let cache_key = (compiled.key, skin_idx);
+        if let Some(cached) = surf
+            .group1_cache
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&cache_key)
+            .cloned()
+        {
+            return Some(cached);
+        }
         let mut resolved: Vec<(u32, &TextureView, &wgpu::Sampler)> =
             Vec::with_capacity(compiled.used_samplers.len());
         let non_filtering = self.spkg.fallbacks.non_filtering_sampler(&self.device);
@@ -331,9 +455,7 @@ impl Renderer {
             let role = surf.binding.sampler_roles.get(&slot).copied();
             let (view, sampler) = match (dim, role) {
                 (SpkgSamplerDim::D2Unfilterable, _) | (_, Some(NativeSamplerRole::MatrixMap)) => (
-                    uploaded
-                        .spkg_skin_maps
-                        .view_for_draw(self, batch, base_vertex),
+                    uploaded.spkg_skin_maps.view_for_skin(self, skin_idx),
                     non_filtering,
                 ),
                 (SpkgSamplerDim::D2, Some(NativeSamplerRole::LightAccumulation0)) => {
@@ -370,11 +492,16 @@ impl Renderer {
                 resource: wgpu::BindingResource::Sampler(sampler),
             });
         }
-        Some(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        let bg = Arc::new(self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ddon-render spkg group1"),
             layout: &compiled.group1_layout,
             entries: &entries,
-        }))
+        }));
+        let mut guard = surf
+            .group1_cache
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        Some(Arc::clone(guard.entry(cache_key).or_insert(bg)))
     }
 }
 

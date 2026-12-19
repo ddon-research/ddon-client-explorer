@@ -254,7 +254,7 @@ impl Renderer {
                     }
                     pass.set_pipeline(&native.pipeline);
                     pass.set_bind_group(0, &*native.group0, &[]);
-                    pass.set_bind_group(1, &native.group1, &[]);
+                    pass.set_bind_group(1, &*native.group1, &[]);
                     pass.set_index_buffer(batch.triangles.slice(..), wgpu::IndexFormat::Uint32);
                     let draw_base_vertex = if let Some(vb) = &native.vertex_buffer {
                         pass.set_vertex_buffer(0, vb.slice(..));
@@ -323,7 +323,7 @@ impl Renderer {
                     }
                     pass.set_pipeline(&native.pipeline);
                     pass.set_bind_group(0, &*native.group0, &[]);
-                    pass.set_bind_group(1, &native.group1, &[]);
+                    pass.set_bind_group(1, &*native.group1, &[]);
                     pass.set_index_buffer(batch.triangles.slice(..), wgpu::IndexFormat::Uint32);
                     let draw_base_vertex = if let Some(vb) = &native.vertex_buffer {
                         pass.set_vertex_buffer(0, vb.slice(..));

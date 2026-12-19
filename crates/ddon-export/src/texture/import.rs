@@ -100,15 +100,14 @@ pub(crate) fn from_png(
         for pixel in base.pixels_mut() {
             pixel.0 = unview(format.transform, coverage, pixel.0);
         }
-        for level in 0..levels {
+        encoded.extend(encoder.encode(&base)?);
+        let mut prev = base;
+        for level in 1..levels {
             let width = image_dds::mip_dimension(expected.width, level);
             let height = image_dds::mip_dimension(expected.height, level);
-            let rgba = if level == 0 {
-                base.clone()
-            } else {
-                imageops::resize(&base, width, height, FilterType::Triangle)
-            };
+            let rgba = imageops::resize(&prev, width, height, FilterType::Triangle);
             encoded.extend(encoder.encode(&rgba)?);
+            prev = rgba;
         }
     }
     let surface = Surface {

@@ -106,6 +106,13 @@ impl Uploaded {
             )));
         };
         renderer.apply_surface_patch(buffer, state, bind_group, patch)?;
+        let views_swapped = patch.base_texture.is_some()
+            || patch.normal_texture.is_some()
+            || patch.specular_texture.is_some()
+            || patch.emissive_texture.is_some();
+        if views_swapped && let Some(Some(surf)) = self.spkg_surfaces.get(material_index) {
+            surf.invalidate_group1();
+        }
         for slice in &mut self.plan.meshes {
             if slice.material == material_index {
                 slice.sync_from_material(&state.material);

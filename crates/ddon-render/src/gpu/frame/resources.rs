@@ -105,7 +105,7 @@ impl Renderer {
         let variant_meshes = (0..scene.variants().len())
             .map(|variant| plan.meshes_for_variant(scene, variant))
             .collect();
-        let spkg_vertices = SpkgVertexCache::new(scene, &plan);
+        let spkg_vertices = SpkgVertexCache::new(self, scene, &plan);
         let spkg_skin_maps = SpkgSkinMaps::new(self, scene, &plan);
         Ok(Uploaded {
             surfaces: uploaded_surfaces.bind_groups,

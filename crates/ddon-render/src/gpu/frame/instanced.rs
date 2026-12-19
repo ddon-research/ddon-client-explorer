@@ -11,7 +11,7 @@ use super::{InstanceBuffer, Shot, Target, Uploaded, finish_readback};
 use crate::RenderError;
 use crate::camera::Frustum;
 use crate::plan::{InstanceInput, InstancedDrawList, InstancedPlan, MeshSlice, validate_size};
-use crate::scene::{Image, Scene, SceneLight};
+use crate::scene::{Image, Scene, SceneLight, ShadingTier};
 use wgpu::{BindGroup, CommandEncoder};
 
 impl Renderer {
@@ -86,15 +86,19 @@ impl Renderer {
                 .write_buffer(&instance_buffer.buffer, 0, &instanced.instance_bytes);
         }
         let frame = self.frame(&draw_list.frame_uniform);
-        let surviving_models = surviving_instance_models(instances, &frustum);
-        let native_steps = self.prepare_spkg_instanced_draws(
-            prototypes,
-            &draw_list,
-            &surviving_models,
-            lights,
-            &shot.camera,
-            target.size(),
-        );
+        let native_steps = if draw_list.shading_tier == ShadingTier::NativeSpkg {
+            let surviving_models = surviving_instance_models(instances, &frustum);
+            self.prepare_spkg_instanced_draws(
+                prototypes,
+                &draw_list,
+                &surviving_models,
+                lights,
+                &shot.camera,
+                target.size(),
+            )
+        } else {
+            Vec::new()
+        };
         self.encode_instanced_passes(
             prototypes,
             &draw_list,

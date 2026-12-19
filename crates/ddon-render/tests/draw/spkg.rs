@@ -199,6 +199,84 @@ fn native_spkg_falls_back_to_tier1_when_incompatible_or_invalid_wgsl() {
 }
 
 #[test]
+fn native_spkg_alpha_ref_none_preserves_overlapping_and_ignores_oob_component() {
+    let Some(renderer) = renderer() else { return };
+    let ps_wgsl = r"
+@group(0) @binding(3) var<uniform> c: array<vec4<f32>, 256>;
+@group(1) @binding(0) var t0: texture_2d<f32>;
+@group(1) @binding(1) var s0: sampler;
+
+@fragment
+fn main() -> @location(0) vec4<f32> {
+    return vec4<f32>(c[10].x, c[11].x, 0.0, 1.0);
+}
+";
+    // Left: exposure writes 1.0 to c[10].x and overlapping alpha_ref (None) must preserve it.
+    let mut overlap_binding = native_binding(0xcc01, true, ps_wgsl);
+    overlap_binding.float_constants = vec![(10, [0.0, 0.0, 0.0, 1.0]), (11, [0.0, 0.0, 0.0, 1.0])];
+    overlap_binding.engine_slots = NativeEngineUniformSlots {
+        exposure: ddon_render::EngineRegisterSlot::ps_only(10, 0, 1),
+        alpha_ref: ddon_render::EngineRegisterSlot::ps_only(10, 0, 1),
+        ..NativeEngineUniformSlots::default()
+    };
+
+    // Right: exposure writes 1.0 to c[11].x and alpha_ref at c[10].comp=4 must not bleed into c[11].x.
+    let mut oob_binding = native_binding(0xcc02, true, ps_wgsl);
+    oob_binding.float_constants = vec![(10, [0.0, 0.0, 0.0, 1.0]), (11, [0.0, 0.0, 0.0, 1.0])];
+    oob_binding.engine_slots = NativeEngineUniformSlots {
+        exposure: ddon_render::EngineRegisterSlot::ps_only(11, 0, 1),
+        alpha_ref: ddon_render::EngineRegisterSlot::ps_only(10, 4, 1),
+        ..NativeEngineUniformSlots::default()
+    };
+
+    let scene = Scene {
+        draws: vec![
+            sub_quad(-0.9, -0.8, -0.05, 0.8, 0),
+            sub_quad(0.05, -0.8, 0.9, 0.8, 1),
+        ],
+        materials: vec![
+            Material {
+                name: Some("alpha-overlap".to_owned()),
+                native_shader: Some(overlap_binding),
+                ..Material::default()
+            },
+            Material {
+                name: Some("alpha-oob".to_owned()),
+                native_shader: Some(oob_binding),
+                ..Material::default()
+            },
+        ],
+        images: vec![ddon_render::SceneImage::Rgba(solid_image(
+            2,
+            2,
+            [255, 255, 255, 255],
+        ))],
+        ..Scene::default()
+    };
+    let native_view = View {
+        look: Look {
+            shading: Shading::Unlit,
+            shading_tier: ShadingTier::NativeSpkg,
+            ..Look::default()
+        },
+        ..view()
+    };
+    let img = renderer
+        .draw(&scene, &native_view)
+        .expect("native spkg alpha_ref cache parity draws");
+    let left_px = img.pixel(SIZE * 3 / 8, SIZE / 2).expect("left");
+    let right_px = img.pixel(SIZE * 5 / 8, SIZE / 2).expect("right");
+    assert!(
+        left_px[0] > 220 && left_px[1] < 20,
+        "overlapping alpha_ref=None must preserve exposure=1.0 in c[10].x (red): {left_px:?}"
+    );
+    assert!(
+        right_px[1] > 220 && right_px[0] < 20,
+        "alpha_ref component>=4 must not bleed into c[11].x (green): {right_px:?}"
+    );
+}
+
+#[test]
 fn standard_tier_routes_sky_through_fs_main_while_preserving_additive_blend() {
     let Some(renderer) = renderer() else { return };
     let mut bg = sub_quad(-0.9, -0.9, 0.9, 0.9, 0);

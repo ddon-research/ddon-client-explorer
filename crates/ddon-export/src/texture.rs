@@ -257,7 +257,9 @@ pub fn encode_png(image: &RgbaImage) -> Result<Vec<u8>, ConvertError> {
     image
         .write_to(&mut bytes, image::ImageFormat::Png)
         .map_err(|error| ConvertError::Codec(error.to_string()))?;
-    Ok(bytes.into_inner())
+    let mut out = bytes.into_inner();
+    out.shrink_to_fit();
+    Ok(out)
 }
 
 /// Extracts `texture` into a [`GpuTexture`] for direct GPU upload, choosing the first mip level

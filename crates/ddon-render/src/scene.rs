@@ -21,6 +21,7 @@ pub use material_state::{
     MaterialRole, TechniqueFamily, TechniqueKind, WaterParams,
 };
 pub use pose::{EvaluatedPose, SceneNode};
+pub(crate) use spkg_binding::FloatConstantStageCache;
 pub use spkg_binding::{
     DepthState, EngineRegisterSlot, MatrixRegisterSlots, MatrixRows, NativeChannelTransform,
     NativeEngineUniformSlots, NativeFrameMatrices, NativeFrameUniforms, NativeOutputEncode,

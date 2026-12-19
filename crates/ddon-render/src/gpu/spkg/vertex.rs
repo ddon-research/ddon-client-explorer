@@ -117,43 +117,66 @@ pub(in crate::gpu) struct SpkgVertexCache {
 }
 
 impl SpkgVertexCache {
-    pub(in crate::gpu) fn new(scene: &Scene, plan: &ScenePlan) -> Self {
-        let has_copacked = |mat_idx: usize| -> bool {
+    pub(in crate::gpu) fn new(renderer: &Renderer, scene: &Scene, plan: &ScenePlan) -> Self {
+        let copacked_layout = |mat_idx: usize| -> Option<&NativeVertexLayout> {
             scene
                 .materials
                 .get(mat_idx)
                 .and_then(|m| m.native_shader.as_ref())
-                .is_some_and(|b| {
-                    b.forward_compatible
-                        && b.vertex_layout
-                            .as_ref()
-                            .is_some_and(|l| !l.slots.is_empty())
-                })
+                .filter(|b| b.forward_compatible)
+                .and_then(|b| b.vertex_layout.as_ref())
+                .filter(|l| !l.slots.is_empty())
         };
-        if !(0..scene.materials.len()).any(has_copacked) {
+        if !(0..scene.materials.len()).any(|i| copacked_layout(i).is_some()) {
             return Self::default();
         }
         let mut sources = HashMap::new();
+        let mut buffers: DrawLayoutBuffers = HashMap::new();
         let valid_draws = scene
             .draws
             .iter()
             .filter(|d| d.material < scene.materials.len());
         for (draw, slice) in valid_draws.zip(&plan.meshes) {
-            let needs_copack = has_copacked(draw.material)
-                || draw.variant_materials.values().copied().any(has_copacked);
-            if needs_copack {
-                sources.insert(
-                    (slice.batch, slice.base_vertex),
-                    SpkgDrawSource {
-                        vertices: draw.vertices.clone(),
-                        skin: draw.skin.clone(),
-                    },
-                );
+            let mut distinct_layouts: Vec<&NativeVertexLayout> = Vec::new();
+            if let Some(layout) = copacked_layout(draw.material)
+                && !distinct_layouts.contains(&layout)
+            {
+                distinct_layouts.push(layout);
+            }
+            for &variant_mat in draw.variant_materials.values() {
+                if let Some(layout) = copacked_layout(variant_mat)
+                    && !distinct_layouts.contains(&layout)
+                {
+                    distinct_layouts.push(layout);
+                }
+            }
+            let key = (slice.batch, slice.base_vertex);
+            match distinct_layouts.as_slice() {
+                [] => {}
+                [single] => {
+                    // Single-layout draw: eagerly pack into GPU buffer and skip retaining
+                    // duplicate CPU vertices/skin in RAM.
+                    let bytes = pack_co_packed_vertices(&draw.vertices, draw.skin.as_ref(), single);
+                    let buffer = Arc::new(renderer.buffer_aligned(&bytes, BufferUsages::VERTEX));
+                    buffers
+                        .entry(key)
+                        .or_default()
+                        .push(((*single).clone(), buffer));
+                }
+                _ => {
+                    sources.insert(
+                        key,
+                        SpkgDrawSource {
+                            vertices: draw.vertices.clone(),
+                            skin: draw.skin.clone(),
+                        },
+                    );
+                }
             }
         }
         Self {
             sources,
-            buffers: RwLock::new(HashMap::new()),
+            buffers: RwLock::new(buffers),
         }
     }
 

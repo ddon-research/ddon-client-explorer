@@ -100,6 +100,30 @@ impl State {
         });
     }
 
+    /// Monotonic counter incremented each time a client is opened.
+    pub(crate) const fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Spawns a cancellable background closure that requests a repaint on completion.
+    pub(crate) fn spawn_cancellable(
+        &self,
+        cancel: CancelToken,
+        job: impl FnOnce() + Send + 'static,
+    ) {
+        let client_cancel = self.client_cancel.clone();
+        let repaint = Arc::clone(&self.repaint);
+        (self.spawn)(Box::new(move || {
+            if client_cancel.is_cancelled() || cancel.is_cancelled() {
+                return;
+            }
+            job();
+            if !client_cancel.is_cancelled() && !cancel.is_cancelled() {
+                repaint();
+            }
+        }));
+    }
+
     /// Requests off-UI-thread decoding of an item icon thumbnail from `ii{icon_no:06}.arc`
     /// or `icon_item{icon_no:06}_ID.tex`.
     pub fn request_item_icon(&mut self, icon_no: u16) {

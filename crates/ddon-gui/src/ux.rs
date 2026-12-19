@@ -66,6 +66,14 @@ impl Translating {
         }
     }
 
+    /// Shared handle to the loaded translation, if any.
+    pub fn translation_arc(&self) -> Option<Arc<Translation>> {
+        match self {
+            Self::Loaded { translation, .. } => Some(Arc::clone(translation)),
+            Self::None | Self::Refused { .. } => None,
+        }
+    }
+
     /// The translation `bytes` hold, read from the file `name`.
     pub fn read(name: &str, bytes: &[u8]) -> Self {
         match Translation::read(bytes) {

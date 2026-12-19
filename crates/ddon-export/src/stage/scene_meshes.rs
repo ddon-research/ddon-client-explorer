@@ -53,6 +53,10 @@ struct Hierarchy {
 
 impl Hierarchy {
     fn of(document: &gltf::Document) -> Self {
+        const UNVISITED: u8 = 0;
+        const VISITING: u8 = 1;
+        const DONE: u8 = 2;
+
         let locals: Vec<Mat4> = document
             .nodes()
             .map(|node| Mat4::from_cols_array_2d(&node.transform().matrix()))
@@ -66,22 +70,37 @@ impl Hierarchy {
                 }
             }
         }
-        let mut world = Vec::with_capacity(count);
+        let mut world = vec![Mat4::IDENTITY; count];
+        let mut state = vec![UNVISITED; count];
+        let mut chain = Vec::new();
         for index in 0..count {
-            let mut chain = Vec::new();
+            if state[index] == DONE {
+                continue;
+            }
+            chain.clear();
+            let mut base = Mat4::IDENTITY;
             let mut cursor = Some(index);
             while let Some(node) = cursor {
-                if chain.len() >= count {
+                let Some(slot) = state.get_mut(node) else {
+                    break;
+                };
+                if *slot == DONE {
+                    base = world[node];
                     break;
                 }
+                if *slot == VISITING {
+                    break;
+                }
+                *slot = VISITING;
                 chain.push(node);
                 cursor = parents.get(node).copied().flatten();
             }
-            let matrix = chain
-                .into_iter()
-                .rev()
-                .fold(Mat4::IDENTITY, |acc, node| acc * locals[node]);
-            world.push(matrix);
+            let mut matrix = base;
+            for &node in chain.iter().rev() {
+                matrix *= locals[node];
+                world[node] = matrix;
+                state[node] = DONE;
+            }
         }
         Self { parents, world }
     }

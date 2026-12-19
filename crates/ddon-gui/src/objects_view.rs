@@ -12,7 +12,7 @@ use crate::export_io;
 use crate::objects::{File, Kind};
 use crate::pick::{self, Choices};
 use crate::picture::Rgba;
-use crate::state::{Opening, State, Viewing};
+use crate::state::{BoundedLru, Opening, State, Viewing};
 use crate::ui::Request;
 use controls::{audio_controls, event_controls, map_controls};
 use ddon_export::enemy::ErosionState;
@@ -24,19 +24,26 @@ use nav::{
     parse_npc_id, step_list_keyboard,
 };
 use stage_controls::stage_controls;
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Cached GPU texture handles for decoded item icon thumbnails.
+/// Cached GPU texture handles for decoded item icon thumbnails, bounded by LRU eviction.
 #[derive(Default)]
 pub(crate) struct IconCache {
-    handles: BTreeMap<u16, (usize, TextureHandle)>,
+    handles: BoundedLru<u16, (usize, TextureHandle)>,
 }
 
 impl IconCache {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.handles.is_empty()
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.handles.clear();
+    }
+
     pub(crate) fn texture(&mut self, ui: &Ui, icon_no: u16, rgba: &Arc<Rgba>) -> TextureHandle {
         let addr = Arc::as_ptr(rgba).addr();
-        if let Some((cached_addr, handle)) = self.handles.get(&icon_no)
+        if let Some((cached_addr, handle)) = self.handles.get_lru(&icon_no)
             && *cached_addr == addr
         {
             return handle.clone();
@@ -215,7 +222,7 @@ fn draw_item_row(
     }
     ui.horizontal(|ui| {
         if let Some(no) = icon_no {
-            if let Some(Some(rgba)) = state.game.item_icons.get(&no) {
+            if let Some(Some(rgba)) = state.game.item_icons.get_lru(&no) {
                 let handle = icon_cache.texture(ui, no, rgba);
                 ui.image((handle.id(), egui::vec2(height, height)));
             } else {
@@ -298,7 +305,7 @@ fn chosen_object(
     }
     ui.horizontal(|ui| {
         if let Some(no) = icon_no
-            && let Some(Some(rgba)) = state.game.item_icons.get(&no)
+            && let Some(Some(rgba)) = state.game.item_icons.get_lru(&no)
         {
             let handle = icon_cache.texture(ui, no, rgba);
             ui.image((handle.id(), egui::vec2(32.0, 32.0)));

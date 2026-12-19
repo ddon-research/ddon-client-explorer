@@ -2,6 +2,7 @@
 //! the object chosen and its files, and a chosen stage, NPC look, or enemy montage drawn in the
 //! 3D tab. Each read runs as a job, as the window's others do.
 
+use super::lru::BoundedLru;
 pub use super::stage::StageView;
 pub(super) use super::stage::{CameraControl, CombineState};
 use super::{Message, State};
@@ -12,7 +13,7 @@ use crate::ux::CancelToken;
 use crate::ux::history::{NavTarget, ObjectViewMode};
 use ddon_client::Layout;
 use ddon_export::{enemy, stage::Layer};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -143,8 +144,9 @@ pub struct Game {
     pub map_refused: Option<String>,
     /// What the 2D tab shows.
     pub flat: super::map::Flat,
-    /// Decoded item icon thumbnails cached by `icon_no` (`None` when absent or unreadable).
-    pub item_icons: BTreeMap<u16, Option<Arc<crate::picture::Rgba>>>,
+    /// Bounded LRU cache of decoded item icon thumbnails keyed by `icon_no` (`None` when absent
+    /// or unreadable).
+    pub item_icons: BoundedLru<u16, Option<Arc<crate::picture::Rgba>>>,
     /// Icon numbers currently queued/decoding in the background.
     pub(super) item_icons_pending: BTreeSet<u16>,
 }

@@ -26,8 +26,8 @@ description: "Task list for Spec 048: Performance Profiling, Tooling & Bottlenec
 
 ## Wave 4: Stage Export Memory, Texture Codecs, Renderer & GUI Frame Performance (`US4`)
 
-- [ ] T007 [US4] Profile `stage export 100` with `dhat-heap`, bound peak RAM (promptly release intermediate decoded textures/model buffers), progressive mip downsampling, and $O(N)$ memoized `Hierarchy::of` (`B3012`)
-- [ ] T008 [US4] Cache `spkg` `group1` `BindGroup`s, pool `uses_world` uniform buffers, hoist `NativeFrameUniforms`, pre-pack static constants, drop single-layout `SpkgVertexCache::sources`; add `Arc<TableData>` + cached filter + `AsyncJob` build, alloc-free `Tree::rows`, and LRU icon caches in `ddon-gui` + `WAVE4-REV-1` review (`B3013`)
+- [x] T007 [US4] Profile `stage export 100` with `dhat-heap`, bound peak RAM (promptly release intermediate decoded textures/model buffers), progressive mip downsampling, and $O(N)$ memoized `Hierarchy::of` (`B3012`)
+- [x] T008 [US4] Cache `spkg` `group1` `BindGroup`s, pool `uses_world` uniform buffers, hoist `NativeFrameUniforms`, pre-pack static constants, drop single-layout `SpkgVertexCache::sources`; add `Arc<TableData>` + cached filter + `AsyncJob` build, alloc-free `Tree::rows`, and LRU icon caches in `ddon-gui` + `WAVE4-REV-1` review (`B3013`)
 
 ## Wave 5: Before/After Profiling Proof, Full Gates & Closure (`US5`)
 
@@ -44,7 +44,7 @@ description: "Task list for Spec 048: Performance Profiling, Tooling & Bottlenec
 - [x] B3009 [high] PERF-INDEX-DEFLATE (`specs/048-performance-profiling-and-optimization/tasks.md#wave-2` Wave 2, T004): Compact `ArchiveIndex` & `ddon-deflate` zero-alloc `runs`.
 - [x] B3010 [high] PERF-REVERSE-EFL (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T005): `shader_reverse` 8–20× speedup & `rEffectList` single-pass.
 - [x] B3011 [high] PERF-SCHEMA-SHADER (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T006): `.mfx`, `.spkg`, `Xfs`, `.gmd`, `hlsl::dag`, SM3→naga emit coalescing.
-- [ ] B3012 [high] PERF-STAGE-EXPORT (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T007): `dhat-heap`-guided `stage export 100` peak RAM reduction, progressive mips, `Hierarchy::of`.
-- [ ] B3013 [high] PERF-RENDER-GUI (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T008): `ddon-render` BindGroup/buffer reuse & static constant pre-pack; `ddon-gui` 60 FPS table/tree/icon LRU.
+- [x] B3012 [high] PERF-STAGE-EXPORT (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T007): `dhat-heap`-guided `stage export 100` peak RAM reduction, progressive mips, `Hierarchy::of`.
+- [x] B3013 [high] PERF-RENDER-GUI (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T008): `ddon-render` BindGroup/buffer reuse & static constant pre-pack; `ddon-gui` 60 FPS table/tree/icon LRU.
 - [ ] B3014 [high] PERF-VERIFY-048 (`specs/048-performance-profiling-and-optimization/tasks.md#wave-5` Wave 5, T009): Before/after profiling proof & full unfiltered gates.
 - [ ] B3015 [medium] RETRO-048 (`specs/048-performance-profiling-and-optimization/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.

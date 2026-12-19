@@ -449,7 +449,7 @@ pub(crate) fn show(
     let mut show_3d = false;
 
     ui.horizontal(|ui| {
-        if let Some(Some(rgba)) = state.game.item_icons.get(&detail.icon_no) {
+        if let Some(Some(rgba)) = state.game.item_icons.get_lru(&detail.icon_no) {
             let handle = icon_cache.texture(ui, detail.icon_no, rgba);
             ui.image((handle.id(), egui::vec2(64.0, 64.0)));
         }

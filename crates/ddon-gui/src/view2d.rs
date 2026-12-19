@@ -106,7 +106,7 @@ impl Upload {
             state.spawn_screen_raster(cancel, move || {
                 let rendered =
                     render(&seq, frame, &hidden, lang.as_deref()).map(|img| Arc::new(vec![img]));
-                let _ = sender.send((job_key, rendered));
+                sender.send(job_key, rendered);
             });
         });
         match result {

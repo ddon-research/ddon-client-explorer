@@ -642,3 +642,54 @@ fn effect_and_helper_model_toolbar_visibility_in_window() {
     assert!(caps.zone_bounds);
     assert!(!caps.frame_selection);
 }
+
+#[test]
+fn async_job_discards_stale_results_after_clear_and_cancel() {
+    let mut job: ddon_gui::ux::jobs::AsyncJob<&'static str, &'static str> =
+        ddon_gui::ux::jobs::AsyncJob::default();
+
+    // (a) A stale result arriving after clear() must be discarded.
+    let mut stale_sender = None;
+    assert_eq!(
+        job.get_or_spawn(&"first", |_cancel, sender| {
+            stale_sender = Some(sender);
+        }),
+        None
+    );
+    job.clear();
+    stale_sender
+        .take()
+        .expect("sender captured")
+        .send("first", "stale-after-clear");
+    job.poll();
+    assert_eq!(job.get_or_spawn(&"first", |_c, _s| {}), None);
+
+    // (b) A cancelled worker A finishing after B starts must not overwrite B.
+    let mut sender_a = None;
+    assert_eq!(
+        job.get_or_spawn(&"A", |_cancel, sender| {
+            sender_a = Some(sender);
+        }),
+        None
+    );
+    let mut sender_b = None;
+    assert_eq!(
+        job.get_or_spawn(&"B", |_cancel, sender| {
+            sender_b = Some(sender);
+        }),
+        None
+    );
+
+    sender_b
+        .take()
+        .expect("sender B captured")
+        .send("B", "value-B");
+    sender_a
+        .take()
+        .expect("sender A captured")
+        .send("A", "value-A");
+    job.poll();
+
+    assert_eq!(job.get_or_spawn(&"B", |_c, _s| {}), Some(&"value-B"));
+    assert_eq!(job.get_or_spawn(&"A", |_c, _s| {}), None);
+}

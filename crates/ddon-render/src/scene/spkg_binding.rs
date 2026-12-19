@@ -1,5 +1,6 @@
 //! Pure shading-tier selection and native `.spkg` shader binding descriptors.
 
+mod uniform_cache;
 mod uniforms;
 
 pub use ddon_render_api::{
@@ -8,6 +9,7 @@ pub use ddon_render_api::{
     VertexChannel as NativeVertexChannel, VertexLayout as NativeVertexLayout,
     VertexSlot as NativeVertexSlot,
 };
+pub(crate) use uniform_cache::FloatConstantStageCache;
 use uniforms::{ConstantStage, pack_float_constants_inner};
 pub use uniforms::{
     EngineRegisterSlot, NativeEngineUniformSlots, NativeFrameUniforms, NativeOutputEncode,
@@ -227,6 +229,26 @@ impl NativeShaderBinding {
                     .unwrap_or_else(|| "incompatible with single-target forward pass".to_owned()),
             }
         }
+    }
+
+    /// Builds a pre-packed vertex-stage constant buffer cache and dynamic patch list.
+    pub(crate) fn vs_float_constant_cache(&self) -> FloatConstantStageCache {
+        FloatConstantStageCache::new(
+            &self.float_constants,
+            self.matrix_slots,
+            &self.engine_slots,
+            ConstantStage::Vertex,
+        )
+    }
+
+    /// Builds a pre-packed pixel-stage constant buffer cache and dynamic patch list.
+    pub(crate) fn ps_float_constant_cache(&self) -> FloatConstantStageCache {
+        FloatConstantStageCache::new(
+            &self.float_constants,
+            self.matrix_slots,
+            &self.engine_slots,
+            ConstantStage::Pixel,
+        )
     }
 
     /// Packs the 4096-byte `c0..c255` uniform buffer from [`Self::float_constants`] and `matrices`.

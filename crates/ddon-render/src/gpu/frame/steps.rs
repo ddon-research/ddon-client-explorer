@@ -178,7 +178,7 @@ impl Renderer {
                 }
                 pass.set_pipeline(&native.pipeline);
                 pass.set_bind_group(0, &*native.group0, &[]);
-                pass.set_bind_group(1, &native.group1, &[]);
+                pass.set_bind_group(1, &*native.group1, &[]);
                 bound_pipeline = None;
                 bound_material = None;
                 if bound_ib_batch != Some(step.batch) {
@@ -267,7 +267,7 @@ impl Renderer {
                 }
                 pass.set_pipeline(&native.pipeline);
                 pass.set_bind_group(0, &*native.group0, &[]);
-                pass.set_bind_group(1, &native.group1, &[]);
+                pass.set_bind_group(1, &*native.group1, &[]);
                 bound_pipeline = None;
                 bound_surface = None;
                 if bound_ib_batch != Some(batch_key) {

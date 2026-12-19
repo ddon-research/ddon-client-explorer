@@ -10,11 +10,13 @@ use super::table_extract::{
 };
 use super::{ClassLedgerSummary, JumpTarget, SelectionKey, ledger_for_class};
 use crate::content::{Records, Selected};
+use crate::ux::jobs::{AsyncJob, CancelToken};
 use ddon_client::document::Placement;
 use ddon_client::enrich::Translation;
 use ddon_client::index::ClientBuild;
 use ddon_export::document::{self, TextForm, Views};
 use serde_json::Value;
+use std::sync::{Arc, Weak};
 
 /// Sort direction for a table column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,12 +96,8 @@ impl TableData {
         filters: &[String],
         sort: Option<(usize, SortDir)>,
     ) -> Vec<usize> {
-        let global_terms: Vec<String> = query
-            .to_lowercase()
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        let col_terms: Vec<String> = filters.iter().map(|f| f.trim().to_lowercase()).collect();
+        let global_terms: Vec<Term<'_>> = query.split_whitespace().map(Term::of).collect();
+        let col_terms: Vec<Term<'_>> = filters.iter().map(|f| Term::of(f.trim())).collect();
         let mut indices: Vec<usize> = self
             .rows
             .iter()
@@ -211,16 +209,52 @@ fn compute_col_widths(columns: &[String], rows: &[TableRow]) -> Vec<f32> {
         .collect()
 }
 
-fn cell_matches(cell: &TableCell, term: &str) -> bool {
-    cell.raw.to_lowercase().contains(term)
-        || cell
-            .badge
-            .as_deref()
-            .is_some_and(|b| b.to_lowercase().contains(term))
+enum Term<'a> {
+    Ascii(&'a [u8]),
+    Unicode(String),
+}
+
+impl<'a> Term<'a> {
+    fn of(raw: &'a str) -> Self {
+        if raw.is_ascii() {
+            Self::Ascii(raw.as_bytes())
+        } else {
+            Self::Unicode(raw.to_lowercase())
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Ascii(bytes) => bytes.is_empty(),
+            Self::Unicode(s) => s.is_empty(),
+        }
+    }
+}
+
+fn contains_ascii_case_insensitive(haystack: &str, needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    haystack
+        .as_bytes()
+        .windows(needle.len())
+        .any(|window| window.eq_ignore_ascii_case(needle))
+}
+
+fn text_matches(haystack: &str, term: &Term<'_>) -> bool {
+    match term {
+        Term::Ascii(needle) => contains_ascii_case_insensitive(haystack, needle),
+        Term::Unicode(needle) => haystack.to_lowercase().contains(needle.as_str()),
+    }
+}
+
+fn cell_matches(cell: &TableCell, term: &Term<'_>) -> bool {
+    text_matches(&cell.raw, term)
+        || cell.badge.as_deref().is_some_and(|b| text_matches(b, term))
         || cell
             .jump
             .as_ref()
-            .is_some_and(|j| j.label.to_lowercase().contains(term))
+            .is_some_and(|j| text_matches(&j.label, term))
 }
 
 fn compare_cells(a: Option<&TableCell>, b: Option<&TableCell>) -> std::cmp::Ordering {
@@ -350,12 +384,22 @@ pub struct EditingCell {
     pub kind: CellKind,
 }
 
+struct VisibleCache {
+    data: Weak<TableData>,
+    query: String,
+    column_filters: Vec<String>,
+    sort: Option<(usize, SortDir)>,
+    rows: Arc<[usize]>,
+}
+
 /// Interactive state for the Table pane.
 #[derive(Default)]
 pub struct TableState {
     key: Option<SelectionKey>,
+    job: AsyncJob<SelectionKey, Result<Arc<TableData>, String>>,
+    visible_cache: Option<VisibleCache>,
     /// Loaded table data or refusal message.
-    pub data: Option<Result<TableData, String>>,
+    pub data: Option<Result<Arc<TableData>, String>>,
     /// Global search query across all columns.
     pub query: String,
     /// Per-column filter strings.
@@ -382,8 +426,34 @@ impl TableState {
         self.highlighted_row = row_index;
     }
 
-    /// Ensures the cached table matches `selected`, rebuilding when selection or edit buffer
-    /// changes.
+    /// Returns cached visible row indices for `data`, recomputing only when `data`, `query`,
+    /// `column_filters`, or `sort` changes.
+    pub fn visible_rows(&mut self, data: &Arc<TableData>) -> Arc<[usize]> {
+        if self.column_filters.len() != data.columns.len() {
+            self.column_filters = vec![String::new(); data.columns.len()];
+        }
+        if let Some(cache) = &self.visible_cache
+            && std::ptr::eq(cache.data.as_ptr(), Arc::as_ptr(data))
+            && cache.query == self.query
+            && cache.column_filters == self.column_filters
+            && cache.sort == self.sort
+        {
+            return Arc::clone(&cache.rows);
+        }
+        let rows: Arc<[usize]> =
+            Arc::from(data.visible_rows(&self.query, &self.column_filters, self.sort));
+        self.visible_cache = Some(VisibleCache {
+            data: Arc::downgrade(data),
+            query: self.query.clone(),
+            column_filters: self.column_filters.clone(),
+            sort: self.sort,
+            rows: Arc::clone(&rows),
+        });
+        rows
+    }
+
+    /// Ensures the cached table matches `selected`, rebuilding synchronously when selection or
+    /// edit buffer changes.
     pub fn ensure(
         &mut self,
         selected: &Selected,
@@ -393,38 +463,98 @@ impl TableState {
     ) {
         let key = SelectionKey::of(selected);
         if self.key.as_ref() == Some(&key) && self.data.is_some() {
-            if let Some((path, row)) = self.pending_jump.take()
-                && path == selected.entry.slashed()
-            {
-                self.scroll_to_row = row;
-                self.highlighted_row = row;
-            }
+            self.consume_pending_jump(&selected.entry.slashed(), false);
             return;
         }
-        let built = build(selected, records, client_build, translation);
+        let built = build(selected, records, client_build, translation).map(Arc::new);
+        self.install_built(key, &selected.entry.slashed(), built);
+    }
+
+    /// Ensures the cached table matches `selected`, spawning [`build`] onto `AsyncJob` via
+    /// `spawn` so the UI thread stays responsive while parsing large tables.
+    pub fn ensure_async(
+        &mut self,
+        selected: &Selected,
+        records: &Records,
+        client_build: ClientBuild,
+        translation: Option<Arc<Translation>>,
+        spawn: impl FnOnce(CancelToken, Box<dyn FnOnce() + Send>),
+    ) {
+        let key = SelectionKey::of(selected);
+        if self.key.as_ref() == Some(&key) && self.data.is_some() {
+            self.consume_pending_jump(&selected.entry.slashed(), false);
+            return;
+        }
+        self.data = None;
+        self.visible_cache = None;
+        let selected_bg = selected.clone();
+        let records_bg = records.clone();
+        let job_key = key.clone();
+        let result = self
+            .job
+            .get_or_spawn(&key, |cancel, sender| {
+                spawn(
+                    cancel.clone(),
+                    Box::new(move || {
+                        if cancel.is_cancelled() {
+                            return;
+                        }
+                        let built = build(
+                            &selected_bg,
+                            &records_bg,
+                            client_build,
+                            translation.as_deref(),
+                        )
+                        .map(Arc::new);
+                        if !cancel.is_cancelled() {
+                            sender.send(job_key, built);
+                        }
+                    }),
+                );
+            })
+            .cloned();
+        if let Some(built) = result {
+            self.install_built(key, &selected.entry.slashed(), built);
+        }
+    }
+
+    fn install_built(
+        &mut self,
+        key: SelectionKey,
+        slashed_path: &str,
+        built: Result<Arc<TableData>, String>,
+    ) {
         let col_count = built.as_ref().map_or(0, |t| t.columns.len());
         self.key = Some(key);
         self.column_filters = vec![String::new(); col_count];
         self.sort = None;
         self.editing = None;
         self.notice = None;
+        self.visible_cache = None;
+        self.consume_pending_jump(slashed_path, true);
+        self.data = Some(built);
+    }
+
+    fn consume_pending_jump(&mut self, slashed_path: &str, reset_if_missing: bool) {
         if let Some((path, row)) = self.pending_jump.take() {
-            if path == selected.entry.slashed() {
+            if path == slashed_path {
                 self.scroll_to_row = row;
                 self.highlighted_row = row;
-            } else {
+            } else if reset_if_missing {
                 self.scroll_to_row = None;
                 self.highlighted_row = None;
             }
-        } else {
+        } else if reset_if_missing {
             self.scroll_to_row = None;
             self.highlighted_row = None;
         }
-        self.data = Some(built);
     }
 
     /// Invalidates the cached table so the next frame rebuilds from overlaid bytes.
     pub fn invalidate(&mut self) {
         self.key = None;
+        self.data = None;
+        self.visible_cache = None;
+        self.job.clear();
     }
 }

@@ -14,6 +14,7 @@ use crate::ux::{ErrorBanner, Severity};
 use ddon_client::deps::ResourceKey;
 use ddon_export::document::TextForm;
 use eframe::egui::{self, Color32, Key, Modifiers, RichText, ScrollArea, TextEdit, Ui};
+use std::sync::Arc;
 
 /// Draws the Table pane.
 pub(crate) fn tab(
@@ -33,11 +34,12 @@ pub(crate) fn tab(
         ));
         return;
     }
-    table_state.ensure(
+    table_state.ensure_async(
         &selected,
         &records,
         state.client_build(),
-        state.translating.translation(),
+        state.translating.translation_arc(),
+        |cancel, job| state.spawn_cancellable(cancel, job),
     );
     let data = match &table_state.data {
         None => return drop(ui.spinner()),
@@ -45,16 +47,9 @@ pub(crate) fn tab(
             ErrorBanner::show(ui, Severity::Error, &format!("Table refused: {why}"));
             return;
         }
-        Some(Ok(data)) => data.clone(),
+        Some(Ok(data)) => Arc::clone(data),
     };
-    if table_state.column_filters.len() != data.columns.len() {
-        table_state.column_filters = vec![String::new(); data.columns.len()];
-    }
-    let visible = data.visible_rows(
-        &table_state.query,
-        &table_state.column_filters,
-        table_state.sort,
-    );
+    let visible = table_state.visible_rows(&data);
     draw_header(state, &selected, ui, &data, &visible, table_state, request);
     if let Some((is_err, msg)) = &table_state.notice {
         if *is_err {

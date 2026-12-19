@@ -46,6 +46,9 @@ use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// Upper bound on concurrent model/texture exports so in-flight PNG buffers stay bounded.
+const MAX_EXPORT_THREADS: usize = 8;
+
 /// `stage export`'s arguments.
 #[derive(Args, Debug)]
 pub(crate) struct ExportArgs {
@@ -125,15 +128,7 @@ pub(super) fn export(
             })
         })
         .collect();
-    let texture_cache = ddon_export::model::TextureCache::new();
-    let results: Vec<((Layer, ResourceKey), Result<Written, String>)> = planned
-        .drawn
-        .into_par_iter()
-        .map(|((layer, key), drawn)| {
-            let written = write_drawn(args, &files, &resolver, layer, &key, drawn, &texture_cache);
-            ((layer, key), written)
-        })
-        .collect();
+    let results = export_drawn(args, &files, &resolver, planned.drawn);
     let mut written = Vec::new();
     for ((layer, key), result) in results {
         match result {
@@ -173,6 +168,35 @@ pub(super) fn export(
     match findings {
         0 => Ok(()),
         count => Err(Failure::Findings(count)),
+    }
+}
+
+/// Exports every planned file using a bounded worker pool and shared bounded texture cache.
+fn export_drawn(
+    args: &ExportArgs,
+    files: &ClientFiles<'_>,
+    resolver: &Resolver<'_>,
+    drawn: stage_plan::Plan,
+) -> Vec<((Layer, ResourceKey), Result<Written, String>)> {
+    let texture_cache = ddon_export::model::TextureCache::new();
+    let threads = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(MAX_EXPORT_THREADS);
+    let run_one = |(layer, key): (Layer, ResourceKey), item: Drawn| {
+        let written = write_drawn(args, files, resolver, layer, &key, item, &texture_cache);
+        ((layer, key), written)
+    };
+    match rayon::ThreadPoolBuilder::new().num_threads(threads).build() {
+        Ok(pool) => pool.install(|| {
+            drawn
+                .into_par_iter()
+                .map(|(target, item)| run_one(target, item))
+                .collect()
+        }),
+        Err(_) => drawn
+            .into_iter()
+            .map(|(target, item)| run_one(target, item))
+            .collect(),
     }
 }
 
@@ -239,7 +263,7 @@ fn write_drawn(
         .map(|archive| sidecar::entry_of(&found.key, Path::new(archive), &found.bytes))
         .transpose()?;
     let (exported, tree) = if layer.is_model() {
-        export_model(files, &found, &name, &path, texture_cache)?
+        export_model(files, found, &name, &path, texture_cache)?
     } else {
         (export_collision(&found, layer, &name, &path)?, None)
     };
@@ -269,13 +293,14 @@ struct Document {
 /// with its files: its document and buffer, and the tree the export found.
 fn export_model(
     files: &ClientFiles<'_>,
-    found: &Found,
+    mut found: Found,
     name: &str,
     path: &std::path::Path,
     texture_cache: &ddon_export::model::TextureCache,
 ) -> Result<(Document, Option<Node>), String> {
-    let model = read_model(found, files.layout).map_err(|error| error.to_string())?;
-    let archive = found.archive.clone().unwrap_or_default();
+    let model = read_model(&found, files.layout).map_err(|error| error.to_string())?;
+    found.bytes = Vec::new();
+    let archive = found.archive.unwrap_or_default();
     let part = ClientModel {
         model: &model,
         path: &found.path,
