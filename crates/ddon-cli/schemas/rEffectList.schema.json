@@ -10187,6 +10187,215 @@
         },
         {
           "additionalProperties": false,
+          "description": "`EFL_PARAM_TEX_SCROLL`.",
+          "properties": {
+            "TexScroll": {
+              "$ref": "#/$defs/TexScroll"
+            }
+          },
+          "required": [
+            "TexScroll"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_TEX_SCROLL_BASE`: a model's `SubTexScrollParamOffset`.",
+          "properties": {
+            "TexScrollBase": {
+              "$ref": "#/$defs/TexScrollBase"
+            }
+          },
+          "required": [
+            "TexScrollBase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_PAT_ANIM`.",
+          "properties": {
+            "PatAnim": {
+              "$ref": "#/$defs/PatAnim"
+            }
+          },
+          "required": [
+            "PatAnim"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_SHADE_LIGHT`.",
+          "properties": {
+            "ShadeLight": {
+              "$ref": "#/$defs/ShadeLight"
+            }
+          },
+          "required": [
+            "ShadeLight"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_LENS_FLARE`: one of a lens flare's `LensFlareNum` elements.",
+          "properties": {
+            "LensFlareParam": {
+              "$ref": "#/$defs/LensFlareParam"
+            }
+          },
+          "required": [
+            "LensFlareParam"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_LINE_FIX`: `LINE_TYPE_FIX`'s parameters.",
+          "properties": {
+            "LineFix": {
+              "$ref": "#/$defs/LineFix"
+            }
+          },
+          "required": [
+            "LineFix"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`MtVector3`: one of `EFL_PARAM_LINE_FIX`'s `LineOfsNum` offsets (`getLineOfs`).",
+          "properties": {
+            "LineOfs": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                    "type": "string"
+                  }
+                ],
+                "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+              },
+              "maxItems": 4,
+              "minItems": 4,
+              "type": "array"
+            }
+          },
+          "required": [
+            "LineOfs"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_LINE_FIX_END`: `LINE_TYPE_FIX_END`'s parameters.",
+          "properties": {
+            "LineFixEnd": {
+              "$ref": "#/$defs/LineFixEnd"
+            }
+          },
+          "required": [
+            "LineFixEnd"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CHAIN`: `LINE_TYPE_CHAIN`'s parameters.",
+          "properties": {
+            "Chain": {
+              "$ref": "#/$defs/Chain"
+            }
+          },
+          "required": [
+            "Chain"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_LINE_LENGTH`: `LINE_TYPE_LENGTH`'s parameters.",
+          "properties": {
+            "LineLength": {
+              "$ref": "#/$defs/LineLength"
+            }
+          },
+          "required": [
+            "LineLength"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_LINE_ZIGZAG`: `LINE_TYPE_ZIGZAG`'s parameters.",
+          "properties": {
+            "LineZigzag": {
+              "$ref": "#/$defs/LineZigzag"
+            }
+          },
+          "required": [
+            "LineZigzag"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CLOTH_STRAIGHT`: `LINE_TYPE_CLOTH` `ClothType` 3 parameters.",
+          "properties": {
+            "ClothStraight": {
+              "$ref": "#/$defs/ClothStraight"
+            }
+          },
+          "required": [
+            "ClothStraight"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CLOTH_CURVE`: `LINE_TYPE_CLOTH` `ClothType` 1 parameters.",
+          "properties": {
+            "ClothCurve": {
+              "$ref": "#/$defs/ClothCurve"
+            }
+          },
+          "required": [
+            "ClothCurve"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CLOTH_ZIGZAG`: `LINE_TYPE_CLOTH` `ClothType` 2 parameters.",
+          "properties": {
+            "ClothZigzag": {
+              "$ref": "#/$defs/ClothZigzag"
+            }
+          },
+          "required": [
+            "ClothZigzag"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`EFL_PARAM_CLOTH_CHAIN`: `LINE_TYPE_CLOTH` `ClothType` 0 parameters.",
+          "properties": {
+            "ClothChain": {
+              "$ref": "#/$defs/ClothChain"
+            }
+          },
+          "required": [
+            "ClothChain"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "`EFL_PARTICLE_BILLBOARD`: `PARTICLE_TYPE_BILLBOARD`.",
           "properties": {
             "ParticleBillboard": {
@@ -10546,215 +10755,6 @@
           },
           "required": [
             "ParticleTrail"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_TEX_SCROLL`.",
-          "properties": {
-            "TexScroll": {
-              "$ref": "#/$defs/TexScroll"
-            }
-          },
-          "required": [
-            "TexScroll"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_TEX_SCROLL_BASE`: a model's `SubTexScrollParamOffset`.",
-          "properties": {
-            "TexScrollBase": {
-              "$ref": "#/$defs/TexScrollBase"
-            }
-          },
-          "required": [
-            "TexScrollBase"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_PAT_ANIM`.",
-          "properties": {
-            "PatAnim": {
-              "$ref": "#/$defs/PatAnim"
-            }
-          },
-          "required": [
-            "PatAnim"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_SHADE_LIGHT`.",
-          "properties": {
-            "ShadeLight": {
-              "$ref": "#/$defs/ShadeLight"
-            }
-          },
-          "required": [
-            "ShadeLight"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_LENS_FLARE`: one of a lens flare's `LensFlareNum` elements.",
-          "properties": {
-            "LensFlareParam": {
-              "$ref": "#/$defs/LensFlareParam"
-            }
-          },
-          "required": [
-            "LensFlareParam"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_LINE_FIX`: `LINE_TYPE_FIX`'s parameters.",
-          "properties": {
-            "LineFix": {
-              "$ref": "#/$defs/LineFix"
-            }
-          },
-          "required": [
-            "LineFix"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`MtVector3`: one of `EFL_PARAM_LINE_FIX`'s `LineOfsNum` offsets (`getLineOfs`).",
-          "properties": {
-            "LineOfs": {
-              "items": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
-                    "type": "string"
-                  }
-                ],
-                "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
-              },
-              "maxItems": 4,
-              "minItems": 4,
-              "type": "array"
-            }
-          },
-          "required": [
-            "LineOfs"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_LINE_FIX_END`: `LINE_TYPE_FIX_END`'s parameters.",
-          "properties": {
-            "LineFixEnd": {
-              "$ref": "#/$defs/LineFixEnd"
-            }
-          },
-          "required": [
-            "LineFixEnd"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_CHAIN`: `LINE_TYPE_CHAIN`'s parameters.",
-          "properties": {
-            "Chain": {
-              "$ref": "#/$defs/Chain"
-            }
-          },
-          "required": [
-            "Chain"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_LINE_LENGTH`: `LINE_TYPE_LENGTH`'s parameters.",
-          "properties": {
-            "LineLength": {
-              "$ref": "#/$defs/LineLength"
-            }
-          },
-          "required": [
-            "LineLength"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_LINE_ZIGZAG`: `LINE_TYPE_ZIGZAG`'s parameters.",
-          "properties": {
-            "LineZigzag": {
-              "$ref": "#/$defs/LineZigzag"
-            }
-          },
-          "required": [
-            "LineZigzag"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_CLOTH_STRAIGHT`: `LINE_TYPE_CLOTH` `ClothType` 3 parameters.",
-          "properties": {
-            "ClothStraight": {
-              "$ref": "#/$defs/ClothStraight"
-            }
-          },
-          "required": [
-            "ClothStraight"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_CLOTH_CURVE`: `LINE_TYPE_CLOTH` `ClothType` 1 parameters.",
-          "properties": {
-            "ClothCurve": {
-              "$ref": "#/$defs/ClothCurve"
-            }
-          },
-          "required": [
-            "ClothCurve"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_CLOTH_ZIGZAG`: `LINE_TYPE_CLOTH` `ClothType` 2 parameters.",
-          "properties": {
-            "ClothZigzag": {
-              "$ref": "#/$defs/ClothZigzag"
-            }
-          },
-          "required": [
-            "ClothZigzag"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "description": "`EFL_PARAM_CLOTH_CHAIN`: `LINE_TYPE_CLOTH` `ClothType` 0 parameters.",
-          "properties": {
-            "ClothChain": {
-              "$ref": "#/$defs/ClothChain"
-            }
-          },
-          "required": [
-            "ClothChain"
           ],
           "type": "object"
         },

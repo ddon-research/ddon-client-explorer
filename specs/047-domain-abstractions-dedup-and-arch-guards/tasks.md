@@ -31,8 +31,8 @@ description: "Task list for Spec 047: Domain Abstractions, Deduplication & Archi
 
 ## Wave 5: Full Gates, API Snapshots & Closure (`US5`)
 
-- [ ] T009 [US5] Refresh `xtask/public-api/*.txt` (LF) and pass full unfiltered `RUST_TEST_THREADS=1 cargo xtask check`, `doc`, `release-check`, and `conformance` (`B3004`)
-- [ ] T010 [US5] Write `research/retrospective.md`, complete 5-pillar revalidation across `docs`, `tests`, `performance`, `tools`, and `harness`, close Spec `047`, and return `.specify/active-specs.json` to `["045"]` (`B3005`)
+- [x] T009 [US5] Refresh `xtask/public-api/*.txt` (LF) and pass full unfiltered `RUST_TEST_THREADS=1 cargo xtask check`, `doc`, `release-check`, and `conformance` (`B3004`)
+- [x] T010 [US5] Write `research/retrospective.md`, complete 5-pillar revalidation across `docs`, `tests`, `performance`, `tools`, and `harness`, close Spec `047`, and return `.specify/active-specs.json` to `["045"]` (`B3005`)
 
 ---
 
@@ -46,5 +46,5 @@ description: "Task list for Spec 047: Domain Abstractions, Deduplication & Archi
 - [x] B3001 [high] XFS-AND-UTILS (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-3` Wave 3, T006): `TypedXfs::index()`, `deps` helpers, `sha256_hex`, `PngPixelSidecar`, `GuiDocument`, `sound::import_resource`.
 - [x] B3002 [high] STAGE-AND-APP-PIPELINES (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-4` Wave 4, T007): Unified `ddon-export::stage` engine & generic CLI/GUI pipelines.
 - [x] B3003 [medium] RENDER-SCENE-PIPELINE (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-4` Wave 4, T008): Rich `ddon-render::Scene` & `PipelineSpec`.
-- [ ] B3004 [high] GATES-047 (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-5` Wave 5, T009): `public-api` snapshots + full unfiltered gates.
-- [ ] B3005 [medium] RETRO-047 (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.
+- [x] B3004 [high] GATES-047 (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-5` Wave 5, T009): `public-api` snapshots + full unfiltered gates.
+- [x] B3005 [medium] RETRO-047 (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.
