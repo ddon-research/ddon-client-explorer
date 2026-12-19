@@ -64,8 +64,21 @@ impl Body {
         let start = self.function.expressions.len();
         let handle = self.function.expressions.append(expression, self.span);
         if emitted {
-            let range = self.function.expressions.range_from(start);
-            self.push(Statement::Emit(range));
+            let extended = self.frames.last_mut().is_some_and(|frame| {
+                if let Some(Statement::Emit(prev)) = frame.block().last_mut()
+                    && usize::try_from(prev.index_range().end).ok() == Some(start)
+                    && let Some((first, _)) = prev.first_and_last()
+                {
+                    *prev = naga::Range::new_from_bounds(first, handle);
+                    true
+                } else {
+                    false
+                }
+            });
+            if !extended {
+                let range = self.function.expressions.range_from(start);
+                self.push(Statement::Emit(range));
+            }
         }
         handle
     }

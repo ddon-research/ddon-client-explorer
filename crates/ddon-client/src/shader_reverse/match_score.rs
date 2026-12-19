@@ -44,13 +44,47 @@ pub(super) struct IdfTables {
     pub(super) shaders: Vec<IndexedShader>,
 }
 
-pub(super) struct EffectivePassMatch {
-    pub(super) res: Vec<u32>,
-    pub(super) vs_ctab: Vec<u32>,
-    pub(super) ps_ctab: Vec<u32>,
+#[derive(Clone, Copy)]
+pub(super) struct EffectivePassSummary {
     pub(super) tex_dims: TextureDims,
     pub(super) can_discard: bool,
+}
+
+#[derive(Default)]
+pub(super) struct VariantScratch {
+    memo: Vec<Option<SlotPick>>,
+    visiting: Vec<bool>,
+    visited: Vec<bool>,
+    queue: Vec<usize>,
+    scores: Vec<(f64, f64, f64)>,
     pub(super) chosen_slots: Vec<(usize, usize, bool)>,
+    pub(super) eff_res: Vec<u32>,
+    pub(super) eff_vs_ctab: Vec<u32>,
+    pub(super) eff_ps_ctab: Vec<u32>,
+}
+
+impl VariantScratch {
+    fn reset_slots(&mut self, slot_count: usize, direct_slots: &[usize]) {
+        self.memo.clear();
+        self.memo.resize(slot_count, None);
+        self.visiting.clear();
+        self.visiting.resize(slot_count, false);
+        self.visited.clear();
+        self.visited.resize(slot_count, false);
+        self.queue.clear();
+        self.queue.extend_from_slice(direct_slots);
+        self.scores.clear();
+    }
+
+    fn reset_effective(&mut self, idx_pass: &IndexedPass) {
+        self.chosen_slots.clear();
+        self.eff_res.clear();
+        self.eff_res.extend_from_slice(&idx_pass.req_res);
+        self.eff_vs_ctab.clear();
+        self.eff_vs_ctab.extend_from_slice(&idx_pass.req_vs_ctab);
+        self.eff_ps_ctab.clear();
+        self.eff_ps_ctab.extend_from_slice(&idx_pass.req_ps_ctab);
+    }
 }
 
 pub(super) fn count_f64(count: usize) -> f64 {
@@ -247,81 +281,62 @@ pub(super) fn select_best_variants(
     pass: &PassFeatures,
     idx_pass: &IndexedPass,
     idf: &IdfTables,
-) -> EffectivePassMatch {
+    scratch: &mut VariantScratch,
+) -> EffectivePassSummary {
+    scratch.reset_effective(idx_pass);
     if idx_pass.slots.is_empty() {
-        return EffectivePassMatch {
-            res: idx_pass.req_res.clone(),
-            vs_ctab: idx_pass.req_vs_ctab.clone(),
-            ps_ctab: idx_pass.req_ps_ctab.clone(),
+        return EffectivePassSummary {
             tex_dims: pass.req_tex_dims,
             can_discard: pass.req_can_discard,
-            chosen_slots: Vec::new(),
         };
     }
 
-    let mut memo: Vec<Option<SlotPick>> = vec![None; idx_pass.slots.len()];
-    let mut visiting = vec![false; idx_pass.slots.len()];
-    let mut visited = vec![false; idx_pass.slots.len()];
-    let mut queue = pass.direct_slots.clone();
-    let mut chosen_slots = Vec::new();
-    let mut eff_res = idx_pass.req_res.clone();
-    let mut eff_vs_ctab = idx_pass.req_vs_ctab.clone();
-    let mut eff_ps_ctab = idx_pass.req_ps_ctab.clone();
+    scratch.reset_slots(idx_pass.slots.len(), &pass.direct_slots);
     let mut tex_dims = pass.req_tex_dims;
     let mut can_discard = pass.req_can_discard;
 
     let mut cursor = 0usize;
-    while cursor < queue.len() {
-        let slot_pos = queue[cursor];
+    while cursor < scratch.queue.len() {
+        let slot_pos = scratch.queue[cursor];
         cursor += 1;
-        if visited.get(slot_pos).copied().unwrap_or(true) {
+        if scratch.visited.get(slot_pos).copied().unwrap_or(true) {
             continue;
         }
-        visited[slot_pos] = true;
+        scratch.visited[slot_pos] = true;
 
         let slot = &idx_pass.slots[slot_pos];
         if slot.variants.is_empty() {
             continue;
         }
-        let pick = eval_slot_pick(
-            slot_pos,
-            idx_sh,
-            pass,
-            idx_pass,
-            idf,
-            &mut memo,
-            &mut visiting,
-        );
-        chosen_slots.push((slot_pos, pick.variant_idx, pick.emit));
+        let pick = eval_slot_pick(slot_pos, idx_sh, pass, idx_pass, idf, scratch);
+        scratch
+            .chosen_slots
+            .push((slot_pos, pick.variant_idx, pick.emit));
 
         let var = &slot.variants[pick.variant_idx];
-        eff_res.extend_from_slice(&var.extra_res);
-        eff_vs_ctab.extend_from_slice(&var.extra_vs_ctab);
-        eff_ps_ctab.extend_from_slice(&var.extra_ps_ctab);
+        scratch.eff_res.extend_from_slice(&var.extra_res);
+        scratch.eff_vs_ctab.extend_from_slice(&var.extra_vs_ctab);
+        scratch.eff_ps_ctab.extend_from_slice(&var.extra_ps_ctab);
         tex_dims.merge(var.tex_dims);
         can_discard |= var.can_discard;
 
         for &ns in &var.nested_slots {
-            if !visited.get(ns).copied().unwrap_or(true) {
-                queue.push(ns);
+            if !scratch.visited.get(ns).copied().unwrap_or(true) {
+                scratch.queue.push(ns);
             }
         }
     }
 
-    eff_res.sort_unstable();
-    eff_res.dedup();
-    eff_vs_ctab.sort_unstable();
-    eff_vs_ctab.dedup();
-    eff_ps_ctab.sort_unstable();
-    eff_ps_ctab.dedup();
+    scratch.eff_res.sort_unstable();
+    scratch.eff_res.dedup();
+    scratch.eff_vs_ctab.sort_unstable();
+    scratch.eff_vs_ctab.dedup();
+    scratch.eff_ps_ctab.sort_unstable();
+    scratch.eff_ps_ctab.dedup();
 
-    EffectivePassMatch {
-        res: eff_res,
-        vs_ctab: eff_vs_ctab,
-        ps_ctab: eff_ps_ctab,
+    EffectivePassSummary {
         tex_dims,
         can_discard,
-        chosen_slots,
     }
 }
 
@@ -331,13 +346,12 @@ fn eval_slot_pick(
     pass: &PassFeatures,
     idx_pass: &IndexedPass,
     idf: &IdfTables,
-    memo: &mut [Option<SlotPick>],
-    visiting: &mut [bool],
+    scratch: &mut VariantScratch,
 ) -> SlotPick {
-    if let Some(Some(cached)) = memo.get(slot_pos) {
+    if let Some(Some(cached)) = scratch.memo.get(slot_pos) {
         return *cached;
     }
-    if slot_pos >= idx_pass.slots.len() || visiting[slot_pos] {
+    if slot_pos >= idx_pass.slots.len() || scratch.visiting[slot_pos] {
         return SlotPick {
             variant_idx: 0,
             emit: false,
@@ -352,8 +366,8 @@ fn eval_slot_pick(
             score: (0.0, 0.0, 0.0),
         };
     }
-    visiting[slot_pos] = true;
-    let mut scores = Vec::with_capacity(slot.variants.len());
+    scratch.visiting[slot_pos] = true;
+    let scores_base = scratch.scores.len();
     for var in &slot.variants {
         let (rm, ru) = match_and_unmatched(
             &var.extra_non_injected_res,
@@ -369,8 +383,8 @@ fn eval_slot_pick(
         let mut child_net = 0.0f64;
         let mut child_matched = 0.0f64;
         for &ns in &var.nested_slots {
-            if ns < idx_pass.slots.len() && !visiting[ns] {
-                let child = eval_slot_pick(ns, idx_sh, pass, idx_pass, idf, memo, visiting);
+            if ns < idx_pass.slots.len() && !scratch.visiting[ns] {
+                let child = eval_slot_pick(ns, idx_sh, pass, idx_pass, idf, scratch);
                 if child.score.0 > 0.0 {
                     child_net += child.score.0;
                     child_matched += child.score.1;
@@ -381,12 +395,18 @@ fn eval_slot_pick(
         // penalized while missing resources carry a firmer penalty so noise-dominated
         // resource-heavy variants still fall back to empty defaults.
         let net = own_matched - (0.15 * ru + 0.05 * (vu + pu)) + child_net;
-        scores.push((net, own_matched + child_matched, own_unmatched));
+        scratch
+            .scores
+            .push((net, own_matched + child_matched, own_unmatched));
     }
-    visiting[slot_pos] = false;
+    scratch.visiting[slot_pos] = false;
 
-    let pick = pick_slot_variant(&scores, &pass.slot_hints[slot_pos].variants);
-    memo[slot_pos] = Some(pick);
+    let pick = pick_slot_variant(
+        &scratch.scores[scores_base..],
+        &pass.slot_hints[slot_pos].variants,
+    );
+    scratch.scores.truncate(scores_base);
+    scratch.memo[slot_pos] = Some(pick);
     pick
 }
 

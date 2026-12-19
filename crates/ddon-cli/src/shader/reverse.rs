@@ -13,7 +13,8 @@ use ddon_client::shader::{Effect, Shader};
 use ddon_client::shader_enum::{EnumConfig, FilterMode, enumerate_package};
 use ddon_client::shader_package::Package;
 use ddon_client::shader_reach::reach_package;
-use ddon_client::shader_reverse::{ReverseReport, reverse_map, reverse_map_validated};
+use ddon_client::shader_reverse::{ReverseReport, ShaderRanker};
+use rayon::prelude::*;
 use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::PathBuf;
@@ -64,10 +65,16 @@ pub(super) fn run(
     let package = programs_of(&shader_package)?;
 
     let known_hits = collect_known_hits(args, context, effect, package)?;
-    let mut report = match known_hits.as_deref() {
-        Some(hits) => reverse_map_validated(effect, package, args.top_k, hits),
-        None => reverse_map(effect, package, args.top_k),
-    };
+    let ranker = ShaderRanker::build(effect, package);
+    let shaders: Vec<_> = (0..ranker.shader_count())
+        .into_par_iter()
+        .map_init(
+            || ranker.new_scratch(),
+            |scratch, si| ranker.rank_shader(si, args.top_k, scratch),
+        )
+        .filter_map(|entry| entry)
+        .collect();
+    let mut report = ranker.finish(shaders, args.top_k, known_hits.as_deref());
 
     filter_report(&mut report, args, package, known_hits.as_deref());
 

@@ -40,7 +40,8 @@ pub mod synth;
 use crate::core::model;
 use crate::core::{
     Bits, FieldTable, KNOWN_VERSION, Parsed, Ps4Route, Ps4Zeros, ReadContext, Resource, Rest,
-    VersionStatus, Word, bit_field, emit_binrw, pack_bits, parse_binrw, position, refused,
+    VersionStatus, Word, at, bit_field, emit_binrw, pack_bits, parse_binrw, position, refused,
+    stream_end,
 };
 use crate::shader::{count_at, expect_at, read_bytes};
 use crate::{Error, FieldRow, Layout, SEASON2, VersionInfo, wide};
@@ -274,6 +275,10 @@ impl BinRead for Package {
     ) -> BinResult<Self> {
         let counts = Counts::read_le_args(reader, ctx)?;
         let core = position(reader)?;
+        let end = stream_end(reader)?;
+        let max_cap = |count: u64, elem: u64, here: u64| {
+            usize::try_from(count.min(end.saturating_sub(here) / elem)).unwrap_or(0)
+        };
         let width = wide(ctx.pointer_width());
         let mut lists = [0u64; LISTS];
         for list in &mut lists {
@@ -302,12 +307,18 @@ impl BinRead for Package {
         let here = position(reader)?;
         let params = read_params(reader, core.saturating_add(resources).saturating_sub(here))?;
         placed(reader, 1)?;
-        let mut handles = Vec::new();
+        let handles_here = position(reader)?;
+        let mut handles = Vec::with_capacity(max_cap(counts.resource_num.into(), 4, handles_here));
         for _ in 0..counts.resource_num {
             handles.push(u32::read_le(reader)?);
         }
         placed(reader, 2)?;
-        let mut inputs = Vec::new();
+        let ia_here = position(reader)?;
+        let mut inputs = Vec::with_capacity(max_cap(
+            counts.ia_num.into(),
+            input_width(ctx.layout()),
+            ia_here,
+        ));
         for _ in 0..counts.ia_num {
             let record = InputRecord::read_le_args(reader, ctx)?;
             expect_at("playout", position(reader)? - width, record.playout.0, 0)?;
@@ -316,28 +327,21 @@ impl BinRead for Package {
                 crc: record.crc,
             });
         }
-        let mut codes = Vec::new();
+        let code_elem = code_width(ctx.layout());
+        let mut codes = Vec::with_capacity(3);
         for (slot, count) in [(3, counts.vs_num), (4, counts.ps_num), (5, counts.gs_num)] {
             placed(reader, slot)?;
-            let mut programs = Vec::new();
+            let code_here = position(reader)?;
+            let mut programs = Vec::with_capacity(max_cap(count.into(), code_elem, code_here));
             for _ in 0..count {
                 programs.push(read_code(reader, ctx)?);
             }
             codes.push(programs);
         }
         placed(reader, 6)?;
-        let mut tables = Vec::new();
-        for _ in 0..counts.table_num {
-            let record = TableRecord::read_le(reader)?;
-            tables.push(ShaderTable {
-                id: record.id,
-                next: record.next,
-                index: bit_field(record.bits, 0, 31),
-                conflict: bit_field::<u8>(record.bits, 31, 1) != 0,
-            });
-        }
+        let tables = read_tables(reader, counts.table_num, end)?;
         expect_at("body_offset", 0x20, counts.body_offset.0, position(reader)?)?;
-        let mut lists = read_body(reader, codes, counts.body_size)?.into_iter();
+        let mut lists = read_body(reader, codes, counts.body_size, end)?.into_iter();
         Ok(Self {
             buckets,
             shaders,
@@ -350,6 +354,27 @@ impl BinRead for Package {
             tables,
         })
     }
+}
+
+fn read_tables<R: Read + Seek>(
+    reader: &mut R,
+    table_num: u32,
+    end: u64,
+) -> BinResult<Vec<ShaderTable>> {
+    let here = position(reader)?;
+    let cap = usize::try_from(u64::from(table_num).min(end.saturating_sub(here) / TABLE_WIDTH))
+        .unwrap_or(0);
+    let mut tables = Vec::with_capacity(cap);
+    for _ in 0..table_num {
+        let record = TableRecord::read_le(reader)?;
+        tables.push(ShaderTable {
+            id: record.id,
+            next: record.next,
+            index: bit_field(record.bits, 0, 31),
+            conflict: bit_field::<u8>(record.bits, 31, 1) != 0,
+        });
+    }
+    Ok(tables)
 }
 
 /// `size` bytes of `nDraw::SHADER_PARAM` words, refused unless they are whole words.
@@ -385,14 +410,28 @@ fn read_body<R: Read + Seek>(
     reader: &mut R,
     codes: Vec<Vec<Code>>,
     body_size: u32,
+    end: u64,
 ) -> BinResult<Vec<Vec<Program>>> {
     let mut offset = 0u64;
+    let mut pos = position(reader)?;
     let mut lists = Vec::with_capacity(codes.len());
     for programs in codes {
         let mut read = Vec::with_capacity(programs.len());
         for mut code in programs {
             expect_at("pcode", code.at, code.pcode, offset)?;
-            code.program.code = read_bytes(reader, code.size, PROGRAM_PAST_BODY)?;
+            if pos.saturating_add(code.size) > end {
+                return Err(refused(
+                    pos,
+                    Error::Truncated {
+                        what: PROGRAM_PAST_BODY,
+                        at: at(pos),
+                    },
+                ));
+            }
+            let mut bytes = vec![0; at(code.size)];
+            reader.read_exact(&mut bytes).map_err(binrw::Error::Io)?;
+            code.program.code = bytes;
+            pos += code.size;
             offset += code.size;
             read.push(code.program);
         }

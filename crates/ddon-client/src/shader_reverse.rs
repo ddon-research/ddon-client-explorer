@@ -10,8 +10,9 @@ mod package;
 
 use crate::shader::Effect;
 use crate::shader_package::Package;
-use features::build_effect_index;
-use match_pass::{compute_validation, score_programs, score_shaders};
+use features::{EffectIndex, PackageExtracted, build_effect_index};
+use match_pass::{compute_validation, score_programs, score_shader_entry};
+use match_score::{IdfTables, VariantScratch};
 use package::extract_packages;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -181,38 +182,98 @@ pub fn reverse_map_validated(
     build_report(effect, package, top_k, Some(known_hits))
 }
 
+/// Pre-indexed effect and shader package ready for per-shader ranking (safe to share across threads).
+pub struct ShaderRanker {
+    eff: EffectIndex,
+    pkg: PackageExtracted,
+    idf: IdfTables,
+}
+
+/// Reusable per-worker scratch buffers for [`ShaderRanker::rank_shader`].
+#[derive(Default)]
+pub struct ShaderRankScratch(VariantScratch);
+
+impl ShaderRanker {
+    /// Builds the effect, package, and IDF indices once.
+    pub fn build(effect: &Effect, package: &Package) -> Self {
+        let eff = build_effect_index(effect);
+        let pkg = extract_packages(effect, package, &eff);
+        let idf = IdfTables::build(&eff, &pkg);
+        Self { eff, pkg, idf }
+    }
+
+    /// Number of shader records to rank (`0..self.shader_count()`).
+    pub fn shader_count(&self) -> usize {
+        self.pkg.shaders.len()
+    }
+
+    /// Allocates reusable scratch storage for one ranking worker.
+    pub fn new_scratch(&self) -> ShaderRankScratch {
+        ShaderRankScratch::default()
+    }
+
+    /// Ranks the shader at `shader_pos`, reusing `scratch` buffers across calls.
+    pub fn rank_shader(
+        &self,
+        shader_pos: usize,
+        top_k: usize,
+        scratch: &mut ShaderRankScratch,
+    ) -> Option<ShaderReverseEntry> {
+        score_shader_entry(
+            shader_pos,
+            &self.eff,
+            &self.pkg,
+            &self.idf,
+            top_k,
+            &mut scratch.0,
+        )
+    }
+
+    /// Aggregates ranked shader entries into program entries, summary counts, and optional validation.
+    pub fn finish(
+        self,
+        shaders: Vec<ShaderReverseEntry>,
+        top_k: usize,
+        known_hits: Option<&[(usize, String, usize)]>,
+    ) -> ReverseReport {
+        let programs = score_programs(&self.eff, &self.pkg, &shaders, top_k);
+
+        let top1_mapped = shaders.iter().filter(|s| !s.candidates.is_empty()).count();
+        let unmatched = shaders.len().saturating_sub(top1_mapped);
+        let programs_top1_mapped = programs.iter().filter(|p| !p.candidates.is_empty()).count();
+        let programs_unmatched = programs.len().saturating_sub(programs_top1_mapped);
+
+        let validation = known_hits.map(|hits| compute_validation(&shaders, hits));
+
+        ReverseReport {
+            summary: ReverseSummary {
+                total_shaders: shaders.len(),
+                total_programs: programs.len(),
+                resources_total: self.pkg.resources_total,
+                resources_resolved: self.pkg.resources_resolved,
+                ctab_parsed: self.pkg.ctab_parsed,
+                top1_mapped,
+                unmatched,
+                programs_top1_mapped,
+                programs_unmatched,
+            },
+            validation,
+            shaders,
+            programs,
+        }
+    }
+}
+
 fn build_report(
     effect: &Effect,
     package: &Package,
     top_k: usize,
     known_hits: Option<&[(usize, String, usize)]>,
 ) -> ReverseReport {
-    let eff = build_effect_index(effect);
-    let pkg = extract_packages(effect, package, &eff);
-    let shaders = score_shaders(&eff, &pkg, top_k);
-    let programs = score_programs(&eff, &pkg, &shaders, top_k);
-
-    let top1_mapped = shaders.iter().filter(|s| !s.candidates.is_empty()).count();
-    let unmatched = shaders.len().saturating_sub(top1_mapped);
-    let programs_top1_mapped = programs.iter().filter(|p| !p.candidates.is_empty()).count();
-    let programs_unmatched = programs.len().saturating_sub(programs_top1_mapped);
-
-    let validation = known_hits.map(|hits| compute_validation(&shaders, hits));
-
-    ReverseReport {
-        summary: ReverseSummary {
-            total_shaders: shaders.len(),
-            total_programs: programs.len(),
-            resources_total: pkg.resources_total,
-            resources_resolved: pkg.resources_resolved,
-            ctab_parsed: pkg.ctab_parsed,
-            top1_mapped,
-            unmatched,
-            programs_top1_mapped,
-            programs_unmatched,
-        },
-        validation,
-        shaders,
-        programs,
-    }
+    let ranker = ShaderRanker::build(effect, package);
+    let mut scratch = ranker.new_scratch();
+    let shaders: Vec<ShaderReverseEntry> = (0..ranker.shader_count())
+        .filter_map(|si| ranker.rank_shader(si, top_k, &mut scratch))
+        .collect();
+    ranker.finish(shaders, top_k, known_hits)
 }

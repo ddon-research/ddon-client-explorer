@@ -4,12 +4,12 @@
 
 use super::{Bytes, ObjectType, POINTER_TYPES, Property};
 use crate::core::{
-    Bits, FieldTable, Place, Placed, Ps4Zeros, ReadContext, Word, bit_field, count, emit_binrw,
-    pack_bits, position, refused, stream_end,
+    Bits, FieldTable, Place, Placed, Ps4Zeros, ReadContext, Word, bit_field, count, pack_bits,
+    position, refused, stream_end,
 };
 use crate::{Error, Layout, Text};
 use binrw::{BinRead, BinResult, BinWrite, binrw};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 
 /// `MtSerializer::OBJECTDATA` before `prop[]`.
@@ -84,13 +84,6 @@ impl Pool {
     fn at(&self, name: &Text) -> Option<usize> {
         self.starts.get(name.as_bytes()).copied()
     }
-
-    /// The pool's bytes padded to four.
-    fn padded(&self) -> Vec<u8> {
-        let mut bytes = self.bytes.clone();
-        bytes.resize(bytes.len().next_multiple_of(4), 0);
-        bytes
-    }
 }
 
 /// The writer's layout pass over the database: its counts and every offset, from the model.
@@ -124,8 +117,8 @@ impl BinWrite for Plan {
 impl Plan {
     pub(super) fn of(objects: &[ObjectType], ctx: ReadContext) -> Result<Self, Error> {
         let pool = Pool::of(objects.iter().flat_map(|object| &object.properties))?;
-        let object = record_size::<ObjectData>(ctx)?;
-        let property = record_size::<PropertyData>(ctx)?;
+        let object = object_data_size(ctx.layout());
+        let property = property_data_size(ctx.layout());
         let mut next = objects.len().saturating_mul(ctx.pointer_width());
         let mut table = Vec::with_capacity(objects.len());
         for each in objects {
@@ -145,12 +138,20 @@ impl Plan {
     }
 }
 
-/// A record's size in `ctx`'s layout, as its write gives it.
-fn record_size<T>(ctx: ReadContext) -> Result<usize, Error>
-where
-    T: Default + for<'a> BinWrite<Args<'a> = ReadContext>,
-{
-    emit_binrw(&T::default(), ctx).map(|bytes| bytes.len())
+/// `OBJECTDATA`'s encoded byte width in `layout`.
+const fn object_data_size(layout: Layout) -> usize {
+    match layout {
+        Layout::Pc => 0x08,
+        Layout::Ps4 => 0x10,
+    }
+}
+
+/// `PROPERTYDATA`'s encoded byte width in `layout`.
+const fn property_data_size(layout: Layout) -> usize {
+    match layout {
+        Layout::Pc => 0x18,
+        Layout::Ps4 => 0x50,
+    }
 }
 
 /// The database `plan` lays out: the object table, the records, the padded pool.
@@ -180,8 +181,15 @@ pub(super) fn write_database(
         }
     }
     writer
-        .write_all(&plan.pool.padded())
-        .map_err(binrw::Error::Io)
+        .write_all(&plan.pool.bytes)
+        .map_err(binrw::Error::Io)?;
+    let pad = plan.pool.bytes.len().next_multiple_of(4) - plan.pool.bytes.len();
+    if pad != 0 {
+        writer
+            .write_all(&[0u8; 3][..pad])
+            .map_err(binrw::Error::Io)?;
+    }
+    Ok(())
 }
 
 /// The `object_num` object types of a database `database_size` bytes long: the table's
@@ -262,11 +270,17 @@ fn join_names(
     pool: &[u8],
     strings: u64,
 ) -> Result<(), Error> {
+    let mut seen: HashMap<&[u8], usize> = HashMap::new();
+    let mut cursor = 0usize;
+    let mut pool_mismatch = false;
+    let mut offset_mismatch = false;
     let properties = objects.iter_mut().flat_map(|object| &mut object.properties);
     for (property, at) in properties.zip(names) {
-        let name = u64::from(*at)
+        let name_rel = u64::from(*at)
             .checked_sub(strings)
-            .and_then(|offset| pool.get(usize::try_from(offset).ok()?..))
+            .and_then(|offset| usize::try_from(offset).ok());
+        let name = name_rel
+            .and_then(|offset| pool.get(offset..))
             .and_then(|rest| {
                 rest.iter()
                     .position(|byte| *byte == 0)
@@ -276,26 +290,45 @@ fn join_names(
                 what: "a property's name",
                 at: usize::try_from(*at).unwrap_or(usize::MAX),
             })?;
+        let expected_rel = if let Some(&first) = seen.get(name) {
+            first
+        } else {
+            let expected = cursor;
+            let end = cursor.saturating_add(name.len());
+            if !pool_mismatch {
+                let ok = pool
+                    .get(cursor..=end)
+                    .is_some_and(|slice| &slice[..name.len()] == name && slice[name.len()] == 0);
+                if !ok {
+                    pool_mismatch = true;
+                }
+            }
+            seen.insert(name, expected);
+            cursor = end.saturating_add(1);
+            expected
+        };
+        if name_rel != Some(expected_rel) {
+            offset_mismatch = true;
+        }
         property.name = Text::from(name);
     }
-    let built = Pool::of(objects.iter().flat_map(|object| &object.properties))?;
-    if built.padded() != pool {
+    let padded_len = cursor.next_multiple_of(4);
+    if pool_mismatch
+        || pool.len() != padded_len
+        || pool
+            .get(cursor..)
+            .is_some_and(|pad| pad.iter().any(|&b| b != 0))
+    {
         return Err(Error::Invalid {
             what: "the string pool",
             why: "it is not the names in the order of first use, padded to four bytes",
         });
     }
-    let properties = objects.iter().flat_map(|object| &object.properties);
-    for (property, at) in properties.zip(names) {
-        let offset = built
-            .at(&property.name)
-            .map(|offset| crate::wide(offset) + strings);
-        if offset != Some(u64::from(*at)) {
-            return Err(Error::Invalid {
-                what: "a property's name",
-                why: "it does not point at its name's first place in the pool",
-            });
-        }
+    if offset_mismatch {
+        return Err(Error::Invalid {
+            what: "a property's name",
+            why: "it does not point at its name's first place in the pool",
+        });
     }
     Ok(())
 }

@@ -247,9 +247,10 @@ impl<R: Read + Seek> Walk<'_, '_, R> {
     fn text(&mut self, what: &'static str) -> BinResult<Text> {
         let start = position(self.reader)?;
         let mut bytes = Vec::new();
+        let mut buf = [0u8; 256];
         loop {
-            let mut byte = [0];
-            if self.reader.read(&mut byte).map_err(binrw::Error::Io)? == 0 {
+            let read = self.reader.read(&mut buf).map_err(binrw::Error::Io)?;
+            if read == 0 {
                 return Err(refused(
                     start,
                     Error::Truncated {
@@ -258,10 +259,22 @@ impl<R: Read + Seek> Walk<'_, '_, R> {
                     },
                 ));
             }
-            match byte {
-                [0] => return Ok(Text::from(bytes.as_slice())),
-                [byte] => bytes.push(byte),
+            if let Some(nul) = buf[..read].iter().position(|&byte| byte == 0) {
+                let rewind = read - (nul + 1);
+                if rewind != 0 {
+                    let back = i64::try_from(rewind).unwrap_or(i64::MAX);
+                    self.reader
+                        .seek(SeekFrom::Current(-back))
+                        .map_err(binrw::Error::Io)?;
+                }
+                return Ok(if bytes.is_empty() {
+                    Text::from(&buf[..nul])
+                } else {
+                    bytes.extend_from_slice(&buf[..nul]);
+                    Text::from(bytes.as_slice())
+                });
             }
+            bytes.extend_from_slice(&buf[..read]);
         }
     }
 

@@ -5,6 +5,8 @@
 
 use crate::{Error, Text, wide};
 use std::collections::HashMap;
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hasher};
 
 /// The pool's bytes as read.
 pub(super) struct Pool<'a> {
@@ -33,7 +35,8 @@ pub fn texts(bytes: &[u8]) -> Result<Vec<Text>, Error> {
 
 /// The pool's bytes: each text and a NUL after it.
 pub fn bytes(texts: &[Text]) -> Vec<u8> {
-    let mut bytes = Vec::new();
+    let cap = texts.iter().map(|text| text.as_bytes().len() + 1).sum();
+    let mut bytes = Vec::with_capacity(cap);
     for text in texts {
         bytes.extend_from_slice(text.as_bytes());
         bytes.push(0);
@@ -47,7 +50,7 @@ impl<'a> Pool<'a> {
     }
 
     pub(super) fn index(&self) -> PoolIndex<'a> {
-        let mut index = HashMap::new();
+        let mut index = HashMap::with_capacity(self.bytes.len());
         for_each_suffix(self.bytes, 0, |text, at| {
             index.entry(text).or_insert(at);
         });
@@ -101,19 +104,118 @@ fn for_each_suffix<'a>(bytes: &'a [u8], base: u64, mut found: impl FnMut(&'a [u8
     }
 }
 
+#[derive(Clone, Copy)]
+struct SuffixRange {
+    start: usize,
+    end: usize,
+}
+
+const EMPTY_RANGE: SuffixRange = SuffixRange {
+    start: usize::MAX,
+    end: usize::MAX,
+};
+
+/// Open-addressing hash index storing `(start, end)` byte ranges into the pool buffer.
+struct SuffixIndex {
+    slots: Vec<SuffixRange>,
+    len: usize,
+    state: RandomState,
+}
+
+impl SuffixIndex {
+    fn with_capacity(entries: usize) -> Self {
+        let cap = entries.saturating_mul(2).next_power_of_two().max(16);
+        Self {
+            slots: vec![EMPTY_RANGE; cap],
+            len: 0,
+            state: RandomState::new(),
+        }
+    }
+
+    fn hash_bytes(&self, slice: &[u8]) -> u64 {
+        let mut hasher = self.state.build_hasher();
+        hasher.write(slice);
+        hasher.finish()
+    }
+
+    fn mask(&self) -> usize {
+        self.slots.len().wrapping_sub(1)
+    }
+
+    fn get(&self, bytes: &[u8], text: &[u8]) -> Option<u64> {
+        let mask = self.mask();
+        let mut idx = usize::try_from(self.hash_bytes(text) & wide(mask)).unwrap_or(0);
+        loop {
+            let slot = self.slots[idx];
+            if slot.start == usize::MAX {
+                return None;
+            }
+            if &bytes[slot.start..slot.end] == text {
+                return Some(wide(slot.start));
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    fn insert_if_absent(&mut self, bytes: &[u8], start: usize, end: usize) {
+        if self.len.saturating_add(1).saturating_mul(2) > self.slots.len() {
+            self.grow(bytes);
+        }
+        let text = &bytes[start..end];
+        let mask = self.mask();
+        let mut idx = usize::try_from(self.hash_bytes(text) & wide(mask)).unwrap_or(0);
+        loop {
+            let slot = self.slots[idx];
+            if slot.start == usize::MAX {
+                self.slots[idx] = SuffixRange { start, end };
+                self.len += 1;
+                return;
+            }
+            if &bytes[slot.start..slot.end] == text {
+                return;
+            }
+            idx = (idx + 1) & mask;
+        }
+    }
+
+    fn grow(&mut self, bytes: &[u8]) {
+        let new_cap = self.slots.len().saturating_mul(2);
+        let mut new_slots = vec![EMPTY_RANGE; new_cap];
+        let mask = new_cap.wrapping_sub(1);
+        for &slot in &self.slots {
+            if slot.start == usize::MAX {
+                continue;
+            }
+            let text = &bytes[slot.start..slot.end];
+            let mut idx = usize::try_from(self.hash_bytes(text) & wide(mask)).unwrap_or(0);
+            while new_slots[idx].start != usize::MAX {
+                idx = (idx + 1) & mask;
+            }
+            new_slots[idx] = slot;
+        }
+        self.slots = new_slots;
+    }
+}
+
 /// The pool a write builds: the one read, with each new name added at its end.
 pub(super) struct Builder {
     bytes: Vec<u8>,
-    index: HashMap<Vec<u8>, u64>,
+    index: SuffixIndex,
 }
 
 impl Builder {
     pub(super) fn new(texts: &[Text]) -> Self {
         let bytes = bytes(texts);
-        let mut index = HashMap::new();
-        for_each_suffix(&bytes, 0, |text, at| {
-            index.entry(text.to_vec()).or_insert(at);
-        });
+        let mut index = SuffixIndex::with_capacity(bytes.len());
+        let mut start = 0;
+        for (end, byte) in bytes.iter().enumerate() {
+            if *byte == 0 {
+                for at in start..=end {
+                    index.insert_if_absent(&bytes, at, end);
+                }
+                start = end + 1;
+            }
+        }
         Self { bytes, index }
     }
 
@@ -134,18 +236,17 @@ impl Builder {
                 why: "a name is not empty and holds no NUL",
             });
         }
-        if let Some(at) = self.index.get(text) {
-            return Ok(*at);
+        if let Some(at) = self.index.get(&self.bytes, text) {
+            return Ok(at);
         }
         let first = self.bytes.len();
         let start = wide(first);
         self.bytes.extend_from_slice(text);
         self.bytes.push(0);
-        let added = self.bytes[first..].to_vec();
-        let index = &mut self.index;
-        for_each_suffix(&added, start, |text, at| {
-            index.entry(text.to_vec()).or_insert(at);
-        });
+        let end = self.bytes.len() - 1;
+        for at in first..=end {
+            self.index.insert_if_absent(&self.bytes, at, end);
+        }
         Ok(start)
     }
 }

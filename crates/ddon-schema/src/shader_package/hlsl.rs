@@ -7,6 +7,7 @@
 mod annot;
 mod dag;
 mod dag_emit;
+mod dag_live;
 mod idiom;
 mod induction;
 mod matrix;

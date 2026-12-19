@@ -399,12 +399,15 @@ impl BinRead for Effect {
         let object_num = u32::read_le(reader)?;
         let Word(pool_at) = Word::read_le_args(reader, ctx)?;
         let table = position(reader)?;
-        let mut offsets = Vec::new();
+        let end = stream_end(reader)?;
+        let width = wide(ctx.pointer_width());
+        let max_offsets = end.saturating_sub(table) / width;
+        let offset_cap = usize::try_from(u64::from(object_num).min(max_offsets)).unwrap_or(0);
+        let mut offsets = Vec::with_capacity(offset_cap);
         for _ in 0..object_num {
             offsets.push(Word::read_le_args(reader, ctx)?.0);
         }
         let objects_at = position(reader)?;
-        let end = stream_end(reader)?;
         if pool_at > end {
             return Err(refused(
                 0x10,
@@ -428,7 +431,6 @@ impl BinRead for Effect {
             fill,
         };
         let ends = object_ends(&offsets, pool_at);
-        let width = wide(ctx.pointer_width());
         let mut objects = Vec::with_capacity(offsets.len());
         for ((slot, offset), end) in (0u64..).zip(&offsets).zip(ends) {
             if *offset == 0 {

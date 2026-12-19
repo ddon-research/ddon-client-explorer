@@ -3,13 +3,15 @@
 
 use super::features::{EffectIndex, PackageExtracted, ProgramExtracted};
 use super::match_score::{
-    IdfTables, count_f64, desc_compatibility, is_sorted_subset, materialize_inferred_slots,
-    playout_compatibility, select_best_variants, weighted_jaccard, weighted_jaccard_parts,
+    IdfTables, VariantScratch, count_f64, desc_compatibility, is_sorted_subset,
+    materialize_inferred_slots, playout_compatibility, select_best_variants, weighted_jaccard,
+    weighted_jaccard_parts,
 };
 use super::{CandidateMatch, ProgramReverseEntry, ReverseValidation, ShaderReverseEntry};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-struct RankedRow {
+#[derive(Clone, Copy)]
+struct RankedMeta {
     pass_idx: usize,
     score: f64,
     strict_compatible: bool,
@@ -17,55 +19,101 @@ struct RankedRow {
     ctab_overlap: usize,
     playout_score: f64,
     desc_score: f64,
+}
+
+struct RankedRow {
+    meta: RankedMeta,
     chosen_slots: Vec<(usize, usize, bool)>,
 }
 
-pub(super) fn score_shaders(
+fn cmp_ranked_meta(a: RankedMeta, b: RankedMeta, eff: &EffectIndex) -> std::cmp::Ordering {
+    b.score
+        .total_cmp(&a.score)
+        .then_with(|| {
+            eff.passes[a.pass_idx]
+                .technique
+                .cmp(&eff.passes[b.pass_idx].technique)
+        })
+        .then_with(|| {
+            eff.passes[a.pass_idx]
+                .pass
+                .cmp(&eff.passes[b.pass_idx].pass)
+        })
+        .then_with(|| a.pass_idx.cmp(&b.pass_idx))
+}
+
+fn insert_top_k(
+    top: &mut Vec<RankedRow>,
+    meta: RankedMeta,
+    chosen_slots: &[(usize, usize, bool)],
+    eff: &EffectIndex,
+    top_k: usize,
+) {
+    if top.len() == top_k
+        && let Some(last) = top.last()
+        && cmp_ranked_meta(meta, last.meta, eff) != std::cmp::Ordering::Less
+    {
+        return;
+    }
+    let pos = top
+        .binary_search_by(|row| cmp_ranked_meta(row.meta, meta, eff))
+        .unwrap_or_else(|idx| idx);
+    top.insert(
+        pos,
+        RankedRow {
+            meta,
+            chosen_slots: chosen_slots.to_vec(),
+        },
+    );
+    top.truncate(top_k);
+}
+
+pub(super) fn score_shader_entry(
+    shader_pos: usize,
     eff: &EffectIndex,
     pkg: &PackageExtracted,
+    idf: &IdfTables,
     top_k: usize,
-) -> Vec<ShaderReverseEntry> {
-    let idf = IdfTables::build(eff, pkg);
-    pkg.shaders
-        .iter()
-        .enumerate()
-        .map(|(si, sh)| {
-            let candidates = rank_shader_candidates(sh, &idf.shaders[si], eff, &idf, top_k);
-            ShaderReverseEntry {
-                shader_index: sh.shader_index,
-                desc: sh.desc,
-                pvs: sh.pvs,
-                pps: sh.pps,
-                playout: sh.playout,
-                playout_semantics: sh.playout_semantics.iter().cloned().collect(),
-                resources: sh.resources.clone(),
-                ctab_symbols: sh.ctab_set.iter().cloned().collect(),
-                encode_target_hints: sh.encode_target_hints.clone(),
-                candidates,
-            }
-        })
-        .collect()
+    scratch: &mut VariantScratch,
+) -> Option<ShaderReverseEntry> {
+    let sh = pkg.shaders.get(shader_pos)?;
+    let idx_sh = idf.shaders.get(shader_pos)?;
+    let candidates = rank_shader_candidates(sh, idx_sh, eff, idf, top_k, scratch);
+    Some(ShaderReverseEntry {
+        shader_index: sh.shader_index,
+        desc: sh.desc,
+        pvs: sh.pvs,
+        pps: sh.pps,
+        playout: sh.playout,
+        playout_semantics: sh.playout_semantics.iter().cloned().collect(),
+        resources: sh.resources.clone(),
+        ctab_symbols: sh.ctab_set.iter().cloned().collect(),
+        encode_target_hints: sh.encode_target_hints.clone(),
+        candidates,
+    })
 }
 
 fn score_candidate_row(
     pi: usize,
-    pass: &super::features::PassFeatures,
-    idx_pass: &super::match_score::IndexedPass,
+    eff: &EffectIndex,
     sh: &super::features::ShaderExtracted,
     idx_sh: &super::match_score::IndexedShader,
     idf: &IdfTables,
-) -> RankedRow {
-    let eff_match = select_best_variants(idx_sh, pass, idx_pass, idf);
+    strict_compatible: bool,
+    scratch: &mut VariantScratch,
+) -> RankedMeta {
+    let pass = &eff.passes[pi];
+    let idx_pass = &idf.passes[pi];
+    let eff_summary = select_best_variants(idx_sh, pass, idx_pass, idf, scratch);
     let (eff_res_jacc, res_overlap) =
-        weighted_jaccard(&idx_sh.res, &eff_match.res, &idf.res_weights);
+        weighted_jaccard(&idx_sh.res, &scratch.eff_res, &idf.res_weights);
     let (max_res_jacc, _) = weighted_jaccard(&idx_sh.res, &idx_pass.max_res, &idf.res_weights);
     let res_jacc = 0.20 * eff_res_jacc + 0.80 * max_res_jacc;
-    let res_contained = is_sorted_subset(&idx_sh.non_injected_res, &idx_pass.max_res);
 
     let (vs_inter, vs_union, vs_overlap) =
-        weighted_jaccard_parts(&idx_sh.vs_ctab, &eff_match.vs_ctab, &idf.vs_ctab_weights);
+        weighted_jaccard_parts(&idx_sh.vs_ctab, &scratch.eff_vs_ctab, &idf.vs_ctab_weights);
     let (ps_inter, ps_union, ps_overlap) =
-        weighted_jaccard_parts(&idx_sh.ps_ctab, &eff_match.ps_ctab, &idf.ps_ctab_weights);
+        weighted_jaccard_parts(&idx_sh.ps_ctab, &scratch.eff_ps_ctab, &idf.ps_ctab_weights);
     let ctab_overlap = vs_overlap + ps_overlap;
     let ctab_union = vs_union + ps_union;
     let eff_ctab_jacc = if ctab_union > 0.0 {
@@ -85,13 +133,11 @@ fn score_candidate_row(
     let ctab_jacc = 0.20 * eff_ctab_jacc + 0.80 * max_ctab_jacc;
 
     let playout_score = playout_compatibility(sh, pass);
-    let desc_score = desc_compatibility(sh, pass, eff_match.tex_dims, eff_match.can_discard);
-    let stage_ok = sh.pvs.is_some() == pass.stages.has_vs && sh.pps.is_some() == pass.stages.has_ps;
+    let desc_score = desc_compatibility(sh, pass, eff_summary.tex_dims, eff_summary.can_discard);
 
     // Weighted blend: per-variant resources + stage-split CTAB + playout + desc/SM3.
     let score = 0.42 * res_jacc + 0.33 * ctab_jacc + 0.10 * playout_score + 0.15 * desc_score;
-    let strict_compatible = res_contained && stage_ok;
-    RankedRow {
+    RankedMeta {
         pass_idx: pi,
         score,
         strict_compatible,
@@ -99,7 +145,6 @@ fn score_candidate_row(
         ctab_overlap,
         playout_score,
         desc_score,
-        chosen_slots: eff_match.chosen_slots,
     }
 }
 
@@ -109,53 +154,46 @@ fn rank_shader_candidates(
     eff: &EffectIndex,
     idf: &IdfTables,
     top_k: usize,
+    scratch: &mut VariantScratch,
 ) -> Vec<CandidateMatch> {
     if top_k == 0 || eff.passes.is_empty() {
         return Vec::new();
     }
-    let mut strict = Vec::new();
-    let mut soft = Vec::new();
+    let mut chosen = Vec::with_capacity(top_k.min(eff.passes.len()));
 
+    // Pass 1: score only strict-compatible passes (zero-alloc stage & subset pre-filter).
     for (pi, (pass, idx_pass)) in eff.passes.iter().zip(&idf.passes).enumerate() {
-        let row = score_candidate_row(pi, pass, idx_pass, sh, idx_sh, idf);
-        if row.strict_compatible {
-            strict.push(row);
-        } else {
-            soft.push(row);
+        let stage_ok =
+            sh.pvs.is_some() == pass.stages.has_vs && sh.pps.is_some() == pass.stages.has_ps;
+        if !stage_ok || !is_sorted_subset(&idx_sh.non_injected_res, &idx_pass.max_res) {
+            continue;
         }
+        let meta = score_candidate_row(pi, eff, sh, idx_sh, idf, true, scratch);
+        insert_top_k(&mut chosen, meta, &scratch.chosen_slots, eff, top_k);
     }
 
-    let mut chosen = if strict.is_empty() { soft } else { strict };
-    chosen.sort_by(|a, b| {
-        b.score
-            .total_cmp(&a.score)
-            .then_with(|| {
-                eff.passes[a.pass_idx]
-                    .technique
-                    .cmp(&eff.passes[b.pass_idx].technique)
-            })
-            .then_with(|| {
-                eff.passes[a.pass_idx]
-                    .pass
-                    .cmp(&eff.passes[b.pass_idx].pass)
-            })
-    });
-    chosen.truncate(top_k);
+    // Pass 2: score soft passes only when zero strict passes matched.
+    if chosen.is_empty() {
+        for pi in 0..eff.passes.len() {
+            let meta = score_candidate_row(pi, eff, sh, idx_sh, idf, false, scratch);
+            insert_top_k(&mut chosen, meta, &scratch.chosen_slots, eff, top_k);
+        }
+    }
 
     chosen
         .into_iter()
         .map(|row| {
-            let pass = &eff.passes[row.pass_idx];
+            let pass = &eff.passes[row.meta.pass_idx];
             let inferred_slots = materialize_inferred_slots(pass, &row.chosen_slots);
             CandidateMatch {
                 technique: pass.technique.clone(),
                 pass: pass.pass,
-                score: row.score,
-                strict_compatible: row.strict_compatible,
-                resource_overlap: row.res_overlap,
-                ctab_overlap: row.ctab_overlap,
-                playout_score: row.playout_score,
-                desc_score: row.desc_score,
+                score: row.meta.score,
+                strict_compatible: row.meta.strict_compatible,
+                resource_overlap: row.meta.res_overlap,
+                ctab_overlap: row.meta.ctab_overlap,
+                playout_score: row.meta.playout_score,
+                desc_score: row.meta.desc_score,
                 inferred_slots,
             }
         })

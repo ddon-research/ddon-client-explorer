@@ -16,7 +16,9 @@
 //! bytes.
 
 use crate::core::model;
-use crate::core::{Bits, FieldTable, Ps4Route, Rest, bit_field, count, pack_bits, resource};
+use crate::core::{
+    Bits, FieldTable, Ps4Route, Rest, bit_field, count, pack_bits, position, refused, resource,
+};
 
 pub mod index;
 mod kinds;
@@ -26,8 +28,12 @@ pub mod params;
 pub mod particles;
 pub mod records;
 
-use binrw::binrw;
+use binrw::{BinResult, binrw};
 pub use index::{Heads, Index, Params, ParamsArgs, Placed, Record};
+use std::io::SeekFrom;
+
+/// Header bytes from `ParamBuffSize` (0x08) to `mpParamBuff` (0x30).
+const PARAM_BUFF_SIZE_BACK: u64 = 0x28;
 
 /// An effect list file: `Magic`, then the version that selects its layout.
 #[resource(
@@ -57,7 +63,7 @@ pub enum EffectList {
 pub struct Header {
     #[field(name = "ParamBuffSize", member_offset = 8)]
     #[br(temp)]
-    #[bw(try_calc = params.to_bytes(&heads(*unit_move_type, offsets)).and_then(|bytes| count(bytes.len(), "ParamBuffSize")))]
+    #[bw(calc = 0u32)]
     param_buff_size: u32,
     /// `BaseFps`.
     #[field(name = "BaseFps", member_offset = 0xc)]
@@ -124,8 +130,32 @@ pub struct Header {
     /// `mpParamBuff`, `ParamBuffSize` bytes: the index, the joint index and the records.
     #[field(name = "mpParamBuff", kind = "u8[ParamBuffSize]")]
     #[br(args_raw = ParamsArgs { list_num, joint_num, buff_size: param_buff_size, heads: heads(unit_move_type, &offsets) })]
-    #[bw(args_raw = heads(*unit_move_type, offsets))]
+    #[bw(write_with = write_params_and_size, args(heads(*unit_move_type, offsets)))]
     pub params: Params,
+}
+
+/// Serializes `params` once, writes `mpParamBuff`, and patches `ParamBuffSize` in the header.
+#[binrw::writer(writer)]
+fn write_params_and_size(params: &Params, heads: Heads) -> BinResult<()> {
+    let pos = position(writer)?;
+    let size_pos = pos.saturating_sub(PARAM_BUFF_SIZE_BACK);
+    let bytes = params
+        .to_bytes(&heads)
+        .map_err(|error| refused(size_pos, error))?;
+    let size: u32 =
+        count(bytes.len(), "ParamBuffSize").map_err(|error| refused(size_pos, error))?;
+    writer.write_all(&bytes).map_err(binrw::Error::Io)?;
+    let end = position(writer)?;
+    writer
+        .seek(SeekFrom::Start(size_pos))
+        .map_err(binrw::Error::Io)?;
+    writer
+        .write_all(&size.to_le_bytes())
+        .map_err(binrw::Error::Io)?;
+    writer
+        .seek(SeekFrom::Start(end))
+        .map_err(binrw::Error::Io)?;
+    Ok(())
 }
 
 /// The heads the buffer's offsets are checked with.

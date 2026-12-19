@@ -528,12 +528,12 @@ fn walk(claims: Vec<Claim>, bytes: &[u8], follow: impl Fn(&Claim) -> bool) -> Ve
     seen
 }
 
-/// The places the references name and the records typed at them.
+/// The places the references name and the records parsed at them.
 struct Placement {
     /// Each named place and the structs its references name there.
     claims: BTreeMap<usize, BTreeSet<Names>>,
-    /// The places typed, by their struct.
-    typed: BTreeMap<usize, Kind>,
+    /// The places parsed, by their `(end, record)`.
+    parsed: BTreeMap<usize, (usize, Record)>,
 }
 
 impl Placement {
@@ -551,59 +551,71 @@ impl Placement {
             named.entry(at).or_default().insert(claim.names);
             origins.entry(at).or_default().insert(claim.origin);
         }
-        // A place every reference names as one struct, inside the records.
-        let mut typed: BTreeMap<usize, Kind> = named
+        // A place every reference names as one struct, inside the records; sorted by `at`.
+        let typed: Vec<(usize, Kind, usize)> = named
             .iter()
-            .filter_map(|(&at, kinds)| match kinds.iter().collect::<Vec<_>>()[..] {
-                [Names::Record(kind)] if at >= start => bytes
-                    .get(at..)
-                    .and_then(|rest| kind.span(rest))
-                    .map(|_| (at, *kind)),
-                _ => None,
-            })
-            .collect();
-        // Records that overlap another, or hold a named place inside them, or whose offsets
-        // name a place outside the records, stay bytes.
-        let spans: Vec<(usize, usize)> = typed
-            .iter()
-            .filter_map(|(&at, &kind)| kind.span(&bytes[at..]).map(|width| (at, at + width)))
-            .collect();
-        let dropped: BTreeSet<usize> = typed
-            .iter()
-            .filter(|&(&at, &kind)| {
-                let Some(width) = kind.span(&bytes[at..]) else {
-                    return true;
+            .filter_map(|(&at, kinds)| {
+                if kinds.len() != 1 || at < start {
+                    return None;
+                }
+                let Names::Record(kind) = *kinds.iter().next()? else {
+                    return None;
                 };
-                let end = at + width;
-                let overlaps = spans
-                    .iter()
-                    .any(|&(other, other_end)| other != at && other < end && at < other_end);
-                let inside = named.range(at + 1..end).next().is_some();
-                let outside = origins.get(&at).into_iter().flatten().any(|&origin| {
-                    let claim = Claim {
-                        at: at as u64,
-                        what: "",
-                        names: Names::Record(kind),
-                        origin,
-                    };
-                    claims_of(&claim, bytes)
-                        .iter()
-                        .any(|claim| claim.at < start as u64 || claim.at >= len as u64)
-                });
-                let parsed = kind.parse(&bytes[at..end]).is_none();
-                overlaps || inside || outside || parsed
+                let width = kind.span(bytes.get(at..)?)?;
+                Some((at, kind, at + width))
             })
-            .map(|(at, _)| *at)
             .collect();
-        typed.retain(|at, _| !dropped.contains(at));
+        // Records sorted by strictly ascending `at`: detect overlaps in O(N) via max_end and
+        // immediate next span.
+        let mut overlaps = vec![false; typed.len()];
+        let mut max_end = 0usize;
+        for (i, &(at, _, end)) in typed.iter().enumerate() {
+            if at < max_end
+                || typed
+                    .get(i + 1)
+                    .is_some_and(|&(next_at, _, _)| next_at < end)
+            {
+                overlaps[i] = true;
+            }
+            max_end = max_end.max(end);
+        }
+        // Records that overlap another, hold a named place inside them, or whose offsets name a
+        // place outside the records stay bytes; the remaining are parsed once and kept.
+        let mut parsed: BTreeMap<usize, (usize, Record)> = BTreeMap::new();
+        for (&(at, kind, end), &is_overlapping) in typed.iter().zip(&overlaps) {
+            if is_overlapping {
+                continue;
+            }
+            let inside = named.range(at + 1..end).next().is_some();
+            if inside {
+                continue;
+            }
+            let outside = origins.get(&at).into_iter().flatten().any(|&origin| {
+                let claim = Claim {
+                    at: at as u64,
+                    what: "",
+                    names: Names::Record(kind),
+                    origin,
+                };
+                claims_of(&claim, bytes)
+                    .iter()
+                    .any(|claim| claim.at < start as u64 || claim.at >= len as u64)
+            });
+            if outside {
+                continue;
+            }
+            if let Some(record) = kind.parse(&bytes[at..end]) {
+                parsed.insert(at, (end, record));
+            }
+        }
         Self {
             claims: named,
-            typed,
+            parsed,
         }
     }
 
     /// The regions from `start` to the buffer's end.
-    fn regions(&self, bytes: &[u8], start: usize) -> Vec<Placed> {
+    fn regions(mut self, bytes: &[u8], start: usize) -> Vec<Placed> {
         let len = bytes.len();
         let mut points: BTreeSet<usize> = self
             .claims
@@ -611,11 +623,9 @@ impl Placement {
             .copied()
             .filter(|at| (start..len).contains(at))
             .collect();
-        for (&at, &kind) in &self.typed {
-            if let Some(width) = kind.span(&bytes[at..]) {
-                points.insert(at);
-                points.insert(at + width);
-            }
+        for (&at, &(end, _)) in &self.parsed {
+            points.insert(at);
+            points.insert(end);
         }
         points.insert(start);
         points.insert(len);
@@ -628,12 +638,15 @@ impl Placement {
             .filter_map(|pair| {
                 let [from, to] = [pair[0], pair[1]];
                 let record = self
-                    .typed
-                    .get(&from)
-                    .and_then(|kind| kind.parse(&bytes[from..to]))
-                    .unwrap_or_else(|| Record::Unknown {
-                        bytes: bytes[from..to].to_vec(),
-                    });
+                    .parsed
+                    .remove(&from)
+                    .filter(|(end, _)| *end == to)
+                    .map_or_else(
+                        || Record::Unknown {
+                            bytes: bytes[from..to].to_vec(),
+                        },
+                        |(_, record)| record,
+                    );
                 Some(Placed {
                     offset: u32::try_from(from).ok()?,
                     record,

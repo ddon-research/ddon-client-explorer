@@ -2,6 +2,7 @@
 //! folding.
 
 use super::super::sm3::{Instruction, Param, Register, opcode};
+use super::dag_live::live_temp_masks_after;
 use super::schedule::{BlockItem, temps_dead_after};
 use super::{HlslError, Program, kind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -177,6 +178,7 @@ pub(super) struct BlockDag<'a> {
     current_def: BTreeMap<(Register, usize), NodeId>,
     last_write_seq: BTreeMap<(Register, usize), usize>,
     writes_by_slot: BTreeMap<(Register, usize), Vec<(usize, NodeId)>>,
+    unmatched_endrep: bool,
     pub(super) eliminated: BTreeSet<NodeId>,
     pub(super) folded: BTreeMap<NodeId, FoldedForm>,
     pub(super) folded_sources: BTreeMap<NodeId, Vec<NodeId>>,
@@ -199,6 +201,7 @@ impl<'a> BlockDag<'a> {
             current_def: BTreeMap::new(),
             last_write_seq: BTreeMap::new(),
             writes_by_slot: BTreeMap::new(),
+            unmatched_endrep: false,
             eliminated: BTreeSet::new(),
             folded: BTreeMap::new(),
             folded_sources: BTreeMap::new(),
@@ -375,18 +378,40 @@ impl<'a> BlockDag<'a> {
 
     fn compute_live_out(&mut self) {
         let mut last_defs: BTreeMap<(Register, usize), NodeId> = BTreeMap::new();
+        let mut watched = [0u8; 32];
         for (nid, node) in self.nodes.iter_mut().enumerate() {
             if node.dst.register.kind == kind::TEMP {
                 last_defs.insert((node.dst.register, node.comp), nid);
+                if let Ok(reg_idx) = usize::try_from(node.dst.register.number)
+                    && reg_idx < watched.len()
+                    && node.comp < 4
+                {
+                    watched[reg_idx] |= 1u8 << node.comp;
+                }
             } else {
                 node.live_out = true;
             }
         }
+        let after = live_temp_masks_after(self.instructions, self.bb_end, watched);
+        self.unmatched_endrep = after.unmatched_endrep;
         for ((reg, comp), nid) in last_defs {
-            let mut watched = BTreeSet::new();
-            watched.insert((reg, comp));
+            let reg_idx = usize::try_from(reg.number).ok().filter(|&i| i < 32);
+            if let Some(i) = reg_idx
+                && comp < 4
+            {
+                let bit = 1u8 << comp;
+                if (after.live[i] & bit) != 0 {
+                    self.nodes[nid].live_out = true;
+                    continue;
+                }
+                if (after.fallback[i] & bit) == 0 {
+                    continue;
+                }
+            }
+            let mut single = BTreeSet::new();
+            single.insert((reg, comp));
             let start = self.nodes[nid].inst_idx;
-            if !temps_dead_after(self.instructions, start, self.bb_end, &watched) {
+            if !temps_dead_after(self.instructions, start, self.bb_end, &single) {
                 self.nodes[nid].live_out = true;
             }
         }
@@ -425,7 +450,10 @@ impl<'a> BlockDag<'a> {
             return true;
         }
         let slot = (node.dst.register, node.comp);
-        if self.current_def.get(&slot).copied() == Some(nid) && earliest_inst_idx < node.inst_idx {
+        if self.current_def.get(&slot).copied() == Some(nid)
+            && earliest_inst_idx < node.inst_idx
+            && (self.unmatched_endrep || node.dst.register.number >= 32)
+        {
             let mut watched = BTreeSet::new();
             watched.insert(slot);
             return temps_dead_after(self.instructions, earliest_inst_idx, self.bb_end, &watched);

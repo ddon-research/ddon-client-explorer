@@ -16,7 +16,7 @@
 use super::{HashNode, Index, IndexEntry, MAX_HASH};
 use crate::Error;
 use crate::core::{Bits, JAMCRC, Ps4Zeros, SignedWord, Word, derived, pack_bits};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::HashMap;
 
 /// The keys as the file holds them: their `INDEX` records and the hash table's nodes.
 pub(super) struct Keys {
@@ -34,17 +34,17 @@ struct Hashes {
 
 impl Hashes {
     fn of(name: &[u8]) -> Self {
-        let repeated = |times: usize| {
-            let mut digest = JAMCRC.digest();
-            for _ in 0..times {
-                digest.update(name);
-            }
-            digest.finalize()
-        };
+        let mut digest = JAMCRC.digest();
+        digest.update(name);
+        let once = digest.clone().finalize();
+        digest.update(name);
+        let a = digest.clone().finalize();
+        digest.update(name);
+        let b = digest.finalize();
         Self {
-            a: repeated(2),
-            b: repeated(3),
-            bucket: usize::try_from(repeated(1)).unwrap_or_default() % MAX_HASH,
+            a,
+            b,
+            bucket: usize::try_from(once).unwrap_or_default() % MAX_HASH,
         }
     }
 }
@@ -111,12 +111,18 @@ pub(super) fn keys(
         .iter()
         .map(|index| Hashes::of(index.name.as_bytes()))
         .collect();
-    let mut names = BTreeMap::<(usize, u32, u32), BTreeSet<&[u8]>>::new();
+    // `Some(name)` records the sole name seen so far; `None` marks a distinct-name collision.
+    let mut names = HashMap::<(usize, u32, u32), Option<&[u8]>>::with_capacity(indices.len());
     for (index, hash) in indices.iter().zip(&hashes) {
+        let name = index.name.as_bytes();
         names
             .entry((hash.bucket, hash.a, hash.b))
-            .or_default()
-            .insert(index.name.as_bytes());
+            .and_modify(|seen| {
+                if seen.is_some_and(|prev| prev != name) {
+                    *seen = None;
+                }
+            })
+            .or_insert(Some(name));
     }
     let mut offset = 0u64;
     let mut entries = Vec::with_capacity(indices.len());
@@ -130,9 +136,7 @@ pub(super) fn keys(
         }
         let hash_a = checked(index, "hashA", index.hash_a, hash.a)?;
         let hash_b = checked(index, "hashB", index.hash_b, hash.b)?;
-        let same = names
-            .get(&(hash.bucket, hash.a, hash.b))
-            .is_some_and(|names| names.len() > 1);
+        let same = matches!(names.get(&(hash.bucket, hash.a, hash.b)), Some(None));
         let same = checked(
             index,
             "isSameHashDiffName",

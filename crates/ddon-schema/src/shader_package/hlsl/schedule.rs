@@ -162,7 +162,7 @@ const fn is_readonly_register(reg_kind: u32) -> bool {
     )
 }
 
-fn has_destination(inst: &Instruction) -> bool {
+pub(super) fn has_destination(inst: &Instruction) -> bool {
     inst.tokens.first().is_some_and(|t| t & 0x8000_0000 != 0)
         && !matches!(
             inst.opcode,
@@ -226,7 +226,7 @@ impl ScopeSet {
     }
 }
 
-fn is_liveness_bail(inst: &Instruction) -> bool {
+pub(super) fn is_liveness_bail(inst: &Instruction) -> bool {
     inst.predicated
         || matches!(
             inst.opcode,

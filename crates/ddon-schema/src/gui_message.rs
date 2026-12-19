@@ -246,7 +246,10 @@ fn read_package_name(len: u32) -> BinResult<Text> {
 #[binrw::parser(reader)]
 fn read_strings(count: u32, size: u32, what: &'static str) -> BinResult<Vec<Text>> {
     let (pos, buffer) = sized(reader, size, what)?;
-    let mut texts = Vec::new();
+    let cap = usize::try_from(count)
+        .unwrap_or(usize::MAX)
+        .min(buffer.len());
+    let mut texts = Vec::with_capacity(cap);
     let mut rest = buffer.as_slice();
     for _ in 0..count {
         let Some(end) = rest.iter().position(|byte| *byte == 0) else {

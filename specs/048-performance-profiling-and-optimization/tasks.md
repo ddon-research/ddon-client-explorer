@@ -21,8 +21,8 @@ description: "Task list for Spec 048: Performance Profiling, Tooling & Bottlenec
 
 ## Wave 3: Schema & Shader Pipeline Hotspots (`US3`)
 
-- [ ] T005 [US3] Optimize `shader_reverse` (two-pass strict-first filter, reusable `VariantScratch`, `rayon` parallelism in `ddon-cli`) and `rEffectList` (single-pass read/write, $O(N)$ overlap check) (`B3010`)
-- [ ] T006 [US3] Optimize `.mfx` `pool::Builder`, `.spkg` pre-reserve & hoisted `stream_end`, `Xfs` `const fn`/borrowed pool/chunked strings, `rGUIMessage` 3-pass `JAMCRC`, `hlsl::dag` `[u8; 32]` live-out bitmasks, and SM3→naga `Statement::Emit` coalescing + `WAVE3-REV-1` review (`B3011`)
+- [x] T005 [US3] Optimize `shader_reverse` (two-pass strict-first filter, reusable `VariantScratch`, `rayon` parallelism in `ddon-cli`) and `rEffectList` (single-pass read/write, $O(N)$ overlap check) (`B3010`)
+- [x] T006 [US3] Optimize `.mfx` `pool::Builder`, `.spkg` pre-reserve & hoisted `stream_end`, `Xfs` `const fn`/borrowed pool/chunked strings, `rGUIMessage` 3-pass `JAMCRC`, `hlsl::dag` `[u8; 32]` live-out bitmasks, and SM3→naga `Statement::Emit` coalescing + `WAVE3-REV-1` review (`B3011`)
 
 ## Wave 4: Stage Export Memory, Texture Codecs, Renderer & GUI Frame Performance (`US4`)
 
@@ -42,8 +42,8 @@ description: "Task list for Spec 048: Performance Profiling, Tooling & Bottlenec
 - [x] B3007 [high] PERF-BENCHES (`specs/048-performance-profiling-and-optimization/tasks.md#wave-1` Wave 1, T002): `divan` microbenchmarks across 5 crates.
 - [x] B3008 [high] PERF-ARCHIVE-VERIFY (`specs/048-performance-profiling-and-optimization/tasks.md#wave-2` Wave 2, T003): In-place archive write, drop raw `.arc`, reusable `Decompress`, single-pass verify.
 - [x] B3009 [high] PERF-INDEX-DEFLATE (`specs/048-performance-profiling-and-optimization/tasks.md#wave-2` Wave 2, T004): Compact `ArchiveIndex` & `ddon-deflate` zero-alloc `runs`.
-- [ ] B3010 [high] PERF-REVERSE-EFL (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T005): `shader_reverse` 8–20× speedup & `rEffectList` single-pass.
-- [ ] B3011 [high] PERF-SCHEMA-SHADER (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T006): `.mfx`, `.spkg`, `Xfs`, `.gmd`, `hlsl::dag`, SM3→naga emit coalescing.
+- [x] B3010 [high] PERF-REVERSE-EFL (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T005): `shader_reverse` 8–20× speedup & `rEffectList` single-pass.
+- [x] B3011 [high] PERF-SCHEMA-SHADER (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T006): `.mfx`, `.spkg`, `Xfs`, `.gmd`, `hlsl::dag`, SM3→naga emit coalescing.
 - [ ] B3012 [high] PERF-STAGE-EXPORT (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T007): `dhat-heap`-guided `stage export 100` peak RAM reduction, progressive mips, `Hierarchy::of`.
 - [ ] B3013 [high] PERF-RENDER-GUI (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T008): `ddon-render` BindGroup/buffer reuse & static constant pre-pack; `ddon-gui` 60 FPS table/tree/icon LRU.
 - [ ] B3014 [high] PERF-VERIFY-048 (`specs/048-performance-profiling-and-optimization/tasks.md#wave-5` Wave 5, T009): Before/after profiling proof & full unfiltered gates.
