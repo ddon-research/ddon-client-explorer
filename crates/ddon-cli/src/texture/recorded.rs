@@ -7,16 +7,9 @@
 //! `{"pixels_sha256": "<64 hex digits>"}`.
 
 use super::PixelHash;
+use ddon_export::texture::PngPixelSidecar;
 use image::RgbaImage;
-use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-
-/// The sidecar of one PNG.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct Sidecar {
-    pub(crate) pixels_sha256: PixelHash,
-}
 
 /// The sidecar's path beside `png`.
 pub(crate) fn sidecar_path(png: &Path) -> PathBuf {
@@ -27,10 +20,7 @@ pub(crate) fn sidecar_path(png: &Path) -> PathBuf {
 
 /// The sidecar's bytes for `image`.
 pub(crate) fn sidecar(image: &RgbaImage) -> Result<Vec<u8>, String> {
-    serde_json::to_vec(&Sidecar {
-        pixels_sha256: PixelHash::of(image),
-    })
-    .map_err(|error| error.to_string())
+    PngPixelSidecar::encode(image).map_err(|error| error.to_string())
 }
 
 /// The hash recorded beside `png`: `None` without a sidecar, a finding for one that does not
@@ -42,7 +32,7 @@ pub(crate) fn read(png: &Path) -> Result<Option<PixelHash>, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(format!("{}: not read: {error}", path.display())),
     };
-    serde_json::from_slice::<Sidecar>(&bytes)
-        .map(|sidecar| Some(sidecar.pixels_sha256))
+    PngPixelSidecar::decode(&bytes)
+        .map(Some)
         .map_err(|error| format!("{}: {error}", path.display()))
 }

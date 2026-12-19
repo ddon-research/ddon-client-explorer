@@ -3,8 +3,66 @@
 
 use crate::core::model;
 use crate::effect_buffer::{Color, Path64, Point, RangeF, bit_word};
+use crate::effect_list::index::{KeyKind, Kind, Ref, Target};
 use crate::tbl2::types::{Array, F32};
 use binrw::binrw;
+
+/// Zero-allocation iterator over composed slices of [`Ref`] entries.
+pub(in crate::effect_list) fn iter_refs(
+    groups: &'static [&'static [Ref]],
+) -> impl Iterator<Item = &'static Ref> {
+    groups.iter().flat_map(|group| group.iter())
+}
+
+/// `EFL_PARTICLE_COMMON`'s offsets, shared by every particle struct.
+const COMMON_REFS: &[Ref] = &[
+    Ref::new(
+        "KeyframeIntensityParamOffset",
+        0x38,
+        0,
+        16,
+        Target::Keyframes(KeyKind::F32),
+    ),
+    Ref::new(
+        "KeyframeScaleParamOffset",
+        0x38,
+        16,
+        16,
+        Target::Keyframes(KeyKind::F32),
+    ),
+    Ref::new(
+        "LevelCorrectionParamOffset",
+        0x3c,
+        0,
+        16,
+        Target::Record(Kind::LevelCorrection),
+    ),
+    Ref::new(
+        "CullingParamOffset",
+        0x3c,
+        16,
+        16,
+        Target::Record(Kind::Culling),
+    ),
+];
+
+/// `EFL_PARTICLE_DRAW_COMMON`'s own offsets beyond `EFL_PARTICLE_COMMON`.
+const DRAW_OWN_REFS: &[Ref] = &[
+    Ref::new(
+        "KeyframeColorParamOffset",
+        0x40,
+        16,
+        16,
+        Target::Keyframes(KeyKind::Color),
+    ),
+    Ref::new(
+        "KeyframePatNoParamOffset",
+        0x44,
+        0,
+        16,
+        Target::Keyframes(KeyKind::F32),
+    ),
+];
 
 bit_word! {
     /// `EFL_PARTICLE_COMMON`'s word at 0x0: `DrawMode`, `EntryType`, `CullingFlag` and `BlendState`.
@@ -112,6 +170,14 @@ pub struct ParticleCommon {
     pub word_3c: ParticleCommonWord3c,
 }
 
+impl ParticleCommon {
+    /// The struct's width.
+    pub(in crate::effect_list) const WIDTH: usize = 0x40;
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &'static [Ref] = COMMON_REFS;
+}
+
 bit_word! {
     /// `EFL_PARTICLE_DRAW_COMMON`'s word at 0x40: `ColorFlag`, `KeyframePatSpeedParamFlag`, `PDrawCommon0741` and `KeyframeColorParamOffset`.
     pub struct ParticleDrawCommonWord40 {
@@ -150,6 +216,15 @@ pub struct ParticleDrawCommon {
     pub word_44: ParticleDrawCommonWord44,
     /// `Color`.
     pub color: Array<Color, 2>,
+}
+
+impl ParticleDrawCommon {
+    /// Its own offsets beyond [`ParticleCommon::REFS`].
+    pub(in crate::effect_list) const OWN_REFS: &'static [Ref] = DRAW_OWN_REFS;
+
+    /// Every offset it holds, composed from its base and own slices.
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] =
+        &[ParticleCommon::REFS, Self::OWN_REFS];
 }
 
 bit_word! {
@@ -192,6 +267,11 @@ pub struct ParticlePatCommon {
     pub pat_no_max: F32,
 }
 
+impl ParticlePatCommon {
+    /// Every offset it holds, inherited from [`ParticleDrawCommon`].
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] = ParticleDrawCommon::REFS;
+}
+
 bit_word! {
     /// `EFL_PARTICLE_PRIM_COMMON`'s word at 0x68: `FresnelFactorFix` and `FresnelBiasFix`.
     pub struct ParticlePrimCommonWord68 {
@@ -222,6 +302,11 @@ pub struct ParticlePrimCommon {
     pub anim_path: Path64,
 }
 
+impl ParticlePrimCommon {
+    /// Every offset it holds, inherited from [`ParticlePatCommon`].
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] = ParticlePatCommon::REFS;
+}
+
 bit_word! {
     /// `EFL_PARTICLE_FORCE_COMMON`'s word at 0x80: `GrassWindType`, `DelayOfsNum`, `PForceCommon08a2` and `PForceCommon08a3`.
     pub struct ParticleForceCommonWord80 {
@@ -250,4 +335,9 @@ pub struct ParticleForceCommon {
     pub word_80: ParticleForceCommonWord80,
     /// `GrassWindGroup`.
     pub grass_wind_group: u32,
+}
+
+impl ParticleForceCommon {
+    /// Every offset it holds, inherited from [`ParticleCommon`].
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] = &[ParticleCommon::REFS];
 }

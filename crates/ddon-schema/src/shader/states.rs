@@ -25,9 +25,10 @@
 //! table in its low 12. An object's id is the low 20 bits of the jamcrc of its name, and
 //! `sShader2::remapObjectHandle` finds the object a handle names by that id alone.
 
-use super::{Effect, Object, ObjectBody};
+use super::{Effect, Object, ObjectBody, Rasterizer};
 use crate::core::{Bits, JAMCRC, bit_field, model, pack_bits};
 use crate::{Error, Layout};
+use std::borrow::Cow;
 
 /// A `BLEND_DESC`'s size in both layouts.
 pub const BLEND_DESC_SIZE: usize = 16;
@@ -581,6 +582,18 @@ impl Object {
     }
 }
 
+/// A resolved render-state object body returned by [`Effect::resolve_blend`],
+/// [`Effect::resolve_rasterizer`], or [`Effect::resolve_depth_stencil`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum ResolvedState<'a, T: Clone> {
+    /// The parsed state descriptor (borrowed directly or decoded from kept bytes).
+    Decoded(Cow<'a, T>),
+    /// The object was kept as opaque bytes of this length that could not be decoded as `T`.
+    Kept(usize),
+    /// The handle resolved to an object of another `nDraw::OBJECT_TYPE`.
+    OtherKind(u8),
+}
+
 impl Effect {
     /// The object `handle` names, as `sShader2::remapObjectHandle` finds it: the one whose id
     /// is the handle's top 20 bits, whatever its low 12 bits say. Refused where no object has
@@ -603,6 +616,67 @@ impl Effect {
                     .is_some_and(|name| object_id(name.as_bytes()) == id)
             })
             .ok_or(UNRESOLVED_HANDLE)
+    }
+
+    /// Resolves a state handle by matching its object id, falling back to its 12-bit table index.
+    fn resolve_state_object(&self, handle: u32) -> Option<&Object> {
+        self.object_by_handle(handle)
+            .ok()
+            .or_else(|| self.object(ObjectHandle(handle).index_usize()))
+    }
+
+    /// Resolves `handle` to a blend state, falling back to decoding kept bytes in `kept.layout`.
+    #[must_use]
+    pub fn resolve_blend(&self, handle: u32) -> Option<(&Object, ResolvedState<'_, BlendDesc>)> {
+        let obj = self.resolve_state_object(handle)?;
+        let state = match &obj.body {
+            ObjectBody::Blend(desc) => ResolvedState::Decoded(Cow::Borrowed(desc)),
+            ObjectBody::Kept(kept) if obj.kind == super::BLEND => {
+                BlendDesc::read(&kept.bytes, kept.layout)
+                    .map_or(ResolvedState::Kept(kept.bytes.len()), |desc| {
+                        ResolvedState::Decoded(Cow::Owned(desc))
+                    })
+            }
+            _ => ResolvedState::OtherKind(obj.kind),
+        };
+        Some((obj, state))
+    }
+
+    /// Resolves `handle` to a rasterizer state.
+    #[must_use]
+    pub fn resolve_rasterizer(
+        &self,
+        handle: u32,
+    ) -> Option<(&Object, ResolvedState<'_, Rasterizer>)> {
+        let obj = self.resolve_state_object(handle)?;
+        let state = match &obj.body {
+            ObjectBody::Rasterizer(rast) => ResolvedState::Decoded(Cow::Borrowed(rast)),
+            ObjectBody::Kept(kept) if obj.kind == super::RASTERIZER => {
+                ResolvedState::Kept(kept.bytes.len())
+            }
+            _ => ResolvedState::OtherKind(obj.kind),
+        };
+        Some((obj, state))
+    }
+
+    /// Resolves `handle` to a depth-stencil state, falling back to decoding kept bytes.
+    #[must_use]
+    pub fn resolve_depth_stencil(
+        &self,
+        handle: u32,
+    ) -> Option<(&Object, ResolvedState<'_, DepthStencilDesc>)> {
+        let obj = self.resolve_state_object(handle)?;
+        let state = match &obj.body {
+            ObjectBody::DepthStencil(desc) => ResolvedState::Decoded(Cow::Borrowed(desc)),
+            ObjectBody::Kept(kept) if obj.kind == super::DEPTHSTENCIL => {
+                DepthStencilDesc::read(&kept.bytes)
+                    .map_or(ResolvedState::Kept(kept.bytes.len()), |desc| {
+                        ResolvedState::Decoded(Cow::Owned(desc))
+                    })
+            }
+            _ => ResolvedState::OtherKind(obj.kind),
+        };
+        Some((obj, state))
     }
 }
 

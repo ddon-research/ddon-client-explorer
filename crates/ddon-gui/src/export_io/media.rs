@@ -1,6 +1,6 @@
 //! Texture (PNG/DDS), font (BMFont + PNG pages), and `rGUI` screen PNG exporters.
 
-use super::{ExportPayload, PngPixelSidecar, open_records, selected_record, stem_of};
+use super::{ExportPayload, open_records, selected_record, stem_of};
 use crate::content::Records;
 use crate::handlers::{SelectionKey, View2dExtra};
 use crate::picture::Picture;
@@ -12,7 +12,7 @@ use ddon_client::dti;
 use ddon_client::gui_font::GuiFont;
 use ddon_client::texture::Texture;
 use ddon_export::font::{self, browser as browser_font};
-use ddon_export::texture::{self, Coverage, PixelHash};
+use ddon_export::texture::{self, Coverage, PngPixelSidecar};
 use std::collections::BTreeMap;
 
 /// Exports the selected `rTexture` at the active mip level as PNG (single file with
@@ -48,10 +48,8 @@ pub fn export_texture_png_with(state: &State, coverage: Coverage) -> Result<Expo
         if let Some(rgba) = images.into_iter().next() {
             let png_name = format!("{stem}{mip_suffix}.png");
             let png_bytes = texture::encode_png(&rgba).map_err(|e| e.to_string())?;
-            let sidecar_bytes = serde_json::to_vec(&PngPixelSidecar {
-                pixels_sha256: PixelHash::of(&rgba),
-            })
-            .map_err(|error| error.to_string())?;
+            let sidecar_bytes =
+                PngPixelSidecar::encode(&rgba).map_err(|error| error.to_string())?;
             return Ok(ExportPayload::SingleFile {
                 title: "Export Texture PNG".to_owned(),
                 default_name: png_name.clone(),
@@ -66,10 +64,7 @@ pub fn export_texture_png_with(state: &State, coverage: Coverage) -> Result<Expo
     let mut files = BTreeMap::new();
     for (layer, rgba) in images.into_iter().enumerate() {
         let png_name = format!("{stem}{mip_suffix}_{layer}.png");
-        let sidecar_bytes = serde_json::to_vec(&PngPixelSidecar {
-            pixels_sha256: PixelHash::of(&rgba),
-        })
-        .map_err(|error| error.to_string())?;
+        let sidecar_bytes = PngPixelSidecar::encode(&rgba).map_err(|error| error.to_string())?;
         files.insert(format!("{png_name}.json"), sidecar_bytes);
         files.insert(
             png_name,

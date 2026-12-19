@@ -17,7 +17,8 @@
 use super::bmfont::{self, Face, PageSet};
 use super::sidecar::{BrowserFileRecord, BrowserInferred, BrowserSidecar, UnnamedCode};
 use super::{Exported, FontError, PagePng, pages, read_descriptor};
-use crate::texture::{self, sha256};
+use crate::sha256_hex as sha256;
+use crate::texture;
 use bmfont_rs::{Char, Chnl};
 use ddon_client::Layout;
 use ddon_client::browser_font::{

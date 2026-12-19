@@ -62,18 +62,10 @@ use ddon_client::dti;
 use ddon_client::names;
 use ddon_export::document::{self, TextForm, Views};
 pub use ddon_export::texture::Coverage;
-use ddon_export::texture::PixelHash;
 use ddon_render::{Scene, Shot};
-use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use std::sync::Arc;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PngPixelSidecar {
-    pixels_sha256: PixelHash,
-}
 
 /// Output container format for audio exports.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

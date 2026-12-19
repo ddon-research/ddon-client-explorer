@@ -12,15 +12,12 @@ use ddon_client::dti;
 use ddon_client::gui_font::GuiFont;
 use ddon_client::model::ModelFile;
 use ddon_client::shader::Effect;
-use ddon_client::sound_source_ogg::{CAPTURE_PATTERN, OggVorbis};
 use ddon_client::texture::Texture;
-use ddon_client::wave::Wave;
 use ddon_export::collision::{self, ImportSource as CollisionImportSource, Kind as CollisionKind};
 use ddon_export::font::{self, PageFiles, browser as browser_font};
 use ddon_export::model::{self, ImportSource, Sidecar};
-use ddon_export::sound::{self as audio, Imported};
-use ddon_export::texture::{self, Coverage, Fidelity, Picture, PixelHash, Pngs};
-use serde::Deserialize;
+use ddon_export::sound::{self as audio, SoundResourceKind};
+use ddon_export::texture::{self, Coverage, Fidelity, Picture, PixelHash, PngPixelSidecar, Pngs};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -190,12 +187,6 @@ pub struct TextureLayer<'a> {
     pub sidecar: Option<&'a [u8]>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PngPixelSidecar {
-    pixels_sha256: PixelHash,
-}
-
 /// Builds an [`ImportRequest::Texture`] for the currently selected `rTexture` with
 /// [`Coverage::Colour`].
 pub fn prepare_texture_import(state: &State) -> Result<ImportRequest, String> {
@@ -274,8 +265,7 @@ pub fn import_texture_layers(
                 layer
                     .sidecar
                     .map(|json| {
-                        serde_json::from_slice::<PngPixelSidecar>(json)
-                            .map(|sidecar| sidecar.pixels_sha256)
+                        PngPixelSidecar::decode(json)
                             .map_err(|error| format!("invalid PNG sidecar JSON: {error}"))
                     })
                     .transpose()
@@ -571,44 +561,19 @@ pub fn import_sound_bytes(
     file_name: &str,
     source_bytes: &[u8],
 ) -> Result<StagedImport, String> {
-    let (ext, bytes) = match class {
-        "rSoundSourceOggVorbis" => {
-            let stream = OggVorbis::read(original, layout).map_err(|error| error.to_string())?;
-            let imported = if source_bytes.starts_with(&CAPTURE_PATTERN) {
-                audio::rewrap_stream(&stream, source_bytes)
-            } else {
-                let pcm = audio::read_source(source_bytes).map_err(|error| error.to_string())?;
-                audio::import_stream(&stream, &pcm)
-            }
-            .map_err(|error| error.to_string())?;
-            let bytes = match imported {
-                Imported::Unchanged => original.to_vec(),
-                Imported::Changed(updated) => {
-                    updated.write(layout).map_err(|error| error.to_string())?
-                }
-            };
-            ("sngw", bytes)
-        }
-        "rSoundSourceMSADPCM" => {
-            let wave = Wave::read(original, layout).map_err(|error| error.to_string())?;
-            let pcm = audio::read_source(source_bytes).map_err(|error| error.to_string())?;
-            let imported = audio::import_wave(&wave, &pcm).map_err(|error| error.to_string())?;
-            let bytes = match imported {
-                Imported::Unchanged => original.to_vec(),
-                Imported::Changed(updated) => {
-                    updated.write(layout).map_err(|error| error.to_string())?
-                }
-            };
-            ("xsew", bytes)
-        }
+    let kind = match class {
+        "rSoundSourceOggVorbis" => SoundResourceKind::Stream,
+        "rSoundSourceMSADPCM" => SoundResourceKind::Wave,
         other => {
             return Err(format!("sound import does not apply to {other}"));
         }
     };
+    let output = audio::import_resource(original, source_bytes, layout, kind)
+        .map_err(|error| error.to_string())?;
     Ok(StagedImport {
         key,
         class,
-        label: format!("{file_name} -> .{ext}"),
-        bytes,
+        label: format!("{file_name} -> .{}", output.extension),
+        bytes: output.bytes,
     })
 }

@@ -100,6 +100,12 @@ pub enum GuiError {
         /// Why PNG encoding failed.
         why: String,
     },
+    /// The document text failed to serialize or deserialize.
+    #[error("GUI document codec error: {0}")]
+    Document(#[from] ddon_client::document::DocumentError),
+    /// The sprites sidecar JSON failed to serialize.
+    #[error("sprites sidecar JSON error: {0}")]
+    SidecarJson(#[from] serde_json::Error),
 }
 
 /// An editable GUI screen document, round-trippable through JSON or YAML.

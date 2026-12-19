@@ -99,10 +99,37 @@ impl PixelHash {
     }
 }
 
-/// The SHA-256 of `data`, in lowercase hex.
-#[cfg(feature = "font")]
-pub(crate) fn sha256(data: &[u8]) -> String {
-    base16ct::lower::encode_string(&Sha256::digest(data))
+/// Sidecar JSON recorded beside an exported PNG (`{"pixels_sha256": "<64 hex digits>"}`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PngPixelSidecar {
+    /// Decoded pixel hash matching [`PixelHash::of`].
+    pub pixels_sha256: PixelHash,
+}
+
+impl PngPixelSidecar {
+    /// Encodes the pixel-hash sidecar JSON for `image`.
+    ///
+    /// # Errors
+    ///
+    /// [`ConvertError::Codec`] if JSON serialization fails.
+    pub fn encode(image: &RgbaImage) -> Result<Vec<u8>, ConvertError> {
+        serde_json::to_vec(&Self {
+            pixels_sha256: PixelHash::of(image),
+        })
+        .map_err(|error| ConvertError::Codec(error.to_string()))
+    }
+
+    /// Decodes a pixel-hash sidecar JSON payload into its [`PixelHash`].
+    ///
+    /// # Errors
+    ///
+    /// [`ConvertError::Codec`] if JSON parsing fails or unknown fields are present.
+    pub fn decode(json: &[u8]) -> Result<PixelHash, ConvertError> {
+        serde_json::from_slice::<Self>(json)
+            .map(|sidecar| sidecar.pixels_sha256)
+            .map_err(|error| ConvertError::Codec(error.to_string()))
+    }
 }
 
 /// `like` with its pixels from `picture`: a DDS's levels as they are, with its size and level

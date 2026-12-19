@@ -572,6 +572,33 @@ fn written<T: Serialize>(document: &T, form: TextForm) -> Result<Vec<u8>, Docume
     })
 }
 
+/// Serializes `value` as JSON (pretty with a trailing newline) or YAML.
+///
+/// # Errors
+///
+/// [`DocumentError::Json`] or [`DocumentError::Yaml`] where serialization fails.
+pub fn encode_text<T: Serialize>(value: &T, form: TextForm) -> Result<Vec<u8>, DocumentError> {
+    written(value, form)
+}
+
+/// Deserializes `T` from JSON (reporting field paths on failure) or YAML (with no nesting
+/// budget).
+///
+/// # Errors
+///
+/// [`DocumentError::Json`] or [`DocumentError::Yaml`] where the document does not parse.
+pub fn decode_text<T: for<'de> Deserialize<'de>>(
+    bytes: &[u8],
+    form: TextForm,
+) -> Result<T, DocumentError> {
+    let Located(value) = match form {
+        TextForm::Json => serde_json::from_slice(bytes).map_err(DocumentError::from),
+        TextForm::Yaml => serde_saphyr::from_slice_with_options(bytes, yaml_reading())
+            .map_err(|error| DocumentError::Yaml(error.to_string())),
+    }?;
+    Ok(value)
+}
+
 /// Whether a document that does not read is a readable one ([`Placement::Inline`]), by its
 /// mark.
 fn is_readable(document: &[u8], form: TextForm) -> bool {
@@ -613,12 +640,7 @@ pub fn import(
     layout: Option<Layout>,
     pixels: impl FnOnce(&str) -> io::Result<Vec<u8>>,
 ) -> Result<Imported, DocumentError> {
-    let read: Result<Located<Document>, DocumentError> = match form {
-        TextForm::Json => serde_json::from_slice(document).map_err(DocumentError::from),
-        TextForm::Yaml => serde_saphyr::from_slice_with_options(document, yaml_reading())
-            .map_err(|error| DocumentError::Yaml(error.to_string())),
-    };
-    let Located(document) = match read {
+    let document: Document = match decode_text(document, form) {
         Ok(read) => read,
         Err(_) if is_readable(document, form) => return Err(DocumentError::Enriched),
         Err(error) => return Err(error),

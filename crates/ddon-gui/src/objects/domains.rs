@@ -19,7 +19,7 @@ use ddon_client::gui_message::GuiMessage;
 use ddon_client::names::{Names, Space};
 use ddon_client::stage_adjoin::StageAdjoinList;
 use ddon_client::tbl2::WarpLocation;
-use ddon_client::xfs::{TypedClass, TypedValues};
+use ddon_client::xfs::{TypedClass, TypedValues, TypedXfs, TypedXfsIndex};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Shared lookups used to populate the 7 high-level game domains in [`Kind::ALL`] order.
@@ -202,27 +202,25 @@ pub(super) fn push_archive_prefix(tree: &Tree, prefix: &str, files: &mut Vec<Fil
     }
 }
 
-pub(crate) fn start_pos_count(root: &TypedClass) -> usize {
-    let TypedClass::Instance { properties, .. } = root else {
-        return 0;
-    };
-    properties
+pub(crate) fn start_pos_info_list<'a>(index: &TypedXfsIndex<'a>) -> Option<&'a [TypedClass]> {
+    let root = index.root()?;
+    root.properties()
         .iter()
         .filter_map(|p| match p {
             TypedValues::Classes(v) => Some(v),
             _ => None,
         })
         .flatten()
-        .filter_map(|l| match l {
-            TypedClass::Instance { properties, .. } => Some(properties),
-            _ => None,
-        })
-        .flatten()
+        .filter_map(|l| index.resolve(l))
+        .flat_map(|obj| obj.properties())
         .find_map(|sub| match sub {
-            TypedValues::Classes(v) if !v.is_empty() => Some(v.len()),
+            TypedValues::Classes(v) if !v.is_empty() => Some(v.as_slice()),
             _ => None,
         })
-        .unwrap_or(0)
+}
+
+pub(crate) fn start_pos_count(graph: &TypedXfs) -> usize {
+    start_pos_info_list(&graph.index()).map_or(0, <[TypedClass]>::len)
 }
 
 pub(crate) fn adjoin_summary(sal: &StageAdjoinList) -> (usize, usize, BTreeSet<u32>) {
@@ -270,7 +268,7 @@ pub(crate) fn append_stage_extras(
     {
         details.push(format!(
             "Start positions (rStartPos): {}",
-            start_pos_count(&g.root)
+            start_pos_count(&g)
         ));
     }
     if let Some(k) = ddon_client::deps::ResourceKey::of_class(StageAdjoinList::CLASS, &etc) {

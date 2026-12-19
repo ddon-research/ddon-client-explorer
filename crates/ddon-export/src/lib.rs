@@ -90,3 +90,11 @@ pub mod sound;
 pub mod stage;
 #[cfg(feature = "texture")]
 pub mod texture;
+
+/// The SHA-256 digest of `data`, encoded as lowercase hexadecimal.
+#[cfg(feature = "texture")]
+#[must_use]
+pub fn sha256_hex(data: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    base16ct::lower::encode_string(&Sha256::digest(data))
+}

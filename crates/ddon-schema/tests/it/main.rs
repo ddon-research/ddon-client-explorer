@@ -1,6 +1,8 @@
 //! ddon-schema's integration tests in one binary.
 
+mod effect_list_particle_refs;
 mod enum_tables;
+mod material_edit_and_state_resolve;
 mod model_vertex;
 mod shader_bridge;
 mod shader_bridge_control_flow;

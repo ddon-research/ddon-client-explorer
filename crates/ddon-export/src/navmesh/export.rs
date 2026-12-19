@@ -12,7 +12,6 @@ use gltf::json::material::{PbrBaseColorFactor, PbrMetallicRoughness, StrengthFac
 use gltf::json::mesh::{Mode, Primitive, Semantic};
 use gltf::json::validation::Checked;
 use gltf::json::{Accessor, Index, Material, Mesh as GltfMesh, Node, Scene};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 /// Triangulated indices and polygon metadata split by `mConnect`.
@@ -191,7 +190,7 @@ pub(super) fn export(source: &ExportSource<'_>) -> Result<Exported, NavmeshError
         format: FORMAT.to_owned(),
         layout: source.layout,
         source_path: source.source_path.to_owned(),
-        sha256: base16ct::lower::encode_string(&Sha256::digest(source.bytes)),
+        sha256: crate::sha256_hex(source.bytes),
         mesh: mesh.clone(),
     };
 

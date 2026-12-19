@@ -17,11 +17,11 @@ use ddon_client::shader_package::Package;
 use ddon_client::shader_package::key::{RequestHead, States};
 use ddon_client::shader_package::sm3::eval::BindingMode;
 use ddon_client::shader_reach::{MaterialHit, ReachReport, reach_package};
+use ddon_export::sha256_hex;
 use rayon::prelude::*;
 use report::{
     ProvenRefusal, ProvenReport, ProvenTargetEntry, SliceBreakdown, TargetSliceHits, write_summary,
 };
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::Path;
@@ -366,8 +366,7 @@ fn generate_hlsl_map(effect: &Effect, stage_hits: &[StageHit]) -> (HlslResultMap
             let result = writer
                 .program_for_request(key.entry_idx, key.stage, &states, Some(&bridge))
                 .map(|program| {
-                    let sha256 =
-                        base16ct::lower::encode_string(&Sha256::digest(program.text.as_bytes()));
+                    let sha256 = sha256_hex(program.text.as_bytes());
                     GeneratedHlsl {
                         entry_name: effect.name_of(key.entry_idx),
                         text: program.text,

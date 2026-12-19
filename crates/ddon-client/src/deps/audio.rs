@@ -6,7 +6,7 @@
 //! - `rSoundStreamRequest` (`.stqr`) names each stream's source by its `StreamInfo::mDTIID`
 //!   and path (`rSoundStreamRequest.h`, typically `rSoundSourceOggVorbis`, `.sngw`).
 
-use super::{Edge, Need, Reference, ReferenceError, ResourceKey};
+use super::{Edge, Need, Reference, ReferenceError, ResourceKey, push_text_ref};
 use crate::Layout;
 use crate::core::Resource;
 use crate::dti::type_id_of_class;
@@ -15,16 +15,6 @@ use crate::sound_request::SoundRequest;
 use crate::sound_source_ogg::OggVorbis;
 use crate::stream_request::SoundStreamRequest;
 use crate::wave::Wave;
-
-/// The key of class `class` at `path`, refused where the class has no DTI id.
-fn class_key(class: &str, path: String) -> Result<ResourceKey, ReferenceError> {
-    Ok(ResourceKey::Path {
-        type_id: type_id_of_class(class).ok_or_else(|| ReferenceError::UnknownClass {
-            class: class.to_owned(),
-        })?,
-        path,
-    })
-}
 
 /// A sound request's bank references (`rSoundRequest::bank_paths` -> `rSoundBank`).
 pub(super) fn sound_request(
@@ -42,15 +32,7 @@ pub(super) fn sound_request(
     };
     let mut references = Vec::new();
     for path in &request.bank_paths {
-        let path = String::from_utf8_lossy(path.as_bytes()).into_owned();
-        if path.is_empty() {
-            continue;
-        }
-        references.push(Reference {
-            edge: Edge::SoundBank,
-            key: class_key(SoundBank::CLASS, path)?,
-            need: Need::Required,
-        });
+        push_text_ref(&mut references, Edge::SoundBank, SoundBank::CLASS, path)?;
     }
     Ok(references)
 }

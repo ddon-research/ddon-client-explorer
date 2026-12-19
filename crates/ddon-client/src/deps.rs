@@ -493,6 +493,35 @@ pub enum ReferenceError {
     },
 }
 
+/// The key of class `class` at `path`, refused where the class has no DTI id.
+pub(super) fn class_key(class: &str, path: String) -> Result<ResourceKey, ReferenceError> {
+    Ok(ResourceKey::Path {
+        type_id: type_id_of_class(class).ok_or_else(|| ReferenceError::UnknownClass {
+            class: class.to_owned(),
+        })?,
+        path,
+    })
+}
+
+/// Pushes a required reference for `text` when its UTF-8 path is non-empty.
+pub(super) fn push_text_ref(
+    references: &mut Vec<Reference>,
+    edge: Edge,
+    class: &str,
+    text: &crate::Text,
+) -> Result<(), ReferenceError> {
+    let path = String::from_utf8_lossy(text.as_bytes()).into_owned();
+    if path.is_empty() {
+        return Ok(());
+    }
+    references.push(Reference {
+        edge,
+        key: class_key(class, path)?,
+        need: Need::Required,
+    });
+    Ok(())
+}
+
 /// Whether a file of class `type_id` names resources [`references`] reads.
 pub fn names_references(type_id: u32) -> bool {
     [

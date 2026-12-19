@@ -10,10 +10,9 @@
 //! - `rAreaMasterSpotData` (`.ams`): `<prefix>/00_param/master/am_spot_<area>` to
 //!   `<prefix>/00_message/master/area<area>_spot_info` with leading zeros stripped from `<area>`.
 
-use super::{Edge, Named, Need, Reference, ReferenceError, ResourceKey};
+use super::{Edge, Named, Need, Reference, ReferenceError, class_key};
 use crate::Layout;
 use crate::core::Resource;
-use crate::dti::type_id_of_class;
 use crate::framed::TutorialDialogMessage;
 use crate::gui_message::GuiMessage;
 use crate::msg_set::MsgSet;
@@ -23,16 +22,6 @@ use crate::tbl2::AreaMasterSpotData;
 /// The shared tutorial guide title message file's archive path (without its `.gmd` extension).
 pub(crate) const TUTORIAL_GUIDE_ARCHIVE_PATH: &str =
     "ui\\00_message\\tutorial_guide\\tutorial_guide";
-
-/// The key of class `class` at `path`, refused where the class has no DTI id.
-fn class_key(class: &str, path: String) -> Result<ResourceKey, ReferenceError> {
-    Ok(ResourceKey::Path {
-        type_id: type_id_of_class(class).ok_or_else(|| ReferenceError::UnknownClass {
-            class: class.to_owned(),
-        })?,
-        path,
-    })
-}
 
 /// Strips `prefix` from the start of `text` using ASCII case-insensitive comparison.
 pub(crate) fn strip_prefix_ascii_ci<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {

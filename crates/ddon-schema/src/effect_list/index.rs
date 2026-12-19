@@ -23,6 +23,7 @@
 //! bytes read and write back through its type. Every other byte stays as read: the particles,
 //! the keyframe blocks and the bytes after a record that no struct here reaches.
 
+use super::particles::common::{ParticleCommon, iter_refs};
 use super::particles::{particle, tails};
 use crate::Error;
 use crate::core::{FieldType, ReadContext, model, position, refused};
@@ -304,41 +305,6 @@ pub(super) struct Claim {
     pub(super) origin: u64,
 }
 
-/// `EFL_PARTICLE_COMMON`, the struct every particle extends: its width and its offsets.
-const PARTICLE_COMMON: (usize, &[Ref]) = (
-    0x40,
-    &[
-        Ref::new(
-            "KeyframeIntensityParamOffset",
-            0x38,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeScaleParamOffset",
-            0x38,
-            16,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "LevelCorrectionParamOffset",
-            0x3c,
-            0,
-            16,
-            Target::Record(Kind::LevelCorrection),
-        ),
-        Ref::new(
-            "CullingParamOffset",
-            0x3c,
-            16,
-            16,
-            Target::Record(Kind::Culling),
-        ),
-    ],
-);
-
 /// The refusal of an offset that names no place of the records.
 fn misplaced(what: &'static str) -> Error {
     Error::Invalid {
@@ -494,18 +460,18 @@ impl Params {
 /// The references `refs` of a struct of `width` bytes at `start` holds, each from the buffer's
 /// start; `origin` is the start of the particle its particle offsets count from.
 fn record_claims(
-    (width, refs): (usize, &[Ref]),
+    (width, refs): (usize, &'static [&'static [Ref]]),
     start: usize,
     origin: u64,
     bytes: &[u8],
 ) -> Vec<Claim> {
-    if refs.is_empty() {
+    if refs.iter().all(|group| group.is_empty()) {
         return Vec::new();
     }
     let Some(record) = bytes.get(start..start + width) else {
         return Vec::new();
     };
-    refs.iter()
+    iter_refs(refs)
         .filter_map(|r| {
             let value = r.value(record).filter(|value| *value != 0)?;
             let base = match r.base {
@@ -538,7 +504,12 @@ fn claims_of(claim: &Claim, bytes: &[u8]) -> Vec<Claim> {
             claims
         }
         Names::Record(kind) => record_claims((kind.width(), kind.refs()), at, claim.origin, bytes),
-        Names::Particle => record_claims(PARTICLE_COMMON, at, claim.at, bytes),
+        Names::Particle => record_claims(
+            (ParticleCommon::WIDTH, &[ParticleCommon::REFS]),
+            at,
+            claim.at,
+            bytes,
+        ),
         Names::Bytes => Vec::new(),
     }
 }

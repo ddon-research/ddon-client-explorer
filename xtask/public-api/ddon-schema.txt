@@ -1789,6 +1789,8 @@ pub fn ddon_schema::document::Inline::fields(&self, &str) -> alloc::vec::Vec<(al
 impl ddon_schema::document::Inline for ddon_schema::document::Plain
 pub fn ddon_schema::document::Plain::anchor<'p>(&self, &'p str) -> &'p str
 pub fn ddon_schema::document::Plain::fields(&self, &str) -> alloc::vec::Vec<(alloc::string::String, serde_json::value::Value)>
+pub fn ddon_schema::document::decode_text<T: for<'de> serde_core::de::Deserialize<'de>>(&[u8], ddon_schema::document::TextForm) -> core::result::Result<T, ddon_schema::document::DocumentError>
+pub fn ddon_schema::document::encode_text<T: serde_core::ser::Serialize>(&T, ddon_schema::document::TextForm) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema::document::DocumentError>
 pub fn ddon_schema::document::export(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str) -> core::result::Result<ddon_schema::document::Exported, ddon_schema::document::DocumentError>
 pub fn ddon_schema::document::export_named(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, &str, core::option::Option<&ddon_schema::shader::Effect>) -> core::result::Result<ddon_schema::document::Exported, ddon_schema::document::DocumentError>
 pub fn ddon_schema::document::export_viewed<E: ddon_schema::document::Enrich>(&ddon_schema::catalog::ClassInfo, &[u8], ddon_schema_api::build::ClientBuild, ddon_schema::document::TextForm, &str, &ddon_schema::document::Views<'_, E>) -> core::result::Result<ddon_schema::document::Exported<<E as ddon_schema::document::Enrich>::Unnamed>, ddon_schema::document::DocumentError>
@@ -8682,6 +8684,30 @@ pub fn ddon_schema::material::Material::version_status(&self, &ddon_schema_api::
 pub enum ddon_schema::material::MaterialClass
 pub ddon_schema::material::MaterialClass::Named(ddon_schema::material::ClassName)
 pub ddon_schema::material::MaterialClass::Unnamed(u32)
+pub enum ddon_schema::material::MaterialEditError
+pub ddon_schema::material::MaterialEditError::ConstantLengthMismatch
+pub ddon_schema::material::MaterialEditError::ConstantLengthMismatch::expected: usize
+pub ddon_schema::material::MaterialEditError::ConstantLengthMismatch::got: usize
+pub ddon_schema::material::MaterialEditError::ConstantLengthMismatch::key: alloc::string::String
+pub ddon_schema::material::MaterialEditError::ConstantNotFound
+pub ddon_schema::material::MaterialEditError::ConstantNotFound::key: alloc::string::String
+pub ddon_schema::material::MaterialEditError::ConstantOffsetOutsideBlock
+pub ddon_schema::material::MaterialEditError::ConstantWordsOutOfBounds
+pub ddon_schema::material::MaterialEditError::ConstantWordsOutOfBounds::key: alloc::string::String
+pub ddon_schema::material::MaterialEditError::InvalidConstantKey
+pub ddon_schema::material::MaterialEditError::InvalidConstantKey::key: alloc::string::String
+pub ddon_schema::material::MaterialEditError::MaterialOutOfRange
+pub ddon_schema::material::MaterialEditError::MaterialOutOfRange::index: usize
+pub ddon_schema::material::MaterialEditError::NonFiniteBlendFactor
+pub ddon_schema::material::MaterialEditError::TextureIsLut
+pub ddon_schema::material::MaterialEditError::TextureIsLut::index: usize
+pub ddon_schema::material::MaterialEditError::TextureOutOfRange
+pub ddon_schema::material::MaterialEditError::TextureOutOfRange::index: usize
+pub ddon_schema::material::MaterialEditError::TexturePathTooLong
+pub ddon_schema::material::MaterialEditError::TextureSlotNotFound
+pub ddon_schema::material::MaterialEditError::TextureSlotNotFound::slot: alloc::string::String
+pub ddon_schema::material::MaterialEditError::TextureTableOutOfRange
+pub ddon_schema::material::MaterialEditError::TextureTableOutOfRange::index: usize
 pub enum ddon_schema::material::StateKind
 pub ddon_schema::material::StateKind::ConstantBuffer
 pub ddon_schema::material::StateKind::Function
@@ -8796,6 +8822,8 @@ pub ddon_schema::material::MaterialInfo::rsstate: u32
 pub ddon_schema::material::MaterialInfo::states: ddon_schema::material::StateBlock
 pub ddon_schema::material::MaterialInfo::stencil_ref: u8
 pub ddon_schema::material::MaterialInfo::tangent: bool
+impl ddon_schema::material::MaterialInfo
+pub fn ddon_schema::material::MaterialInfo::set_blend_factor(&mut self, [f32; 4]) -> core::result::Result<(), ddon_schema::material::MaterialEditError>
 pub struct ddon_schema::material::Materials
 pub ddon_schema::material::Materials::materials: alloc::vec::Vec<ddon_schema::material::MaterialInfo>
 pub ddon_schema::material::Materials::shader_version: u32
@@ -8806,6 +8834,11 @@ pub fn ddon_schema::material::Materials::states(&self, usize) -> core::result::R
 pub fn ddon_schema::material::Materials::texture_path(&self, usize) -> core::option::Option<&ddon_schema_api::Text>
 impl ddon_schema::material::Materials
 pub fn ddon_schema::material::Materials::named(&self, usize, &ddon_schema::material::EffectNames<'_>) -> core::result::Result<ddon_schema::material::NamedMaterial, ddon_schema_api::Error>
+impl ddon_schema::material::Materials
+pub fn ddon_schema::material::Materials::set_blend_factor(&mut self, usize, [f32; 4]) -> core::result::Result<(), ddon_schema::material::MaterialEditError>
+pub fn ddon_schema::material::Materials::set_constant_member(&mut self, usize, &ddon_schema::shader::Effect, &str, &[f32]) -> core::result::Result<(), ddon_schema::material::MaterialEditError>
+pub fn ddon_schema::material::Materials::set_texture_path(&mut self, usize, &str) -> core::result::Result<(), ddon_schema::material::MaterialEditError>
+pub fn ddon_schema::material::Materials::set_texture_slot(&mut self, usize, &str, core::option::Option<&ddon_schema::shader::Effect>, u32) -> core::result::Result<(), ddon_schema::material::MaterialEditError>
 impl binrw::meta::ReadEndian for ddon_schema::material::Materials
 pub const ddon_schema::material::Materials::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::material::Materials
@@ -8840,6 +8873,9 @@ pub ddon_schema::material::StateBlock::states: alloc::vec::Vec<ddon_schema::mate
 impl ddon_schema::material::StateBlock
 pub fn ddon_schema::material::StateBlock::constants_at(&self) -> usize
 pub fn ddon_schema::material::StateBlock::size(&self) -> usize
+impl ddon_schema::material::StateBlock
+pub fn ddon_schema::material::StateBlock::set_constant_member(&mut self, &ddon_schema::shader::Effect, &str, &[f32]) -> core::result::Result<(), ddon_schema::material::MaterialEditError>
+pub fn ddon_schema::material::StateBlock::set_texture_slot(&mut self, &str, core::option::Option<&ddon_schema::shader::Effect>, u32) -> core::result::Result<(), ddon_schema::material::MaterialEditError>
 pub struct ddon_schema::material::TextureInfo
 pub ddon_schema::material::TextureInfo::data: ddon_schema::material::TextureData
 pub ddon_schema::material::TextureInfo::dti: u32
@@ -11055,6 +11091,10 @@ pub ddon_schema::shader::ObjectBody::Texture(ddon_schema::shader::Texture)
 pub enum ddon_schema::shader::Owner
 pub ddon_schema::shader::Owner::ConstantBuffer
 pub ddon_schema::shader::Owner::Texture
+pub enum ddon_schema::shader::ResolvedState<'a, T: core::clone::Clone>
+pub ddon_schema::shader::ResolvedState::Decoded(alloc::borrow::Cow<'a, T>)
+pub ddon_schema::shader::ResolvedState::Kept(usize)
+pub ddon_schema::shader::ResolvedState::OtherKind(u8)
 pub enum ddon_schema::shader::Sequence
 pub ddon_schema::shader::Sequence::Cast(ddon_schema::shader::ValueType)
 pub ddon_schema::shader::Sequence::Construct
@@ -11258,6 +11298,9 @@ pub fn ddon_schema::shader::Effect::slot_function(&self, usize, &ddon_schema::sh
 impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::object_by_handle(&self, u32) -> core::result::Result<&ddon_schema::shader::Object, ddon_schema_api::Error>
 pub fn ddon_schema::shader::Effect::object_index_by_handle(&self, u32) -> core::result::Result<usize, ddon_schema_api::Error>
+pub fn ddon_schema::shader::Effect::resolve_blend(&self, u32) -> core::option::Option<(&ddon_schema::shader::Object, ddon_schema::shader::ResolvedState<'_, ddon_schema::shader::BlendDesc>)>
+pub fn ddon_schema::shader::Effect::resolve_depth_stencil(&self, u32) -> core::option::Option<(&ddon_schema::shader::Object, ddon_schema::shader::ResolvedState<'_, ddon_schema::shader::DepthStencilDesc>)>
+pub fn ddon_schema::shader::Effect::resolve_rasterizer(&self, u32) -> core::option::Option<(&ddon_schema::shader::Object, ddon_schema::shader::ResolvedState<'_, ddon_schema::shader::Rasterizer>)>
 impl ddon_schema::shader::Effect
 pub fn ddon_schema::shader::Effect::struct_sources(&self, ddon_schema::shader::Dialect) -> alloc::collections::btree::map::BTreeMap<usize, alloc::string::String>
 impl binrw::binread::BinRead for ddon_schema::shader::Effect
@@ -22946,6 +22989,21 @@ pub const ddon_schema::xfs::TexDetailEdit::VERSIONS: &'static [ddon_schema_api::
 pub fn ddon_schema::xfs::TexDetailEdit::emit(&self, &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<alloc::vec::Vec<u8>, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::TexDetailEdit::parse(&[u8], &ddon_schema_api::core::binary::ReadContext) -> core::result::Result<ddon_schema_api::core::resource::Parsed<Self>, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::TexDetailEdit::version_status(&self, &ddon_schema_api::core::binary::ReadContext) -> ddon_schema_api::core::resource::VersionStatus
+pub struct ddon_schema::xfs::TypedObject<'a>
+impl<'a> ddon_schema::xfs::TypedObject<'a>
+pub fn ddon_schema::xfs::TypedObject<'a>::classes(&self, &str) -> core::option::Option<&'a [ddon_schema::xfs::TypedClass]>
+pub fn ddon_schema::xfs::TypedObject<'a>::dti(&self) -> core::option::Option<u32>
+pub fn ddon_schema::xfs::TypedObject<'a>::first_nonempty_string(&self, &[&str]) -> core::option::Option<alloc::string::String>
+pub fn ddon_schema::xfs::TypedObject<'a>::first_u32(&self, &[&str]) -> core::option::Option<u32>
+pub fn ddon_schema::xfs::TypedObject<'a>::i32(&self, &str) -> core::option::Option<i32>
+pub const fn ddon_schema::xfs::TypedObject<'a>::id(&self) -> u16
+pub const fn ddon_schema::xfs::TypedObject<'a>::object(&self) -> u16
+pub const fn ddon_schema::xfs::TypedObject<'a>::properties(&self) -> &'a [ddon_schema::xfs::TypedValues]
+pub fn ddon_schema::xfs::TypedObject<'a>::property(&self, &str) -> core::option::Option<&'a ddon_schema::xfs::TypedValues>
+pub fn ddon_schema::xfs::TypedObject<'a>::records(&self) -> core::option::Option<&'a [ddon_schema::xfs::Property]>
+pub fn ddon_schema::xfs::TypedObject<'a>::string(&self, &str) -> core::option::Option<alloc::string::String>
+pub fn ddon_schema::xfs::TypedObject<'a>::u32(&self, &str) -> core::option::Option<u32>
+pub const fn ddon_schema::xfs::TypedObject<'a>::xfs(&self) -> &'a ddon_schema::xfs::TypedXfs
 pub struct ddon_schema::xfs::TypedXfs
 pub ddon_schema::xfs::TypedXfs::max_object_id: u32
 pub ddon_schema::xfs::TypedXfs::minor_version: u16
@@ -22954,8 +23012,15 @@ pub ddon_schema::xfs::TypedXfs::reserved: u32
 pub ddon_schema::xfs::TypedXfs::root: ddon_schema::xfs::TypedClass
 impl ddon_schema::xfs::TypedXfs
 pub fn ddon_schema::xfs::TypedXfs::graph(&self) -> core::result::Result<ddon_schema::xfs::Xfs, ddon_schema_api::Error>
+pub fn ddon_schema::xfs::TypedXfs::index(&self) -> ddon_schema::xfs::TypedXfsIndex<'_>
 pub fn ddon_schema::xfs::TypedXfs::of(&ddon_schema::xfs::Xfs) -> core::result::Result<Self, ddon_schema_api::Error>
 pub fn ddon_schema::xfs::TypedXfs::records(&self, u16) -> core::option::Option<&[ddon_schema::xfs::Property]>
+pub struct ddon_schema::xfs::TypedXfsIndex<'a>
+impl<'a> ddon_schema::xfs::TypedXfsIndex<'a>
+pub fn ddon_schema::xfs::TypedXfsIndex<'a>::get(&self, u16) -> core::option::Option<ddon_schema::xfs::TypedObject<'a>>
+pub fn ddon_schema::xfs::TypedXfsIndex<'a>::resolve(&self, &'a ddon_schema::xfs::TypedClass) -> core::option::Option<ddon_schema::xfs::TypedObject<'a>>
+pub fn ddon_schema::xfs::TypedXfsIndex<'a>::root(&self) -> core::option::Option<ddon_schema::xfs::TypedObject<'a>>
+pub const fn ddon_schema::xfs::TypedXfsIndex<'a>::xfs(&self) -> &'a ddon_schema::xfs::TypedXfs
 pub struct ddon_schema::xfs::Xfs
 pub ddon_schema::xfs::Xfs::max_object_id: u32
 pub ddon_schema::xfs::Xfs::minor_version: u16

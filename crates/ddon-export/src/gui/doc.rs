@@ -549,3 +549,99 @@ pub struct VariableDoc {
     /// Maximum value bits.
     pub max: u32,
 }
+
+/// Output of [`export_bundle`]: editable document, serialized bytes, and optional sprite report.
+#[derive(Clone, Debug)]
+pub struct GuiBundle {
+    /// Parsed editable screen document.
+    pub document: super::GuiDocument,
+    /// Serialized JSON or YAML bytes of `document`.
+    pub document_bytes: Vec<u8>,
+    /// Cut sprite PNGs and their pretty-printed `sprites.json` sidecar, when requested.
+    pub sprites: Option<(super::SpritesReport, Vec<u8>)>,
+}
+
+impl super::GuiDocument {
+    /// Serializes this document as JSON (pretty with a trailing newline) or YAML.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`super::GuiError::Document`] if serialization fails.
+    pub fn to_bytes(
+        &self,
+        form: ddon_client::document::TextForm,
+    ) -> Result<Vec<u8>, super::GuiError> {
+        ddon_client::document::encode_text(self, form).map_err(super::GuiError::from)
+    }
+
+    /// Deserializes a [`super::GuiDocument`] from JSON (reporting field paths on failure) or YAML.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`super::GuiError::Document`] if parsing fails.
+    pub fn from_bytes(
+        bytes: &[u8],
+        form: ddon_client::document::TextForm,
+    ) -> Result<Self, super::GuiError> {
+        ddon_client::document::decode_text(bytes, form).map_err(super::GuiError::from)
+    }
+
+    /// Total number of objects across every animation tree and unlinked slice.
+    #[must_use]
+    pub fn object_count(&self) -> usize {
+        self.animations
+            .iter()
+            .map(|anim| count_objects(&anim.objects) + anim.unlinked_objects.len())
+            .sum()
+    }
+
+    /// Total number of instances across the instance tree and unlinked slice.
+    #[must_use]
+    pub fn instance_count(&self) -> usize {
+        count_instances(&self.instances) + self.unlinked_instances.len()
+    }
+}
+
+/// Exports a binary `rGUI` screen into a serialized [`GuiBundle`] with optional cut sprites.
+///
+/// # Errors
+///
+/// Returns [`super::GuiError`] if reading the `.gui`, serializing the document, cutting sprites,
+/// or serializing `sprites.json` fails.
+pub fn export_bundle(
+    bytes: &[u8],
+    layout: ddon_client::Layout,
+    form: ddon_client::document::TextForm,
+    resolved: Option<&ResolvedPaths>,
+    sprite_images: Option<&BTreeMap<ddon_client::gui_scene::TextureSource, image::RgbaImage>>,
+) -> Result<GuiBundle, super::GuiError> {
+    let document = super::export_document(bytes, layout, resolved)?;
+    let document_bytes = document.to_bytes(form)?;
+    let sprites = match sprite_images {
+        Some(images) => {
+            let report = super::cut_sprites(&document, images)?;
+            let sidecar = serde_json::to_vec_pretty(&report)?;
+            Some((report, sidecar))
+        }
+        None => None,
+    };
+    Ok(GuiBundle {
+        document,
+        document_bytes,
+        sprites,
+    })
+}
+
+fn count_objects(nodes: &[ObjectDoc]) -> usize {
+    nodes
+        .iter()
+        .map(|node| 1 + count_objects(&node.children))
+        .sum()
+}
+
+fn count_instances(nodes: &[InstanceDoc]) -> usize {
+    nodes
+        .iter()
+        .map(|node| 1 + count_instances(&node.children))
+        .sum()
+}

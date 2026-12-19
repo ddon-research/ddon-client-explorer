@@ -31,7 +31,7 @@ use ddon_client::dti::class_of;
 use ddon_client_fs::{Finding, relative_path};
 pub(crate) use ddon_export::mod_manifest::{ModFile, ModManifest};
 use ddon_export::modding::archive::read_resource_archive;
-use ddon_export::modding::validate::sha256_hex;
+use ddon_export::sha256_hex;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};

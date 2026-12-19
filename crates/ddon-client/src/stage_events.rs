@@ -15,7 +15,7 @@ use crate::index::{ArchiveIndex, ByteSource, EntryError, Holder, stage_infos, st
 use crate::resolve::{ClientArchives, LookupError, Origin, Resolver};
 use crate::stage_info::StageInfo;
 use crate::tbl2::EventParam;
-use crate::xfs::{AiFsm, TypedClass, TypedValues, TypedXfs, XfsFile};
+use crate::xfs::{AiFsm, TypedClass, TypedObject, TypedXfs, TypedXfsIndex, XfsFile};
 use crate::{Error, Layout};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -168,8 +168,7 @@ fn serialize_option_display<T: fmt::Display, S: serde::Serializer>(
 
 /// Shared immutable context while traversing one `TypedXfs` graph.
 struct FsmContext<'a> {
-    xfs: &'a TypedXfs,
-    by_id: &'a BTreeMap<u16, &'a TypedClass>,
+    index: &'a TypedXfsIndex<'a>,
     fsm_path: &'a str,
     owner: &'a str,
 }
@@ -200,19 +199,16 @@ pub fn fsm_event_calls(
         path: fsm_path.to_owned(),
         error,
     })?;
-    let mut by_id = BTreeMap::new();
-    index_instances(&typed.root, &mut by_id);
-    let Some((root_obj, _, root_props)) = resolve_instance(&typed.root, &by_id) else {
+    let index = typed.index();
+    let Some(root) = index.root() else {
         return Ok(Vec::new());
     };
-    let owner = read_string(&typed, root_obj, root_props, "mOwnerObjectName").unwrap_or_default();
-    let Some(TypedValues::Classes(roots)) = property(&typed, root_obj, root_props, "mpRootCluster")
-    else {
+    let owner = root.string("mOwnerObjectName").unwrap_or_default();
+    let Some(roots) = root.classes("mpRootCluster") else {
         return Ok(Vec::new());
     };
     let ctx = FsmContext {
-        xfs: &typed,
-        by_id: &by_id,
+        index: &index,
         fsm_path,
         owner: &owner,
     };
@@ -398,96 +394,19 @@ fn sort_calls(calls: &mut [StageEventCall]) {
     });
 }
 
-fn index_instances<'a>(class: &'a TypedClass, by_id: &mut BTreeMap<u16, &'a TypedClass>) {
-    if let TypedClass::Instance { id, properties, .. } = class {
-        by_id.entry(*id).or_insert(class);
-        for values in properties {
-            if let TypedValues::Classes(children) = values {
-                for child in children {
-                    index_instances(child, by_id);
-                }
-            }
-        }
-    }
-}
-
-fn resolve_instance<'a>(
-    class: &'a TypedClass,
-    by_id: &BTreeMap<u16, &'a TypedClass>,
-) -> Option<(u16, u16, &'a [TypedValues])> {
-    let instance = match class {
-        TypedClass::Instance { .. } => class,
-        TypedClass::Reference { id, .. } => *by_id.get(id)?,
-        TypedClass::Null { .. } => return None,
-    };
-    match instance {
-        TypedClass::Instance {
-            object,
-            id,
-            properties,
-        } => Some((*object, *id, properties.as_slice())),
-        TypedClass::Null { .. } | TypedClass::Reference { .. } => None,
-    }
-}
-
-fn property<'a>(
-    xfs: &'a TypedXfs,
-    object: u16,
-    properties: &'a [TypedValues],
-    name: &str,
-) -> Option<&'a TypedValues> {
-    let records = xfs.records(object)?;
-    records
-        .iter()
-        .zip(properties)
-        .find(|(record, _)| record.name.as_bytes() == name.as_bytes())
-        .map(|(_, values)| values)
-}
-
-fn read_string(
-    xfs: &TypedXfs,
-    object: u16,
-    properties: &[TypedValues],
-    name: &str,
-) -> Option<String> {
-    let TypedValues::Strings(texts) = property(xfs, object, properties, name)? else {
-        return None;
-    };
-    texts
-        .first()
-        .map(|text| String::from_utf8_lossy(text.as_bytes()).into_owned())
-}
-
-fn read_i32(xfs: &TypedXfs, object: u16, properties: &[TypedValues], name: &str) -> Option<i32> {
-    match property(xfs, object, properties, name)? {
-        TypedValues::Signed(values) => values.first().and_then(|&v| i32::try_from(v).ok()),
-        TypedValues::Unsigned(values) => values.first().and_then(|&v| i32::try_from(v).ok()),
-        _ => None,
-    }
-}
-
-fn read_u32(xfs: &TypedXfs, object: u16, properties: &[TypedValues], name: &str) -> Option<u32> {
-    match property(xfs, object, properties, name)? {
-        TypedValues::Unsigned(values) => values.first().and_then(|&v| u32::try_from(v).ok()),
-        TypedValues::Signed(values) => values.first().and_then(|&v| u32::try_from(v).ok()),
-        _ => None,
-    }
-}
-
 fn visit_cluster(
     ctx: &FsmContext<'_>,
     cluster: &TypedClass,
     visited: &mut BTreeSet<u16>,
     out: &mut Vec<StageEventCall>,
 ) {
-    let Some((object, id, properties)) = resolve_instance(cluster, ctx.by_id) else {
+    let Some(obj) = ctx.index.resolve(cluster) else {
         return;
     };
-    if !visited.insert(id) {
+    if !visited.insert(obj.id()) {
         return;
     }
-    let Some(TypedValues::Classes(nodes)) = property(ctx.xfs, object, properties, "mpNodeList")
-    else {
+    let Some(nodes) = obj.classes("mpNodeList") else {
         return;
     };
     for node in nodes {
@@ -501,25 +420,21 @@ fn visit_node(
     visited: &mut BTreeSet<u16>,
     out: &mut Vec<StageEventCall>,
 ) {
-    let Some((object, id, properties)) = resolve_instance(node, ctx.by_id) else {
+    let Some(obj) = ctx.index.resolve(node) else {
         return;
     };
-    if !visited.insert(id) {
+    if !visited.insert(obj.id()) {
         return;
     }
-    let node_name = read_string(ctx.xfs, object, properties, "mName").unwrap_or_default();
-    if let Some(TypedValues::Classes(processes)) =
-        property(ctx.xfs, object, properties, "mpProcessList")
-    {
+    let node_name = obj.string("mName").unwrap_or_default();
+    if let Some(processes) = obj.classes("mpProcessList") {
         for process in processes {
             if let Some(call) = inspect_process(ctx, &node_name, process) {
                 out.push(call);
             }
         }
     }
-    if let Some(TypedValues::Classes(subclusters)) =
-        property(ctx.xfs, object, properties, "mpSubCluster")
-    {
+    if let Some(subclusters) = obj.classes("mpSubCluster") {
         for subcluster in subclusters {
             visit_cluster(ctx, subcluster, visited, out);
         }
@@ -531,20 +446,13 @@ fn inspect_process(
     node_name: &str,
     process: &TypedClass,
 ) -> Option<StageEventCall> {
-    let (proc_obj, _, proc_props) = resolve_instance(process, ctx.by_id)?;
-    let container_name = read_string(ctx.xfs, proc_obj, proc_props, "mContainerName");
-    let param = match property(ctx.xfs, proc_obj, proc_props, "mpParameter") {
-        Some(TypedValues::Classes(classes)) => classes
-            .first()
-            .and_then(|class| resolve_instance(class, ctx.by_id)),
-        _ => None,
-    };
-    let param_is_call_event = param.is_some_and(|(obj, _, _)| {
-        ctx.xfs
-            .objects
-            .get(usize::from(obj))
-            .is_some_and(|ty| ty.dti == CALL_EVENT_PARAM_DTI)
-    });
+    let proc = ctx.index.resolve(process)?;
+    let container_name = proc.string("mContainerName");
+    let param = proc
+        .classes("mpParameter")
+        .and_then(|classes| classes.first())
+        .and_then(|class| ctx.index.resolve(class));
+    let param_is_call_event = param.is_some_and(|obj| obj.dti() == Some(CALL_EVENT_PARAM_DTI));
     let action = match container_name.as_deref() {
         Some("CallFsmEvent") => StageEventAction::Fsm,
         Some("CallSchedulerEvent") => StageEventAction::Scheduler,
@@ -552,10 +460,10 @@ fn inspect_process(
         _ => return None,
     };
     let (stage_no, event_no, npc_ids) = match param {
-        Some((param_obj, _, param_props)) => (
-            read_i32(ctx.xfs, param_obj, param_props, "mStageNo").unwrap_or(-1),
-            read_i32(ctx.xfs, param_obj, param_props, "mEventNo").unwrap_or(-1),
-            extract_npc_ids(ctx, param_obj, param_props),
+        Some(param_obj) => (
+            param_obj.i32("mStageNo").unwrap_or(-1),
+            param_obj.i32("mEventNo").unwrap_or(-1),
+            extract_npc_ids(ctx, param_obj),
         ),
         None => (-1, -1, Vec::new()),
     };
@@ -577,26 +485,23 @@ fn inspect_process(
     })
 }
 
-fn extract_npc_ids(ctx: &FsmContext<'_>, param_obj: u16, param_props: &[TypedValues]) -> Vec<u32> {
-    let Some(TypedValues::Classes(npc_arrays)) =
-        property(ctx.xfs, param_obj, param_props, "mNpcArray")
-    else {
+fn extract_npc_ids(ctx: &FsmContext<'_>, param_obj: TypedObject<'_>) -> Vec<u32> {
+    let Some(npc_arrays) = param_obj.classes("mNpcArray") else {
         return Vec::new();
     };
     let mut ids = Vec::new();
     for npc_array in npc_arrays {
-        let Some((arr_obj, _, arr_props)) = resolve_instance(npc_array, ctx.by_id) else {
+        let Some(arr_obj) = ctx.index.resolve(npc_array) else {
             continue;
         };
-        let Some(TypedValues::Classes(entries)) = property(ctx.xfs, arr_obj, arr_props, "mpArray")
-        else {
+        let Some(entries) = arr_obj.classes("mpArray") else {
             continue;
         };
         for entry in entries {
-            let Some((npc_obj, _, npc_props)) = resolve_instance(entry, ctx.by_id) else {
+            let Some(npc_obj) = ctx.index.resolve(entry) else {
                 continue;
             };
-            if let Some(npc_id) = read_u32(ctx.xfs, npc_obj, npc_props, "mNpcId") {
+            if let Some(npc_id) = npc_obj.u32("mNpcId") {
                 ids.push(npc_id);
             }
         }

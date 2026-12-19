@@ -4,18 +4,14 @@ use super::dialogue::{
     DialogueEdge, DialogueGraph, DialogueNode, DialogueNodeKind, MessageLookup,
     apply_dialogue_layout,
 };
-use super::xfs_util::{
-    all_u32, class_name, index_instances, property, read_first_nonempty_string, read_first_u32,
-    resolve_instance, text_to_string,
-};
-use ddon_client::xfs::{TypedClass, TypedValues, TypedXfs};
+use super::xfs_util::{all_u32, class_name, text_to_string};
+use ddon_client::xfs::{TypedClass, TypedObject, TypedValues, TypedXfs, TypedXfsIndex};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Builds a [`DialogueGraph`] from a typed XFS `rScenario` graph.
 pub(crate) fn build_scenario_graph(typed: &TypedXfs, messages: MessageLookup<'_>) -> DialogueGraph {
-    let mut by_id = BTreeMap::new();
-    index_instances(&typed.root, &mut by_id);
-    let mut builder = ScenarioBuilder::new(typed, &by_id, messages);
+    let index = typed.index();
+    let mut builder = ScenarioBuilder::new(&index, messages);
     let root_idx = builder.visit_node(&typed.root, true);
     builder.finish(root_idx)
 }
@@ -28,8 +24,7 @@ struct PendingIdEdge {
 }
 
 struct ScenarioBuilder<'a> {
-    xfs: &'a TypedXfs,
-    by_id: &'a BTreeMap<u16, &'a TypedClass>,
+    index: &'a TypedXfsIndex<'a>,
     messages: MessageLookup<'a>,
     xfs_to_idx: BTreeMap<u16, usize>,
     logical_to_idx: BTreeMap<u32, usize>,
@@ -41,14 +36,9 @@ struct ScenarioBuilder<'a> {
 }
 
 impl<'a> ScenarioBuilder<'a> {
-    fn new(
-        xfs: &'a TypedXfs,
-        by_id: &'a BTreeMap<u16, &'a TypedClass>,
-        messages: MessageLookup<'a>,
-    ) -> Self {
+    fn new(index: &'a TypedXfsIndex<'a>, messages: MessageLookup<'a>) -> Self {
         Self {
-            xfs,
-            by_id,
+            index,
             messages,
             xfs_to_idx: BTreeMap::new(),
             logical_to_idx: BTreeMap::new(),
@@ -77,17 +67,17 @@ impl<'a> ScenarioBuilder<'a> {
     }
 
     fn visit_node(&mut self, class: &'a TypedClass, is_root: bool) -> Option<usize> {
-        let (obj, xfs_id, props) = resolve_instance(class, self.by_id)?;
+        let obj = self.index.resolve(class)?;
+        let xfs_id = obj.id();
         if let Some(&existing) = self.xfs_to_idx.get(&xfs_id) {
             return Some(existing);
         }
 
-        let mut meta = self.collect_metadata(obj, xfs_id, props);
+        let mut meta = self.collect_metadata(obj);
         let node_id = self.alloc_id(meta.logical_id, xfs_id);
-        let name = meta
-            .name
-            .take()
-            .unwrap_or_else(|| format!("{} #{node_id}", class_name(self.xfs, obj)));
+        let name = meta.name.take().unwrap_or_else(|| {
+            format!("{} #{node_id}", class_name(self.index.xfs(), obj.object()))
+        });
         let text = self
             .messages
             .and_then(|lookup| meta.message_id.and_then(lookup))
@@ -122,16 +112,16 @@ impl<'a> ScenarioBuilder<'a> {
             y: 0.0,
         });
 
-        self.collect_class_edges(node_id, obj, props);
-        self.collect_id_edges(idx, obj, props);
+        self.collect_class_edges(node_id, obj);
+        self.collect_id_edges(idx, obj);
         Some(idx)
     }
 
-    fn collect_metadata(&self, obj: u16, xfs_id: u16, props: &'a [TypedValues]) -> NodeMeta {
+    fn collect_metadata(&self, obj: TypedObject<'a>) -> NodeMeta {
         let mut meta = NodeMeta::default();
         let mut seen = BTreeSet::new();
-        seen.insert(xfs_id);
-        self.extract_meta_from_instance(obj, props, &mut meta);
+        seen.insert(obj.id());
+        self.extract_meta_from_instance(obj, &mut meta);
 
         for inline_prop in [
             "mpParam",
@@ -141,12 +131,12 @@ impl<'a> ScenarioBuilder<'a> {
             "mpConditionList",
             "mpData",
         ] {
-            if let Some(TypedValues::Classes(items)) = property(self.xfs, obj, props, inline_prop) {
+            if let Some(items) = obj.classes(inline_prop) {
                 for item in items {
-                    if let Some((sub_obj, sub_id, sub_props)) = resolve_instance(item, self.by_id)
-                        && seen.insert(sub_id)
+                    if let Some(sub) = self.index.resolve(item)
+                        && seen.insert(sub.id())
                     {
-                        self.extract_meta_from_instance(sub_obj, sub_props, &mut meta);
+                        self.extract_meta_from_instance(sub, &mut meta);
                     }
                 }
             }
@@ -154,130 +144,66 @@ impl<'a> ScenarioBuilder<'a> {
         meta
     }
 
-    fn extract_meta_from_instance(&self, obj: u16, props: &[TypedValues], meta: &mut NodeMeta) {
+    fn extract_meta_from_instance(&self, obj: TypedObject<'a>, meta: &mut NodeMeta) {
         if meta.logical_id.is_none() {
-            meta.logical_id = read_first_u32(
-                self.xfs,
-                obj,
-                props,
-                &["mUniqueId", "mId", "mScenarioId", "mNo", "mNodeId"],
-            );
+            meta.logical_id = obj.first_u32(&["mUniqueId", "mId", "mScenarioId", "mNo", "mNodeId"]);
         }
         if meta.name.is_none() {
-            meta.name = read_first_nonempty_string(
-                self.xfs,
-                obj,
-                props,
-                &["mName", "mTitle", "mLabel", "mChoiceText"],
-            );
+            meta.name = obj.first_nonempty_string(&["mName", "mTitle", "mLabel", "mChoiceText"]);
         }
         if meta.speaker.is_none() {
-            meta.speaker = read_first_nonempty_string(
-                self.xfs,
-                obj,
-                props,
-                &[
+            meta.speaker = obj
+                .first_nonempty_string(&[
                     "mSpeaker",
                     "mSpeakerName",
                     "mNpcName",
                     "mOwnerObjectName",
                     "mTalker",
-                ],
-            )
-            .or_else(|| {
-                read_first_u32(self.xfs, obj, props, &["mNpcId", "mSpeakerId", "mCharaId"])
-                    .map(|npc_id| format!("NPC #{npc_id}"))
-            });
+                ])
+                .or_else(|| {
+                    obj.first_u32(&["mNpcId", "mSpeakerId", "mCharaId"])
+                        .map(|npc_id| format!("NPC #{npc_id}"))
+                });
         }
         if meta.message_id.is_none() {
-            meta.message_id = read_first_u32(
-                self.xfs,
-                obj,
-                props,
-                &[
-                    "mMsgId",
-                    "mMessageId",
-                    "mMsgIndex",
-                    "mGmdIdx",
-                    "mGmdIndex",
-                    "mTextId",
-                    "mTalkId",
-                    "mMsgNo",
-                    "mChoiceMsgId",
-                    "mTitleMsgId",
-                    "mDescMsgId",
-                ],
-            );
+            meta.message_id = obj.first_u32(&[
+                "mMsgId",
+                "mMessageId",
+                "mMsgIndex",
+                "mGmdIdx",
+                "mGmdIndex",
+                "mTextId",
+                "mTalkId",
+                "mMsgNo",
+                "mChoiceMsgId",
+                "mTitleMsgId",
+                "mDescMsgId",
+            ]);
         }
         if meta.inline_text.is_none() {
-            meta.inline_text = read_first_nonempty_string(
-                self.xfs,
-                obj,
-                props,
-                &["mText", "mMsg", "mMessage", "mTalkText", "mComment"],
-            );
+            meta.inline_text =
+                obj.first_nonempty_string(&["mText", "mMsg", "mMessage", "mTalkText", "mComment"]);
         }
-        if read_first_nonempty_string(self.xfs, obj, props, &["mChoiceText"]).is_some()
-            || read_first_u32(self.xfs, obj, props, &["mChoiceMsgId"]).is_some()
-            || class_name(self.xfs, obj).contains("Choice")
+        if obj.first_nonempty_string(&["mChoiceText"]).is_some()
+            || obj.first_u32(&["mChoiceMsgId"]).is_some()
+            || class_name(self.index.xfs(), obj.object()).contains("Choice")
         {
             meta.is_choice = true;
         }
         if meta.task_type.is_none() {
-            meta.task_type = self.format_task_metadata(obj, props);
+            meta.task_type = format_task_metadata(obj);
         }
         if meta.condition.is_none() {
-            meta.condition = self.format_condition_metadata(obj, props);
+            meta.condition = format_condition_metadata(obj);
         }
     }
 
-    fn format_task_metadata(&self, obj: u16, props: &[TypedValues]) -> Option<String> {
-        let mut parts = Vec::new();
-        if let Some(val) = read_first_u32(self.xfs, obj, props, &["mTaskType"]) {
-            parts.push(scenario_task_name(val).to_owned());
-        }
-        if let Some(val) = read_first_u32(self.xfs, obj, props, &["mBootType"]) {
-            parts.push(scenario_boot_name(val).to_owned());
-        }
-        if let Some(val) = read_first_u32(self.xfs, obj, props, &["mPriority"]) {
-            parts.push(scenario_prio_name(val).to_owned());
-        }
-        (!parts.is_empty()).then(|| parts.join(" | "))
-    }
-
-    fn format_condition_metadata(&self, obj: u16, props: &[TypedValues]) -> Option<String> {
-        if let Some(text) = read_first_nonempty_string(
-            self.xfs,
-            obj,
-            props,
-            &["mCondition", "mConditionName", "mFlagName"],
-        ) {
-            return Some(text);
-        }
-        let mut parts = Vec::new();
-        if let Some(val) = read_first_u32(self.xfs, obj, props, &["mCheckType"]) {
-            parts.push(scenario_check_name(val).to_owned());
-        }
-        if let Some(val) = read_first_u32(self.xfs, obj, props, &["mStatus"])
-            && let Some(flags) = scenario_status_flags(val)
-        {
-            parts.push(flags);
-        }
-        if let Some(val) = read_first_u32(self.xfs, obj, props, &["mFlag", "mFlagId"]) {
-            parts.push(format!("flag#{val}"));
-        }
-        if let Some(val) = read_first_u32(self.xfs, obj, props, &["mQuestId"]) {
-            parts.push(format!("quest#{val}"));
-        }
-        (!parts.is_empty()).then(|| parts.join(" & "))
-    }
-
-    fn collect_class_edges(&mut self, from_id: u32, obj: u16, props: &'a [TypedValues]) {
-        let Some(records) = self.xfs.records(obj) else {
+    fn collect_class_edges(&mut self, from_id: u32, obj: TypedObject<'a>) {
+        let Some(records) = obj.records() else {
             return;
         };
         let record_names: Vec<String> = records.iter().map(|r| text_to_string(&r.name)).collect();
-        for (prop_name, values) in record_names.iter().zip(props) {
+        for (prop_name, values) in record_names.iter().zip(obj.properties()) {
             if is_inline_meta_prop(prop_name) {
                 continue;
             }
@@ -306,7 +232,7 @@ impl<'a> ScenarioBuilder<'a> {
         }
     }
 
-    fn collect_id_edges(&mut self, from_idx: usize, obj: u16, props: &[TypedValues]) {
+    fn collect_id_edges(&mut self, from_idx: usize, obj: TypedObject<'a>) {
         for (prop_name, label) in [
             ("mNextId", "next"),
             ("mNextNo", "next"),
@@ -316,7 +242,7 @@ impl<'a> ScenarioBuilder<'a> {
             ("mBranchIds", "branch"),
             ("mJumpId", "jump"),
         ] {
-            if let Some(values) = property(self.xfs, obj, props, prop_name) {
+            if let Some(values) = obj.property(prop_name) {
                 for target_id in all_u32(values) {
                     self.pending_id_edges.push(PendingIdEdge {
                         from_idx,
@@ -394,6 +320,42 @@ impl<'a> ScenarioBuilder<'a> {
             edges: self.edges,
         }
     }
+}
+
+fn format_task_metadata(obj: TypedObject<'_>) -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(val) = obj.u32("mTaskType") {
+        parts.push(scenario_task_name(val).to_owned());
+    }
+    if let Some(val) = obj.u32("mBootType") {
+        parts.push(scenario_boot_name(val).to_owned());
+    }
+    if let Some(val) = obj.u32("mPriority") {
+        parts.push(scenario_prio_name(val).to_owned());
+    }
+    (!parts.is_empty()).then(|| parts.join(" | "))
+}
+
+fn format_condition_metadata(obj: TypedObject<'_>) -> Option<String> {
+    if let Some(text) = obj.first_nonempty_string(&["mCondition", "mConditionName", "mFlagName"]) {
+        return Some(text);
+    }
+    let mut parts = Vec::new();
+    if let Some(val) = obj.u32("mCheckType") {
+        parts.push(scenario_check_name(val).to_owned());
+    }
+    if let Some(val) = obj.u32("mStatus")
+        && let Some(flags) = scenario_status_flags(val)
+    {
+        parts.push(flags);
+    }
+    if let Some(val) = obj.first_u32(&["mFlag", "mFlagId"]) {
+        parts.push(format!("flag#{val}"));
+    }
+    if let Some(val) = obj.u32("mQuestId") {
+        parts.push(format!("quest#{val}"));
+    }
+    (!parts.is_empty()).then(|| parts.join(" & "))
 }
 
 #[derive(Default)]

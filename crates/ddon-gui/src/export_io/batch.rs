@@ -1,9 +1,7 @@
 //! Batch tree export (raw, JSON, YAML, PNG, WAV) and Table CSV/TSV export & bulk import.
 
 use super::import::ImportRequest;
-use super::{
-    ExportPayload, PngPixelSidecar, SoundFormat, encode_pcm, open_records, selected_record, stem_of,
-};
+use super::{ExportPayload, SoundFormat, encode_pcm, open_records, selected_record, stem_of};
 use crate::content::{Records, Selected};
 use crate::edit::key_of_selected;
 use crate::handlers::table::{self, DelimitedFormat, TableData};
@@ -16,7 +14,7 @@ use ddon_client::document::Placement;
 use ddon_client::enrich::Translation;
 use ddon_client::texture::Texture;
 use ddon_export::document::{self, ClientEnricher, TextForm, Views};
-use ddon_export::texture::{self, Coverage, PixelHash};
+use ddon_export::texture::{self, Coverage};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -233,10 +231,8 @@ fn export_batch_texture_png(
             format!("{base_stem}.png")
         };
         let png_bytes = texture::encode_png(&rgba).map_err(|e| e.to_string())?;
-        let sidecar = serde_json::to_vec(&PngPixelSidecar {
-            pixels_sha256: PixelHash::of(&rgba),
-        })
-        .map_err(|e| e.to_string())?;
+        let sidecar =
+            ddon_export::texture::PngPixelSidecar::encode(&rgba).map_err(|e| e.to_string())?;
         insert_unique(files, &format!("{png_rel}.json"), sidecar);
         insert_unique(files, &png_rel, png_bytes);
     }

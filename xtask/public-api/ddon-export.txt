@@ -850,10 +850,12 @@ pub ddon_export::gui::FontFilterDoc::TextureBlend::blend_type: u32
 pub ddon_export::gui::FontFilterDoc::TextureBlend::id: u32
 pub ddon_export::gui::FontFilterDoc::TextureBlend::texture: ddon_export::gui::FilterTextureDoc
 pub enum ddon_export::gui::GuiError
+pub ddon_export::gui::GuiError::Document(ddon_schema::document::DocumentError)
 pub ddon_export::gui::GuiError::InvalidDocument
 pub ddon_export::gui::GuiError::InvalidDocument::what: alloc::string::String
 pub ddon_export::gui::GuiError::InvalidDocument::why: alloc::string::String
 pub ddon_export::gui::GuiError::Schema(ddon_schema_api::Error)
+pub ddon_export::gui::GuiError::SidecarJson(serde_json::error::Error)
 pub ddon_export::gui::GuiError::SpriteEncode
 pub ddon_export::gui::GuiError::SpriteEncode::name: alloc::string::String
 pub ddon_export::gui::GuiError::SpriteEncode::why: alloc::string::String
@@ -936,6 +938,10 @@ pub ddon_export::gui::GeneralResourceDoc::dti_id: core::option::Option<u32>
 pub ddon_export::gui::GeneralResourceDoc::id: u32
 pub ddon_export::gui::GeneralResourceDoc::path: core::option::Option<ddon_schema_api::Text>
 pub ddon_export::gui::GeneralResourceDoc::resolved: core::option::Option<alloc::string::String>
+pub struct ddon_export::gui::GuiBundle
+pub ddon_export::gui::GuiBundle::document: ddon_export::gui::GuiDocument
+pub ddon_export::gui::GuiBundle::document_bytes: alloc::vec::Vec<u8>
+pub ddon_export::gui::GuiBundle::sprites: core::option::Option<(ddon_export::gui::SpritesReport, alloc::vec::Vec<u8>)>
 pub struct ddon_export::gui::GuiDocument
 pub ddon_export::gui::GuiDocument::absent: alloc::vec::Vec<ddon_schema::gui::sections::SectionName>
 pub ddon_export::gui::GuiDocument::animations: alloc::vec::Vec<ddon_export::gui::AnimationDoc>
@@ -951,6 +957,11 @@ pub ddon_export::gui::GuiDocument::resources: ddon_export::gui::ResourcesDoc
 pub ddon_export::gui::GuiDocument::unlinked_instances: alloc::vec::Vec<ddon_export::gui::InstanceDoc>
 pub ddon_export::gui::GuiDocument::version: u32
 pub ddon_export::gui::GuiDocument::vertices: alloc::vec::Vec<ddon_schema::gui::records::Vertex>
+impl ddon_export::gui::GuiDocument
+pub fn ddon_export::gui::GuiDocument::from_bytes(&[u8], ddon_schema::document::TextForm) -> core::result::Result<Self, ddon_export::gui::GuiError>
+pub fn ddon_export::gui::GuiDocument::instance_count(&self) -> usize
+pub fn ddon_export::gui::GuiDocument::object_count(&self) -> usize
+pub fn ddon_export::gui::GuiDocument::to_bytes(&self, ddon_schema::document::TextForm) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gui::GuiError>
 pub struct ddon_export::gui::HeaderDoc
 pub ddon_export::gui::HeaderDoc::attr: u32
 pub ddon_export::gui::HeaderDoc::base_z: u8
@@ -1099,6 +1110,7 @@ pub ddon_export::gui::VariableDoc::min: u32
 pub ddon_export::gui::VariableDoc::name: core::option::Option<ddon_schema_api::Text>
 pub const ddon_export::gui::DOCUMENT_VERSION: u32
 pub fn ddon_export::gui::cut_sprites(&ddon_export::gui::GuiDocument, &alloc::collections::btree::map::BTreeMap<ddon_client::gui_scene::TextureSource, image::images::buffer::RgbaImage>) -> core::result::Result<ddon_export::gui::SpritesReport, ddon_export::gui::GuiError>
+pub fn ddon_export::gui::export_bundle(&[u8], ddon_schema_api::Layout, ddon_schema::document::TextForm, core::option::Option<&ddon_export::gui::ResolvedPaths>, core::option::Option<&alloc::collections::btree::map::BTreeMap<ddon_client::gui_scene::TextureSource, image::images::buffer::RgbaImage>>) -> core::result::Result<ddon_export::gui::GuiBundle, ddon_export::gui::GuiError>
 pub fn ddon_export::gui::export_document(&[u8], ddon_schema_api::Layout, core::option::Option<&ddon_export::gui::ResolvedPaths>) -> core::result::Result<ddon_export::gui::GuiDocument, ddon_export::gui::GuiError>
 pub fn ddon_export::gui::import_document(&[u8], &ddon_export::gui::GuiDocument, ddon_schema_api::Layout) -> core::result::Result<ddon_export::gui::ImportOutcome, ddon_export::gui::GuiError>
 pub fn ddon_export::gui::need_counters(&ddon_schema::gui::Screen) -> ddon_export::gui::NeedCounters
@@ -2510,9 +2522,21 @@ pub ddon_export::sound::ImportError::SampleRate
 pub ddon_export::sound::ImportError::SampleRate::given: u32
 pub ddon_export::sound::ImportError::SampleRate::original: u32
 pub ddon_export::sound::ImportError::Source(ddon_export::sound::DecodeError)
+pub ddon_export::sound::ImportError::Write(alloc::string::String)
 pub enum ddon_export::sound::Imported<T>
 pub ddon_export::sound::Imported::Changed(T)
 pub ddon_export::sound::Imported::Unchanged
+pub enum ddon_export::sound::SoundImportKind
+pub ddon_export::sound::SoundImportKind::Encoded
+pub ddon_export::sound::SoundImportKind::Rewrapped
+pub ddon_export::sound::SoundImportKind::Unchanged
+impl ddon_export::sound::SoundImportKind
+pub const fn ddon_export::sound::SoundImportKind::as_str(self) -> &'static str
+pub enum ddon_export::sound::SoundResourceKind
+pub ddon_export::sound::SoundResourceKind::Stream
+pub ddon_export::sound::SoundResourceKind::Wave
+impl ddon_export::sound::SoundResourceKind
+pub const fn ddon_export::sound::SoundResourceKind::extension(self) -> &'static str
 pub struct ddon_export::sound::Pcm
 pub ddon_export::sound::Pcm::channels: u16
 pub ddon_export::sound::Pcm::encoding: &'static str
@@ -2523,6 +2547,10 @@ impl<R: alloc::io::read::Read> ddon_export::sound::SngwReader<R>
 pub const fn ddon_export::sound::SngwReader<R>::new(R) -> Self
 impl<R: alloc::io::read::Read> alloc::io::read::Read for ddon_export::sound::SngwReader<R>
 pub fn ddon_export::sound::SngwReader<R>::read(&mut self, &mut [u8]) -> core::io::error::Result<usize>
+pub struct ddon_export::sound::SoundImportOutput
+pub ddon_export::sound::SoundImportOutput::bytes: alloc::vec::Vec<u8>
+pub ddon_export::sound::SoundImportOutput::extension: &'static str
+pub ddon_export::sound::SoundImportOutput::kind: ddon_export::sound::SoundImportKind
 pub struct ddon_export::sound::StreamBlocks<'s>
 impl<'s> ddon_export::sound::StreamBlocks<'s>
 pub fn ddon_export::sound::StreamBlocks<'s>::new<R: alloc::io::read::Read + core::marker::Send + core::marker::Sync + 's>(R) -> core::result::Result<Self, ddon_export::sound::DecodeError>
@@ -2544,6 +2572,7 @@ pub fn ddon_export::sound::decode(&ddon_schema::wave::Wave) -> core::result::Res
 pub fn ddon_export::sound::decode_stream(&ddon_schema::sound_source_ogg::OggVorbis) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
 pub fn ddon_export::sound::encode_flac(&ddon_export::sound::Pcm) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::sound::EncodeError>
 pub fn ddon_export::sound::encode_wav(&ddon_export::sound::Pcm) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::sound::EncodeError>
+pub fn ddon_export::sound::import_resource(&[u8], &[u8], ddon_schema_api::Layout, ddon_export::sound::SoundResourceKind) -> core::result::Result<ddon_export::sound::SoundImportOutput, ddon_export::sound::ImportError>
 pub fn ddon_export::sound::import_stream(&ddon_schema::sound_source_ogg::OggVorbis, &ddon_export::sound::Pcm) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::sound_source_ogg::OggVorbis>, ddon_export::sound::ImportError>
 pub fn ddon_export::sound::import_wave(&ddon_schema::wave::Wave, &ddon_export::sound::Pcm) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::wave::Wave>, ddon_export::sound::ImportError>
 pub fn ddon_export::sound::read_source(&[u8]) -> core::result::Result<ddon_export::sound::Pcm, ddon_export::sound::DecodeError>
@@ -2747,6 +2776,11 @@ pub fn ddon_export::texture::Pixels::decode_mip(&ddon_schema::texture::Image, dd
 pub fn ddon_export::texture::Pixels::images(&self, u32) -> core::result::Result<alloc::vec::Vec<image::images::buffer::RgbaImage>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::Pixels::images_as(&self, u32, ddon_export::texture::Coverage) -> core::result::Result<alloc::vec::Vec<image::images::buffer::RgbaImage>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::Pixels::of(&ddon_schema::texture::Image, ddon_schema_api::Layout) -> core::result::Result<Self, ddon_export::texture::ConvertError>
+pub struct ddon_export::texture::PngPixelSidecar
+pub ddon_export::texture::PngPixelSidecar::pixels_sha256: ddon_export::texture::PixelHash
+impl ddon_export::texture::PngPixelSidecar
+pub fn ddon_export::texture::PngPixelSidecar::decode(&[u8]) -> core::result::Result<ddon_export::texture::PixelHash, ddon_export::texture::ConvertError>
+pub fn ddon_export::texture::PngPixelSidecar::encode(&image::images::buffer::RgbaImage) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
 pub struct ddon_export::texture::Pngs<'a>
 pub ddon_export::texture::Pngs::coverage: ddon_export::texture::Coverage
 pub ddon_export::texture::Pngs::files: &'a [alloc::vec::Vec<u8>]
@@ -2761,3 +2795,4 @@ pub const fn ddon_export::texture::image_of(&ddon_schema::texture::Texture) -> c
 pub fn ddon_export::texture::import(ddon_export::texture::Picture<'_>, &ddon_schema::texture::Texture, ddon_schema_api::Layout) -> core::result::Result<ddon_export::texture::Imported, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::to_dds(&ddon_schema::texture::Texture, ddon_schema_api::Layout) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::texture::ConvertError>
 pub fn ddon_export::texture::to_png(&ddon_schema::texture::Texture, ddon_schema_api::Layout, u32, ddon_export::texture::Coverage) -> core::result::Result<alloc::vec::Vec<alloc::vec::Vec<u8>>, ddon_export::texture::ConvertError>
+pub fn ddon_export::sha256_hex(&[u8]) -> alloc::string::String

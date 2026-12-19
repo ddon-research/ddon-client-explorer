@@ -279,9 +279,8 @@ pub struct TextureMap {
 /// The SHA-256 of `model`'s JSON, in hexadecimal: the document names it in its `extras`, so
 /// that an import refuses a sidecar of another model.
 pub(super) fn digest(model: &Model) -> String {
-    use sha2::{Digest, Sha256};
     let json = serde_json::to_vec(model).unwrap_or_default();
-    base16ct::lower::encode_string(&Sha256::digest(json))
+    crate::sha256_hex(&json)
 }
 
 /// Bytes as standard base64.

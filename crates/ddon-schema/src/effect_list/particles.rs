@@ -32,43 +32,6 @@ pub mod screen;
 use super::index::{Claim, Kind, Names};
 pub use crate::effect_buffer::Range;
 
-impl Kind {
-    /// Whether the struct is a particle's: its particle offsets count from its own start.
-    pub(super) fn is_particle(self) -> bool {
-        matches!(
-            self,
-            Self::ParticleBillboard
-                | Self::ParticlePolyline
-                | Self::ParticlePolygon
-                | Self::ParticleTexline
-                | Self::ParticleLine
-                | Self::ParticleModel
-                | Self::ParticlePrimModel
-                | Self::ParticleLensFlare
-                | Self::ParticleMassBillboard
-                | Self::ParticleRadialBlurFilter
-                | Self::ParticleColorCorrectFilter
-                | Self::ParticleGodRaysFilter
-                | Self::ParticleBloomFilter
-                | Self::ParticleLight
-                | Self::ParticleSpotLight
-                | Self::ParticleHit
-                | Self::ParticlePolygonStrip
-                | Self::ParticleCustom
-                | Self::ParticleClothPolygon
-                | Self::ParticleAdhesion
-                | Self::ParticleBillboardStrip
-                | Self::ParticleSizeBillboard
-                | Self::ParticleLightShaft
-                | Self::ParticlePoint
-                | Self::ParticleAxisPolygon
-                | Self::ParticleForce
-                | Self::ParticleNodeBillboard
-                | Self::ParticleTrail
-        )
-    }
-}
-
 /// The byte at `at`, zero past the buffer.
 fn byte(bytes: &[u8], at: usize) -> u8 {
     bytes.get(at).copied().unwrap_or(0)

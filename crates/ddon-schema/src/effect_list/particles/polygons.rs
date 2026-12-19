@@ -4,7 +4,9 @@ use crate::core::model;
 use crate::effect_buffer::{Color, RangeF, RangeU16, bit_word};
 use crate::effect_list::index::{KeyKind, Kind, Ref, Target};
 use crate::effect_list::moves::Chain;
-use crate::effect_list::particles::common::ParticlePrimCommon;
+use crate::effect_list::particles::common::{
+    ParticleCommon, ParticleDrawCommon, ParticlePrimCommon,
+};
 use crate::tbl2::types::{Array, F32};
 use binrw::binrw;
 
@@ -78,50 +80,8 @@ impl ParticlePolygon {
     /// The struct's width.
     pub const WIDTH: usize = 0x1f0;
 
-    /// The offsets it holds, from the particle's start.
-    pub(in crate::effect_list) const REFS: &[Ref] = &[
-        Ref::new(
-            "KeyframeIntensityParamOffset",
-            0x38,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeScaleParamOffset",
-            0x38,
-            16,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "LevelCorrectionParamOffset",
-            0x3c,
-            0,
-            16,
-            Target::Record(Kind::LevelCorrection),
-        ),
-        Ref::new(
-            "CullingParamOffset",
-            0x3c,
-            16,
-            16,
-            Target::Record(Kind::Culling),
-        ),
-        Ref::new(
-            "KeyframeColorParamOffset",
-            0x40,
-            16,
-            16,
-            Target::Keyframes(KeyKind::Color),
-        ),
-        Ref::new(
-            "KeyframePatNoParamOffset",
-            0x44,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
+    /// Offsets introduced by this struct itself.
+    const OWN_REFS: &'static [Ref] = &[
         Ref::new(
             "TexScrollParamOffset",
             0x1a8,
@@ -157,6 +117,13 @@ impl ParticlePolygon {
             32,
             Target::Keyframes(KeyKind::Vector3),
         ),
+    ];
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] = &[
+        ParticleCommon::REFS,
+        ParticleDrawCommon::OWN_REFS,
+        Self::OWN_REFS,
     ];
 }
 
@@ -195,85 +162,7 @@ impl ParticleAdhesion {
     pub const WIDTH: usize = 0x200;
 
     /// The offsets it holds, from the particle's start.
-    pub(in crate::effect_list) const REFS: &[Ref] = &[
-        Ref::new(
-            "KeyframeIntensityParamOffset",
-            0x38,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeScaleParamOffset",
-            0x38,
-            16,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "LevelCorrectionParamOffset",
-            0x3c,
-            0,
-            16,
-            Target::Record(Kind::LevelCorrection),
-        ),
-        Ref::new(
-            "CullingParamOffset",
-            0x3c,
-            16,
-            16,
-            Target::Record(Kind::Culling),
-        ),
-        Ref::new(
-            "KeyframeColorParamOffset",
-            0x40,
-            16,
-            16,
-            Target::Keyframes(KeyKind::Color),
-        ),
-        Ref::new(
-            "KeyframePatNoParamOffset",
-            0x44,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "TexScrollParamOffset",
-            0x1a8,
-            0,
-            32,
-            Target::Record(Kind::TexScroll),
-        ),
-        Ref::new(
-            "KeyframeRotParamOffset",
-            0x1ac,
-            0,
-            32,
-            Target::Keyframes(KeyKind::Vector3),
-        ),
-        Ref::new(
-            "KeyframeWidthParamOffset",
-            0x1b0,
-            0,
-            32,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeHeightParamOffset",
-            0x1b4,
-            0,
-            32,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeModelScaleParamOffset",
-            0x1bc,
-            0,
-            32,
-            Target::Keyframes(KeyKind::Vector3),
-        ),
-    ];
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] = ParticlePolygon::REFS;
 }
 
 /// `EFL_PARTICLE_AXIS_POLYGON`, 0x220 bytes.
@@ -295,85 +184,7 @@ impl ParticleAxisPolygon {
     pub const WIDTH: usize = 0x220;
 
     /// The offsets it holds, from the particle's start.
-    pub(in crate::effect_list) const REFS: &[Ref] = &[
-        Ref::new(
-            "KeyframeIntensityParamOffset",
-            0x38,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeScaleParamOffset",
-            0x38,
-            16,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "LevelCorrectionParamOffset",
-            0x3c,
-            0,
-            16,
-            Target::Record(Kind::LevelCorrection),
-        ),
-        Ref::new(
-            "CullingParamOffset",
-            0x3c,
-            16,
-            16,
-            Target::Record(Kind::Culling),
-        ),
-        Ref::new(
-            "KeyframeColorParamOffset",
-            0x40,
-            16,
-            16,
-            Target::Keyframes(KeyKind::Color),
-        ),
-        Ref::new(
-            "KeyframePatNoParamOffset",
-            0x44,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "TexScrollParamOffset",
-            0x1a8,
-            0,
-            32,
-            Target::Record(Kind::TexScroll),
-        ),
-        Ref::new(
-            "KeyframeRotParamOffset",
-            0x1ac,
-            0,
-            32,
-            Target::Keyframes(KeyKind::Vector3),
-        ),
-        Ref::new(
-            "KeyframeWidthParamOffset",
-            0x1b0,
-            0,
-            32,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeHeightParamOffset",
-            0x1b4,
-            0,
-            32,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeModelScaleParamOffset",
-            0x1bc,
-            0,
-            32,
-            Target::Keyframes(KeyKind::Vector3),
-        ),
-    ];
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] = ParticlePolygon::REFS;
 }
 
 bit_word! {
@@ -454,50 +265,8 @@ impl ParticlePolygonStrip {
     /// The struct's width.
     pub const WIDTH: usize = 0x1d0;
 
-    /// The offsets it holds, from the particle's start.
-    pub(in crate::effect_list) const REFS: &[Ref] = &[
-        Ref::new(
-            "KeyframeIntensityParamOffset",
-            0x38,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeScaleParamOffset",
-            0x38,
-            16,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "LevelCorrectionParamOffset",
-            0x3c,
-            0,
-            16,
-            Target::Record(Kind::LevelCorrection),
-        ),
-        Ref::new(
-            "CullingParamOffset",
-            0x3c,
-            16,
-            16,
-            Target::Record(Kind::Culling),
-        ),
-        Ref::new(
-            "KeyframeColorParamOffset",
-            0x40,
-            16,
-            16,
-            Target::Keyframes(KeyKind::Color),
-        ),
-        Ref::new(
-            "KeyframePatNoParamOffset",
-            0x44,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
+    /// Offsets introduced by this struct itself.
+    const OWN_REFS: &'static [Ref] = &[
         Ref::new(
             "KeyframePlaceColorParamOffset",
             0x174,
@@ -519,6 +288,13 @@ impl ParticlePolygonStrip {
             16,
             Target::Keyframes(KeyKind::F32),
         ),
+    ];
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] = &[
+        ParticleCommon::REFS,
+        ParticleDrawCommon::OWN_REFS,
+        Self::OWN_REFS,
     ];
 }
 
@@ -600,50 +376,8 @@ impl ParticleClothPolygon {
     /// The struct's width.
     pub const WIDTH: usize = 0x280;
 
-    /// The offsets it holds, from the particle's start.
-    pub(in crate::effect_list) const REFS: &[Ref] = &[
-        Ref::new(
-            "KeyframeIntensityParamOffset",
-            0x38,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "KeyframeScaleParamOffset",
-            0x38,
-            16,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
-        Ref::new(
-            "LevelCorrectionParamOffset",
-            0x3c,
-            0,
-            16,
-            Target::Record(Kind::LevelCorrection),
-        ),
-        Ref::new(
-            "CullingParamOffset",
-            0x3c,
-            16,
-            16,
-            Target::Record(Kind::Culling),
-        ),
-        Ref::new(
-            "KeyframeColorParamOffset",
-            0x40,
-            16,
-            16,
-            Target::Keyframes(KeyKind::Color),
-        ),
-        Ref::new(
-            "KeyframePatNoParamOffset",
-            0x44,
-            0,
-            16,
-            Target::Keyframes(KeyKind::F32),
-        ),
+    /// Offsets introduced by this struct itself.
+    const OWN_REFS: &'static [Ref] = &[
         Ref::new(
             "KeyframeRotParamOffset",
             0x1d8,
@@ -658,5 +392,12 @@ impl ParticleClothPolygon {
             32,
             Target::Keyframes(KeyKind::F32),
         ),
+    ];
+
+    /// The offsets it holds, from the particle's start.
+    pub(in crate::effect_list) const REFS: &'static [&'static [Ref]] = &[
+        ParticleCommon::REFS,
+        ParticleDrawCommon::OWN_REFS,
+        Self::OWN_REFS,
     ];
 }

@@ -16,10 +16,9 @@
 //! platform's (`sGUI::getPlatformFilePath`); failing that the path as written loads. An
 //! included screen and a general resource load at the path as written.
 
-use super::{Edge, Need, Reference, ReferenceError, ResourceKey};
+use super::{Edge, Need, Reference, ReferenceError, ResourceKey, class_key};
 use crate::Layout;
 use crate::core::Resource;
-use crate::dti::type_id_of_class;
 use crate::gui::Gui;
 use crate::gui::sections::Sections;
 use crate::gui_font::GuiFont;
@@ -148,16 +147,6 @@ fn text(sections: &Sections, record: &'static str, offset: u32) -> Result<String
         .string(offset)
         .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
         .ok_or(ReferenceError::NoString { record, offset })
-}
-
-/// The key of class `class` at `path`, refused where the class has no DTI id.
-fn class_key(class: &str, path: String) -> Result<ResourceKey, ReferenceError> {
-    Ok(ResourceKey::Path {
-        type_id: type_id_of_class(class).ok_or_else(|| ReferenceError::UnknownClass {
-            class: class.to_owned(),
-        })?,
-        path,
-    })
 }
 
 /// A screen's textures, fonts, messages, included screens and general resources.

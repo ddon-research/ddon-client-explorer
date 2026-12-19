@@ -6,14 +6,9 @@ use crate::document::{self, DocumentError, TextForm};
 use crate::{collision, model, motion};
 use ddon_client::Layout;
 use ddon_client::catalog;
-use sha2::{Digest, Sha256};
 use std::io;
 
-/// The SHA-256 digest of `data`, encoded as lowercase hexadecimal.
-#[must_use]
-pub fn sha256_hex(data: &[u8]) -> String {
-    base16ct::lower::encode_string(&Sha256::digest(data))
-}
+pub use crate::sha256_hex;
 
 /// A structured validation error with an optional RFC 6901 JSON Pointer to the offending value.
 #[derive(Debug, Clone, PartialEq, Eq)]

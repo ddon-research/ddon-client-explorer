@@ -6,10 +6,9 @@
 //!   (`rVibration`), sound requests (`rSoundRequest`), and grass winds (`rGrassWind`) across its
 //!   parameter buffer records (`rEffectList.h`).
 
-use super::{Edge, Need, Reference, ReferenceError, ResourceKey};
+use super::{Edge, Reference, ReferenceError, push_text_ref};
 use crate::Layout;
 use crate::core::Resource;
-use crate::dti::type_id_of_class;
 use crate::effect_2d::Effect2D;
 use crate::effect_anim::EffectAnim;
 use crate::effect_buffer::Path64;
@@ -24,16 +23,6 @@ use crate::texture::Texture;
 use crate::vibration::Vibration;
 use std::collections::BTreeMap;
 
-/// The key of class `class` at `path`, refused where the class has no DTI id.
-fn class_key(class: &str, path: String) -> Result<ResourceKey, ReferenceError> {
-    Ok(ResourceKey::Path {
-        type_id: type_id_of_class(class).ok_or_else(|| ReferenceError::UnknownClass {
-            class: class.to_owned(),
-        })?,
-        path,
-    })
-}
-
 /// Pushes an effect resource reference when `path` is non-empty.
 fn push_path(
     references: &mut Vec<Reference>,
@@ -41,18 +30,14 @@ fn push_path(
     class: &str,
     path: &Path64,
 ) -> Result<(), ReferenceError> {
-    let text = String::from_utf8_lossy(path.0.as_bytes()).into_owned();
-    if text.is_empty() {
-        return Ok(());
-    }
-    references.push(Reference {
-        edge: Edge::EffectResource {
+    push_text_ref(
+        references,
+        Edge::EffectResource {
             role: role.to_owned(),
         },
-        key: class_key(class, text)?,
-        need: Need::Required,
-    });
-    Ok(())
+        class,
+        &path.0,
+    )
 }
 
 /// Pushes the textures and animation named by `EFL_PARTICLE_PRIM_COMMON`.
@@ -84,24 +69,14 @@ pub(super) fn effect_provider(
     for index in &provider.effect_indices.0 {
         for element in &index.elements.0 {
             for list in &element.effect_lists.0 {
-                let path = String::from_utf8_lossy(list.as_bytes()).into_owned();
-                if path.is_empty() {
-                    continue;
-                }
-                references.push(Reference {
-                    edge: Edge::EffectList,
-                    key: class_key(EffectList::CLASS, path)?,
-                    need: Need::Required,
-                });
+                push_text_ref(&mut references, Edge::EffectList, EffectList::CLASS, list)?;
             }
-            let e2d = String::from_utf8_lossy(element.effect_2d.as_bytes()).into_owned();
-            if !e2d.is_empty() {
-                references.push(Reference {
-                    edge: Edge::Effect2D,
-                    key: class_key(Effect2D::CLASS, e2d)?,
-                    need: Need::Required,
-                });
-            }
+            push_text_ref(
+                &mut references,
+                Edge::Effect2D,
+                Effect2D::CLASS,
+                &element.effect_2d,
+            )?;
         }
     }
     Ok(references)

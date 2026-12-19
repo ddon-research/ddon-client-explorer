@@ -31,7 +31,6 @@ pub use sidecar::{
 };
 
 use ddon_client::Layout;
-use sha2::Digest;
 use std::collections::BTreeSet;
 
 /// A motion list to export: its path as shown, its file stem and its bytes.
@@ -169,5 +168,5 @@ pub fn import(source: &ImportSource<'_>) -> Result<Imported, MotionError> {
 
 /// The SHA-256 of `bytes`, in hex.
 pub fn sha256(bytes: &[u8]) -> String {
-    base16ct::lower::encode_string(&sha2::Sha256::digest(bytes))
+    crate::sha256_hex(bytes)
 }

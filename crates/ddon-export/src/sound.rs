@@ -19,7 +19,10 @@ mod blocks;
 mod import;
 
 pub use blocks::{SngwReader, StreamBlocks, WaveBlocks};
-pub use import::{ImportError, Imported, import_stream, import_wave, read_source, rewrap_stream};
+pub use import::{
+    ImportError, Imported, SoundImportKind, SoundImportOutput, SoundResourceKind, import_resource,
+    import_stream, import_wave, read_source, rewrap_stream,
+};
 
 use ddon_client::sound_source_ogg::OggVorbis;
 use ddon_client::wave::Wave;

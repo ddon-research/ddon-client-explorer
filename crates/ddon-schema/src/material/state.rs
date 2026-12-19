@@ -28,7 +28,7 @@ const CONSTANTS_ALIGN: usize = 16;
 /// The bits of a handle that index the effect file's objects.
 const HANDLE_INDEX: u32 = 0xfff;
 /// A constant's size.
-const WORD: usize = 4;
+pub(super) const WORD: usize = 4;
 
 /// The refusal of constant buffers that are not whole 32-bit words: every PC file's 100,540
 /// blocks with constants hold whole words.

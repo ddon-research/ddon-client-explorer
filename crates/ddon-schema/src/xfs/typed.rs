@@ -11,6 +11,7 @@ use super::{Class, ObjectType, Property, PropertyRef, Values, Xfs};
 use crate::core::model;
 use crate::tbl2::types::F32;
 use crate::{Error, Text};
+use std::collections::BTreeMap;
 
 /// A major version 15 graph, its values typed.
 #[model]
@@ -132,6 +133,209 @@ impl TypedXfs {
         self.objects
             .get(usize::from(object))
             .map(|object| object.properties.as_slice())
+    }
+
+    /// Indexes every [`TypedClass::Instance`] in this graph by its object id for reference
+    /// resolution and named property lookup.
+    #[must_use]
+    pub fn index(&self) -> TypedXfsIndex<'_> {
+        let mut by_id = BTreeMap::new();
+        index_instances(self, &self.root, &mut by_id);
+        TypedXfsIndex { xfs: self, by_id }
+    }
+}
+
+/// An index of every [`TypedClass::Instance`] in a [`TypedXfs`] graph, keyed by object id.
+#[derive(Debug, Clone)]
+pub struct TypedXfsIndex<'a> {
+    xfs: &'a TypedXfs,
+    by_id: BTreeMap<u16, TypedObject<'a>>,
+}
+
+impl<'a> TypedXfsIndex<'a> {
+    /// The indexed [`TypedXfs`] graph.
+    #[must_use]
+    pub const fn xfs(&self) -> &'a TypedXfs {
+        self.xfs
+    }
+
+    /// Resolves the graph's root object, if it is an instance or known reference.
+    #[must_use]
+    pub fn root(&self) -> Option<TypedObject<'a>> {
+        self.resolve(&self.xfs.root)
+    }
+
+    /// Looks up an indexed instance by its XFS object `id`.
+    #[must_use]
+    pub fn get(&self, id: u16) -> Option<TypedObject<'a>> {
+        self.by_id.get(&id).copied()
+    }
+
+    /// Resolves a [`TypedClass`] (inline instance or reference) to a [`TypedObject`].
+    #[must_use]
+    pub fn resolve(&self, class: &'a TypedClass) -> Option<TypedObject<'a>> {
+        match class {
+            TypedClass::Instance {
+                object,
+                id,
+                properties,
+            } => Some(TypedObject {
+                xfs: self.xfs,
+                object: *object,
+                id: *id,
+                properties: properties.as_slice(),
+            }),
+            TypedClass::Reference { id, .. } => self.by_id.get(id).copied(),
+            TypedClass::Null { .. } => None,
+        }
+    }
+}
+
+/// A resolved [`TypedClass::Instance`] paired with its owning [`TypedXfs`] graph.
+#[derive(Debug, Clone, Copy)]
+pub struct TypedObject<'a> {
+    xfs: &'a TypedXfs,
+    object: u16,
+    id: u16,
+    properties: &'a [TypedValues],
+}
+
+impl<'a> TypedObject<'a> {
+    /// The owning [`TypedXfs`] graph.
+    #[must_use]
+    pub const fn xfs(&self) -> &'a TypedXfs {
+        self.xfs
+    }
+
+    /// The type index into `xfs.objects`.
+    #[must_use]
+    pub const fn object(&self) -> u16 {
+        self.object
+    }
+
+    /// The instance's XFS object id.
+    #[must_use]
+    pub const fn id(&self) -> u16 {
+        self.id
+    }
+
+    /// The instance's property values in database record order.
+    #[must_use]
+    pub const fn properties(&self) -> &'a [TypedValues] {
+        self.properties
+    }
+
+    /// The DTI id of this object's type, if valid in `xfs.objects`.
+    #[must_use]
+    pub fn dti(&self) -> Option<u32> {
+        self.xfs
+            .objects
+            .get(usize::from(self.object))
+            .map(|ty| ty.dti)
+    }
+
+    /// The property records of this object's type.
+    #[must_use]
+    pub fn records(&self) -> Option<&'a [Property]> {
+        self.xfs.records(self.object)
+    }
+
+    /// Looks up a named property's values on this object.
+    #[must_use]
+    pub fn property(&self, name: &str) -> Option<&'a TypedValues> {
+        let records = self.records()?;
+        records
+            .iter()
+            .zip(self.properties)
+            .find(|(record, _)| record.name.as_bytes() == name.as_bytes())
+            .map(|(_, values)| values)
+    }
+
+    /// Looks up a named class/class-ref property slice on this object.
+    #[must_use]
+    pub fn classes(&self, name: &str) -> Option<&'a [TypedClass]> {
+        match self.property(name)? {
+            TypedValues::Classes(list) => Some(list.as_slice()),
+            _ => None,
+        }
+    }
+
+    /// Reads the first string value of property `name`, decoded lossily as UTF-8.
+    #[must_use]
+    pub fn string(&self, name: &str) -> Option<String> {
+        let TypedValues::Strings(texts) = self.property(name)? else {
+            return None;
+        };
+        texts
+            .first()
+            .map(|text| String::from_utf8_lossy(text.as_bytes()).into_owned())
+    }
+
+    /// Reads the first non-empty string value among `candidates`.
+    #[must_use]
+    pub fn first_nonempty_string(&self, candidates: &[&str]) -> Option<String> {
+        for name in candidates {
+            if let Some(value) = self.string(name)
+                && !value.is_empty()
+            {
+                return Some(value);
+            }
+        }
+        None
+    }
+
+    /// Reads the first `i32` from property `name` (accepting signed or unsigned scalars).
+    #[must_use]
+    pub fn i32(&self, name: &str) -> Option<i32> {
+        match self.property(name)? {
+            TypedValues::Signed(values) => values.first().and_then(|&v| i32::try_from(v).ok()),
+            TypedValues::Unsigned(values) => values.first().and_then(|&v| i32::try_from(v).ok()),
+            _ => None,
+        }
+    }
+
+    /// Reads the first non-negative `u32` from property `name` (accepting unsigned or signed
+    /// scalars).
+    #[must_use]
+    pub fn u32(&self, name: &str) -> Option<u32> {
+        match self.property(name)? {
+            TypedValues::Unsigned(values) => values.first().and_then(|&v| u32::try_from(v).ok()),
+            TypedValues::Signed(values) => values.first().and_then(|&v| u32::try_from(v).ok()),
+            _ => None,
+        }
+    }
+
+    /// Reads the first non-negative `u32` from any property in `candidates`.
+    #[must_use]
+    pub fn first_u32(&self, candidates: &[&str]) -> Option<u32> {
+        candidates.iter().find_map(|name| self.u32(name))
+    }
+}
+
+fn index_instances<'a>(
+    xfs: &'a TypedXfs,
+    class: &'a TypedClass,
+    by_id: &mut BTreeMap<u16, TypedObject<'a>>,
+) {
+    if let TypedClass::Instance {
+        object,
+        id,
+        properties,
+    } = class
+    {
+        by_id.entry(*id).or_insert(TypedObject {
+            xfs,
+            object: *object,
+            id: *id,
+            properties: properties.as_slice(),
+        });
+        for values in properties {
+            if let TypedValues::Classes(children) = values {
+                for child in children {
+                    index_instances(xfs, child, by_id);
+                }
+            }
+        }
     }
 }
 

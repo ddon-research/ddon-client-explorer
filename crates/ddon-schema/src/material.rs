@@ -33,6 +33,7 @@
 //! path the bytes after its NUL are the fill 0xCD, which the writer writes.
 
 mod animation;
+mod edit;
 mod keys;
 mod named;
 mod region;
@@ -41,6 +42,7 @@ mod state;
 pub use animation::{
     ANIMATION_BUFSIZE, ANIMATION_OFFSET, Animation, AnimationList, LAST_LEGACY, Param,
 };
+pub use edit::MaterialEditError;
 
 pub use keys::{KeyFloat, KeyInt, KeyLegacy, KeyTexCoord, KeyVector, KeyWord, Keys, PARAM_KEYS};
 pub use named::{

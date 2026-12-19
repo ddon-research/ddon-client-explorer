@@ -9,9 +9,7 @@ use clap::Args;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::gui::Gui;
-use ddon_export::gui::{
-    self, GuiDocument, ImportKind, cut_sprites, export_document, import_document, resolved_paths,
-};
+use ddon_export::gui::{GuiDocument, ImportKind, export_bundle, import_document, resolved_paths};
 use ddon_export::gui_raster;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -84,30 +82,32 @@ pub(super) fn run_export(
             (bytes, resolved, images, stem)
         };
 
-    let doc = export_document(&bytes, Layout::Pc, resolved.as_ref())
-        .map_err(|error| Failure::Refused(error.to_string()))?;
     let form = if args.yaml {
         TextForm::Yaml
     } else {
         TextForm::Json
     };
-    let doc_bytes = serialize_doc(&doc, form)?;
+    let bundle = export_bundle(
+        &bytes,
+        Layout::Pc,
+        form,
+        resolved.as_ref(),
+        args.sprites.then_some(&images),
+    )
+    .map_err(|error| Failure::Refused(error.to_string()))?;
+    let doc = &bundle.document;
     let doc_path = args.out.join(format!("{stem}.gui.{}", form.extension()));
-    inputs::write(&doc_path, &doc_bytes).map_err(Failure::Output)?;
+    inputs::write(&doc_path, &bundle.document_bytes).map_err(Failure::Output)?;
     writeln!(out, "wrote\t{}", doc_path.display())?;
 
-    if args.sprites {
-        let report =
-            cut_sprites(&doc, &images).map_err(|error| Failure::Refused(error.to_string()))?;
+    if let Some((report, sidecar)) = &bundle.sprites {
         let sprites_dir = args.out.join("sprites");
         for sprite in &report.sprites {
             let path = sprites_dir.join(&sprite.file);
             inputs::write(&path, &sprite.png).map_err(Failure::Output)?;
         }
         let sidecar_path = sprites_dir.join("sprites.json");
-        let sidecar = serde_json::to_vec_pretty(&report)
-            .map_err(|error| Failure::Refused(error.to_string()))?;
-        inputs::write(&sidecar_path, &sidecar).map_err(Failure::Output)?;
+        inputs::write(&sidecar_path, sidecar).map_err(Failure::Output)?;
         writeln!(
             out,
             "sprites\t{}\t{}",
@@ -117,12 +117,8 @@ pub(super) fn run_export(
         writeln!(out, "wrote\t{}", sidecar_path.display())?;
     }
 
-    let object_count: usize = doc
-        .animations
-        .iter()
-        .map(|a| count_objects(&a.objects) + a.unlinked_objects.len())
-        .sum();
-    let instance_count = count_instances(&doc.instances) + doc.unlinked_instances.len();
+    let object_count = doc.object_count();
+    let instance_count = doc.instance_count();
     writeln!(
         out,
         "gui\t{stem}\tanimations {}\tobjects {object_count}\tinstances {instance_count}\ttextures {}\tfonts {}",
@@ -180,57 +176,11 @@ pub(super) fn run_import(args: &ImportArgs, out: &mut impl Write) -> Result<(), 
     Ok(())
 }
 
-fn serialize_doc(doc: &GuiDocument, form: TextForm) -> Result<Vec<u8>, Failure> {
-    match form {
-        TextForm::Json => {
-            let mut bytes = serde_json::to_vec_pretty(doc)
-                .map_err(|error| Failure::Refused(error.to_string()))?;
-            bytes.push(b'\n');
-            Ok(bytes)
-        }
-        TextForm::Yaml => serde_saphyr::to_string_with_options(
-            doc,
-            serde_saphyr::ser_options! { prefer_block_scalars: false },
-        )
-        .map(String::into_bytes)
-        .map_err(|error| Failure::Refused(error.to_string())),
-    }
-}
-
 pub(crate) fn deserialize_doc(
     bytes: &[u8],
     form: TextForm,
     path: &Path,
 ) -> Result<GuiDocument, Failure> {
-    match form {
-        TextForm::Json => {
-            let mut de = serde_json::Deserializer::from_slice(bytes);
-            serde_path_to_error::deserialize(&mut de).map_err(|error| {
-                Failure::Refused(format!(
-                    "{}: {}: {}",
-                    path.display(),
-                    error.path(),
-                    error.inner()
-                ))
-            })
-        }
-        TextForm::Yaml => {
-            serde_saphyr::from_slice_with_options(bytes, serde_saphyr::options! { budget: None })
-                .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
-        }
-    }
-}
-
-fn count_objects(nodes: &[gui::ObjectDoc]) -> usize {
-    nodes
-        .iter()
-        .map(|node| 1 + count_objects(&node.children))
-        .sum()
-}
-
-fn count_instances(nodes: &[gui::InstanceDoc]) -> usize {
-    nodes
-        .iter()
-        .map(|node| 1 + count_instances(&node.children))
-        .sum()
+    GuiDocument::from_bytes(bytes, form)
+        .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))
 }

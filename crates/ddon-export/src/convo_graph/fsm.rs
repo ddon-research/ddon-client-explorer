@@ -2,14 +2,11 @@
 
 use super::ConvoGraphError;
 use super::layout::assign_layered_coordinates;
-use super::xfs_util::{
-    class_name, index_instances, property, read_first_nonempty_string, read_first_u32, read_i32,
-    read_string, resolve_instance, summarize_properties,
-};
+use super::xfs_util::{class_name, summarize_properties};
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::event_list::EventName;
-use ddon_client::xfs::{AiFsm, TypedClass, TypedValues, TypedXfs, Xfs, XfsFile};
+use ddon_client::xfs::{AiFsm, TypedClass, TypedObject, TypedXfs, TypedXfsIndex, Xfs, XfsFile};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -118,10 +115,8 @@ impl StateGraph {
             class: AiFsm::CLASS,
             error,
         })?;
-        let mut by_id = BTreeMap::new();
-        index_instances(&typed.root, &mut by_id);
-
-        let Some((root_obj, _, root_props)) = resolve_instance(&typed.root, &by_id) else {
+        let index = typed.index();
+        let Some(root) = index.root() else {
             return Ok(Self {
                 owner: String::new(),
                 minor_version: typed.minor_version,
@@ -129,27 +124,18 @@ impl StateGraph {
                 edges: Vec::new(),
             });
         };
-        let owner =
-            read_string(&typed, root_obj, root_props, "mOwnerObjectName").unwrap_or_default();
-        let initial_id = read_first_u32(
-            &typed,
-            root_obj,
-            root_props,
-            &["mInitialStateId", "mFirstNodeId", "mDefaultNodeId"],
-        );
-        let initial_name = read_first_nonempty_string(
-            &typed,
-            root_obj,
-            root_props,
-            &["mInitialStateName", "mFirstNodeName", "mDefaultNodeName"],
-        );
+        let owner = root.string("mOwnerObjectName").unwrap_or_default();
+        let initial_id = root.first_u32(&["mInitialStateId", "mFirstNodeId", "mDefaultNodeId"]);
+        let initial_name = root.first_nonempty_string(&[
+            "mInitialStateName",
+            "mFirstNodeName",
+            "mDefaultNodeName",
+        ]);
 
-        let mut builder = FsmBuilder::new(&typed, &by_id);
-        if let Some(TypedValues::Classes(roots)) =
-            property(&typed, root_obj, root_props, "mpRootCluster")
-        {
-            for root in roots {
-                builder.visit_cluster(root, None, None);
+        let mut builder = FsmBuilder::new(&index);
+        if let Some(roots) = root.classes("mpRootCluster") {
+            for root_cluster in roots {
+                builder.visit_cluster(root_cluster, None, None);
             }
         }
         Ok(builder.finish(owner, initial_id, initial_name.as_deref()))
@@ -167,8 +153,7 @@ struct PendingSubcluster {
 }
 
 struct FsmBuilder<'a> {
-    xfs: &'a TypedXfs,
-    by_id: &'a BTreeMap<u16, &'a TypedClass>,
+    index: &'a TypedXfsIndex<'a>,
     visited_clusters: BTreeSet<u16>,
     visited_nodes: BTreeSet<u16>,
     used_ids: BTreeSet<u32>,
@@ -183,10 +168,9 @@ struct FsmBuilder<'a> {
 }
 
 impl<'a> FsmBuilder<'a> {
-    fn new(xfs: &'a TypedXfs, by_id: &'a BTreeMap<u16, &'a TypedClass>) -> Self {
+    fn new(index: &'a TypedXfsIndex<'a>) -> Self {
         Self {
-            xfs,
-            by_id,
+            index,
             visited_clusters: BTreeSet::new(),
             visited_nodes: BTreeSet::new(),
             used_ids: BTreeSet::new(),
@@ -223,18 +207,13 @@ impl<'a> FsmBuilder<'a> {
         parent_cluster_name: Option<&str>,
         parent_node_idx: Option<usize>,
     ) {
-        let Some((obj, id, props)) = resolve_instance(cluster, self.by_id) else {
+        let Some(obj) = self.index.resolve(cluster) else {
             return;
         };
-        if !self.visited_clusters.insert(id) {
+        if !self.visited_clusters.insert(obj.id()) {
             return;
         }
-        let own_name = read_first_nonempty_string(
-            self.xfs,
-            obj,
-            props,
-            &["mName", "mClusterName", "mOwnerObjectName"],
-        );
+        let own_name = obj.first_nonempty_string(&["mName", "mClusterName", "mOwnerObjectName"]);
         let cluster_label = match (parent_cluster_name, own_name) {
             (Some(parent), Some(child)) => Some(format!("{parent}/{child}")),
             (Some(parent), None) => Some(parent.to_owned()),
@@ -242,7 +221,7 @@ impl<'a> FsmBuilder<'a> {
             (None, None) => parent_node_idx.map(|idx| self.nodes[idx].name.clone()),
         };
 
-        let Some(TypedValues::Classes(nodes)) = property(self.xfs, obj, props, "mpNodeList") else {
+        let Some(nodes) = obj.classes("mpNodeList") else {
             return;
         };
         let mut first_child_idx = None;
@@ -260,28 +239,22 @@ impl<'a> FsmBuilder<'a> {
     }
 
     fn visit_node(&mut self, node: &'a TypedClass, cluster: Option<&str>) -> Option<usize> {
-        let (obj, xfs_id, props) = resolve_instance(node, self.by_id)?;
+        let obj = self.index.resolve(node)?;
+        let xfs_id = obj.id();
         if !self.visited_nodes.insert(xfs_id) {
             return self.xfs_to_idx.get(&xfs_id).copied();
         }
-        let logical_id = read_first_u32(self.xfs, obj, props, &["mUniqueId", "mId", "mNodeId"]);
+        let logical_id = obj.first_u32(&["mUniqueId", "mId", "mNodeId"]);
         let node_id = self.alloc_id(logical_id, xfs_id);
-        let name = read_first_nonempty_string(self.xfs, obj, props, &["mName", "mNodeName"])
+        let name = obj
+            .first_nonempty_string(&["mName", "mNodeName"])
             .unwrap_or_else(|| format!("State_{node_id}"));
-        let explicit_category = read_first_nonempty_string(
-            self.xfs,
-            obj,
-            props,
-            &["mCategory", "mNodeCategory", "mTag"],
-        );
-        let actions = self.extract_actions(obj, props);
-        let subclusters = match property(self.xfs, obj, props, "mpSubCluster") {
-            Some(TypedValues::Classes(list)) => list.as_slice(),
-            _ => &[],
-        };
+        let explicit_category = obj.first_nonempty_string(&["mCategory", "mNodeCategory", "mTag"]);
+        let actions = self.extract_actions(obj);
+        let subclusters = obj.classes("mpSubCluster").unwrap_or(&[]);
         let has_sub = subclusters
             .iter()
-            .any(|sub| resolve_instance(sub, self.by_id).is_some());
+            .any(|sub| self.index.resolve(sub).is_some());
 
         let idx = self.nodes.len();
         self.nodes.push(StateNode {
@@ -303,16 +276,16 @@ impl<'a> FsmBuilder<'a> {
         }
         self.name_to_idx.entry(name).or_insert(idx);
 
-        self.collect_links(idx, obj, props);
+        self.collect_links(idx, obj);
         for sub in subclusters {
             self.visit_cluster(sub, cluster, Some(idx));
         }
         Some(idx)
     }
 
-    fn collect_links(&mut self, from_idx: usize, obj: u16, props: &'a [TypedValues]) {
+    fn collect_links(&mut self, from_idx: usize, obj: TypedObject<'a>) {
         for prop_name in ["mpLinkList", "mpTransitionList", "mpNextList"] {
-            if let Some(TypedValues::Classes(links)) = property(self.xfs, obj, props, prop_name) {
+            if let Some(links) = obj.classes(prop_name) {
                 for link in links {
                     self.pending_links.push(PendingLink { from_idx, link });
                 }
@@ -320,9 +293,8 @@ impl<'a> FsmBuilder<'a> {
         }
     }
 
-    fn extract_actions(&self, obj: u16, props: &[TypedValues]) -> Vec<String> {
-        let Some(TypedValues::Classes(processes)) = property(self.xfs, obj, props, "mpProcessList")
-        else {
+    fn extract_actions(&self, obj: TypedObject<'a>) -> Vec<String> {
+        let Some(processes) = obj.classes("mpProcessList") else {
             return Vec::new();
         };
         let mut actions = Vec::new();
@@ -334,54 +306,36 @@ impl<'a> FsmBuilder<'a> {
         actions
     }
 
-    fn summarize_process(&self, process: &TypedClass) -> Option<String> {
-        let (proc_obj, _, proc_props) = resolve_instance(process, self.by_id)?;
-        let container = read_first_nonempty_string(
-            self.xfs,
-            proc_obj,
-            proc_props,
-            &["mContainerName", "mName"],
-        )
-        .unwrap_or_else(|| class_name(self.xfs, proc_obj));
-        let param = match property(self.xfs, proc_obj, proc_props, "mpParameter") {
-            Some(TypedValues::Classes(classes)) => classes
-                .first()
-                .and_then(|cls| resolve_instance(cls, self.by_id)),
-            _ => None,
-        };
-        let Some((param_obj, _, param_props)) = param else {
+    fn summarize_process(&self, process: &'a TypedClass) -> Option<String> {
+        let proc = self.index.resolve(process)?;
+        let container = proc
+            .first_nonempty_string(&["mContainerName", "mName"])
+            .unwrap_or_else(|| class_name(self.index.xfs(), proc.object()));
+        let param = proc
+            .classes("mpParameter")
+            .and_then(|classes| classes.first())
+            .and_then(|cls| self.index.resolve(cls));
+        let Some(param_obj) = param else {
             return Some(container);
         };
-        let is_call_event = self
-            .xfs
-            .objects
-            .get(usize::from(param_obj))
-            .is_some_and(|ty| ty.dti == CALL_EVENT_PARAM_DTI);
-        if is_call_event {
-            return Some(self.format_call_event(&container, param_obj, param_props));
+        if param_obj.dti() == Some(CALL_EVENT_PARAM_DTI) {
+            return Some(format_call_event(&container, param_obj));
         }
-        let details = summarize_properties(self.xfs, param_obj, param_props, 3);
+        let details = summarize_properties(
+            self.index.xfs(),
+            param_obj.object(),
+            param_obj.properties(),
+            3,
+        );
         if details.is_empty() {
-            let param_cls = class_name(self.xfs, param_obj);
+            let param_cls = class_name(self.index.xfs(), param_obj.object());
             Some(format!("{container}({param_cls})"))
         } else {
             Some(format!("{container}({})", details.join(", ")))
         }
     }
 
-    fn format_call_event(&self, container: &str, obj: u16, props: &[TypedValues]) -> String {
-        let stage_no = read_i32(self.xfs, obj, props, "mStageNo").unwrap_or(-1);
-        let event_no = read_i32(self.xfs, obj, props, "mEventNo").unwrap_or(-1);
-        match (u16::try_from(stage_no), u16::try_from(event_no)) {
-            (Ok(stage), Ok(number)) => {
-                let name = EventName { stage, number };
-                format!("{container}({name})")
-            }
-            _ => format!("{container}(stage={stage_no}, event={event_no})"),
-        }
-    }
-
-    fn resolve_link_target(&self, obj: u16, props: &[TypedValues]) -> Option<usize> {
+    fn resolve_link_target(&self, obj: TypedObject<'a>) -> Option<usize> {
         for ref_prop in [
             "mpDestinationNode",
             "mpDestNode",
@@ -390,82 +344,64 @@ impl<'a> FsmBuilder<'a> {
             "mpLinkNode",
             "mpNode",
         ] {
-            if let Some(TypedValues::Classes(targets)) = property(self.xfs, obj, props, ref_prop)
+            if let Some(targets) = obj.classes(ref_prop)
                 && let Some(first) = targets.first()
-                && let Some((_, target_xfs_id, _)) = resolve_instance(first, self.by_id)
-                && let Some(&target_idx) = self.xfs_to_idx.get(&target_xfs_id)
+                && let Some(target) = self.index.resolve(first)
+                && let Some(&target_idx) = self.xfs_to_idx.get(&target.id())
             {
                 return Some(target_idx);
             }
         }
-        if let Some(target_id) = read_first_u32(
-            self.xfs,
-            obj,
-            props,
-            &[
-                "mDestinationNodeId",
-                "mDestNodeId",
-                "mTargetNodeId",
-                "mNextNodeId",
-                "mLinkNodeId",
-                "mDestId",
-                "mNodeId",
-                "mUniqueId",
-            ],
-        ) && let Some(&target_idx) = self.logical_to_idx.get(&target_id)
+        if let Some(target_id) = obj.first_u32(&[
+            "mDestinationNodeId",
+            "mDestNodeId",
+            "mTargetNodeId",
+            "mNextNodeId",
+            "mLinkNodeId",
+            "mDestId",
+            "mNodeId",
+            "mUniqueId",
+        ]) && let Some(&target_idx) = self.logical_to_idx.get(&target_id)
         {
             return Some(target_idx);
         }
-        let target_name = read_first_nonempty_string(
-            self.xfs,
-            obj,
-            props,
-            &[
-                "mDestinationNodeName",
-                "mDestNodeName",
-                "mTargetNodeName",
-                "mNextNodeName",
-            ],
-        )?;
+        let target_name = obj.first_nonempty_string(&[
+            "mDestinationNodeName",
+            "mDestNodeName",
+            "mTargetNodeName",
+            "mNextNodeName",
+        ])?;
         self.name_to_idx.get(&target_name).copied()
     }
 
-    fn resolve_condition(&self, obj: u16, props: &[TypedValues]) -> String {
-        if let Some(label) = read_first_nonempty_string(
-            self.xfs,
-            obj,
-            props,
-            &["mConditionName", "mCondition", "mLabel", "mName"],
-        ) {
+    fn resolve_condition(&self, obj: TypedObject<'a>) -> String {
+        if let Some(label) =
+            obj.first_nonempty_string(&["mConditionName", "mCondition", "mLabel", "mName"])
+        {
             return label;
         }
         for cond_prop in ["mpCondition", "mpConditionList", "mpEvaluate", "mpJudge"] {
-            if let Some(TypedValues::Classes(items)) = property(self.xfs, obj, props, cond_prop)
+            if let Some(items) = obj.classes(cond_prop)
                 && let Some(first) = items.first()
-                && let Some((cond_obj, _, cond_props)) = resolve_instance(first, self.by_id)
+                && let Some(cond) = self.index.resolve(first)
             {
-                if let Some(cond_name) = read_first_nonempty_string(
-                    self.xfs,
-                    cond_obj,
-                    cond_props,
-                    &["mName", "mConditionName", "mLabel"],
-                ) {
+                if let Some(cond_name) =
+                    cond.first_nonempty_string(&["mName", "mConditionName", "mLabel"])
+                {
                     return cond_name;
                 }
-                let cls = class_name(self.xfs, cond_obj);
-                let details = summarize_properties(self.xfs, cond_obj, cond_props, 2);
+                let cls = class_name(self.index.xfs(), cond.object());
+                let details =
+                    summarize_properties(self.index.xfs(), cond.object(), cond.properties(), 2);
                 if details.is_empty() {
                     return cls;
                 }
                 return format!("{cls}({})", details.join(", "));
             }
         }
-        if let Some(cond_id) = read_first_u32(
-            self.xfs,
-            obj,
-            props,
-            &["mConditionId", "mConditionNo", "mJudgeId", "mConditionType"],
-        ) {
+        if let Some(cond_id) =
+            obj.first_u32(&["mConditionId", "mConditionNo", "mJudgeId", "mConditionType"])
+        {
             return format!("cond#{cond_id}");
         }
         String::from("always")
@@ -482,15 +418,14 @@ impl<'a> FsmBuilder<'a> {
         let mut out_degree = vec![0usize; self.nodes.len()];
 
         for pending in &self.pending_links {
-            let Some((link_obj, _, link_props)) = resolve_instance(pending.link, self.by_id) else {
+            let Some(link) = self.index.resolve(pending.link) else {
                 continue;
             };
-            let Some(to_idx) = self.resolve_link_target(link_obj, link_props) else {
+            let Some(to_idx) = self.resolve_link_target(link) else {
                 continue;
             };
-            let condition = self.resolve_condition(link_obj, link_props);
-            let priority = read_i32(self.xfs, link_obj, link_props, "mPriority")
-                .or_else(|| read_i32(self.xfs, link_obj, link_props, "mOrder"));
+            let condition = self.resolve_condition(link);
+            let priority = link.i32("mPriority").or_else(|| link.i32("mOrder"));
             out_degree[pending.from_idx] += 1;
             edge_pairs.push((pending.from_idx, to_idx));
             edges.push(StateEdge {
@@ -540,9 +475,21 @@ impl<'a> FsmBuilder<'a> {
 
         StateGraph {
             owner,
-            minor_version: self.xfs.minor_version,
+            minor_version: self.index.xfs().minor_version,
             nodes: self.nodes,
             edges,
         }
+    }
+}
+
+fn format_call_event(container: &str, obj: TypedObject<'_>) -> String {
+    let stage_no = obj.i32("mStageNo").unwrap_or(-1);
+    let event_no = obj.i32("mEventNo").unwrap_or(-1);
+    match (u16::try_from(stage_no), u16::try_from(event_no)) {
+        (Ok(stage), Ok(number)) => {
+            let name = EventName { stage, number };
+            format!("{container}({name})")
+        }
+        _ => format!("{container}(stage={stage_no}, event={event_no})"),
     }
 }

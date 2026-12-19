@@ -15,7 +15,7 @@ use ddon_client::framed::{AreaInfoStage, LandInfo};
 use ddon_client::map::spot::{MapSpotData, MapSpotStageList};
 use ddon_client::map::{FieldMapData, GuiMapSetting, MapSetting};
 use ddon_client::tbl2::{CWarpLocation, StageToSpot, WarpLocation};
-use ddon_client::xfs::{StartPos, TypedClass, TypedValues};
+use ddon_client::xfs::{StartPos, TypedValues};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Structured details for a chosen `Kind::Area` object (Area, Land, FieldArea, Spot, Warp, MSL).
@@ -199,29 +199,10 @@ impl AreaCtx<'_> {
         let StartPos::V15(graph) = StartPos::read(&bytes, Layout::Pc).ok()? else {
             return None;
         };
-        let TypedClass::Instance { properties, .. } = &graph.root else {
-            return None;
-        };
-        let info_list = properties
-            .iter()
-            .filter_map(|p| match p {
-                TypedValues::Classes(v) => Some(v),
-                _ => None,
-            })
-            .flatten()
-            .filter_map(|l| match l {
-                TypedClass::Instance { properties, .. } => Some(properties),
-                _ => None,
-            })
-            .flatten()
-            .find_map(|sub| match sub {
-                TypedValues::Classes(v) if !v.is_empty() => Some(v),
-                _ => None,
-            })?;
-        let TypedClass::Instance { properties, .. } = info_list.get(idx)? else {
-            return None;
-        };
-        let pos = properties.iter().find_map(|prop| match prop {
+        let index = graph.index();
+        let info_list = crate::objects::domains::start_pos_info_list(&index)?;
+        let entry = index.resolve(info_list.get(idx)?)?;
+        let pos = entry.properties().iter().find_map(|prop| match prop {
             TypedValues::Floats(vecs) => vecs.first(),
             _ => None,
         })?;

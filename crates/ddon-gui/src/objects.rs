@@ -15,7 +15,7 @@
 //! - **Scenarios and screens** have no name table, and are found in the tree by their paths.
 
 pub mod archived;
-mod domains;
+pub(crate) mod domains;
 mod files;
 pub mod item_npc_3d;
 mod preview_mesh;

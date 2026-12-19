@@ -3,11 +3,11 @@
 
 use super::material::{MaterialEntry, MaterialInspect};
 use crate::content::Records;
+use ddon_client::Layout;
 use ddon_client::core::Resource;
-use ddon_client::material::{Material, Materials, StateKind, TextureData, name_hash};
-use ddon_client::shader::{Effect, ObjectHandle};
+use ddon_client::material::{Material, MaterialEditError, Materials, name_hash};
+use ddon_client::shader::Effect;
 use ddon_client::texture::Texture;
-use ddon_client::{Layout, Text};
 use ddon_export::texture::{Coverage, Pixels, image_of};
 use ddon_render::{Image, MaterialPatch};
 use std::collections::BTreeMap;
@@ -47,15 +47,8 @@ pub fn update_blend_factor(
     mat_idx: usize,
     rgba: [f32; 4],
 ) -> Result<(), String> {
-    if !rgba.iter().all(|v| v.is_finite()) {
-        return Err("blend factor contains non-finite value".to_owned());
-    }
-    let info = mats
-        .materials
-        .get_mut(mat_idx)
-        .ok_or_else(|| format!("material index {mat_idx} out of range"))?;
-    info.blend_factor = rgba;
-    Ok(())
+    mats.set_blend_factor(mat_idx, rgba)
+        .map_err(|err| err.to_string())
 }
 
 /// Updates a named constant-buffer member (`"<buffer>.<member>"`) inside material `mat_idx`.
@@ -72,69 +65,8 @@ pub fn update_constant_member(
 ) -> Result<(), String> {
     let effect = effect
         .ok_or_else(|| "DDOShaderPackage.mfx is required to edit named constants".to_owned())?;
-    let (slot_name, member_name) = member_key
-        .split_once('.')
-        .ok_or_else(|| format!("invalid constant member key `{member_key}`"))?;
-    let info = mats
-        .materials
-        .get_mut(mat_idx)
-        .ok_or_else(|| format!("material index {mat_idx} out of range"))?;
-    let block = &mut info.states;
-    let constants_at = block.constants_at();
-    for state in &block.states {
-        if state.kind != StateKind::ConstantBuffer {
-            continue;
-        }
-        let obj_idx = ObjectHandle(state.handle).index_usize();
-        let Some(obj) = effect.object(obj_idx) else {
-            continue;
-        };
-        let Some(slot) = obj
-            .name
-            .as_ref()
-            .map(|t| String::from_utf8_lossy(t.as_bytes()))
-        else {
-            continue;
-        };
-        if slot != slot_name {
-            continue;
-        }
-        let Some(cb) = obj.constant_buffer() else {
-            continue;
-        };
-        let Some(var) = cb.variables.iter().find(|v| {
-            v.name
-                .as_ref()
-                .is_some_and(|n| String::from_utf8_lossy(n.as_bytes()) == member_name)
-        }) else {
-            continue;
-        };
-        let start = usize::try_from(state.value)
-            .ok()
-            .and_then(|s| s.checked_sub(constants_at))
-            .filter(|s| s.is_multiple_of(4))
-            .ok_or_else(|| "constant buffer offset outside block".to_owned())?
-            / 4;
-        let first = start + usize::from(var.offset);
-        let size = usize::from(var.size);
-        if values.len() != size {
-            return Err(format!(
-                "{member_key}: expected {size} floats, got {}",
-                values.len()
-            ));
-        }
-        let slice = block
-            .constants
-            .get_mut(first..first + size)
-            .ok_or_else(|| format!("{member_key}: member words exceed constant buffer"))?;
-        for (dst, &val) in slice.iter_mut().zip(values) {
-            *dst = val.to_bits();
-        }
-        return Ok(());
-    }
-    Err(format!(
-        "constant `{member_key}` not found in material #{mat_idx}"
-    ))
+    mats.set_constant_member(mat_idx, effect, member_key, values)
+        .map_err(|err| format_material_edit_error(err, mat_idx))
 }
 
 /// Updates texture table entry `tex_idx`'s path string (must fit in 63 bytes + NUL).
@@ -147,21 +79,8 @@ pub fn update_texture_table_path(
     tex_idx: usize,
     path: &str,
 ) -> Result<(), String> {
-    let trimmed = path.trim();
-    if trimmed.len() >= 64 {
-        return Err("texture path must be under 64 bytes".to_owned());
-    }
-    let tex = mats
-        .textures
-        .get_mut(tex_idx)
-        .ok_or_else(|| format!("texture index #{tex_idx} out of range"))?;
-    match &mut tex.data {
-        TextureData::Path { path: slot } => {
-            *slot = Text::from(trimmed.as_bytes());
-            Ok(())
-        }
-        TextureData::Lut(_) => Err(format!("texture #{tex_idx} is a LUT, not a path")),
-    }
+    mats.set_texture_path(tex_idx, path)
+        .map_err(|err| err.to_string())
 }
 
 /// Binds texture slot `slot_name` on material `mat_idx` to 1-based texture table value
@@ -177,35 +96,20 @@ pub fn update_material_texture_slot(
     effect: Option<&Effect>,
     table_value: u32,
 ) -> Result<(), String> {
-    if table_value > 0 {
-        let idx = usize::try_from(table_value - 1).unwrap_or(usize::MAX);
-        if idx >= mats.textures.len() {
-            return Err(format!("texture table index #{idx} out of range"));
+    mats.set_texture_slot(mat_idx, slot_name, effect, table_value)
+        .map_err(|err| format_material_edit_error(err, mat_idx))
+}
+
+fn format_material_edit_error(err: MaterialEditError, mat_idx: usize) -> String {
+    match err {
+        MaterialEditError::ConstantNotFound { key } => {
+            format!("constant `{key}` not found in material #{mat_idx}")
         }
+        MaterialEditError::TextureSlotNotFound { slot } => {
+            format!("texture slot `{slot}` not found on material #{mat_idx}")
+        }
+        other => other.to_string(),
     }
-    let info = mats
-        .materials
-        .get_mut(mat_idx)
-        .ok_or_else(|| format!("material index {mat_idx} out of range"))?;
-    for state in &mut info.states.states {
-        if state.kind != StateKind::Texture {
-            continue;
-        }
-        let resolved = effect
-            .and_then(|e| e.object(ObjectHandle(state.handle).index_usize()))
-            .and_then(|obj| obj.name.as_ref())
-            .map_or_else(
-                || format!("slot 0x{:08x}", state.handle),
-                |t| String::from_utf8_lossy(t.as_bytes()).into_owned(),
-            );
-        if resolved == slot_name {
-            state.value = table_value;
-            return Ok(());
-        }
-    }
-    Err(format!(
-        "texture slot `{slot_name}` not found on material #{mat_idx}"
-    ))
 }
 
 /// Returns `true` when `values` represents an RGBA colour parameter.

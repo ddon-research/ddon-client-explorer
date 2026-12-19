@@ -2,30 +2,22 @@
 //! `rMaterial` inspector display.
 
 use super::material::{DecodedBlend, DecodedDepthStencil, DecodedRasterizer};
-use ddon_client::Layout;
 use ddon_client::shader::{
-    BlendDesc, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect, Object, ObjectBody,
-    ObjectHandle, Rasterizer,
+    BlendDesc, BlendFactor, BlendOp, ComparisonFunc, DepthStencilDesc, Effect, Object, Rasterizer,
+    ResolvedState,
 };
 
 pub(super) fn decode_blend(handle: u32, effect: Option<&Effect>) -> DecodedBlend {
-    let fallback = DecodedBlend {
-        name: format!("handle 0x{handle:08x}"),
-        summary: "unresolved (no effect file or non-blend handle)".to_owned(),
+    let Some((obj, state)) = effect.and_then(|e| e.resolve_blend(handle)) else {
+        return DecodedBlend {
+            name: format!("handle 0x{handle:08x}"),
+            summary: "unresolved (no effect file or non-blend handle)".to_owned(),
+        };
     };
-    let Some(obj) = effect.and_then(|e| resolve_state_object(e, handle)) else {
-        return fallback;
-    };
-    let name = obj_name(obj, handle);
-    let summary = match &obj.body {
-        ObjectBody::Blend(desc) => format_blend(desc),
-        ObjectBody::Kept(kept) => BlendDesc::read(&kept.bytes, Layout::Pc).map_or_else(
-            || format!("kept ({} B)", kept.bytes.len()),
-            |d| format_blend(&d),
-        ),
-        _ => format!("object kind {}", obj.kind),
-    };
-    DecodedBlend { name, summary }
+    DecodedBlend {
+        name: obj_name(obj, handle),
+        summary: format_resolved(&state, format_blend),
+    }
 }
 
 fn format_blend(desc: &BlendDesc) -> String {
@@ -51,20 +43,16 @@ fn format_blend(desc: &BlendDesc) -> String {
 }
 
 pub(super) fn decode_rasterizer(handle: u32, effect: Option<&Effect>) -> DecodedRasterizer {
-    let fallback = DecodedRasterizer {
-        name: format!("handle 0x{handle:08x}"),
-        summary: "unresolved (no effect file or non-rasterizer handle)".to_owned(),
+    let Some((obj, state)) = effect.and_then(|e| e.resolve_rasterizer(handle)) else {
+        return DecodedRasterizer {
+            name: format!("handle 0x{handle:08x}"),
+            summary: "unresolved (no effect file or non-rasterizer handle)".to_owned(),
+        };
     };
-    let Some(obj) = effect.and_then(|e| resolve_state_object(e, handle)) else {
-        return fallback;
-    };
-    let name = obj_name(obj, handle);
-    let summary = match &obj.body {
-        ObjectBody::Rasterizer(rast) => format_rasterizer(rast),
-        ObjectBody::Kept(kept) => format!("kept ({} B)", kept.bytes.len()),
-        _ => format!("object kind {}", obj.kind),
-    };
-    DecodedRasterizer { name, summary }
+    DecodedRasterizer {
+        name: obj_name(obj, handle),
+        summary: format_resolved(&state, format_rasterizer),
+    }
 }
 
 fn format_rasterizer(r: &Rasterizer) -> String {
@@ -81,23 +69,16 @@ fn format_rasterizer(r: &Rasterizer) -> String {
 }
 
 pub(super) fn decode_depth_stencil(handle: u32, effect: Option<&Effect>) -> DecodedDepthStencil {
-    let fallback = DecodedDepthStencil {
-        name: format!("handle 0x{handle:08x}"),
-        summary: "unresolved (no effect file or non-depth-stencil handle)".to_owned(),
+    let Some((obj, state)) = effect.and_then(|e| e.resolve_depth_stencil(handle)) else {
+        return DecodedDepthStencil {
+            name: format!("handle 0x{handle:08x}"),
+            summary: "unresolved (no effect file or non-depth-stencil handle)".to_owned(),
+        };
     };
-    let Some(obj) = effect.and_then(|e| resolve_state_object(e, handle)) else {
-        return fallback;
-    };
-    let name = obj_name(obj, handle);
-    let summary = match &obj.body {
-        ObjectBody::DepthStencil(ds) => format_depth_stencil(ds),
-        ObjectBody::Kept(kept) => DepthStencilDesc::read(&kept.bytes).map_or_else(
-            || format!("kept ({} B)", kept.bytes.len()),
-            |d| format_depth_stencil(&d),
-        ),
-        _ => format!("object kind {}", obj.kind),
-    };
-    DecodedDepthStencil { name, summary }
+    DecodedDepthStencil {
+        name: obj_name(obj, handle),
+        summary: format_resolved(&state, format_depth_stencil),
+    }
 }
 
 fn format_depth_stencil(ds: &DepthStencilDesc) -> String {
@@ -116,11 +97,15 @@ pub(super) fn cmp_name(value: u8) -> String {
     format!("{:?}", ComparisonFunc::of(value))
 }
 
-fn resolve_state_object(effect: &Effect, handle: u32) -> Option<&Object> {
-    effect
-        .object_by_handle(handle)
-        .ok()
-        .or_else(|| effect.object(ObjectHandle(handle).index_usize()))
+fn format_resolved<T: Clone>(
+    state: &ResolvedState<'_, T>,
+    format_desc: fn(&T) -> String,
+) -> String {
+    match state {
+        ResolvedState::Decoded(desc) => format_desc(desc.as_ref()),
+        ResolvedState::Kept(len) => format!("kept ({len} B)"),
+        ResolvedState::OtherKind(kind) => format!("object kind {kind}"),
+    }
 }
 
 fn obj_name(obj: &Object, handle: u32) -> String {

@@ -68,6 +68,7 @@ where
 macro_rules! records {
     (
         fixed { $( $(#[$meta:meta])* $variant:ident($ty:ty) = $width:expr, $refs:expr; )+ }
+        particles { $( $(#[$pmeta:meta])* $pvariant:ident($pty:ty) = $pwidth:expr, $prefs:expr; )+ }
         keyframes { $( $(#[$kmeta:meta])* $kvariant:ident($key:ty); )+ }
     ) => {
         /// A region of the buffer.
@@ -75,6 +76,7 @@ macro_rules! records {
         #[derive(Clone, Debug, PartialEq)]
         pub enum Record {
             $( $(#[$meta])* $variant(Box<$ty>), )+
+            $( $(#[$pmeta])* $pvariant(Box<$pty>), )+
             $( $(#[$kmeta])* $kvariant(Box<Keyframes<$key>>), )+
             /// Bytes no struct here reaches, or whose offsets do not hold, kept as read.
             Unknown {
@@ -88,14 +90,21 @@ macro_rules! records {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
         pub(super) enum Kind {
             $( $variant, )+
+            $( $pvariant, )+
             $( $kvariant, )+
         }
 
         impl Kind {
+            /// Whether the struct is a particle's: its particle offsets count from its own start.
+            pub(super) fn is_particle(self) -> bool {
+                matches!(self, $( Self::$pvariant )|+)
+            }
+
             /// A fixed-size struct's width (0 for variable-length keyframe blocks).
             pub(super) fn width(self) -> usize {
                 match self {
                     $( Self::$variant => $width, )+
+                    $( Self::$pvariant => $pwidth, )+
                     $( Self::$kvariant => 0, )+
                 }
             }
@@ -104,14 +113,16 @@ macro_rules! records {
             pub(super) fn span(self, bytes: &[u8]) -> Option<usize> {
                 match self {
                     $( Self::$variant => ($width <= bytes.len()).then_some($width), )+
+                    $( Self::$pvariant => ($pwidth <= bytes.len()).then_some($pwidth), )+
                     $( Self::$kvariant => keyframes_span::<$key>(bytes), )+
                 }
             }
 
-            /// The offsets the struct holds.
-            pub(super) fn refs(self) -> &'static [Ref] {
+            /// The offset slices the struct holds, iterated flatly with zero allocation.
+            pub(super) fn refs(self) -> &'static [&'static [Ref]] {
                 match self {
-                    $( Self::$variant => $refs, )+
+                    $( Self::$variant => &[$refs], )+
+                    $( Self::$pvariant => $prefs, )+
                     $( Self::$kvariant => &[], )+
                 }
             }
@@ -126,6 +137,12 @@ macro_rules! records {
                         read.write_le(&mut back).ok()?;
                         (back.into_inner() == bytes).then(|| Record::$variant(Box::new(read)))
                     } )+
+                    $( Self::$pvariant => {
+                        let read = <$pty>::read_le(&mut Cursor::new(bytes)).ok()?;
+                        let mut back = Cursor::new(Vec::new());
+                        read.write_le(&mut back).ok()?;
+                        (back.into_inner() == bytes).then(|| Record::$pvariant(Box::new(read)))
+                    } )+
                     $( Self::$kvariant => {
                         keyframes_parse::<$key>(bytes).map(|read| Record::$kvariant(Box::new(read)))
                     } )+
@@ -138,6 +155,7 @@ macro_rules! records {
             pub(super) fn kind(&self) -> Option<Kind> {
                 match self {
                     $( Self::$variant(_) => Some(Kind::$variant), )+
+                    $( Self::$pvariant(_) => Some(Kind::$pvariant), )+
                     $( Self::$kvariant(_) => Some(Kind::$kvariant), )+
                     Self::Unknown { .. } => None,
                 }
@@ -148,6 +166,7 @@ macro_rules! records {
                 let mut out = Cursor::new(Vec::new());
                 match self {
                     $( Self::$variant(record) => record.write_le(&mut out)?, )+
+                    $( Self::$pvariant(record) => record.write_le(&mut out)?, )+
                     $( Self::$kvariant(record) => {
                         write_block(Some(record.as_ref()), &mut out, Endian::Little)?;
                     } )+
@@ -205,6 +224,38 @@ records! {
     AngleRange(AngleRange) = AngleRange::WIDTH, AngleRange::REFS;
     /// `EFL_PARAM_RPATH`: a resource path.
     Path(Path64) = 64, &[];
+    /// `EFL_PARAM_TEX_SCROLL`.
+    TexScroll(TexScroll) = TexScroll::WIDTH, TexScroll::REFS;
+    /// `EFL_PARAM_TEX_SCROLL_BASE`: a model's `SubTexScrollParamOffset`.
+    TexScrollBase(TexScrollBase) = TexScrollBase::WIDTH, &[];
+    /// `EFL_PARAM_PAT_ANIM`.
+    PatAnim(PatAnim) = PatAnim::WIDTH, PatAnim::REFS;
+    /// `EFL_PARAM_SHADE_LIGHT`.
+    ShadeLight(ShadeLight) = ShadeLight::WIDTH, ShadeLight::REFS;
+    /// `EFL_PARAM_LENS_FLARE`: one of a lens flare's `LensFlareNum` elements.
+    LensFlareParam(LensFlareParam) = LensFlareParam::WIDTH, LensFlareParam::REFS;
+    /// `EFL_PARAM_LINE_FIX`: `LINE_TYPE_FIX`'s parameters.
+    LineFix(LineFix) = LineFix::WIDTH, LineFix::REFS;
+    /// `MtVector3`: one of `EFL_PARAM_LINE_FIX`'s `LineOfsNum` offsets (`getLineOfs`).
+    LineOfs(Array<F32, 4>) = 16, &[];
+    /// `EFL_PARAM_LINE_FIX_END`: `LINE_TYPE_FIX_END`'s parameters.
+    LineFixEnd(LineFixEnd) = LineFixEnd::WIDTH, LineFixEnd::REFS;
+    /// `EFL_PARAM_CHAIN`: `LINE_TYPE_CHAIN`'s parameters.
+    Chain(Chain) = Chain::WIDTH, Chain::REFS;
+    /// `EFL_PARAM_LINE_LENGTH`: `LINE_TYPE_LENGTH`'s parameters.
+    LineLength(LineLength) = LineLength::WIDTH, LineLength::REFS;
+    /// `EFL_PARAM_LINE_ZIGZAG`: `LINE_TYPE_ZIGZAG`'s parameters.
+    LineZigzag(LineZigzag) = LineZigzag::WIDTH, LineZigzag::REFS;
+    /// `EFL_PARAM_CLOTH_STRAIGHT`: `LINE_TYPE_CLOTH` `ClothType` 3 parameters.
+    ClothStraight(ClothStraight) = ClothStraight::WIDTH, ClothStraight::REFS;
+    /// `EFL_PARAM_CLOTH_CURVE`: `LINE_TYPE_CLOTH` `ClothType` 1 parameters.
+    ClothCurve(ClothCurve) = ClothCurve::WIDTH, ClothCurve::REFS;
+    /// `EFL_PARAM_CLOTH_ZIGZAG`: `LINE_TYPE_CLOTH` `ClothType` 2 parameters.
+    ClothZigzag(ClothZigzag) = ClothZigzag::WIDTH, ClothZigzag::REFS;
+    /// `EFL_PARAM_CLOTH_CHAIN`: `LINE_TYPE_CLOTH` `ClothType` 0 parameters.
+    ClothChain(ClothChain) = ClothChain::WIDTH, ClothChain::REFS;
+    }
+    particles {
     /// `EFL_PARTICLE_BILLBOARD`: `PARTICLE_TYPE_BILLBOARD`.
     ParticleBillboard(ParticleBillboard) = ParticleBillboard::WIDTH, ParticleBillboard::REFS;
     /// `EFL_PARTICLE_POLYLINE`: `PARTICLE_TYPE_POLYLINE` and `PARTICLE_TYPE_CLOTH_POLYLINE`.
@@ -272,36 +323,6 @@ records! {
         ParticleNodeBillboard::WIDTH, ParticleNodeBillboard::REFS;
     /// `EFL_PARTICLE_TRAIL`.
     ParticleTrail(ParticleTrail) = ParticleTrail::WIDTH, ParticleTrail::REFS;
-    /// `EFL_PARAM_TEX_SCROLL`.
-    TexScroll(TexScroll) = TexScroll::WIDTH, TexScroll::REFS;
-    /// `EFL_PARAM_TEX_SCROLL_BASE`: a model's `SubTexScrollParamOffset`.
-    TexScrollBase(TexScrollBase) = TexScrollBase::WIDTH, &[];
-    /// `EFL_PARAM_PAT_ANIM`.
-    PatAnim(PatAnim) = PatAnim::WIDTH, PatAnim::REFS;
-    /// `EFL_PARAM_SHADE_LIGHT`.
-    ShadeLight(ShadeLight) = ShadeLight::WIDTH, ShadeLight::REFS;
-    /// `EFL_PARAM_LENS_FLARE`: one of a lens flare's `LensFlareNum` elements.
-    LensFlareParam(LensFlareParam) = LensFlareParam::WIDTH, LensFlareParam::REFS;
-    /// `EFL_PARAM_LINE_FIX`: `LINE_TYPE_FIX`'s parameters.
-    LineFix(LineFix) = LineFix::WIDTH, LineFix::REFS;
-    /// `MtVector3`: one of `EFL_PARAM_LINE_FIX`'s `LineOfsNum` offsets (`getLineOfs`).
-    LineOfs(Array<F32, 4>) = 16, &[];
-    /// `EFL_PARAM_LINE_FIX_END`: `LINE_TYPE_FIX_END`'s parameters.
-    LineFixEnd(LineFixEnd) = LineFixEnd::WIDTH, LineFixEnd::REFS;
-    /// `EFL_PARAM_CHAIN`: `LINE_TYPE_CHAIN`'s parameters.
-    Chain(Chain) = Chain::WIDTH, Chain::REFS;
-    /// `EFL_PARAM_LINE_LENGTH`: `LINE_TYPE_LENGTH`'s parameters.
-    LineLength(LineLength) = LineLength::WIDTH, LineLength::REFS;
-    /// `EFL_PARAM_LINE_ZIGZAG`: `LINE_TYPE_ZIGZAG`'s parameters.
-    LineZigzag(LineZigzag) = LineZigzag::WIDTH, LineZigzag::REFS;
-    /// `EFL_PARAM_CLOTH_STRAIGHT`: `LINE_TYPE_CLOTH` `ClothType` 3 parameters.
-    ClothStraight(ClothStraight) = ClothStraight::WIDTH, ClothStraight::REFS;
-    /// `EFL_PARAM_CLOTH_CURVE`: `LINE_TYPE_CLOTH` `ClothType` 1 parameters.
-    ClothCurve(ClothCurve) = ClothCurve::WIDTH, ClothCurve::REFS;
-    /// `EFL_PARAM_CLOTH_ZIGZAG`: `LINE_TYPE_CLOTH` `ClothType` 2 parameters.
-    ClothZigzag(ClothZigzag) = ClothZigzag::WIDTH, ClothZigzag::REFS;
-    /// `EFL_PARAM_CLOTH_CHAIN`: `LINE_TYPE_CLOTH` `ClothType` 0 parameters.
-    ClothChain(ClothChain) = ClothChain::WIDTH, ClothChain::REFS;
     }
     keyframes {
         /// `nEffect::KEYFRAME_INDEX` with [`U32Key`] keys (`calcKeyframeU32`).

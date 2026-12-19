@@ -73,6 +73,120 @@ pub enum ImportError {
     /// The encoder refused the original's format.
     #[error("Microsoft ADPCM encoder: {0}")]
     Encoder(String),
+    /// Writing the updated sound resource failed.
+    #[error("writing the sound: {0}")]
+    Write(String),
+}
+
+/// Target sound resource class for [`import_resource`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoundResourceKind {
+    /// `rSoundSourceMSADPCM` (`.xsew`).
+    Wave,
+    /// `rSoundSourceOggVorbis` (`.sngw`).
+    Stream,
+}
+
+impl SoundResourceKind {
+    /// File extension without leading dot (`"xsew"` or `"sngw"`).
+    #[must_use]
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Wave => Wave::EXTENSION,
+            Self::Stream => OggVorbis::EXTENSION,
+        }
+    }
+}
+
+/// How [`import_resource`] produced the output resource bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SoundImportKind {
+    /// The source matched the original's samples or stream; original bytes were returned unchanged.
+    Unchanged,
+    /// Changed WAV/FLAC samples were encoded into the original `.xsew` format.
+    Encoded,
+    /// An Ogg Vorbis file was rewrapped under the original `.sngw` key.
+    Rewrapped,
+}
+
+impl SoundImportKind {
+    /// Short lowercase status label (`"unchanged"`, `"encoded"`, or `"rewrapped"`).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Unchanged => "unchanged",
+            Self::Encoded => "encoded",
+            Self::Rewrapped => "rewrapped",
+        }
+    }
+}
+
+/// Output of [`import_resource`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoundImportOutput {
+    /// How the output bytes were produced.
+    pub kind: SoundImportKind,
+    /// Target file extension (`"xsew"` or `"sngw"`).
+    pub extension: &'static str,
+    /// Compiled resource bytes.
+    pub bytes: Vec<u8>,
+}
+
+/// Imports a WAV, FLAC, or (for streams) Ogg Vorbis `source` into an `.xsew` or `.sngw`
+/// resource using `original` as its template.
+///
+/// # Errors
+///
+/// [`ImportError`] where the original or source does not decode, their channel count or sample
+/// rate differ, changed non-Ogg samples are given for a stream, or writing the updated resource
+/// fails.
+pub fn import_resource(
+    original: &[u8],
+    source: &[u8],
+    layout: Layout,
+    kind: SoundResourceKind,
+) -> Result<SoundImportOutput, ImportError> {
+    let extension = kind.extension();
+    let (import_kind, bytes) = match kind {
+        SoundResourceKind::Stream => {
+            let stream = OggVorbis::read(original, layout)
+                .map_err(|error| ImportError::Original(DecodeError::Read(error.to_string())))?;
+            let imported = if source.starts_with(&CAPTURE_PATTERN) {
+                rewrap_stream(&stream, source)?
+            } else {
+                let pcm = read_source(source).map_err(ImportError::Source)?;
+                import_stream(&stream, &pcm)?
+            };
+            match imported {
+                Imported::Unchanged => (SoundImportKind::Unchanged, original.to_vec()),
+                Imported::Changed(updated) => (
+                    SoundImportKind::Rewrapped,
+                    updated
+                        .write(layout)
+                        .map_err(|error| ImportError::Write(error.to_string()))?,
+                ),
+            }
+        }
+        SoundResourceKind::Wave => {
+            let wave = Wave::read(original, layout)
+                .map_err(|error| ImportError::Original(DecodeError::Read(error.to_string())))?;
+            let pcm = read_source(source).map_err(ImportError::Source)?;
+            match import_wave(&wave, &pcm)? {
+                Imported::Unchanged => (SoundImportKind::Unchanged, original.to_vec()),
+                Imported::Changed(updated) => (
+                    SoundImportKind::Encoded,
+                    updated
+                        .write(layout)
+                        .map_err(|error| ImportError::Write(error.to_string()))?,
+                ),
+            }
+        }
+    };
+    Ok(SoundImportOutput {
+        kind: import_kind,
+        extension,
+        bytes,
+    })
 }
 
 /// The samples of a WAV file (any encoding [`super::decode`] takes) or a FLAC file.

@@ -82,7 +82,7 @@ shader = [
     "dep:thiserror",
 ]
 # A screen's draw list drawn into an RGBA image (`gui_raster`), and editable screen documents (`gui`).
-gui = ["texture", "dep:tiny-skia", "dep:serde_json"]
+gui = ["texture", "dep:tiny-skia", "dep:serde_json", "ddon-client/document"]
 # An rGUIFont or rBrowserFont as a BMFont with PNG pages, and back; its pages as RGBA with
 # their glyphs' rectangles.
 font = ["texture", "dep:bmfont_rs", "dep:encoding_rs", "dep:serde_json"]
@@ -104,6 +104,7 @@ texture = [
     "dep:image",
     "dep:image_dds",
     "dep:serde",
+    "dep:serde_json",
     "dep:sha2",
     "dep:texpresso",
     "dep:thiserror",

@@ -21,8 +21,8 @@ description: "Task list for Spec 047: Domain Abstractions, Deduplication & Archi
 
 ## Wave 3: Rich Domain Models & Core Pure Abstractions (`US3`)
 
-- [ ] T005 [US3] Move `rMaterial`/`Effect` mutation & state resolution methods into `ddon-schema` and introduce zero-cost `ParticleRefs` composition across 31 `rEffectList` particle structs (`B3000`)
-- [ ] T006 [US3] Add `TypedXfs::index()`/`TypedObject` in `ddon-schema`, hoist `class_key`/`push_text_ref` in `ddon-client::deps`, centralize `sha256_hex`, `PngPixelSidecar`, `GuiDocument` serde/bundle, and `sound::import_resource` in `ddon-export` + `WAVE3-REV-1` review (`B3001`)
+- [x] T005 [US3] Move `rMaterial`/`Effect` mutation & state resolution methods into `ddon-schema` and introduce zero-cost `ParticleRefs` composition across 31 `rEffectList` particle structs (`B3000`)
+- [x] T006 [US3] Add `TypedXfs::index()`/`TypedObject` in `ddon-schema`, hoist `class_key`/`push_text_ref` in `ddon-client::deps`, centralize `sha256_hex`, `PngPixelSidecar`, `GuiDocument` serde/bundle, and `sound::import_resource` in `ddon-export` + `WAVE3-REV-1` review (`B3001`)
 
 ## Wave 4: Unified Stage Engine, Generic App Pipelines & Rich `Scene` (`US4`)
 
@@ -42,8 +42,8 @@ description: "Task list for Spec 047: Domain Abstractions, Deduplication & Archi
 - [x] B2997 [high] ARCH-GUARDS-AST (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-1` Wave 1, T002): `no-raw-format-magic-in-apps` ast-grep rule + tests.
 - [x] B2998 [high] ENUMS-RENDER-API (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-2` Wave 2, T003): Centralize shared render enums in `ddon-render-api` and serde `Shading`/`ShadingTier`.
 - [x] B2999 [high] ENUMS-SCHEMA (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-2` Wave 2, T004): Centralize GUI/scheduler/rasterizer/collision enums in `ddon-schema`.
-- [ ] B3000 [high] RICH-MATERIAL-PARTICLES (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-3` Wave 3, T005): Rich `rMaterial`/`Effect` domain methods & `ParticleRefs` zero-cost composition.
-- [ ] B3001 [high] XFS-AND-UTILS (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-3` Wave 3, T006): `TypedXfs::index()`, `deps` helpers, `sha256_hex`, `PngPixelSidecar`, `GuiDocument`, `sound::import_resource`.
+- [x] B3000 [high] RICH-MATERIAL-PARTICLES (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-3` Wave 3, T005): Rich `rMaterial`/`Effect` domain methods & `ParticleRefs` zero-cost composition.
+- [x] B3001 [high] XFS-AND-UTILS (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-3` Wave 3, T006): `TypedXfs::index()`, `deps` helpers, `sha256_hex`, `PngPixelSidecar`, `GuiDocument`, `sound::import_resource`.
 - [ ] B3002 [high] STAGE-AND-APP-PIPELINES (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-4` Wave 4, T007): Unified `ddon-export::stage` engine & generic CLI/GUI pipelines.
 - [ ] B3003 [medium] RENDER-SCENE-PIPELINE (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-4` Wave 4, T008): Rich `ddon-render::Scene` & `PipelineSpec`.
 - [ ] B3004 [high] GATES-047 (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-5` Wave 5, T009): `public-api` snapshots + full unfiltered gates.
