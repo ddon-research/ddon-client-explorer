@@ -31,8 +31,8 @@ description: "Task list for Spec 048: Performance Profiling, Tooling & Bottlenec
 
 ## Wave 5: Before/After Profiling Proof, Full Gates & Closure (`US5`)
 
-- [ ] T009 [US5] Re-run all 8 real-client workloads (`samply`/`dhat`/`divan`/OS memory) and pass unfiltered `hakari`, `deny`, `lint`, `public-api --check`, `xtask`, `doc`, `conformance shader archive effect_list xfs gui_message index`, and `RUST_TEST_THREADS=1 cargo xtask check` (`B3014`)
-- [ ] T010 [US5] Write `research/retrospective.md` with before/after tables, complete 5-pillar revalidation across `docs`, `tests`, `performance`, `tools`, and `harness`, close Spec `048`, return `.specify/active-specs.json` to `["045"]`, commit signed & push (`B3015`)
+- [x] T009 [US5] Re-run all 8 real-client workloads (`samply`/`dhat`/`divan`/OS memory) and pass unfiltered `hakari`, `deny`, `lint`, `public-api --check`, `xtask`, `doc`, `conformance shader archive effect_list xfs gui_message index`, and `RUST_TEST_THREADS=1 cargo xtask check` (`B3014`)
+- [x] T010 [US5] Write `research/retrospective.md` with before/after tables, complete 5-pillar revalidation across `docs`, `tests`, `performance`, `tools`, and `harness`, close Spec `048`, return `.specify/active-specs.json` to `["045"]`, commit signed & push (`B3015`)
 
 ---
 
@@ -46,5 +46,5 @@ description: "Task list for Spec 048: Performance Profiling, Tooling & Bottlenec
 - [x] B3011 [high] PERF-SCHEMA-SHADER (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T006): `.mfx`, `.spkg`, `Xfs`, `.gmd`, `hlsl::dag`, SM3→naga emit coalescing.
 - [x] B3012 [high] PERF-STAGE-EXPORT (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T007): `dhat-heap`-guided `stage export 100` peak RAM reduction, progressive mips, `Hierarchy::of`.
 - [x] B3013 [high] PERF-RENDER-GUI (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T008): `ddon-render` BindGroup/buffer reuse & static constant pre-pack; `ddon-gui` 60 FPS table/tree/icon LRU.
-- [ ] B3014 [high] PERF-VERIFY-048 (`specs/048-performance-profiling-and-optimization/tasks.md#wave-5` Wave 5, T009): Before/after profiling proof & full unfiltered gates.
-- [ ] B3015 [medium] RETRO-048 (`specs/048-performance-profiling-and-optimization/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.
+- [x] B3014 [high] PERF-VERIFY-048 (`specs/048-performance-profiling-and-optimization/tasks.md#wave-5` Wave 5, T009): Before/after profiling proof & full unfiltered gates.
+- [x] B3015 [medium] RETRO-048 (`specs/048-performance-profiling-and-optimization/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.

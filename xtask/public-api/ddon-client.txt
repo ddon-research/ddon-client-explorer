@@ -165,6 +165,8 @@ pub type ddon_client::container::PackedSize::CheckType = modular_bitfield::priva
 pub struct ddon_client::container::RecompressScratch
 impl ddon_client::container::RecompressScratch
 pub fn ddon_client::container::RecompressScratch::new() -> Self
+impl core::default::Default for ddon_client::container::RecompressScratch
+pub fn ddon_client::container::RecompressScratch::default() -> Self
 impl core::fmt::Debug for ddon_client::container::RecompressScratch
 pub fn ddon_client::container::RecompressScratch::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct ddon_client::container::ResourceArchive
@@ -1515,6 +1517,14 @@ pub struct ddon_client::shader_reverse::ShaderDescInfo
 pub ddon_client::shader_reverse::ShaderDescInfo::color_outs: u8
 pub ddon_client::shader_reverse::ShaderDescInfo::depth_out: bool
 pub ddon_client::shader_reverse::ShaderDescInfo::discard: bool
+pub struct ddon_client::shader_reverse::ShaderRankScratch(_)
+pub struct ddon_client::shader_reverse::ShaderRanker
+impl ddon_client::shader_reverse::ShaderRanker
+pub fn ddon_client::shader_reverse::ShaderRanker::build(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package) -> Self
+pub fn ddon_client::shader_reverse::ShaderRanker::finish(self, alloc::vec::Vec<ddon_client::shader_reverse::ShaderReverseEntry>, usize, core::option::Option<&[(usize, alloc::string::String, usize)]>) -> ddon_client::shader_reverse::ReverseReport
+pub fn ddon_client::shader_reverse::ShaderRanker::new_scratch(&self) -> ddon_client::shader_reverse::ShaderRankScratch
+pub fn ddon_client::shader_reverse::ShaderRanker::rank_shader(&self, usize, usize, &mut ddon_client::shader_reverse::ShaderRankScratch) -> core::option::Option<ddon_client::shader_reverse::ShaderReverseEntry>
+pub fn ddon_client::shader_reverse::ShaderRanker::shader_count(&self) -> usize
 pub struct ddon_client::shader_reverse::ShaderReverseEntry
 pub ddon_client::shader_reverse::ShaderReverseEntry::candidates: alloc::vec::Vec<ddon_client::shader_reverse::CandidateMatch>
 pub ddon_client::shader_reverse::ShaderReverseEntry::ctab_symbols: alloc::vec::Vec<alloc::string::String>

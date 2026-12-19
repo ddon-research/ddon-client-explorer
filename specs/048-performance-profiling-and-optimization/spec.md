@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-19
 
-**Status**: Active
+**Status**: Closed
 
 **Input**: Profile CPU and memory usage across real Dragon's Dogma Online client workloads (`D:\DDON_02030004\nativePC`), introduce proper CPU/heap/microbenchmark tooling, eliminate the highest-impact CPU, memory, and frame-time bottlenecks, and prove improvements quantitatively before resuming Spec `045` Wave 4.
 
