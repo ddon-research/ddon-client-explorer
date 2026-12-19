@@ -1,7 +1,7 @@
 //! Conversion of glTF materials, textures, samplers, and images into [`Scene`] records.
 
 use super::super::{
-    Alpha, DecodedImage, Image, Material, Sampler, SceneError, Texture, UvTransform, Wrap,
+    Alpha, DecodedImage, Material, Sampler, SceneError, SceneImage, Texture, UvTransform, Wrap,
 };
 use super::{Builder, extras};
 use ddon_render_api::MaterialTextureSlot as Slot;
@@ -157,17 +157,11 @@ impl Builder<'_> {
         };
         let index = match decoded {
             Ok(DecodedImage::Rgba8(rgba)) => {
-                self.scene.images.push(rgba);
-                self.scene.compressed_images.push(None);
+                self.scene.images.push(SceneImage::Rgba(rgba));
                 Some(self.scene.images.len() - 1)
             }
             Ok(DecodedImage::Compressed(comp)) => {
-                self.scene.images.push(Image {
-                    width: comp.width,
-                    height: comp.height,
-                    pixels: Vec::new(),
-                });
-                self.scene.compressed_images.push(Some(comp));
+                self.scene.images.push(SceneImage::Compressed(comp));
                 Some(self.scene.images.len() - 1)
             }
             Err(why) => {

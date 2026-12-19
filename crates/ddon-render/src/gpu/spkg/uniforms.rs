@@ -72,10 +72,9 @@ impl SpkgSkinMaps {
         let valid_draws = scene
             .draws
             .iter()
-            .enumerate()
-            .filter(|(_, d)| d.material < scene.materials.len());
-        for ((draw_idx, _), slice) in valid_draws.zip(&plan.meshes) {
-            if let Some(ds) = scene.draw_skin(draw_idx) {
+            .filter(|d| d.material < scene.materials.len());
+        for (draw, slice) in valid_draws.zip(&plan.meshes) {
+            if let Some(ds) = draw.skin.as_ref() {
                 draw_skins.insert((slice.batch, slice.base_vertex), ds.skin);
             }
         }

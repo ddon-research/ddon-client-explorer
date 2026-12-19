@@ -11,8 +11,10 @@ pub(super) use uniforms::{SpkgSkinMaps, SpkgSurface};
 pub(super) use vertex::SpkgVertexCache;
 pub use vertex::pack_co_packed_vertices;
 
-use super::pipelines::{layout, uniform, wgpu_blend_state};
-use super::{COLOR, DEPTH, Renderer, SAMPLES, now};
+use super::pipelines::{
+    DepthSpec, PipelineSpec, build_render_pipeline, layout, uniform, wgpu_blend_state,
+};
+use super::{COLOR, Renderer, SAMPLES, now};
 use crate::camera::Camera;
 use crate::plan::{
     CullMode, DrawList, DrawPass, InstanceInput, InstancedDrawList, InstancedDrawStep, PipelineKey,
@@ -29,10 +31,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, OnceLock, PoisonError, RwLock};
 use vertex::{SpkgVertexAttributes, hash_vertex_binding};
 use wgpu::{
-    BindGroup, BindGroupLayout, Buffer, ColorTargetState, ColorWrites, CompareFunction,
-    DepthStencilState, Device, Face, FragmentState, FrontFace, MultisampleState, PrimitiveState,
-    PrimitiveTopology, RenderPipeline, TextureFormat, TextureView, TextureViewDimension,
-    VertexState,
+    BindGroup, BindGroupLayout, Buffer, Device, Face, FrontFace, PrimitiveTopology, RenderPipeline,
+    TextureFormat, TextureView, TextureViewDimension,
 };
 
 /// Cache key for a compiled native `.spkg` [`RenderPipeline`].
@@ -426,53 +426,30 @@ fn compile_spkg_pipeline(
         immediate_size: 0,
     });
     let vertex_attrs = SpkgVertexAttributes::from_binding(binding, VERTEX_BYTES);
-    let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("ddon-render spkg"),
-        layout: Some(&pipeline_layout),
-        vertex: VertexState {
-            module: &vs_module,
-            entry_point: Some("main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[Some(vertex_attrs.buffer_layout())],
-        },
-        primitive: PrimitiveState {
+    let vertex_buffers = [Some(vertex_attrs.buffer_layout())];
+    let pipeline = build_render_pipeline(
+        device,
+        &PipelineSpec {
+            label: "ddon-render spkg",
+            layout: &pipeline_layout,
+            vertex_module: &vs_module,
+            vertex_entry: "main",
+            vertex_buffers: &vertex_buffers,
+            fragment_module: &ps_module,
+            fragment_entry: "main",
             topology: PrimitiveTopology::TriangleList,
             front_face: FrontFace::Ccw,
             cull_mode: match key.cull_mode {
                 CullMode::Back => Some(Face::Back),
                 CullMode::None => None,
             },
-            ..PrimitiveState::default()
+            depth: Some(DepthSpec::from_state(key.depth)),
+            sample_count: SAMPLES,
+            alpha_to_coverage: key.alpha_to_coverage,
+            color_format: key.target_format,
+            blend: Some(wgpu_blend_state(key.blend)),
         },
-        depth_stencil: Some(DepthStencilState {
-            format: DEPTH,
-            depth_write_enabled: Some(key.depth.write),
-            depth_compare: Some(if key.depth.test {
-                CompareFunction::GreaterEqual
-            } else {
-                CompareFunction::Always
-            }),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: MultisampleState {
-            count: SAMPLES,
-            mask: !0,
-            alpha_to_coverage_enabled: key.alpha_to_coverage,
-        },
-        fragment: Some(FragmentState {
-            module: &ps_module,
-            entry_point: Some("main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(ColorTargetState {
-                format: key.target_format,
-                blend: Some(wgpu_blend_state(key.blend)),
-                write_mask: ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    });
+    );
     if now(scope.pop()).flatten().is_some() {
         return None;
     }

@@ -32,6 +32,7 @@ fn triangle_draw(material: usize, mesh: usize, offset_x: f32) -> Draw {
         indices: vec![0, 1, 2],
         material,
         mesh,
+        ..Draw::default()
     }
 }
 

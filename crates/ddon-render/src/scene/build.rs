@@ -6,7 +6,7 @@ mod materials;
 mod skin;
 
 use super::{DecodedImage, Draw, Input, Scene, SceneError, SceneNode};
-use crate::skinning::{DrawSkin, transform_rigid_vertices};
+use crate::skinning::transform_rigid_vertices;
 use geometry::{build_vertices, read_triangles, texture_coordinate};
 use glam::Mat4;
 use gltf::Gltf;
@@ -31,12 +31,6 @@ struct Builder<'a> {
     node_worlds: BTreeMap<usize, Mat4>,
     visited: Vec<bool>,
     has_skins: bool,
-}
-
-struct BuiltPrimitive {
-    draw: Draw,
-    variant_materials: BTreeMap<usize, usize>,
-    draw_skin: Option<DrawSkin>,
 }
 
 pub(super) fn read(input: &Input<'_>) -> Result<Scene, SceneError> {
@@ -216,29 +210,24 @@ impl Builder<'_> {
             };
             for primitive in mesh.primitives() {
                 let place = format!("mesh {} primitive {}", mesh.index(), primitive.index());
-                match self.primitive(&primitive, mesh.index(), transform, skin_index) {
-                    Ok(Some(mut built)) => {
+                match self.primitive(&primitive, mesh.index(), transform, skin_index, Some(idx)) {
+                    Ok(Some(mut draw)) => {
                         if self.has_skins {
-                            if built.draw_skin.is_some() {
-                                self.scene
-                                    .source_vertices
-                                    .push(Some(built.draw.vertices.clone()));
+                            if draw.skin.is_some() {
+                                self.scene.source_vertices.push(Some(draw.vertices.clone()));
                             } else if !is_skinned_node {
-                                let local = built.draw.vertices.clone();
+                                let local = draw.vertices.clone();
                                 if world != Mat4::IDENTITY {
                                     let mut transformed = Vec::new();
                                     transform_rigid_vertices(&local, world, &mut transformed);
-                                    built.draw.vertices = transformed;
+                                    draw.vertices = transformed;
                                 }
                                 self.scene.source_vertices.push(Some(local));
                             } else {
                                 self.scene.source_vertices.push(None);
                             }
                         }
-                        self.scene.draws.push(built.draw);
-                        self.scene.variant_materials.push(built.variant_materials);
-                        self.scene.draw_skins.push(built.draw_skin);
-                        self.scene.draw_nodes.push(Some(idx));
+                        self.scene.draws.push(draw);
                     }
                     Ok(None) => {}
                     Err(why) => self.scene.notes.push(format!("{place}: {why}")),
@@ -257,7 +246,8 @@ impl Builder<'_> {
         mesh: usize,
         transform: Mat4,
         skin_index: Option<usize>,
-    ) -> Result<Option<BuiltPrimitive>, SceneError> {
+        node: Option<usize>,
+    ) -> Result<Option<Draw>, SceneError> {
         let buffers = self.buffers;
         let reader = primitive.reader(|buffer| buffers.0.get(buffer.index()).map(Vec::as_slice));
         let positions = reader
@@ -300,16 +290,15 @@ impl Builder<'_> {
             0
         };
         let vertices = build_vertices(positions, &reader, &indices, tex_coord, transform);
-        let draw_skin = read_draw_skin(&reader, skin_index, vertices.len());
-        Ok(Some(BuiltPrimitive {
-            draw: Draw {
-                vertices,
-                indices,
-                material,
-                mesh,
-            },
+        let skin = read_draw_skin(&reader, skin_index, vertices.len());
+        Ok(Some(Draw {
+            vertices,
+            indices,
+            material,
+            mesh,
+            skin,
+            node,
             variant_materials,
-            draw_skin,
         }))
     }
 }

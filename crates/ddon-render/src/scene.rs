@@ -3,12 +3,18 @@
 
 mod build;
 mod error;
+mod image;
 mod material_state;
 mod pose;
 mod spkg_binding;
 
-pub use ddon_render_api::{CompressedFormat, SceneLight};
+pub use ddon_render_api::SceneLight;
 pub use error::SceneError;
+pub(crate) use image::downsample_rgba;
+pub use image::{
+    CompressedFormat, CompressedImage, DecodedImage, FallbackDecoder, Image, ImageDecoder,
+    SceneImage,
+};
 
 pub use material_state::{
     BlendEquation, BlendFactor, BlendMode, BlendOp, ExtendedMaterialParams, ExtendedSurfaceKind,
@@ -28,8 +34,6 @@ use crate::camera::Bounds;
 use crate::skinning::{DrawSkin, Skin};
 use glam::Vec3;
 use std::collections::BTreeMap;
-use std::fmt;
-use std::sync::Arc;
 
 /// A document and what it names by URI.
 pub struct Input<'a> {
@@ -39,160 +43,6 @@ pub struct Input<'a> {
     pub file: &'a dyn Fn(&str) -> Result<Vec<u8>, SceneError>,
     /// An encoded image (PNG, JPEG) as RGBA, or why it does not decode.
     pub decode: &'a dyn Fn(&[u8]) -> Result<Image, SceneError>,
-}
-
-/// Software RGBA8 decoder fallback invoked when a device lacks `TEXTURE_COMPRESSION_BC`.
-pub type FallbackDecoder = Arc<dyn Fn() -> Result<Image, SceneError> + Send + Sync>;
-
-/// Block-compressed texture mip chain (`4x4` texel blocks per mip level).
-#[derive(Clone)]
-pub struct CompressedImage {
-    pub width: u32,
-    pub height: u32,
-    pub format: CompressedFormat,
-    /// Tightly packed mip levels `0..mip_count` (at least level 0).
-    pub mips: Vec<Vec<u8>>,
-    /// Lazy RGBA8 software fallback invoked only when the device lacks `TEXTURE_COMPRESSION_BC`.
-    pub fallback: Option<FallbackDecoder>,
-}
-
-impl fmt::Debug for CompressedImage {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("CompressedImage")
-            .field("width", &self.width)
-            .field("height", &self.height)
-            .field("format", &self.format)
-            .field("mip_count", &self.mips.len())
-            .field("has_fallback", &self.fallback.is_some())
-            .finish()
-    }
-}
-
-impl PartialEq for CompressedImage {
-    fn eq(&self, other: &Self) -> bool {
-        self.width == other.width
-            && self.height == other.height
-            && self.format == other.format
-            && self.mips == other.mips
-    }
-}
-
-/// Callback decoding an image by optional URI or embedded buffer bytes.
-pub type ImageDecoder<'a> =
-    dyn Fn(Option<&str>, Option<&[u8]>) -> Result<DecodedImage, SceneError> + 'a;
-
-/// Decoded image payload returned to [`Scene::read_decoded`].
-pub enum DecodedImage {
-    /// Uncompressed RGBA8 pixels.
-    Rgba8(Image),
-    /// Native block-compressed mip chain.
-    Compressed(CompressedImage),
-}
-
-/// An image of 8-bit sRGB red, green, blue and alpha, row by row from the top.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Image {
-    pub width: u32,
-    pub height: u32,
-    pub pixels: Vec<u8>,
-}
-
-impl Image {
-    /// The pixel at column `x` and row `y`, or `None` outside the image.
-    pub fn pixel(&self, x: u32, y: u32) -> Option<[u8; 4]> {
-        if x >= self.width || y >= self.height {
-            return None;
-        }
-        let at = usize::try_from((u64::from(y) * u64::from(self.width) + u64::from(x)) * 4).ok()?;
-        let pixel = self.pixels.get(at..at + 4)?;
-        <[u8; 4]>::try_from(pixel).ok()
-    }
-
-    /// The image halved along each side (at least one pixel), each pixel the mean of the
-    /// four it covers; `None` for one of no pixels or whose pixels do not fill it.
-    pub fn downsample(&self) -> Option<Self> {
-        let expected = usize::try_from(
-            u64::from(self.width)
-                .checked_mul(u64::from(self.height))?
-                .checked_mul(4)?,
-        )
-        .ok()?;
-        if self.width == 0 || self.height == 0 || self.pixels.len() != expected {
-            return None;
-        }
-        let mut pixels = Vec::new();
-        let (width, height) = downsample_rgba(&self.pixels, self.width, self.height, &mut pixels);
-        Some(Self {
-            width,
-            height,
-            pixels,
-        })
-    }
-}
-
-/// Writes `src` (`src_width` by `src_height` RGBA8) halved along each side into `dst`,
-/// returning the downsampled `(width, height)`.
-pub(crate) fn downsample_rgba(
-    src: &[u8],
-    src_width: u32,
-    src_height: u32,
-    dst: &mut Vec<u8>,
-) -> (u32, u32) {
-    let width = (src_width / 2).max(1);
-    let height = (src_height / 2).max(1);
-    let len = usize::try_from(width * height * 4).unwrap_or(0);
-    dst.clear();
-    dst.resize(len, 0);
-    if src_width >= 2 && src_height >= 2 {
-        let src_stride = usize::try_from(src_width).unwrap_or(0) * 4;
-        let dst_stride = usize::try_from(width).unwrap_or(0) * 4;
-        for (dst_row, two_rows) in dst
-            .chunks_exact_mut(dst_stride)
-            .zip(src.chunks_exact(src_stride * 2))
-        {
-            let (row0, row1) = two_rows.split_at(src_stride);
-            for ((dst_px, c0), c1) in dst_row
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(row0.as_chunks::<8>().0)
-                .zip(row1.as_chunks::<8>().0)
-            {
-                for ch in 0..4 {
-                    let sum = u16::from(c0[ch])
-                        + u16::from(c0[ch + 4])
-                        + u16::from(c1[ch])
-                        + u16::from(c1[ch + 4]);
-                    #[expect(
-                        clippy::cast_possible_truncation,
-                        reason = "the rounded mean of four u8 channels is at most 255"
-                    )]
-                    let avg = ((sum + 2) >> 2) as u8;
-                    dst_px[ch] = avg;
-                }
-            }
-        }
-    } else if src_width >= 2 || src_height >= 2 {
-        for (dst_px, pair) in dst
-            .as_chunks_mut::<4>()
-            .0
-            .iter_mut()
-            .zip(src.as_chunks::<8>().0)
-        {
-            for ch in 0..4 {
-                let sum = u16::from(pair[ch]) + u16::from(pair[ch + 4]);
-                #[expect(
-                    clippy::cast_possible_truncation,
-                    reason = "the rounded mean of two u8 channels is at most 255"
-                )]
-                let avg = ((sum + 1) >> 1) as u8;
-                dst_px[ch] = avg;
-            }
-        }
-    } else if let (Some(dst_px), Some(src_px)) = (dst.get_mut(..4), src.get(..4)) {
-        dst_px.copy_from_slice(src_px);
-    }
-    (width, height)
 }
 
 /// One vertex in world space.
@@ -226,7 +76,7 @@ impl Default for Vertex {
 }
 
 /// A triangle list in world space and the material it is drawn with.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Draw {
     pub vertices: Vec<Vertex>,
     /// Three per triangle, each a vertex's index.
@@ -235,6 +85,12 @@ pub struct Draw {
     pub material: usize,
     /// The index in the document of the mesh it is a primitive of.
     pub mesh: usize,
+    /// Optional per-vertex skinning binding into [`Scene::skins`].
+    pub skin: Option<DrawSkin>,
+    /// Optional source node index in [`Scene::nodes`], when read from a glTF document.
+    pub node: Option<usize>,
+    /// Per-draw material variant overrides (`variant_index -> material_index`).
+    pub variant_materials: BTreeMap<usize, usize>,
 }
 
 /// How a material's alpha is used.
@@ -481,33 +337,38 @@ impl Default for Material {
     }
 }
 
+/// Summary counts for a [`Scene`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneStats {
+    /// Number of draw primitives (`Scene::draws.len()`).
+    pub draws: usize,
+    /// Total triangle count summed across all draws.
+    pub triangles: usize,
+    /// Number of materials (`Scene::materials.len()`).
+    pub materials: usize,
+    /// Number of images (`Scene::images.len()`).
+    pub images: usize,
+}
+
 /// What is drawn: the triangles, their materials, the images those read, and what was left
 /// out, each with its reason.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
     pub draws: Vec<Draw>,
     pub materials: Vec<Material>,
-    pub images: Vec<Image>,
-    /// Optional block-compressed payloads parallel to [`Self::images`].
-    pub compressed_images: Vec<Option<CompressedImage>>,
+    pub images: Vec<SceneImage>,
     /// Each primitive, texture or image that is not drawn, and why.
     pub notes: Vec<String>,
     /// Material variant names (`KHR_materials_variants`) in document order.
     pub variants: Vec<String>,
-    /// Per-draw variant material index overrides (`variant_index -> material_index`), parallel to [`Self::draws`].
-    pub variant_materials: Vec<BTreeMap<usize, usize>>,
     /// Document skins (`joints`, `inverseBindMatrices`, bind world transforms).
     pub skins: Vec<Skin>,
-    /// Per-draw skinning weights, parallel to [`Self::draws`].
-    pub draw_skins: Vec<Option<DrawSkin>>,
     /// Stage or scene lights evaluated in `Lit` and `Shaded` modes when non-empty.
     pub lights: Vec<SceneLight>,
     /// Document node hierarchy (`parent`, `local`, `rest_world`) in glTF node index order.
     pub nodes: Vec<SceneNode>,
     /// Node indices in [`Self::nodes`] ordered so every parent precedes its children.
     pub topo_order: Vec<usize>,
-    /// Source node index for each draw in [`Self::draws`], when read from a glTF document.
-    pub draw_nodes: Vec<Option<usize>>,
     /// Unposed source vertices (bind space for skinned draws, local space for rigid draws in
     /// skinned scenes), parallel to [`Self::draws`] when populated.
     pub source_vertices: Vec<Option<Vec<Vertex>>>,
@@ -527,6 +388,55 @@ impl Scene {
         decode_image: &ImageDecoder<'_>,
     ) -> Result<Self, SceneError> {
         build::read_decoded(document, file, decode_image)
+    }
+
+    /// Returns primitive, triangle, material, and image counts for this scene.
+    #[must_use]
+    pub fn stats(&self) -> SceneStats {
+        SceneStats {
+            draws: self.draws.len(),
+            triangles: self.draws.iter().map(|draw| draw.indices.len() / 3).sum(),
+            materials: self.materials.len(),
+            images: self.images.len(),
+        }
+    }
+
+    /// Maximum number of non-zero skin weight influences across all skinned draws for each
+    /// material in [`Self::materials`], indexed by material index.
+    #[must_use]
+    pub fn max_skin_weights_by_material(&self) -> Vec<u8> {
+        let mut by_mat = vec![0u8; self.materials.len()];
+        for draw in &self.draws {
+            if let Some(skin) = &draw.skin
+                && let Some(slot) = by_mat.get_mut(draw.material)
+            {
+                let max_w = skin
+                    .vertices
+                    .iter()
+                    .map(|v| {
+                        u8::try_from(v.weights.iter().filter(|&&w| w > 0.0).count()).unwrap_or(4)
+                    })
+                    .max()
+                    .unwrap_or(0);
+                *slot = (*slot).max(max_w);
+            }
+        }
+        by_mat
+    }
+
+    /// Replaces [`Self::materials`] with one material per distinct [`Draw::mesh`] index built by
+    /// `make_material`, remaps each draw's [`Draw::material`] to it, and clears declared variants
+    /// and per-draw variant overrides that referenced the replaced materials table.
+    pub fn recolor_by_mesh(&mut self, mut make_material: impl FnMut(usize) -> Material) {
+        let mut parts: Vec<usize> = self.draws.iter().map(|draw| draw.mesh).collect();
+        parts.sort_unstable();
+        parts.dedup();
+        self.materials = parts.iter().map(|&part| make_material(part)).collect();
+        self.variants.clear();
+        for draw in &mut self.draws {
+            draw.material = parts.binary_search(&draw.mesh).unwrap_or(0);
+            draw.variant_materials.clear();
+        }
     }
 
     /// The box holding every vertex; `None` when nothing is drawn.
@@ -552,22 +462,25 @@ impl Scene {
         variant_materials: Vec<BTreeMap<usize, usize>>,
     ) {
         self.variants = variants;
-        self.variant_materials = variant_materials;
+        let mut overrides = variant_materials.into_iter();
+        for draw in &mut self.draws {
+            draw.variant_materials = overrides.next().unwrap_or_default();
+        }
     }
 
     /// Returns the material index used by `draw` under `variant` (`None` for the default
     /// material), or `None` if `draw` is out of range.
     #[must_use]
     pub fn draw_variant_material(&self, draw: usize, variant: Option<usize>) -> Option<usize> {
-        let base = self.draws.get(draw)?.material;
+        let draw = self.draws.get(draw)?;
         let Some(variant) = variant else {
-            return Some(base);
+            return Some(draw.material);
         };
-        let mapped = self
+        let mapped = draw
             .variant_materials
-            .get(draw)
-            .and_then(|map| map.get(&variant).copied())
-            .unwrap_or(base);
+            .get(&variant)
+            .copied()
+            .unwrap_or(draw.material);
         Some(mapped)
     }
 
@@ -577,12 +490,8 @@ impl Scene {
     pub fn with_variant(&self, variant: Option<usize>) -> Self {
         let mut cloned = self.clone();
         if let Some(variant) = variant {
-            for (idx, draw) in cloned.draws.iter_mut().enumerate() {
-                if let Some(mapped) = self
-                    .variant_materials
-                    .get(idx)
-                    .and_then(|map| map.get(&variant).copied())
-                {
+            for draw in &mut cloned.draws {
+                if let Some(&mapped) = draw.variant_materials.get(&variant) {
                     draw.material = mapped;
                 }
             }
@@ -599,19 +508,22 @@ impl Scene {
     /// Per-vertex skinning binding for `draw`, if skinned.
     #[must_use]
     pub fn draw_skin(&self, draw: usize) -> Option<&DrawSkin> {
-        self.draw_skins.get(draw).and_then(Option::as_ref)
+        self.draws.get(draw).and_then(|d| d.skin.as_ref())
     }
 
     /// Whether any draw in this scene carries skinning weights.
     #[must_use]
     pub fn has_skin(&self) -> bool {
-        self.draw_skins.iter().any(Option::is_some)
+        self.draws.iter().any(|d| d.skin.is_some())
     }
 
     /// Replaces this scene's skins and per-draw skinning bindings.
     pub fn set_skins(&mut self, skins: Vec<Skin>, draw_skins: Vec<Option<DrawSkin>>) {
         self.skins = skins;
-        self.draw_skins = draw_skins;
+        let mut skins_iter = draw_skins.into_iter();
+        for draw in &mut self.draws {
+            draw.skin = skins_iter.next().flatten();
+        }
     }
 
     /// Returns a clone keeping only draws for which `keep` returns `true`, preserving
@@ -619,28 +531,10 @@ impl Scene {
     #[must_use]
     pub fn retain_draws(&self, mut keep: impl FnMut(&Draw) -> bool) -> Self {
         let mut draws = Vec::new();
-        let mut variant_materials = Vec::new();
-        let mut draw_skins = Vec::new();
-        let mut draw_nodes = Vec::new();
         let mut source_vertices = Vec::new();
         for (idx, draw) in self.draws.iter().enumerate() {
             if keep(draw) {
                 draws.push(draw.clone());
-                if let Some(map) = self.variant_materials.get(idx) {
-                    variant_materials.push(map.clone());
-                } else if !self.variant_materials.is_empty() {
-                    variant_materials.push(BTreeMap::new());
-                }
-                if let Some(binding) = self.draw_skins.get(idx) {
-                    draw_skins.push(binding.clone());
-                } else if !self.draw_skins.is_empty() {
-                    draw_skins.push(None);
-                }
-                if let Some(node) = self.draw_nodes.get(idx) {
-                    draw_nodes.push(*node);
-                } else if !self.draw_nodes.is_empty() {
-                    draw_nodes.push(None);
-                }
                 if let Some(source) = self.source_vertices.get(idx) {
                     source_vertices.push(source.clone());
                 } else if !self.source_vertices.is_empty() {
@@ -652,16 +546,12 @@ impl Scene {
             draws,
             materials: self.materials.clone(),
             images: self.images.clone(),
-            compressed_images: self.compressed_images.clone(),
             notes: self.notes.clone(),
             variants: self.variants.clone(),
-            variant_materials,
             skins: self.skins.clone(),
-            draw_skins,
             lights: self.lights.clone(),
             nodes: self.nodes.clone(),
             topo_order: self.topo_order.clone(),
-            draw_nodes,
             source_vertices,
         }
     }

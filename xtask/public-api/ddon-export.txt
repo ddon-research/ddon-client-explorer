@@ -2579,6 +2579,30 @@ pub fn ddon_export::sound::read_source(&[u8]) -> core::result::Result<ddon_expor
 pub fn ddon_export::sound::rewrap_stream(&ddon_schema::sound_source_ogg::OggVorbis, &[u8]) -> core::result::Result<ddon_export::sound::Imported<ddon_schema::sound_source_ogg::OggVorbis>, ddon_export::sound::ImportError>
 pub mod ddon_export::stage
 pub use ddon_export::stage::StageLightKind
+pub mod ddon_export::stage::import
+pub enum ddon_export::stage::import::StageImportError
+pub ddon_export::stage::import::StageImportError::Layout(ddon_schema_api::Error)
+pub ddon_export::stage::import::StageImportError::LayoutRoundTripMismatch
+pub ddon_export::stage::import::StageImportError::NodeTransform(alloc::string::String)
+pub ddon_export::stage::import::StageImportError::PartsLayoutMoved(alloc::string::String)
+pub ddon_export::stage::import::StageImportError::Scene(ddon_export::gltf_read::GlbError)
+pub ddon_export::stage::import::StageImportError::Sidecar(serde_json::error::Error)
+pub ddon_export::stage::import::StageImportError::UnsupportedLayoutVersion(u32)
+pub struct ddon_export::stage::import::LayoutMoveOutcome
+pub ddon_export::stage::import::LayoutMoveOutcome::bytes: alloc::vec::Vec<u8>
+pub ddon_export::stage::import::LayoutMoveOutcome::moved: alloc::vec::Vec<alloc::string::String>
+pub struct ddon_export::stage::import::Placed
+pub ddon_export::stage::import::Placed::matrices: alloc::collections::btree::map::BTreeMap<ddon_export::stage::import::RecordKey, glam::f32::sse2::mat4::Mat4>
+pub ddon_export::stage::import::Placed::refused: alloc::vec::Vec<alloc::string::String>
+impl ddon_export::stage::import::Placed
+pub fn ddon_export::stage::import::Placed::refuse_unplaced(&mut self, &ddon_export::stage::sidecar::StageSidecar)
+pub fn ddon_export::stage::import::apply_layout_moves(&[u8], ddon_schema_api::Layout, &str, &alloc::collections::btree::map::BTreeMap<ddon_export::stage::import::RecordKey, glam::f32::sse2::mat4::Mat4>, &[alloc::string::String]) -> core::result::Result<ddon_export::stage::import::LayoutMoveOutcome, ddon_export::stage::import::StageImportError>
+pub fn ddon_export::stage::import::changed_words(ddon_export::stage::place::Changed) -> alloc::string::String
+pub fn ddon_export::stage::import::is_collision_layer(&str) -> bool
+pub fn ddon_export::stage::import::is_model_layer(&str) -> bool
+pub fn ddon_export::stage::import::node_matrix(&serde_json::value::Value) -> core::result::Result<glam::f32::sse2::mat4::Mat4, ddon_export::stage::import::StageImportError>
+pub fn ddon_export::stage::import::placed_nodes(&serde_json::value::Value, &[&str]) -> ddon_export::stage::import::Placed
+pub type ddon_export::stage::import::RecordKey = (alloc::string::String, i32)
 pub mod ddon_export::stage::lights
 pub use ddon_export::stage::lights::StageLightKind
 pub struct ddon_export::stage::lights::SchedulerModelUnit
@@ -2602,11 +2626,41 @@ impl ddon_export::stage::place::Changed
 pub const fn ddon_export::stage::place::Changed::any(self) -> bool
 pub fn ddon_export::stage::place::place_at(&mut ddon_schema::stage_layout::set_info::Coord, &glam::f32::sse2::mat4::Mat4) -> ddon_export::stage::place::Changed
 pub fn ddon_export::stage::place::placement(&ddon_schema::stage_layout::set_info::Coord) -> glam::f32::sse2::mat4::Mat4
+pub mod ddon_export::stage::scene_meshes
+pub fn ddon_export::stage::scene_meshes::edited_in_scene(&[u8], &[ddon_export::stage::sidecar::DrawnFile], &dyn core::ops::function::Fn(&str) -> core::result::Result<alloc::vec::Vec<u8>, ddon_export::gltf_builder::BufferError>) -> alloc::vec::Vec<alloc::string::String>
 pub mod ddon_export::stage::sectors
 pub struct ddon_export::stage::sectors::StageSector
 pub ddon_export::stage::sectors::StageSector::archive: alloc::string::String
 pub ddon_export::stage::sectors::StageSector::index: u32
 pub fn ddon_export::stage::sectors::stage_sectors(&ddon_client::index::ArchiveIndex, &str) -> alloc::vec::Vec<ddon_export::stage::sectors::StageSector>
+pub mod ddon_export::stage::sidecar
+pub struct ddon_export::stage::sidecar::ClientEntry
+pub ddon_export::stage::sidecar::ClientEntry::archive: alloc::string::String
+pub ddon_export::stage::sidecar::ClientEntry::base_sha256: alloc::string::String
+pub ddon_export::stage::sidecar::ClientEntry::entry: alloc::string::String
+impl ddon_export::stage::sidecar::ClientEntry
+pub fn ddon_export::stage::sidecar::ClientEntry::new(impl core::convert::Into<alloc::string::String>, impl core::convert::Into<alloc::string::String>, &[u8]) -> Self
+pub struct ddon_export::stage::sidecar::DrawnFile
+pub ddon_export::stage::sidecar::DrawnFile::entry: ddon_export::stage::sidecar::ClientEntry
+pub ddon_export::stage::sidecar::DrawnFile::folder: alloc::string::String
+pub ddon_export::stage::sidecar::DrawnFile::layer: alloc::string::String
+pub ddon_export::stage::sidecar::DrawnFile::name: alloc::string::String
+pub ddon_export::stage::sidecar::DrawnFile::written: alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::string::String>
+pub struct ddon_export::stage::sidecar::PlacedLayout
+pub ddon_export::stage::sidecar::PlacedLayout::entry: ddon_export::stage::sidecar::ClientEntry
+pub ddon_export::stage::sidecar::PlacedLayout::file: alloc::string::String
+pub ddon_export::stage::sidecar::PlacedLayout::placed: alloc::vec::Vec<i32>
+pub struct ddon_export::stage::sidecar::StageSidecar
+pub ddon_export::stage::sidecar::StageSidecar::drawn: alloc::vec::Vec<ddon_export::stage::sidecar::DrawnFile>
+pub ddon_export::stage::sidecar::StageSidecar::layouts: alloc::vec::Vec<ddon_export::stage::sidecar::PlacedLayout>
+pub ddon_export::stage::sidecar::StageSidecar::parts_layouts: alloc::vec::Vec<alloc::string::String>
+pub ddon_export::stage::sidecar::StageSidecar::stage: u32
+impl ddon_export::stage::sidecar::StageSidecar
+pub fn ddon_export::stage::sidecar::StageSidecar::from_slice(&[u8]) -> core::result::Result<Self, serde_json::error::Error>
+pub fn ddon_export::stage::sidecar::StageSidecar::to_json_pretty(&self) -> core::result::Result<alloc::vec::Vec<u8>, serde_json::error::Error>
+pub const ddon_export::stage::sidecar::PARTS_FOLDER: &str
+pub const ddon_export::stage::sidecar::SIDECAR_SUFFIX: &str
+pub fn ddon_export::stage::sidecar::parts_layouts(&[ddon_export::stage::sidecar::PlacedLayout]) -> alloc::vec::Vec<alloc::string::String>
 pub enum ddon_export::stage::Layer
 pub ddon_export::stage::Layer::EffectCollision
 pub ddon_export::stage::Layer::ObjectCollision

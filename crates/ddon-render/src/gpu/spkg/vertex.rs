@@ -137,20 +137,16 @@ impl SpkgVertexCache {
         let valid_draws = scene
             .draws
             .iter()
-            .enumerate()
-            .filter(|(_, d)| d.material < scene.materials.len());
-        for ((draw_idx, draw), slice) in valid_draws.zip(&plan.meshes) {
+            .filter(|d| d.material < scene.materials.len());
+        for (draw, slice) in valid_draws.zip(&plan.meshes) {
             let needs_copack = has_copacked(draw.material)
-                || scene
-                    .variant_materials
-                    .get(draw_idx)
-                    .is_some_and(|vm| vm.values().copied().any(has_copacked));
+                || draw.variant_materials.values().copied().any(has_copacked);
             if needs_copack {
                 sources.insert(
                     (slice.batch, slice.base_vertex),
                     SpkgDrawSource {
                         vertices: draw.vertices.clone(),
-                        skin: scene.draw_skin(draw_idx).cloned(),
+                        skin: draw.skin.clone(),
                     },
                 );
             }

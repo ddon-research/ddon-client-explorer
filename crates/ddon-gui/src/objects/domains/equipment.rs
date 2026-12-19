@@ -1,6 +1,6 @@
 //! Equipment (armor and weapons) domain objects, files, and linked 3D model entries.
 
-use super::{entries_by_ext, find_by_suffix, read_entry, read_gmd_messages, suffix_entry};
+use super::{find_by_suffix, read_gmd_messages, suffix_entry};
 use crate::content::Records;
 use crate::objects::files::{File, Files, file, find_entry, link, push_entry, read_res, summed};
 use crate::objects::{Kind, Object, read_gmd};
@@ -56,11 +56,8 @@ pub(super) fn append(
 
 fn wrt_arc_tags(records: &Records, tree: &Tree) -> BTreeMap<u32, String> {
     let mut map = BTreeMap::new();
-    let wrt = read_res::<WeaponResTable>(records, WRT_PATH).or_else(|| {
-        entries_by_ext(tree, "wrt")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    });
+    let wrt = crate::objects::ClientLookup(records, tree)
+        .read_res_or_ext::<WeaponResTable>(WRT_PATH, "wrt");
     let Some(WeaponResTable::V9(body)) = wrt else {
         return map;
     };
@@ -223,11 +220,8 @@ fn append_wrt_and_archives(
         "etc/wepResTable",
         Some(WeaponResTable::CLASS),
     );
-    let wrt = read_res::<WeaponResTable>(records, WRT_PATH).or_else(|| {
-        entries_by_ext(tree, "wrt")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    });
+    let wrt = crate::objects::ClientLookup(records, tree)
+        .read_res_or_ext::<WeaponResTable>(WRT_PATH, "wrt");
     let Some(WeaponResTable::V9(wrt)) = wrt else {
         return;
     };
@@ -407,11 +401,8 @@ pub(crate) fn model_entries_with_montages(
     let Some(equip) = equipment_item(records, item_id) else {
         return (None, Vec::new());
     };
-    let wrt = read_res::<WeaponResTable>(records, WRT_PATH).or_else(|| {
-        entries_by_ext(tree, "wrt")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    });
+    let wrt = crate::objects::ClientLookup(records, tree)
+        .read_res_or_ext::<WeaponResTable>(WRT_PATH, "wrt");
     let Some(WeaponResTable::V9(wrt)) = wrt else {
         return (Some(equip), Vec::new());
     };

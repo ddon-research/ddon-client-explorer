@@ -106,6 +106,7 @@ fn quad_at(z: f32, material: usize) -> Draw {
         indices: vec![0, 1, 2],
         material,
         mesh: material,
+        ..Draw::default()
     }
 }
 

@@ -28,7 +28,7 @@ use ddon_client::container::Recompression;
 use ddon_client::{BuildNumber, ClientBuild, Layout};
 use ddon_client_fs::ClientFolder;
 use ddon_client_fs::verify::{self, Entries, Files, VerifyError};
-use ddon_export::{gltf_read, scene};
+use ddon_export::scene;
 use std::ffi::OsString;
 use std::io::{self, Write};
 use std::path::PathBuf;

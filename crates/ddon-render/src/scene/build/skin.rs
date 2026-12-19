@@ -68,7 +68,7 @@ pub(super) fn apply_rest_skinning(scene: &mut Scene) {
     let evaluated = scene.pose_from_skin0_worlds(None);
     let mut scratch = Vec::new();
     for (draw_idx, draw) in scene.draws.iter_mut().enumerate() {
-        let Some(Some(binding)) = scene.draw_skins.get(draw_idx) else {
+        let Some(binding) = draw.skin.as_ref() else {
             continue;
         };
         let Some(mats) = evaluated.skin_matrices.get(binding.skin) else {

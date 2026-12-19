@@ -150,7 +150,7 @@ pub(super) fn draw_verts<'a>(
 ) -> &'a [Vertex] {
     let draw = &scene.draws[draw_idx];
     if !joint_mats.is_empty()
-        && let Some(dskin) = scene.draw_skins.get(draw_idx).and_then(Option::as_ref)
+        && let Some(dskin) = draw.skin.as_ref()
         && let Some(mats) = skin_mats.get(dskin.skin)
     {
         deform_vertices(&draw.vertices, &dskin.vertices, mats, posed);
@@ -185,6 +185,7 @@ pub(super) fn append_scene(dst: &mut Scene, src: &Scene, world: Mat4, joint_mats
             indices: draw.indices.clone(),
             material: draw.material + mat_offset,
             mesh: dst.draws.len(),
+            ..Draw::default()
         });
     }
 }

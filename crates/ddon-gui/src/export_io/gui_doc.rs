@@ -2,7 +2,7 @@
 //! `.gui.yaml`) and cut sprite textures (`sprites/`).
 
 use super::import::{ImportRequest, StagedImport};
-use super::{ExportPayload, open_records, selected_record, stem_of};
+use super::{ExportPayload, open_records, require_selected_class, stem_of};
 use crate::content::key_of;
 use crate::edit::{EditKey, key_of_selected};
 use crate::state::{LOOSE, State};
@@ -21,13 +21,7 @@ pub fn export_gui_document(
     form: TextForm,
     include_sprites: bool,
 ) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rGUI" {
-        return Err(format!(
-            "GUI document export requires rGUI, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "GUI document export", &["rGUI"])?;
     let records = open_records(state)?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let layout = state.client_build().layout();
@@ -71,13 +65,7 @@ pub fn export_gui_document(
 
 /// Builds an [`ImportRequest::GuiDocument`] for the currently selected `rGUI` screen.
 pub fn prepare_gui_import(state: &State) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rGUI" {
-        return Err(format!(
-            "GUI document import requires rGUI, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "GUI document import", &["rGUI"])?;
     let original = Arc::clone(selected.bytes.as_ref().map_err(Clone::clone)?);
     Ok(ImportRequest::GuiDocument {
         key: key_of_selected(selected),

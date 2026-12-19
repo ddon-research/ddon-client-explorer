@@ -7,7 +7,8 @@ use crate::plan::{
     SurfacePlan, SurfaceTextureSlots, edges_bytes, pack_surface_uniform,
 };
 use crate::scene::{
-    CompressedFormat, CompressedImage, Image, Material, MaterialPatch, Sampler, UvTransform, Wrap,
+    CompressedFormat, CompressedImage, Image, Material, MaterialPatch, Sampler, SceneImage,
+    UvTransform, Wrap,
 };
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -133,16 +134,18 @@ const fn wgpu_bc_format(format: CompressedFormat) -> TextureFormat {
 }
 
 impl Renderer {
-    /// Uploads either `compressed` (direct BCn when supported, else software RGBA8 fallback) or
-    /// `image` into a GPU [`TextureView`], reusing `cache` when provided.
+    /// Uploads `image` (direct BCn when supported, else software RGBA8 fallback, or RGBA8 pixels)
+    /// into a GPU [`TextureView`], reusing `cache` when provided.
     pub(super) fn upload_image(
         &self,
-        image: &Image,
-        compressed: Option<&CompressedImage>,
+        image: &SceneImage,
         kind: ImageKind,
         mut cache: Option<&mut TextureCache>,
     ) -> Option<TextureView> {
-        let hash = compressed.map_or_else(|| hash_rgba_image(image), hash_compressed_image);
+        let hash = match image {
+            SceneImage::Rgba(rgba) => hash_rgba_image(rgba),
+            SceneImage::Compressed(comp) => hash_compressed_image(comp),
+        };
         let key = (hash, kind_tag(kind));
         if let Some(cache) = cache.as_deref_mut()
             && let Some(view) = cache.views.get(&key)
@@ -150,9 +153,9 @@ impl Renderer {
             cache.shared += 1;
             return Some(view.clone());
         }
-        let view = match compressed {
-            Some(comp) => self.compressed_texture(comp, kind),
-            None => self.texture(image, kind),
+        let view = match image {
+            SceneImage::Compressed(comp) => self.compressed_texture(comp, kind),
+            SceneImage::Rgba(rgba) => self.texture(rgba, kind),
         }?;
         if let Some(cache) = cache {
             cache.views.insert(key, view.clone());

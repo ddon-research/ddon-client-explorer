@@ -37,6 +37,7 @@ fn triangle_draw(material: usize, mesh: usize, offset_x: f32) -> Draw {
         indices: vec![0, 1, 2],
         material,
         mesh,
+        ..Draw::default()
     }
 }
 
@@ -537,6 +538,7 @@ fn draw_list_orders_opaque_before_blend_deduplicates_state_and_snapshots() {
                 indices: Vec::new(),
                 material: 0,
                 mesh: 3,
+                ..Draw::default()
             },
         ],
         materials: vec![

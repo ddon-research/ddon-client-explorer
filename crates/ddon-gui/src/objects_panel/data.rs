@@ -2,8 +2,8 @@
 
 use crate::content::Records;
 use crate::objects::{
-    Object, TALK_FOLDER, entries_by_ext, find_by_suffix, find_entry_by_id, read_entry, read_gmd,
-    read_gmd_keyed, read_gmd_messages,
+    Object, TALK_FOLDER, entries_by_ext, find_by_suffix, find_entry_by_id, read_entry,
+    read_gmd_messages,
 };
 use crate::picture::{self, Rgba};
 use crate::tree::Tree;
@@ -312,17 +312,11 @@ pub(crate) fn load_skill_icon(
 
 fn load_job_names(records: &Records, tree: &Tree) -> BTreeMap<u32, String> {
     let mut out = BTreeMap::new();
-    let parsed = records
-        .file(JOB_NAMES)
-        .and_then(|b| read_gmd_keyed(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/job_name.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| records.read_held(&tree.entries[idx].held).ok())
-                .and_then(|b| read_gmd_keyed(&b))
-        });
-    let Some((msgs, keys)) = parsed else {
+    let (msgs, keys) = crate::objects::ClientLookup(records, tree)
+        .read_gmd_keyed_or_suffix(JOB_NAMES, "/job_name.gmd");
+    if msgs.is_empty() && keys.is_empty() {
         return out;
-    };
+    }
     for (k, v) in keys {
         if let Some(id) = k
             .strip_prefix("JOB_NAME_")
@@ -433,22 +427,10 @@ fn load_custom_skills_for(records: &Records, tree: &Tree, nn: &str) -> Vec<Custo
 }
 
 fn load_all_abilities(records: &Records, tree: &Tree) -> Vec<AbilityEntry> {
-    let names = records
-        .file(ABILITY_NAMES)
-        .and_then(|b| read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/ability_name.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| read_gmd_messages(records, &tree.entries[idx]))
-        })
-        .unwrap_or_default();
-    let infos = records
-        .file(ABILITY_INFO)
-        .and_then(|b| read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/ability_info.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| read_gmd_messages(records, &tree.entries[idx]))
-        })
-        .unwrap_or_default();
+    let names = crate::objects::ClientLookup(records, tree)
+        .read_gmd_or_suffix(ABILITY_NAMES, "/ability_name.gmd");
+    let infos = crate::objects::ClientLookup(records, tree)
+        .read_gmd_or_suffix(ABILITY_INFO, "/ability_info.gmd");
     let abl = entries_by_ext(tree, "abl")
         .first()
         .and_then(|(_, e)| read_entry::<ddon_client::ability_list::AbilityList>(records, e));

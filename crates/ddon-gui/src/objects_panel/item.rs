@@ -2,9 +2,7 @@
 //! `Pane::ObjectDetails`: 64x64 decoded icon, description, stats, shop/craft cross-links.
 
 use crate::content::Records;
-use crate::objects::{
-    Kind, Object, entries_by_ext, find_by_suffix, read_entry, read_gmd, read_gmd_messages, read_res,
-};
+use crate::objects::{Kind, Object, entries_by_ext, find_by_suffix, read_entry, read_gmd_messages};
 use crate::objects_view::IconCache;
 use crate::state::{State, Viewing};
 use crate::tree::Tree;
@@ -332,14 +330,8 @@ fn resolve_item_name(records: &Records, tree: &Tree, object: &Object, item: &Ite
     if !object.name.trim().is_empty() {
         return object.name.clone();
     }
-    let msgs = records
-        .file(ITEM_NAMES)
-        .and_then(|b| read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/item_name.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| read_gmd_messages(records, &tree.entries[idx]))
-        })
-        .unwrap_or_default();
+    let msgs = crate::objects::ClientLookup(records, tree)
+        .read_gmd_or_suffix(ITEM_NAMES, "/item_name.gmd");
     usize::try_from(item.name_id)
         .ok()
         .and_then(|i| msgs.get(i))
@@ -349,14 +341,8 @@ fn resolve_item_name(records: &Records, tree: &Tree, object: &Object, item: &Ite
 }
 
 fn resolve_item_description(records: &Records, tree: &Tree, item: &ItemParam) -> String {
-    let msgs = records
-        .file(ITEM_INFO)
-        .and_then(|b| read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/item_info.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| read_gmd_messages(records, &tree.entries[idx]))
-        })
-        .unwrap_or_default();
+    let msgs =
+        crate::objects::ClientLookup(records, tree).read_gmd_or_suffix(ITEM_INFO, "/item_info.gmd");
     usize::try_from(item.name_id)
         .ok()
         .and_then(|i| msgs.get(i))
@@ -364,11 +350,7 @@ fn resolve_item_description(records: &Records, tree: &Tree, item: &ItemParam) ->
 }
 
 fn load_wrt(records: &Records, tree: &Tree) -> Option<WeaponResTable> {
-    read_res::<WeaponResTable>(records, WRT_PATH).or_else(|| {
-        entries_by_ext(tree, "wrt")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    })
+    crate::objects::ClientLookup(records, tree).read_res_or_ext::<WeaponResTable>(WRT_PATH, "wrt")
 }
 
 fn load_weapon_categories(records: &Records, tree: &Tree) -> Vec<String> {

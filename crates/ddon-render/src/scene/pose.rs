@@ -121,16 +121,16 @@ impl Scene {
                 .get(idx)
                 .and_then(Option::as_deref)
                 .unwrap_or(&draw.vertices);
-            if let Some(binding) = self.draw_skin(idx)
+            if let Some(binding) = draw.skin.as_ref()
                 && let Some(mats) = evaluated.skin_matrices.get(binding.skin)
             {
                 deform_vertices(source, &binding.vertices, mats, &mut scratch);
                 std::mem::swap(&mut draw.vertices, &mut scratch);
-            } else if let Some(Some(node_idx)) = self.draw_nodes.get(idx)
-                && let Some(&world) = evaluated.node_worlds.get(*node_idx)
+            } else if let Some(node_idx) = draw.node
+                && let Some(&world) = evaluated.node_worlds.get(node_idx)
                 && self
                     .nodes
-                    .get(*node_idx)
+                    .get(node_idx)
                     .is_some_and(|node| node.rest_world != world)
                 && let Some(Some(local_verts)) = self.source_vertices.get(idx)
             {
@@ -151,7 +151,7 @@ impl Scene {
         let skin_matrices = skin.skin_matrices(joint_worlds);
         let mut scratch = Vec::new();
         for (idx, draw) in cloned.draws.iter_mut().enumerate() {
-            let Some(Some(binding)) = self.draw_skins.get(idx) else {
+            let Some(binding) = draw.skin.as_ref() else {
                 continue;
             };
             if binding.skin != skin_index {

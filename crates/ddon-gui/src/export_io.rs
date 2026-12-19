@@ -300,6 +300,61 @@ pub(crate) fn selected_record(state: &State) -> Result<&Selected, String> {
         .ok_or_else(|| "no record is selected".to_owned())
 }
 
+pub(crate) fn require_selected_class<'a>(
+    state: &'a State,
+    action: &str,
+    classes: &[&str],
+) -> Result<&'a Selected, String> {
+    let selected = selected_record(state)?;
+    if !classes.contains(&selected.entry.class) {
+        return Err(format!(
+            "{action} requires {}, not {}",
+            classes.join(" or "),
+            selected.entry.class
+        ));
+    }
+    Ok(selected)
+}
+
+pub(crate) fn package_gltf_folder(
+    kind: &str,
+    stem: &str,
+    container: ModelContainer,
+    document: Vec<u8>,
+    buffer: Option<Vec<u8>>,
+    sidecar: Option<(&str, Vec<u8>)>,
+    mut files: BTreeMap<String, Vec<u8>>,
+) -> ExportPayload {
+    let (ext, fmt_label) = match container {
+        ModelContainer::Gltf => ("gltf", "glTF"),
+        ModelContainer::Glb => ("glb", "GLB"),
+    };
+    files.insert(format!("{stem}.{ext}"), document);
+    if let Some(buf) = buffer {
+        files.insert(format!("{stem}.bin"), buf);
+    }
+    let title = if let Some((suffix, bytes)) = sidecar {
+        files.insert(format!("{stem}.{suffix}"), bytes);
+        format!("Export {kind} {fmt_label} + Sidecar")
+    } else {
+        format!("Export {kind} {fmt_label}")
+    };
+    ExportPayload::Folder { title, files }
+}
+
+pub(crate) fn parse_sidecar<T: serde::de::DeserializeOwned>(
+    label: &str,
+    bytes: &[u8],
+) -> Result<T, String> {
+    serde_json::from_slice(bytes).map_err(|error| format!("invalid {label} sidecar: {error}"))
+}
+
+pub(crate) fn buffer_adapter(
+    reader: &dyn Fn(&str) -> Result<Vec<u8>, String>,
+) -> impl Fn(&str) -> Result<Vec<u8>, ddon_export::gltf_builder::BufferError> {
+    move |uri: &str| reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing)
+}
+
 pub(crate) fn open_records(state: &State) -> Result<&Records, String> {
     state
         .records

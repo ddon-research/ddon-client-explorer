@@ -26,8 +26,8 @@ description: "Task list for Spec 047: Domain Abstractions, Deduplication & Archi
 
 ## Wave 4: Unified Stage Engine, Generic App Pipelines & Rich `Scene` (`US4`)
 
-- [ ] T007 [US4] Unify `ddon-export::stage::{sidecar, import, scene_meshes}` across `ddon-cli` and `ddon-gui`, collapse `platform/import*` into `pick_and_import_bundle` (safe relative reads), add `ClientLookup`, `export_io` combinators, and lazy `InputLoader` (`B3002`)
-- [ ] T008 [US4] Co-locate `ddon-render::Scene` (`Draw` fields, `SceneImage`, semantic methods) and centralize `PipelineSpec` / `build_render_pipeline` + `WAVE4-REV-1` review (`B3003`)
+- [x] T007 [US4] Unify `ddon-export::stage::{sidecar, import, scene_meshes}` across `ddon-cli` and `ddon-gui`, collapse `platform/import*` into `pick_and_import_bundle` (safe relative reads), add `ClientLookup`, `export_io` combinators, and lazy `InputLoader` (`B3002`)
+- [x] T008 [US4] Co-locate `ddon-render::Scene` (`Draw` fields, `SceneImage`, semantic methods) and centralize `PipelineSpec` / `build_render_pipeline` + `WAVE4-REV-1` review (`B3003`)
 
 ## Wave 5: Full Gates, API Snapshots & Closure (`US5`)
 
@@ -44,7 +44,7 @@ description: "Task list for Spec 047: Domain Abstractions, Deduplication & Archi
 - [x] B2999 [high] ENUMS-SCHEMA (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-2` Wave 2, T004): Centralize GUI/scheduler/rasterizer/collision enums in `ddon-schema`.
 - [x] B3000 [high] RICH-MATERIAL-PARTICLES (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-3` Wave 3, T005): Rich `rMaterial`/`Effect` domain methods & `ParticleRefs` zero-cost composition.
 - [x] B3001 [high] XFS-AND-UTILS (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-3` Wave 3, T006): `TypedXfs::index()`, `deps` helpers, `sha256_hex`, `PngPixelSidecar`, `GuiDocument`, `sound::import_resource`.
-- [ ] B3002 [high] STAGE-AND-APP-PIPELINES (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-4` Wave 4, T007): Unified `ddon-export::stage` engine & generic CLI/GUI pipelines.
-- [ ] B3003 [medium] RENDER-SCENE-PIPELINE (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-4` Wave 4, T008): Rich `ddon-render::Scene` & `PipelineSpec`.
+- [x] B3002 [high] STAGE-AND-APP-PIPELINES (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-4` Wave 4, T007): Unified `ddon-export::stage` engine & generic CLI/GUI pipelines.
+- [x] B3003 [medium] RENDER-SCENE-PIPELINE (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-4` Wave 4, T008): Rich `ddon-render::Scene` & `PipelineSpec`.
 - [ ] B3004 [high] GATES-047 (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-5` Wave 5, T009): `public-api` snapshots + full unfiltered gates.
 - [ ] B3005 [medium] RETRO-047 (`specs/047-domain-abstractions-dedup-and-arch-guards/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.

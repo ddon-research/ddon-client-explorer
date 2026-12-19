@@ -192,6 +192,7 @@ fn sub_quad(x0: f32, y0: f32, x1: f32, y1: f32, material: usize) -> Draw {
         indices: vec![0, 1, 2, 0, 2, 3],
         material,
         mesh: material,
+        ..Draw::default()
     }
 }
 
@@ -258,9 +259,9 @@ fn multi_material_scene() -> Scene {
             },
         ],
         images: vec![
-            solid_image(5, 7, [255, 0, 0, 255]),
-            solid_image(3, 3, [0, 255, 0, 255]),
-            solid_image(4, 4, [255, 255, 0, 255]),
+            ddon_render::SceneImage::Rgba(solid_image(5, 7, [255, 0, 0, 255])),
+            ddon_render::SceneImage::Rgba(solid_image(3, 3, [0, 255, 0, 255])),
+            ddon_render::SceneImage::Rgba(solid_image(4, 4, [255, 255, 0, 255])),
         ],
         notes: Vec::new(),
         ..Scene::default()
@@ -334,7 +335,11 @@ fn unlit_and_shaded_modes_and_helper_proxy_toggle_render_distinctly() {
             ..Material::default()
         }],
         // Tilted tangent-space normal pointing toward +X/+Z.
-        images: vec![solid_image(2, 2, [220, 128, 200, 255])],
+        images: vec![ddon_render::SceneImage::Rgba(solid_image(
+            2,
+            2,
+            [220, 128, 200, 255],
+        ))],
         notes: Vec::new(),
         ..Scene::default()
     };
@@ -412,6 +417,7 @@ fn instanced_draw_renders_placed_instances_and_skips_culled() {
             indices: vec![0, 1, 2, 0, 2, 3],
             material: 0,
             mesh: 0,
+            ..Draw::default()
         }],
         materials: vec![Material::default()],
         ..Scene::default()
@@ -499,6 +505,7 @@ fn bc1_red_quad_scene(fallback_called: std::sync::Arc<std::sync::atomic::AtomicB
             indices: vec![0, 1, 2, 0, 2, 3],
             material: 0,
             mesh: 0,
+            ..Draw::default()
         }],
         materials: vec![Material {
             texture: Some(Texture {
@@ -512,12 +519,7 @@ fn bc1_red_quad_scene(fallback_called: std::sync::Arc<std::sync::atomic::AtomicB
             }),
             ..Material::default()
         }],
-        images: vec![Image {
-            width: 8,
-            height: 8,
-            pixels: Vec::new(),
-        }],
-        compressed_images: vec![Some(CompressedImage {
+        images: vec![ddon_render::SceneImage::Compressed(CompressedImage {
             width: 8,
             height: 8,
             format: CompressedFormat::Bc1UnormSrgb,
@@ -628,7 +630,7 @@ fn gpu_texture_transform_rotation_matches_gltf_spec(
             }),
             ..Material::default()
         }],
-        images: vec![img],
+        images: vec![ddon_render::SceneImage::Rgba(img)],
         ..Scene::default()
     };
     let shot = ddon_render::Shot {

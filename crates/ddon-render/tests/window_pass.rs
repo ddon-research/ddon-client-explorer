@@ -280,6 +280,7 @@ fn quad_at(z: f32, half: f32, color: [f32; 4]) -> Draw {
         indices: vec![0, 1, 2, 0, 2, 3],
         material: 0,
         mesh: 0,
+        ..Draw::default()
     }
 }
 
@@ -453,12 +454,7 @@ fn bcn_texture_falls_back_to_rgba8_when_device_lacks_bc_feature() {
             double_sided: true,
             ..Material::default()
         }],
-        images: vec![Image {
-            width: 4,
-            height: 4,
-            pixels: Vec::new(),
-        }],
-        compressed_images: vec![Some(CompressedImage {
+        images: vec![ddon_render::SceneImage::Compressed(CompressedImage {
             width: 4,
             height: 4,
             format: CompressedFormat::Bc1UnormSrgb,

@@ -82,6 +82,7 @@ fn stage_point_lights_illuminate_closed_box_with_day_night_and_range() {
             indices: vec![0, 1, 2, 0, 2, 3],
             material: 0,
             mesh: 0,
+            ..Draw::default()
         }],
         materials: vec![Material::default()],
         lights: vec![SceneLight::Point {

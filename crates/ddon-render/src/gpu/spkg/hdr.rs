@@ -117,41 +117,29 @@ impl SpkgHdrBlit {
             bind_group_layouts: &[Some(&layout)],
             immediate_size: 0,
         });
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ddon-render spkg hdr blit"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_blit"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
+        let pipeline = super::super::pipelines::build_render_pipeline(
+            device,
+            &super::super::pipelines::PipelineSpec {
+                label: "ddon-render spkg hdr blit",
+                layout: &pipeline_layout,
+                vertex_module: &module,
+                vertex_entry: "vs_blit",
+                vertex_buffers: &[],
+                fragment_module: &module,
+                fragment_entry: "fs_decode",
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                depth: Some(super::super::pipelines::DepthSpec {
+                    write: true,
+                    compare: wgpu::CompareFunction::GreaterEqual,
+                }),
+                sample_count: SAMPLES,
+                alpha_to_coverage: false,
+                color_format: COLOR,
+                blend: None,
             },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                stencil: wgpu::StencilState::default(),
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState {
-                count: SAMPLES,
-                mask: !0,
-                alpha_to_coverage_enabled: false,
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs_decode"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: COLOR,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         Self { pipeline, layout }
     }
 

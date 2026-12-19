@@ -13,7 +13,8 @@ use ddon_gui::state::Job;
 use ddon_gui::ui::Explorer;
 use ddon_render::glam::{Mat4, Vec2, Vec3};
 use ddon_render::{
-    Bounds, Draw, Image, Material, Projection, Sampler, Scene, Texture, UvTransform, Vertex, Wrap,
+    Bounds, Draw, Image, Material, Projection, Sampler, Scene, SceneImage, Texture, UvTransform,
+    Vertex, Wrap,
 };
 use eframe::egui::accesskit::Role;
 use eframe::egui::{Event, Key, Modifiers, PointerButton, Pos2, vec2};
@@ -76,14 +77,17 @@ fn a_halved_pixel_is_the_mean_of_the_four_it_covers() {
 #[test]
 fn a_stage_s_images_are_halved_as_its_files_are_built() {
     let scene = Scene {
-        images: vec![image(2048, 1024, 1), image(512, 512, 2)],
+        images: vec![
+            SceneImage::Rgba(image(2048, 1024, 1)),
+            SceneImage::Rgba(image(512, 512, 2)),
+        ],
         ..Scene::default()
     };
     let fitted = stage_scene::fit_images(scene, stage_scene::STAGE_IMAGE_SIDE);
     let sides: Vec<(u32, u32)> = fitted
         .images
         .iter()
-        .map(|image| (image.width, image.height))
+        .map(|image| (image.width(), image.height()))
         .collect();
     assert_eq!(sides, [(1024, 512), (512, 512)]);
 }
@@ -122,12 +126,13 @@ pub(super) fn textured(low: f32, high: f32, images: Vec<Image>) -> Arc<Scene> {
             indices: vec![0, 1, 2],
             material,
             mesh: 0,
+            ..Draw::default()
         })
         .collect();
     Arc::new(Scene {
         draws,
         materials,
-        images,
+        images: images.into_iter().map(SceneImage::Rgba).collect(),
         notes: Vec::new(),
         ..Scene::default()
     })
@@ -196,14 +201,12 @@ fn an_image_two_files_hold_is_added_once() {
         mesh.summary
     );
     // Each material reads the image it read in its file.
+    let px = |idx: usize| mesh.scene.images[idx].as_rgba().expect("rgba").pixels[0];
     let read: Vec<u8> = mesh
         .scene
         .materials
         .iter()
-        .map(|material| {
-            let texture = material.texture.as_ref().expect("textured");
-            mesh.scene.images[texture.image].pixels[0]
-        })
+        .map(|material| px(material.texture.as_ref().expect("textured").image))
         .collect();
     assert_eq!(read, [7, 8, 9, 7]);
 }
@@ -299,6 +302,7 @@ fn ray_picking_picks_interior_prop_inside_enclosing_outer_room() {
             indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11],
             material: 0,
             mesh: 0,
+            ..Draw::default()
         }],
         materials: vec![Material::default()],
         images: Vec::new(),
@@ -770,20 +774,9 @@ fn stage_combine_remaps_extended_texture_indices_and_preserves_state() {
     assert_eq!(mesh.scene.images.len(), 4);
     let out_b = &mesh.scene.materials[1];
     assert_eq!(out_b.technique.as_deref(), Some("TWater"));
-    assert_eq!(
-        out_b
-            .extended
-            .normal_ex_texture
-            .map(|t| mesh.scene.images[t.image].pixels[0]),
-        Some(40)
-    );
-    assert_eq!(
-        out_b
-            .extended
-            .albedo_blend_texture
-            .map(|t| mesh.scene.images[t.image].pixels[0]),
-        Some(40)
-    );
+    let px = |t: Texture| mesh.scene.images[t.image].as_rgba().expect("rgba").pixels[0];
+    assert_eq!(out_b.extended.normal_ex_texture.map(px), Some(40));
+    assert_eq!(out_b.extended.albedo_blend_texture.map(px), Some(40));
     assert_eq!(mesh.scene.draws[0].vertices[0].uv1, [0.25, 0.75]);
     assert_eq!(
         mesh.scene.materials[0].blend_mode,

@@ -533,6 +533,7 @@ fn populate_strip_scene(strip: &Strip, t: f32, scene: &mut Scene) {
                 indices,
                 material: mat,
                 mesh: p_idx + 1,
+                ..Draw::default()
             });
         }
     }
@@ -605,6 +606,7 @@ fn reference_floor_scene() -> Scene {
         indices: vec![0, 1, 2, 0, 2, 3],
         material: 0,
         mesh: 0,
+        ..Draw::default()
     });
     scene
 }

@@ -18,6 +18,7 @@ pub mod archived;
 pub(crate) mod domains;
 mod files;
 pub mod item_npc_3d;
+mod lookup;
 mod preview_mesh;
 
 pub(crate) use domains::audio::first_playable as first_audio_entry;
@@ -31,6 +32,7 @@ pub use files::{
     tree_files,
 };
 pub(crate) use files::{read_res, summed};
+pub(crate) use lookup::{ClientLookup, clean_snippet};
 pub(crate) use preview_mesh::{build_enemy_mesh_with_erosion, build_entry_mesh, build_npc_mesh};
 
 use crate::content::Records;

@@ -48,9 +48,9 @@ pub use scene::{
     NativeSamplerRole, NativeShaderBinding, NativeShaderStatus, NativeVertexAttr,
     NativeVertexAttrKind, NativeVertexChannel, NativeVertexLayout, NativeVertexSlot,
     ParseShadingTierError, SPKG_BOOL_UNIFORM_BYTES, SPKG_FLOAT_UNIFORM_BYTES,
-    SPKG_INT_UNIFORM_BYTES, Sampler, Scene, SceneError, SceneNode, ShadingTier, StageRegisterSlot,
-    TechniqueFamily, TechniqueKind, Texture, UvTransform, Vertex, WaterParams, Wrap,
-    encode_matrix_map_texels,
+    SPKG_INT_UNIFORM_BYTES, Sampler, Scene, SceneError, SceneImage, SceneNode, SceneStats,
+    ShadingTier, StageRegisterSlot, TechniqueFamily, TechniqueKind, Texture, UvTransform, Vertex,
+    WaterParams, Wrap, encode_matrix_map_texels,
 };
 pub use skinning::{
     DrawSkin, MAX_INFLUENCES, Skin, SkinVertex, deform_vertices, transform_rigid_vertices,

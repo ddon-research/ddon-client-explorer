@@ -81,13 +81,11 @@ pub(crate) fn run(
     inputs::write(&args.out, &png).map_err(Failure::Output)?;
     writeln!(out, "wrote\t{}", args.out.display())?;
     writeln!(out, "adapter\t{}", renderer.adapter())?;
-    let triangles: usize = scene.draws.iter().map(|draw| draw.indices.len() / 3).sum();
+    let stats = scene.stats();
     writeln!(
         out,
-        "drawn\t{} primitives, {triangles} triangles, {} materials, {} images",
-        scene.draws.len(),
-        scene.materials.len(),
-        scene.images.len()
+        "drawn\t{} primitives, {} triangles, {} materials, {} images",
+        stats.draws, stats.triangles, stats.materials, stats.images
     )?;
     for note in &scene.notes {
         writeln!(out, "note\t{note}")?;

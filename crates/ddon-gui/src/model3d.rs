@@ -553,26 +553,17 @@ fn colour_parts(scene: &mut Scene, visibility: CollisionVisibility) {
         CollisionVisibility::Primary => (TechniqueKind::Constant, MaterialRole::Standard),
         CollisionVisibility::StageProxy => (TechniqueKind::Collision, MaterialRole::Collision),
     };
-    let mut parts: Vec<usize> = scene.draws.iter().map(|draw| draw.mesh).collect();
-    parts.sort_unstable();
-    parts.dedup();
-    scene.materials = parts
-        .iter()
-        .map(|&part| Material {
-            name: Some(format!("part {part}")),
-            base_color: part_colour(part),
-            texture: None,
-            alpha: Alpha::Opaque,
-            double_sided: true,
-            technique_kind,
-            technique_family: TechniqueFamily::Debug,
-            role,
-            ..Material::default()
-        })
-        .collect();
-    for draw in &mut scene.draws {
-        draw.material = parts.binary_search(&draw.mesh).unwrap_or(0);
-    }
+    scene.recolor_by_mesh(|part| Material {
+        name: Some(format!("part {part}")),
+        base_color: part_colour(part),
+        texture: None,
+        alpha: Alpha::Opaque,
+        double_sided: true,
+        technique_kind,
+        technique_family: TechniqueFamily::Debug,
+        role,
+        ..Material::default()
+    });
 }
 
 /// The colour of part `part`: hues 0.618 of a turn apart, so neighbouring parts differ.

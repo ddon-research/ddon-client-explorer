@@ -157,15 +157,8 @@ fn append_abilities(
     if entries.is_empty() {
         return;
     }
-    let msgs = records
-        .file(ABILITY_NAMES)
-        .and_then(|b| crate::objects::read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/ability_name.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| tree.entries.get(idx))
-                .and_then(|e| read_gmd_messages(records, e))
-        })
-        .unwrap_or_default();
+    let msgs = crate::objects::ClientLookup(records, tree)
+        .read_gmd_or_suffix(ABILITY_NAMES, "/ability_name.gmd");
     let mut seen_ids = BTreeSet::new();
     for (_, entry) in entries {
         let Some(AcquirementAbilityData::V3(body)) = read_entry(records, entry) else {

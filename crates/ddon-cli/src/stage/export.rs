@@ -106,7 +106,7 @@ pub(super) fn export(
         let bytes = lookup.bytes?;
         let entry = match &lookup.origin {
             Some(Origin::OwnArchive { archive, .. } | Origin::Indexed { archive, .. }) => Some(
-                ClientEntry::of(key, Path::new(archive), &bytes)
+                sidecar::entry_of(key, Path::new(archive), &bytes)
                     .map_err(stage_plan::StageError::Skipped)?,
             ),
             _ => None,
@@ -236,7 +236,7 @@ fn write_drawn(
     let entry = found
         .archive
         .as_ref()
-        .map(|archive| ClientEntry::of(&found.key, Path::new(archive), &found.bytes))
+        .map(|archive| sidecar::entry_of(&found.key, Path::new(archive), &found.bytes))
         .transpose()?;
     let (exported, tree) = if layer.is_model() {
         export_model(files, &found, &name, &path, texture_cache)?

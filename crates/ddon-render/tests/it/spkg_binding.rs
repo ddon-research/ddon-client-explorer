@@ -276,6 +276,7 @@ fn standard_tier_routes_techniques_to_fs_main_while_preserving_blend_depth_and_r
             indices: vec![0, 1, 2],
             material: 0,
             mesh: 0,
+            ..Draw::default()
         }],
         materials: vec![Material {
             technique_kind: TechniqueKind::Water,

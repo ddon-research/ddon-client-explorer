@@ -5,7 +5,7 @@ use super::{
 };
 use crate::content::Records;
 use crate::objects::files::{File, Files, file, summed};
-use crate::objects::{Kind, Object};
+use crate::objects::{ClientLookup, Kind, Object, clean_snippet};
 use crate::tree::Tree;
 use ddon_client::core::Resource;
 use ddon_client::enrich::{
@@ -33,15 +33,8 @@ fn append_achievements(
     objects: &mut Vec<Object>,
     unread: &mut Vec<(Kind, String)>,
 ) {
-    let msgs = records
-        .file(ACHIEVEMENT_NAMES)
-        .and_then(|b| crate::objects::read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/achievement_name.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| tree.entries.get(idx))
-                .and_then(|e| read_gmd_messages(records, e))
-        })
-        .unwrap_or_default();
+    let msgs =
+        ClientLookup(records, tree).read_gmd_or_suffix(ACHIEVEMENT_NAMES, "/achievement_name.gmd");
     let infos = load_achievement_infos(records, tree);
     let categories = load_achievement_categories(records, tree);
     for (_, entry) in entries_by_ext(tree, "acv") {
@@ -65,9 +58,8 @@ fn append_achievements(
                 row.target_num, row.trophy
             );
             if let Some(info) = idx.and_then(|i| infos.get(i)) {
-                let clean = info.replace("\r\n", " ").replace('\n', " ");
-                if !clean.trim().is_empty() {
-                    let snippet: String = clean.chars().take(48).collect();
+                let snippet = clean_snippet(info, 48);
+                if !snippet.is_empty() {
                     detail.push_str(" | ");
                     detail.push_str(&snippet);
                 }
@@ -83,15 +75,7 @@ fn append_achievements(
 }
 
 pub(crate) fn load_achievement_infos(records: &Records, tree: &Tree) -> Vec<String> {
-    records
-        .file(ACHIEVEMENT_INFO)
-        .and_then(|b| crate::objects::read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/achievement_info.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| tree.entries.get(idx))
-                .and_then(|e| read_gmd_messages(records, e))
-        })
-        .unwrap_or_default()
+    ClientLookup(records, tree).read_gmd_or_suffix(ACHIEVEMENT_INFO, "/achievement_info.gmd")
 }
 
 pub(crate) fn load_achievement_categories(records: &Records, tree: &Tree) -> Vec<String> {
@@ -102,19 +86,8 @@ pub(crate) fn load_achievement_categories(records: &Records, tree: &Tree) -> Vec
 }
 
 pub(crate) fn load_tutorial_categories(records: &Records, tree: &Tree) -> Vec<String> {
-    records
-        .file(TUTORIAL_GUIDE_CATEGORY)
-        .and_then(|b| crate::objects::read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(
-                tree,
-                "/tutorial_guide_category.gmd",
-                Some(GuiMessage::CLASS),
-            )
-            .and_then(|idx| tree.entries.get(idx))
-            .and_then(|e| read_gmd_messages(records, e))
-        })
-        .unwrap_or_default()
+    ClientLookup(records, tree)
+        .read_gmd_or_suffix(TUTORIAL_GUIDE_CATEGORY, "/tutorial_guide_category.gmd")
 }
 
 fn append_emotes(records: &Records, tree: &Tree, objects: &mut Vec<Object>) {
@@ -197,16 +170,8 @@ fn append_tutorials(
     objects: &mut Vec<Object>,
     unread: &mut Vec<(Kind, String)>,
 ) {
-    let (title_msgs, title_keys) = records
-        .file(TUTORIAL_GUIDE)
-        .and_then(|b| read_gmd_keyed(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/tutorial_guide.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| tree.entries.get(idx))
-                .and_then(|e| records.read_held(&e.held).ok())
-                .and_then(|b| read_gmd_keyed(&b))
-        })
-        .unwrap_or_default();
+    let (title_msgs, title_keys) =
+        ClientLookup(records, tree).read_gmd_keyed_or_suffix(TUTORIAL_GUIDE, "/tutorial_guide.gmd");
 
     let categories = load_tutorial_categories(records, tree);
     for (_, entry) in entries_by_ext(tree, "tdm") {

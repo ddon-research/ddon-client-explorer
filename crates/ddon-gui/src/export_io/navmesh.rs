@@ -3,7 +3,10 @@
 
 use super::import::{ImportRequest, StagedImport};
 use super::scene::ModelContainer;
-use super::{ExportPayload, selected_record, stem_of};
+use super::{
+    ExportPayload, buffer_adapter, package_gltf_folder, parse_sidecar, require_selected_class,
+    stem_of,
+};
 use crate::edit::{EditKey, key_of_selected};
 use crate::state::State;
 use ddon_client::Layout;
@@ -18,13 +21,7 @@ use std::sync::Arc;
 ///
 /// Returns an error when no `rNavigationMesh` record is selected or export fails.
 pub fn export_navmesh(state: &State, container: ModelContainer) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rNavigationMesh" {
-        return Err(format!(
-            "navmesh export requires rNavigationMesh, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "navmesh export", &["rNavigationMesh"])?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let layout = state.client_build().layout();
     let stem = stem_of(&selected.entry.path);
@@ -40,24 +37,15 @@ pub fn export_navmesh(state: &State, container: ModelContainer) -> Result<Export
     .map_err(|error| error.0)?;
     let sidecar_bytes = serde_json::to_vec_pretty(&exported.sidecar)
         .map_err(|error| format!("navmesh sidecar failed to serialize: {error}"))?;
-    let mut files = BTreeMap::new();
-    let ext = match container {
-        ModelContainer::Gltf => "gltf",
-        ModelContainer::Glb => "glb",
-    };
-    files.insert(format!("{stem}.{ext}"), exported.document);
-    if let Some(buffer) = exported.buffer {
-        files.insert(format!("{stem}.bin"), buffer);
-    }
-    files.insert(format!("{stem}.ddon-navmesh.json"), sidecar_bytes);
-    let title = match container {
-        ModelContainer::Gltf => "Export Navmesh glTF + Sidecar",
-        ModelContainer::Glb => "Export Navmesh GLB + Sidecar",
-    };
-    Ok(ExportPayload::Folder {
-        title: title.to_owned(),
-        files,
-    })
+    Ok(package_gltf_folder(
+        "Navmesh",
+        &stem,
+        container,
+        exported.document,
+        exported.buffer,
+        Some(("ddon-navmesh.json", sidecar_bytes)),
+        BTreeMap::new(),
+    ))
 }
 
 /// Builds an [`ImportRequest::Navmesh`] for the currently selected `rNavigationMesh`.
@@ -66,13 +54,7 @@ pub fn export_navmesh(state: &State, container: ModelContainer) -> Result<Export
 ///
 /// Returns an error when no `rNavigationMesh` record is selected.
 pub fn prepare_navmesh_import(state: &State) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rNavigationMesh" {
-        return Err(format!(
-            "navmesh import requires rNavigationMesh, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "navmesh import", &["rNavigationMesh"])?;
     let original = Arc::clone(selected.bytes.as_ref().map_err(Clone::clone)?);
     Ok(ImportRequest::Navmesh {
         key: key_of_selected(selected),
@@ -97,13 +79,9 @@ pub fn import_navmesh_files(
     buffer_reader: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<StagedImport, String> {
     let parsed_sidecar: Option<Sidecar> = sidecar
-        .map(|bytes| {
-            serde_json::from_slice(bytes)
-                .map_err(|error| format!("invalid .ddon-navmesh.json sidecar: {error}"))
-        })
+        .map(|bytes| parse_sidecar(".ddon-navmesh.json", bytes))
         .transpose()?;
-    let buf_cb =
-        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
+    let buf_cb = buffer_adapter(buffer_reader);
     let imported = navmesh::import(&ImportSource {
         document,
         buffer: &buf_cb,

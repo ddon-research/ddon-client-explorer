@@ -541,13 +541,11 @@ pub fn combine(plan: &StagePlan, showing: &Showing) -> Result<Mesh, String> {
     let bounds = scene.bounds().ok_or_else(|| {
         format!("nothing drawn yet: {waiting} places to build, {refused} refused")
     })?;
-    let triangles: usize = scene.draws.iter().map(|draw| draw.indices.len() / 3).sum();
+    let stats = scene.stats();
     let summary = format!(
-        "stage {}: {drawn} places drawn, {triangles} triangles, {} images ({} shared); \
+        "stage {}: {drawn} places drawn, {} triangles, {} images ({} shared); \
          {waiting} to build, {refused} refused",
-        plan.number,
-        scene.images.len(),
-        images.shared,
+        plan.number, stats.triangles, stats.images, images.shared,
     );
     let framed = ground(plan).unwrap_or(bounds);
     Ok(Mesh {
@@ -571,18 +569,12 @@ fn add_file_materials<'a>(
         .images
         .iter()
         .enumerate()
-        .map(|(at, image)| {
-            let compressed = part.compressed_images.get(at).and_then(Option::as_ref);
-            match cached.and_then(|hashes| hashes.get(at).copied()) {
-                Some(hash) => images.add_with_hash(scene, image, compressed, hash),
-                None => images.add_with_hash(
-                    scene,
-                    image,
-                    compressed,
-                    images::hash_scene_image(part, at),
-                ),
-            }
-        })
+        .map(
+            |(at, image)| match cached.and_then(|hashes| hashes.get(at).copied()) {
+                Some(hash) => images.add_with_hash(scene, image, hash),
+                None => images.add_with_hash(scene, image, images::hash_scene_image(part, at)),
+            },
+        )
         .collect();
     let remap = |slot: &mut Option<Texture>| {
         if let Some(texture) = slot {
@@ -619,6 +611,9 @@ fn append_placed_draws(scene: &mut Scene, part: &Scene, matrix: Mat4, material_o
     for draw in &part.draws {
         let mut draw = draw.clone();
         draw.material += material_offset;
+        draw.skin = None;
+        draw.node = None;
+        draw.variant_materials.clear();
         for vertex in &mut draw.vertices {
             vertex.position = matrix.transform_point3(Vec3::from(vertex.position)).into();
             vertex.normal = (normals * Vec3::from(vertex.normal))

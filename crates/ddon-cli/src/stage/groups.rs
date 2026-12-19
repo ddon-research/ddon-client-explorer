@@ -13,17 +13,4 @@
 //! So the scene places each record of a stage layout at its own place, and names each parts
 //! layout it places, whose records `stage import` does not move.
 
-use super::sidecar::PlacedLayout;
-
-/// The folder of the parts layouts, the layouts a parts group places at its run-time offset.
-const PARTS_FOLDER: &str = "scr\\pd\\";
-
-/// The path of each layout of `layouts` that is a parts layout, placed at a parts group's
-/// run-time offset.
-pub(super) fn parts_layouts(layouts: &[PlacedLayout]) -> Vec<String> {
-    layouts
-        .iter()
-        .filter(|layout| layout.file.starts_with(PARTS_FOLDER))
-        .map(|layout| layout.file.clone())
-        .collect()
-}
+pub(super) use ddon_export::stage::sidecar::parts_layouts;

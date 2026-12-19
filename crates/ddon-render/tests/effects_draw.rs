@@ -121,6 +121,7 @@ fn quad_scene(color: [f32; 4], z: f32) -> Scene {
             indices: vec![0, 1, 2, 0, 2, 3],
             material: 0,
             mesh: 0,
+            ..Draw::default()
         }],
         materials: vec![Material {
             base_color: color,
@@ -163,7 +164,11 @@ fn render_center(renderer: &Renderer, uploaded: &Uploaded, shot: &Shot) -> [u8; 
 fn material_hot_swap_updates_uniforms_textures_and_alpha_in_place() {
     let Some(renderer) = renderer() else { return };
     let mut scene = quad_scene([1.0, 0.0, 0.0, 1.0], 0.0);
-    scene.images.push(solid_image(2, 2, [255, 255, 255, 255]));
+    scene.images.push(ddon_render::SceneImage::Rgba(solid_image(
+        2,
+        2,
+        [255, 255, 255, 255],
+    )));
     scene.materials[0].texture = Some(Texture {
         image: 0,
         sampler: Sampler {

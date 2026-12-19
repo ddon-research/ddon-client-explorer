@@ -21,6 +21,118 @@ pub(crate) struct ResolvedEntry {
     pub(crate) bytes: Vec<u8>,
 }
 
+/// A loaded input file, either read directly from disk or resolved from a client archive.
+pub(crate) struct LoadedInput {
+    /// Display or archive source path (with extension for archive entries).
+    pub(crate) source_path: String,
+    /// File stem of the input.
+    pub(crate) stem: String,
+    /// Raw file bytes (inflated if from an archive).
+    pub(crate) bytes: Vec<u8>,
+    /// Whether the input came from a local file on disk.
+    pub(crate) is_local: bool,
+}
+
+enum ClientState {
+    Unopened,
+    Unavailable,
+    Open(Box<(Client, Cipher)>),
+}
+
+/// Lazily opens the client folder and PC cipher only when at least one requested input is not a
+/// local file on disk.
+pub(crate) struct InputLoader<'a> {
+    client_arg: Option<&'a Option<PathBuf>>,
+    archive: Option<&'a str>,
+    context: &'a Context,
+    state: ClientState,
+}
+
+impl<'a> InputLoader<'a> {
+    pub(crate) fn new(
+        client_arg: Option<&'a Option<PathBuf>>,
+        archive: Option<&'a str>,
+        context: &'a Context,
+    ) -> Self {
+        Self {
+            client_arg,
+            archive,
+            context,
+            state: ClientState::Unopened,
+        }
+    }
+
+    /// Opens (or reuses) the `(Client, Cipher)` pair if a client folder is available.
+    pub(crate) fn client(&mut self) -> Result<Option<(&Client, &Cipher)>, Failure> {
+        if matches!(self.state, ClientState::Unopened) {
+            self.state = match open_client(self.client_arg, self.context)? {
+                Some(client) => ClientState::Open(Box::new((
+                    client,
+                    Cipher::pc().map_err(Failure::Container)?,
+                ))),
+                None => ClientState::Unavailable,
+            };
+        }
+        Ok(match &self.state {
+            ClientState::Open(pair) => Some((&pair.0, &pair.1)),
+            ClientState::Unopened | ClientState::Unavailable => None,
+        })
+    }
+
+    /// Loads one input from disk if it exists locally, otherwise from the client archive.
+    pub(crate) fn load_one(
+        &mut self,
+        path: &Path,
+        classes: &[&str],
+    ) -> Result<LoadedInput, Failure> {
+        if path.is_file() {
+            return read_local_input(path);
+        }
+        let archive = self.archive;
+        if let Some((client, cipher)) = self.client()? {
+            let resolved = read_entry(client, cipher, path, classes, archive)?;
+            let slashed = resolved.path.replace('\\', "/");
+            let stem = stem_of(Path::new(&slashed));
+            let ext = extension_of(resolved.type_id);
+            return Ok(LoadedInput {
+                source_path: format!("{slashed}.{ext}"),
+                stem,
+                bytes: resolved.bytes,
+                is_local: false,
+            });
+        }
+        read_local_input(path)
+    }
+
+    /// Loads every path in `paths`, opening the client only if at least one is not a local file.
+    pub(crate) fn load_many(
+        &mut self,
+        paths: &[PathBuf],
+        classes: &[&str],
+    ) -> Result<Vec<LoadedInput>, Failure> {
+        paths
+            .iter()
+            .map(|path| self.load_one(path, classes))
+            .collect()
+    }
+}
+
+fn read_local_input(path: &Path) -> Result<LoadedInput, Failure> {
+    let bytes = std::fs::read(path)
+        .map_err(|error| Failure::Refused(format!("{}: {error}", path.display())))?;
+    Ok(LoadedInput {
+        source_path: path.display().to_string(),
+        stem: stem_of(path),
+        bytes,
+        is_local: true,
+    })
+}
+
+fn stem_of(path: &Path) -> String {
+    path.file_stem()
+        .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned())
+}
+
 /// Opens the client folder named by `--client` (if given) or `DDON_CLIENT_DIR` when available.
 /// Returns `Ok(None)` when `--client` was omitted and `DDON_CLIENT_DIR` is not set.
 pub(crate) fn open_client(

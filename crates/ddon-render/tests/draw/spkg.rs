@@ -105,7 +105,11 @@ fn native_spkg_shader_draws_with_group0_constants_and_group1_sampler() {
             native_shader: Some(native_binding(0xaa01, true, NATIVE_PS_WGSL)),
             ..Material::default()
         }],
-        images: vec![solid_image(2, 2, [255, 255, 255, 255])],
+        images: vec![ddon_render::SceneImage::Rgba(solid_image(
+            2,
+            2,
+            [255, 255, 255, 255],
+        ))],
         ..Scene::default()
     };
 
@@ -163,7 +167,11 @@ fn native_spkg_falls_back_to_tier1_when_incompatible_or_invalid_wgsl() {
                 ..Material::default()
             },
         ],
-        images: vec![solid_image(2, 2, [255, 255, 255, 255])],
+        images: vec![ddon_render::SceneImage::Rgba(solid_image(
+            2,
+            2,
+            [255, 255, 255, 255],
+        ))],
         ..Scene::default()
     };
 

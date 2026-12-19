@@ -235,7 +235,7 @@ impl ScenePlan {
             };
             let vertices = match &evaluated {
                 Some(eval) => {
-                    if let Some(binding) = scene.draw_skin(draw_idx)
+                    if let Some(binding) = draw.skin.as_ref()
                         && let Some(mats) = eval.skin_matrices.get(binding.skin)
                     {
                         let source = scene
@@ -245,11 +245,11 @@ impl ScenePlan {
                             .unwrap_or(&draw.vertices);
                         deform_vertices(source, &binding.vertices, mats, &mut scratch);
                         scratch.as_slice()
-                    } else if let Some(Some(node_idx)) = scene.draw_nodes.get(draw_idx)
-                        && let Some(&world) = eval.node_worlds.get(*node_idx)
+                    } else if let Some(node_idx) = draw.node
+                        && let Some(&world) = eval.node_worlds.get(node_idx)
                         && scene
                             .nodes
-                            .get(*node_idx)
+                            .get(node_idx)
                             .is_some_and(|node| node.rest_world != world)
                         && let Some(Some(local_verts)) = scene.source_vertices.get(draw_idx)
                     {

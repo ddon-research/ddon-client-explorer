@@ -15,7 +15,6 @@ pub(crate) use ddon_export::motion::*;
 use crate::{Context, Failure, inputs};
 use clap::{Args, Subcommand, ValueEnum};
 use ddon_client::Layout;
-use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::motion_list::MotionList;
 use std::io::Write;
@@ -116,55 +115,19 @@ pub(crate) fn stem(path: &Path) -> String {
         .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned())
 }
 
-fn load_list_files(
-    args: &ExportArgs,
-    context: &Context,
-) -> Result<Vec<(String, String, Vec<u8>)>, Failure> {
-    let all_local = args.lists.iter().all(|path| path.is_file());
-    let client = if all_local {
-        None
-    } else {
-        crate::archive_input::open_client(args.client.as_ref(), context)?
-    };
-    let cipher = client
-        .as_ref()
-        .map(|_| Cipher::pc().map_err(Failure::Container))
-        .transpose()?;
-    args.lists
-        .iter()
-        .map(|path| {
-            if path.is_file() {
-                Ok((path.display().to_string(), stem(path), read(path)?))
-            } else if let (Some(client), Some(cipher)) = (client.as_ref(), cipher.as_ref()) {
-                let resolved = crate::archive_input::read_entry(
-                    client,
-                    cipher,
-                    path,
-                    &[MotionList::CLASS],
-                    args.archive.as_deref(),
-                )?;
-                let slashed = resolved.path.replace('\\', "/");
-                let name = stem(Path::new(&slashed));
-                Ok((
-                    format!("{slashed}.{}", MotionList::EXTENSION),
-                    name,
-                    resolved.bytes,
-                ))
-            } else {
-                Ok((path.display().to_string(), stem(path), read(path)?))
-            }
-        })
-        .collect()
-}
-
 fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
-    let files = load_list_files(args, context)?;
+    let mut loader = crate::archive_input::InputLoader::new(
+        args.client.as_ref(),
+        args.archive.as_deref(),
+        context,
+    );
+    let files = loader.load_many(&args.lists, &[MotionList::CLASS])?;
     let lists: Vec<ListSource<'_>> = files
         .iter()
-        .map(|(path, name, bytes)| ListSource {
-            path: path.clone(),
-            name: name.clone(),
-            bytes,
+        .map(|loaded| ListSource {
+            path: loaded.source_path.clone(),
+            name: loaded.stem.clone(),
+            bytes: &loaded.bytes,
         })
         .collect();
     let out_folder = args.out.parent().unwrap_or_else(|| Path::new(""));

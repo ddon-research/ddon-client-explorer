@@ -2,16 +2,100 @@
 
 use super::{COLOR, DEPTH, SAMPLES};
 use crate::plan::{CullMode, INSTANCE_BYTES, PipelineKey, VERTEX_BYTES};
-use crate::scene::BlendMode;
+use crate::scene::{BlendMode, DepthState};
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 use wgpu::{
     BindGroupLayout, BindGroupLayoutEntry, BindingType, BlendComponent, BlendFactor,
     BlendOperation, BlendState, ColorTargetState, ColorWrites, CompareFunction, DepthStencilState,
     Device, Face, FragmentState, FrontFace, MultisampleState, PipelineLayout, PrimitiveState,
-    PrimitiveTopology, RenderPipeline, ShaderModule, ShaderStages, VertexBufferLayout, VertexState,
-    VertexStepMode,
+    PrimitiveTopology, RenderPipeline, ShaderModule, ShaderStages, TextureFormat,
+    VertexBufferLayout, VertexState, VertexStepMode,
 };
+
+/// Depth attachment configuration for [`PipelineSpec`].
+#[derive(Clone, Copy, Debug)]
+pub(super) struct DepthSpec {
+    pub(super) write: bool,
+    pub(super) compare: CompareFunction,
+}
+
+impl DepthSpec {
+    pub(super) const fn from_state(state: DepthState) -> Self {
+        Self {
+            write: state.write,
+            compare: if state.test {
+                CompareFunction::GreaterEqual
+            } else {
+                CompareFunction::Always
+            },
+        }
+    }
+}
+
+/// Shared descriptor inputs for [`build_render_pipeline`].
+pub(super) struct PipelineSpec<'a> {
+    pub(super) label: &'a str,
+    pub(super) layout: &'a PipelineLayout,
+    pub(super) vertex_module: &'a ShaderModule,
+    pub(super) vertex_entry: &'a str,
+    pub(super) vertex_buffers: &'a [Option<VertexBufferLayout<'a>>],
+    pub(super) fragment_module: &'a ShaderModule,
+    pub(super) fragment_entry: &'a str,
+    pub(super) topology: PrimitiveTopology,
+    pub(super) front_face: FrontFace,
+    pub(super) cull_mode: Option<Face>,
+    pub(super) depth: Option<DepthSpec>,
+    pub(super) sample_count: u32,
+    pub(super) alpha_to_coverage: bool,
+    pub(super) color_format: TextureFormat,
+    pub(super) blend: Option<BlendState>,
+}
+
+/// Compiles a [`RenderPipeline`] from `spec`, centralizing the shared `DEPTH`, stencil,
+/// multisample, write-mask, and compilation-option defaults.
+pub(super) fn build_render_pipeline(device: &Device, spec: &PipelineSpec<'_>) -> RenderPipeline {
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(spec.label),
+        layout: Some(spec.layout),
+        vertex: VertexState {
+            module: spec.vertex_module,
+            entry_point: Some(spec.vertex_entry),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: spec.vertex_buffers,
+        },
+        primitive: PrimitiveState {
+            topology: spec.topology,
+            front_face: spec.front_face,
+            cull_mode: spec.cull_mode,
+            ..PrimitiveState::default()
+        },
+        depth_stencil: spec.depth.map(|depth| DepthStencilState {
+            format: DEPTH,
+            depth_write_enabled: Some(depth.write),
+            depth_compare: Some(depth.compare),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample: MultisampleState {
+            count: spec.sample_count,
+            mask: !0,
+            alpha_to_coverage_enabled: spec.alpha_to_coverage,
+        },
+        fragment: Some(FragmentState {
+            module: spec.fragment_module,
+            entry_point: Some(spec.fragment_entry),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &[Some(ColorTargetState {
+                format: spec.color_format,
+                blend: spec.blend,
+                write_mask: ColorWrites::ALL,
+            })],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
 
 /// Thread-safe lazy cache of compiled [`RenderPipeline`] instances keyed by [`PipelineKey`].
 #[derive(Default)]
@@ -177,27 +261,28 @@ fn create_pipeline(
     } else {
         wgpu_blend_state(key.blend)
     };
-    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(key.label()),
-        layout: Some(layout),
-        vertex: VertexState {
-            module,
-            entry_point: Some("vs_main"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            buffers: &[
-                Some(VertexBufferLayout {
-                    array_stride: VERTEX_BYTES,
-                    step_mode: VertexStepMode::Vertex,
-                    attributes: &vertex_attributes,
-                }),
-                Some(VertexBufferLayout {
-                    array_stride: INSTANCE_BYTES,
-                    step_mode: VertexStepMode::Instance,
-                    attributes: &instance_attributes,
-                }),
-            ],
-        },
-        primitive: PrimitiveState {
+    let vertex_buffers = [
+        Some(VertexBufferLayout {
+            array_stride: VERTEX_BYTES,
+            step_mode: VertexStepMode::Vertex,
+            attributes: &vertex_attributes,
+        }),
+        Some(VertexBufferLayout {
+            array_stride: INSTANCE_BYTES,
+            step_mode: VertexStepMode::Instance,
+            attributes: &instance_attributes,
+        }),
+    ];
+    build_render_pipeline(
+        device,
+        &PipelineSpec {
+            label: key.label(),
+            layout,
+            vertex_module: module,
+            vertex_entry: "vs_main",
+            vertex_buffers: &vertex_buffers,
+            fragment_module: module,
+            fragment_entry: key.technique_shader.fragment_entry(),
             topology: if is_edges {
                 PrimitiveTopology::LineList
             } else {
@@ -208,35 +293,11 @@ fn create_pipeline(
                 CullMode::Back => Some(Face::Back),
                 CullMode::None => None,
             },
-            ..PrimitiveState::default()
+            depth: Some(DepthSpec::from_state(key.depth)),
+            sample_count: SAMPLES,
+            alpha_to_coverage: key.alpha_to_coverage,
+            color_format: COLOR,
+            blend: Some(blend_state),
         },
-        depth_stencil: Some(DepthStencilState {
-            format: DEPTH,
-            depth_write_enabled: Some(key.depth.write),
-            depth_compare: Some(if key.depth.test {
-                CompareFunction::GreaterEqual
-            } else {
-                CompareFunction::Always
-            }),
-            stencil: wgpu::StencilState::default(),
-            bias: wgpu::DepthBiasState::default(),
-        }),
-        multisample: MultisampleState {
-            count: SAMPLES,
-            mask: !0,
-            alpha_to_coverage_enabled: key.alpha_to_coverage,
-        },
-        fragment: Some(FragmentState {
-            module,
-            entry_point: Some(key.technique_shader.fragment_entry()),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
-            targets: &[Some(ColorTargetState {
-                format: COLOR,
-                blend: Some(blend_state),
-                write_mask: ColorWrites::ALL,
-            })],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
+    )
 }

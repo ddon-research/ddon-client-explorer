@@ -105,15 +105,8 @@ pub(crate) fn read_item_names(records: &Records, tree: &Tree) -> BTreeMap<u32, S
     else {
         return map;
     };
-    let msgs = records
-        .file(ddon_client::enrich::ITEM_NAMES)
-        .and_then(|b| super::read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/item_name.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| tree.entries.get(idx))
-                .and_then(|e| read_gmd_messages(records, e))
-        })
-        .unwrap_or_default();
+    let msgs = super::ClientLookup(records, tree)
+        .read_gmd_or_suffix(ddon_client::enrich::ITEM_NAMES, "/item_name.gmd");
     for item in &list.items {
         if let Some(name) = usize::try_from(item.name_id)
             .ok()

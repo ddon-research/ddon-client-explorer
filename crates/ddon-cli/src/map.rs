@@ -512,16 +512,16 @@ fn spot_label<R: Fn(&str) -> Option<Vec<u8>> + Sync>(
 }
 
 fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
-    let Some(client) = crate::archive_input::open_client(args.client.as_ref(), context)? else {
+    let mut loader = crate::archive_input::InputLoader::new(args.client.as_ref(), None, context);
+    let Some((client, cipher)) = loader.client()? else {
         return Err(Failure::Refused(
             "map export requires a client folder (--client or DDON_CLIENT_DIR)".to_owned(),
         ));
     };
-    let cipher = Cipher::pc().map_err(Failure::Container)?;
-    let stage_maps = collect_stage_maps(&client, &cipher, args.layout);
+    let stage_maps = collect_stage_maps(client, cipher, args.layout);
     let (map_name, stages) = resolve_target(&args.target, &stage_maps)?;
 
-    let mut lookup = ArchiveLookup::new(&client, &cipher, args.layout);
+    let mut lookup = ArchiveLookup::new(client, cipher, args.layout);
     let map_archive = lookup.archive(&map_name).map_err(Failure::Refused)?;
     let setting_bytes = lookup
         .resource_bytes(&map_archive, &setting_res_id(&map_name))

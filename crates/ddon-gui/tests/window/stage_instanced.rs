@@ -16,8 +16,31 @@ use eframe::egui::vec2;
 use eframe::egui_wgpu::{ScreenDescriptor, wgpu};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Mutex};
+
+#[test]
+fn combine_clears_per_part_skin_node_and_variant_material_indices() {
+    let mut part = Arc::unwrap_or_clone(quad_scene([
+        [-1.0, -1.0, 0.0],
+        [1.0, -1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [-1.0, 1.0, 0.0],
+    ]));
+    part.draws[0].skin = Some(ddon_render::DrawSkin {
+        skin: 0,
+        vertices: Vec::new(),
+    });
+    part.draws[0].node = Some(2);
+    part.draws[0].variant_materials = BTreeMap::from([(0, 1)]);
+    let stage = plan(vec![file(Layer::Scenery, Arc::new(part))]);
+    let combined = stage_scene::combine(&stage, &Showing::default()).expect("combined");
+    assert_eq!(combined.scene.draws.len(), 1);
+    let draw = &combined.scene.draws[0];
+    assert_eq!(draw.skin, None);
+    assert_eq!(draw.node, None);
+    assert!(draw.variant_materials.is_empty());
+}
 
 #[test]
 fn cached_image_hashes_deduplicate_across_combines_and_fallback_handles_direct_mutation() {
@@ -194,25 +217,24 @@ fn compressed_stage_images_are_preserved_by_fit_and_deduplicated_in_combine() {
     };
     let fitted = stage_scene::fit_images(
         Scene {
-            images: vec![image(1, 1, 0), image(2048, 1024, 9)],
-            compressed_images: vec![Some(bc1.clone()), None],
+            images: vec![
+                ddon_render::SceneImage::Compressed(bc1.clone()),
+                ddon_render::SceneImage::Rgba(image(2048, 1024, 9)),
+            ],
             ..Scene::default()
         },
         1024,
     );
     assert_eq!(
-        (fitted.images[0].width, fitted.images[1].width),
-        (1, 1024),
-        "compressed placeholders are preserved while oversized RGBA8 images halve"
+        (fitted.images[0].width(), fitted.images[1].width()),
+        (2048, 1024),
+        "compressed images are preserved while oversized RGBA8 images halve"
     );
-    assert_eq!(
-        fitted.compressed_images[0].as_ref().expect("kept").width,
-        2048
-    );
+    assert_eq!(fitted.images[0].as_compressed().expect("kept").width, 2048);
 
     let make_compressed_scene = |comp: CompressedImage| {
         let mut s = Arc::unwrap_or_clone(textured(0.0, 1.0, vec![image(1, 1, 0)]));
-        s.compressed_images = vec![Some(comp)];
+        s.images = vec![ddon_render::SceneImage::Compressed(comp)];
         Arc::new(s)
     };
     let stage = plan(vec![
@@ -220,7 +242,8 @@ fn compressed_stage_images_are_preserved_by_fit_and_deduplicated_in_combine() {
         file(Layer::Objects, make_compressed_scene(bc1)),
     ]);
     let combined = stage_scene::combine(&stage, &Showing::default()).expect("combined");
-    assert_eq!(combined.scene.compressed_images.len(), 1);
+    assert_eq!(combined.scene.images.len(), 1);
+    assert!(combined.scene.images[0].is_compressed());
     assert!(combined.summary.contains("1 images (1 shared)"));
 }
 

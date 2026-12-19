@@ -180,6 +180,7 @@ fn quad_scene(native_shader: NativeShaderBinding) -> Scene {
                 vertex([-0.8, 0.8, 0.0], [0.0, 1.0]),
             ],
             indices: vec![0, 1, 2, 0, 2, 3],
+            ..Draw::default()
         }],
         materials: vec![Material {
             name: Some("real-spkg-quad".to_owned()),
@@ -199,7 +200,7 @@ fn quad_scene(native_shader: NativeShaderBinding) -> Scene {
             native_shader: Some(native_shader),
             ..Material::default()
         }],
-        images: vec![solid],
+        images: vec![ddon_render::SceneImage::Rgba(solid)],
         ..Scene::default()
     }
 }

@@ -1,26 +1,24 @@
-//! A model's mesh edited in the scene document itself.
+//! Detection of model meshes edited inside an assembled stage scene document.
 //!
-//! `stage import` builds an edited model from the model's own document and buffer, the files
-//! its export wrote in the model's folder. An editor that writes the whole scene again, as
-//! Blender does, writes every mesh into a buffer of its own and leaves those files as they
-//! were, so an edit made to a mesh in the scene would be lost. Each primitive node of a model
-//! (`<model>/primitive_<k>`, with an editor's `.NNN` suffix) whose mesh reads from a buffer
-//! that is not one of the models' own is set beside primitive `k` of the model's own document:
-//! a position found in one and not the other is an edit the import does not carry, and is
-//! refused by name with the route that carries it.
+//! Stage import rebuilds an edited model from that model's own glTF document and buffer written
+//! under the model's folder. An editor that writes the whole scene again writes every mesh into a
+//! buffer of its own and leaves those files unchanged, so an edit made to a mesh in the scene
+//! would be lost. Each primitive node of a model (`<model>/primitive_<k>`, with an editor's
+//! `.NNN` suffix) whose mesh reads from a buffer not owned by the export is compared against
+//! primitive `k` of the model's own document; any differing position is reported by name.
 //!
 //! A skinned primitive is compared in its model's space after applying its skin's bind pose
 //! (`G_instance^-1 * sum(w_i * G_joint_i * IBM_i) * p`), so rewriting vertices in armature
-//! space or moving the instance node does not trigger a false positive while any real mesh
-//! edit is detected cleanly.
+//! space or moving the instance node does not trigger a false positive while real mesh edits
+//! are still detected.
 
 use super::sidecar::DrawnFile;
+use crate::gltf_builder::BufferError;
 use crate::model::buffers;
 use glam::{Mat4, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
-/// A position's three `f32` bits, `-0.0` taken as `0.0`.
+/// A position's three `f32` bits, `-0.0` normalized to `0.0`.
 type Bits = [u32; 3];
 
 /// The layers whose models an edit may change.
@@ -89,9 +87,15 @@ impl Hierarchy {
     }
 }
 
-/// Each model of `drawn` whose mesh the scene document `scene` (in `folder`) changes, refused
-/// by name; or why the scene's meshes do not read.
-pub(super) fn edited_in_scene(scene: &[u8], folder: &Path, drawn: &[DrawnFile]) -> Vec<String> {
+/// Reports each model of `drawn` whose mesh the scene document `scene` (`.gltf` or `.glb`)
+/// changes by comparing foreign-buffer primitives against each model's own document loaded
+/// through `read` (paths relative to the scene folder).
+#[must_use]
+pub fn edited_in_scene(
+    scene: &[u8],
+    drawn: &[DrawnFile],
+    read: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
+) -> Vec<String> {
     let models: BTreeMap<&str, Model<'_>> = drawn
         .iter()
         .filter(|file| MODEL_LAYERS.contains(&file.layer.as_str()))
@@ -111,12 +115,7 @@ pub(super) fn edited_in_scene(scene: &[u8], folder: &Path, drawn: &[DrawnFile]) 
     if wanted.is_empty() {
         return Vec::new();
     }
-    let read = |uri: &str| {
-        std::fs::read(folder.join(uri)).map_err(|error| {
-            ddon_export::gltf_builder::BufferError::Missing(format!("{uri}: {error}"))
-        })
-    };
-    let scene_buffers = match buffers(&gltf, &read) {
+    let scene_buffers = match buffers(&gltf, read) {
         Ok(buffers) => buffers,
         Err(error) => return vec![format!("the scene's buffers do not read: {error}")],
     };
@@ -131,7 +130,7 @@ pub(super) fn edited_in_scene(scene: &[u8], folder: &Path, drawn: &[DrawnFile]) 
         let Some(model) = models.get(name) else {
             continue;
         };
-        let own = match own_positions(folder, model, primitives.keys().copied()) {
+        let own = match own_positions(read, model, primitives.keys().copied()) {
             Ok(own) => own,
             Err(why) => {
                 refused.push(format!("{}/{}: {why}", model.folder, model.name));
@@ -325,7 +324,7 @@ fn skinned_positions(
     } else {
         Mat4::IDENTITY
     };
-    let skin_matrices: Vec<Mat4> = skin.map_or_default(|skin| {
+    let skin_matrices: Vec<Mat4> = skin.map_or_else(Vec::new, |skin| {
         let joints: Vec<Mat4> = skin
             .joints()
             .map(|joint| {
@@ -339,7 +338,7 @@ fn skinned_positions(
         let ibms: Vec<Mat4> = skin
             .reader(|buffer| buffers.get(buffer.index()).map(Vec::as_slice))
             .read_inverse_bind_matrices()
-            .map_or_default(|iter| {
+            .map_or_else(Vec::new, |iter| {
                 iter.map(|matrix| Mat4::from_cols_array_2d(&matrix))
                     .collect()
             });
@@ -442,22 +441,17 @@ fn covered(query: &[[f32; 3]], target: &[[f32; 3]]) -> bool {
 /// primitive: its node `primitive_<k>`, as the export names it, or `<model>/primitive_<k>`, as
 /// an editor that exported the model's objects from the scene names it.
 fn own_positions(
-    folder: &Path,
+    read: &dyn Fn(&str) -> Result<Vec<u8>, BufferError>,
     model: &Model<'_>,
     primitives: impl Iterator<Item = usize>,
 ) -> Result<BTreeMap<usize, OwnPrimitive>, String> {
-    let at = folder.join(model.folder);
     let document = format!("{}.gltf", model.name);
-    let bytes =
-        std::fs::read(at.join(&document)).map_err(|error| format!("{document}: {error}"))?;
+    let doc_rel = format!("{}/{document}", model.folder);
+    let bytes = read(&doc_rel).map_err(|error| format!("{document}: {error}"))?;
     let gltf =
         crate::gltf_read::from_slice(&bytes).map_err(|error| format!("{document}: {error}"))?;
-    let read = |uri: &str| {
-        std::fs::read(at.join(uri)).map_err(|error| {
-            ddon_export::gltf_builder::BufferError::Missing(format!("{uri}: {error}"))
-        })
-    };
-    let own_buffers = buffers(&gltf, &read).map_err(|error| error.to_string())?;
+    let own_read = |uri: &str| read(&format!("{}/{uri}", model.folder));
+    let own_buffers = buffers(&gltf, &own_read).map_err(|error| error.to_string())?;
     let hierarchy = Hierarchy::of(&gltf.document);
     primitives
         .map(|primitive| {

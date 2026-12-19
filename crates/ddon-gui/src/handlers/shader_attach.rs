@@ -39,20 +39,7 @@ pub fn attach_native_shaders(scene: &mut Scene, gltf_bytes: &[u8], records: &Rec
     let Some(gltf_materials) = gltf_json.get("materials").and_then(Value::as_array) else {
         return;
     };
-    let mut skin_weights_by_mat = vec![0u8; scene.materials.len()];
-    for (draw_idx, draw) in scene.draws.iter().enumerate() {
-        if let Some(Some(skin)) = scene.draw_skins.get(draw_idx)
-            && let Some(slot) = skin_weights_by_mat.get_mut(draw.material)
-        {
-            let max_w = skin
-                .vertices
-                .iter()
-                .map(|v| u8::try_from(v.weights.iter().filter(|&&w| w > 0.0).count()).unwrap_or(4))
-                .max()
-                .unwrap_or(0);
-            *slot = (*slot).max(max_w);
-        }
-    }
+    let skin_weights_by_mat = scene.max_skin_weights_by_material();
     let ordered = collect_ordered_materials(&gltf_json, gltf_materials.len());
     let mut tex_cache: BTreeMap<String, Option<SpkgTextureFormat>> = BTreeMap::new();
     for (mat_idx, scene_mat) in scene.materials.iter_mut().enumerate() {

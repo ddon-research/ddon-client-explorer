@@ -1,9 +1,11 @@
 use super::file_name_of;
-use super::import::{deliver_staged, pick};
+use super::import::{
+    BundleSpec, SidecarSpec, deliver_ok, deliver_staged, pick, pick_and_import_bundle,
+    read_relative,
+};
 use ddon_gui::edit::EditKey;
-use ddon_gui::export_io::{self, ImportRequest, StageImportContext, StagedImport};
+use ddon_gui::export_io::{self, ImportRequest, StageImportContext};
 use ddon_gui::state::Opener;
-use std::path::{Component, Path, PathBuf};
 
 pub(super) fn dispatch_extra(request: ImportRequest, opener: &Opener) {
     match request {
@@ -13,28 +15,29 @@ pub(super) fn dispatch_extra(request: ImportRequest, opener: &Opener) {
             key,
             layout,
             original,
-        } => {
-            if let Some(p) = pick(
-                "Import Navmesh glTF / GLB",
-                "glTF Navmesh",
-                &["gltf", "glb"],
-            ) {
-                let res = parent_of(&p, "navmesh").and_then(|dir| {
-                    let doc = std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-                    let sc = std::fs::read(p.with_extension("ddon-navmesh.json")).ok();
-                    export_io::import_navmesh_files(
-                        key,
-                        layout,
-                        &original,
-                        &file_name_of(&p),
-                        &doc,
-                        sc.as_deref(),
-                        &|r| read_relative(dir, r),
-                    )
-                });
-                deliver_staged(res.map(|s| vec![s]), opener);
-            }
-        }
+        } => pick_and_import_bundle(
+            &BundleSpec {
+                title: "Import Navmesh glTF / GLB",
+                filter: "glTF Navmesh",
+                exts: &["gltf", "glb"],
+                kind: "navmesh",
+                sidecar: SidecarSpec::Optional("ddon-navmesh.json"),
+            },
+            opener,
+            deliver_ok,
+            |input| {
+                export_io::import_navmesh_files(
+                    key,
+                    layout,
+                    &original,
+                    input.name,
+                    input.document,
+                    input.sidecar,
+                    input.read,
+                )
+                .map(|s| vec![s])
+            },
+        ),
         ImportRequest::GuiDocument {
             key,
             layout,
@@ -75,22 +78,54 @@ pub(super) fn dispatch_extra(request: ImportRequest, opener: &Opener) {
 }
 
 pub(super) fn import_motion(key: EditKey, layout: ddon_client::Layout, opener: &Opener) {
-    let Some(path) = pick("Import Motion glTF / GLB", "glTF Motion", &["gltf", "glb"]) else {
-        return;
-    };
-    deliver_staged(
-        read_and_import_motion(key, layout, &path).map(|s| vec![s]),
+    pick_and_import_bundle(
+        &BundleSpec {
+            title: "Import Motion glTF / GLB",
+            filter: "glTF Motion",
+            exts: &["gltf", "glb"],
+            kind: "motion document",
+            sidecar: SidecarSpec::Required("ddon-motion.json"),
+        },
         opener,
+        deliver_ok,
+        |input| {
+            let sidecar = input.sidecar.unwrap_or_default();
+            export_io::import_motion_files(
+                key,
+                layout,
+                input.name,
+                input.document,
+                sidecar,
+                input.read,
+            )
+            .map(|s| vec![s])
+        },
     );
 }
 
 pub(super) fn import_camera(key: EditKey, layout: ddon_client::Layout, opener: &Opener) {
-    let Some(path) = pick("Import Camera glTF / GLB", "glTF Camera", &["gltf", "glb"]) else {
-        return;
-    };
-    deliver_staged(
-        read_and_import_camera(key, layout, &path).map(|s| vec![s]),
+    pick_and_import_bundle(
+        &BundleSpec {
+            title: "Import Camera glTF / GLB",
+            filter: "glTF Camera",
+            exts: &["gltf", "glb"],
+            kind: "camera document",
+            sidecar: SidecarSpec::Required("ddon-camera.json"),
+        },
         opener,
+        deliver_ok,
+        |input| {
+            let sidecar = input.sidecar.unwrap_or_default();
+            export_io::import_camera_files(
+                key,
+                layout,
+                input.name,
+                input.document,
+                sidecar,
+                input.read,
+            )
+            .map(|s| vec![s])
+        },
     );
 }
 
@@ -118,13 +153,21 @@ pub(super) fn import_gui_document(
 }
 
 pub(super) fn import_stage(ctx: &StageImportContext, opener: &Opener) {
-    let Some(path) = pick("Import Stage glTF / GLB", "glTF Stage", &["gltf", "glb"]) else {
-        return;
-    };
-    match read_and_import_stage(ctx, &path) {
-        Ok(outcome) => opener.stage_import_ready(outcome),
-        Err(why) => opener.edit_io(Err(why)),
-    }
+    pick_and_import_bundle(
+        &BundleSpec {
+            title: "Import Stage glTF / GLB",
+            filter: "glTF Stage",
+            exts: &["gltf", "glb"],
+            kind: "stage scene",
+            sidecar: SidecarSpec::Required("ddon-stage.json"),
+        },
+        opener,
+        |outcome, opener| opener.stage_import_ready(outcome),
+        |input| {
+            let sidecar = input.sidecar.unwrap_or_default();
+            export_io::import_stage_files(ctx, input.name, input.document, sidecar, input.read)
+        },
+    );
 }
 
 pub(super) fn import_shader_replace(
@@ -170,7 +213,14 @@ pub(super) fn import_shader_pack(
     else {
         return;
     };
-    let result = read_and_import_shader_pack(key, layout, original, &folder).map(|s| vec![s]);
+    let listing_path = folder.join("programs.json");
+    let result = std::fs::read(&listing_path)
+        .map_err(|e| format!("missing {}: {e}", listing_path.display()))
+        .and_then(|listing| {
+            let reader = |rel: &str| read_relative(&folder, rel);
+            export_io::import_shader_pack_files(key, layout, original, &listing, &reader)
+        })
+        .map(|s| vec![s]);
     deliver_staged(result, opener);
 }
 
@@ -202,80 +252,4 @@ fn import_table_delimited(
         Ok((label, json)) => opener.imported_edit(key, class, label, json.into_bytes()),
         Err(why) => opener.edit_io(Err(why)),
     }
-}
-
-fn read_and_import_motion(
-    key: EditKey,
-    layout: ddon_client::Layout,
-    path: &Path,
-) -> Result<StagedImport, String> {
-    let dir = parent_of(path, "motion document")?;
-    let sidecar_path = path.with_extension("ddon-motion.json");
-    let document = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let sidecar = std::fs::read(&sidecar_path)
-        .map_err(|e| format!("missing sidecar {}: {e}", sidecar_path.display()))?;
-    let name = file_name_of(path);
-    let reader = |rel: &str| read_relative(dir, rel);
-    export_io::import_motion_files(key, layout, &name, &document, &sidecar, &reader)
-}
-
-fn read_and_import_camera(
-    key: EditKey,
-    layout: ddon_client::Layout,
-    path: &Path,
-) -> Result<StagedImport, String> {
-    let dir = parent_of(path, "camera document")?;
-    let sidecar_path = path.with_extension("ddon-camera.json");
-    let document = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let sidecar = std::fs::read(&sidecar_path)
-        .map_err(|e| format!("missing sidecar {}: {e}", sidecar_path.display()))?;
-    let name = file_name_of(path);
-    let reader = |rel: &str| read_relative(dir, rel);
-    export_io::import_camera_files(key, layout, &name, &document, &sidecar, &reader)
-}
-
-fn read_and_import_stage(
-    ctx: &StageImportContext,
-    path: &Path,
-) -> Result<export_io::StageImportOutcome, String> {
-    let dir = parent_of(path, "stage scene")?;
-    let sidecar_path = path.with_extension("ddon-stage.json");
-    let scene = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let sidecar = std::fs::read(&sidecar_path)
-        .map_err(|e| format!("missing sidecar {}: {e}", sidecar_path.display()))?;
-    let name = file_name_of(path);
-    let reader = |rel: &str| read_relative(dir, rel);
-    export_io::import_stage_files(ctx, &name, &scene, &sidecar, &reader)
-}
-
-fn read_and_import_shader_pack(
-    key: EditKey,
-    layout: ddon_client::Layout,
-    original: &[u8],
-    folder: &Path,
-) -> Result<StagedImport, String> {
-    let listing_path = folder.join("programs.json");
-    let listing = std::fs::read(&listing_path)
-        .map_err(|e| format!("missing {}: {e}", listing_path.display()))?;
-    let reader = |rel: &str| read_relative(folder, rel);
-    export_io::import_shader_pack_files(key, layout, original, &listing, &reader)
-}
-
-fn parent_of<'a>(path: &'a Path, kind: &str) -> Result<&'a Path, String> {
-    path.parent()
-        .ok_or_else(|| format!("{kind} has no parent folder"))
-}
-
-fn read_relative(root: &Path, relative: &str) -> Result<Vec<u8>, String> {
-    let mut joined = PathBuf::from(root);
-    for component in Path::new(&relative.replace('\\', "/")).components() {
-        match component {
-            Component::Normal(part) => joined.push(part),
-            Component::CurDir => {}
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err(format!("refused unsafe relative path `{relative}`"));
-            }
-        }
-    }
-    std::fs::read(&joined).map_err(|e| format!("{}: {e}", joined.display()))
 }

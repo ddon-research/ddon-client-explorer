@@ -13,7 +13,6 @@ use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_s
 use crate::{Context, Failure};
 use clap::{Args, Subcommand, ValueEnum};
 use ddon_client::Layout;
-use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::dti::type_id_of_class;
 use ddon_client::sound_source_ogg::OggVorbis;
@@ -101,17 +100,21 @@ pub(crate) fn run(
         args.inputs.iter().cloned().partition(|path| path.exists());
     let mut results: Vec<(PathBuf, Converted)> = Vec::new();
     let mut refused = Vec::new();
+    let mut loader = crate::archive_input::InputLoader::new(
+        args.client.as_ref(),
+        args.archive.as_deref(),
+        context,
+    );
     if archive_inputs.is_empty() {
         let plan = inputs::plan(&local_inputs, folder, &NAMING).map_err(Failure::Input)?;
         refused = plan.refused;
         results.extend(run_local_jobs(plan.jobs, to, args.layout));
-    } else if let Some(client) = crate::archive_input::open_client(args.client.as_ref(), context)? {
+    } else if let Some((client, cipher)) = loader.client()? {
         if !local_inputs.is_empty() {
             let plan = inputs::plan(&local_inputs, folder, &NAMING).map_err(Failure::Input)?;
             refused = plan.refused;
             results.extend(run_local_jobs(plan.jobs, to, args.layout));
         }
-        let cipher = Cipher::pc().map_err(Failure::Container)?;
         let ogg_type = type_id_of_class(OggVorbis::CLASS);
         for input in &archive_inputs {
             let normalized = input.to_string_lossy().replace('\\', "/");
@@ -120,8 +123,8 @@ pub(crate) fn run(
                 .unwrap_or(input.as_os_str());
             let output = folder.join(Path::new(file_name).with_extension(""));
             let outcome = match crate::archive_input::read_entry(
-                &client,
-                &cipher,
+                client,
+                cipher,
                 input,
                 &[Wave::CLASS, OggVorbis::CLASS],
                 args.archive.as_deref(),

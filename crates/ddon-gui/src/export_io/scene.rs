@@ -1,7 +1,7 @@
 //! 3D exports (models, collisions, stages, NPCs, enemies) and offscreen 3D viewport
 //! screenshots.
 
-use super::{ExportPayload, open_records, selected_record, stem_of};
+use super::{ExportPayload, open_records, require_selected_class, selected_record, stem_of};
 use crate::content::Records;
 use crate::model3d::{self, Mesh};
 use crate::objects::Kind;
@@ -24,11 +24,14 @@ use ddon_export::model::{
 use ddon_export::npc;
 use ddon_export::scene::{Frame, Instance, Part, Placement};
 use ddon_export::sink::MemorySink;
+use ddon_export::stage::sidecar::{
+    ClientEntry as StageClientEntry, DrawnFile as StageDrawnFile,
+    PlacedLayout as StagePlacedLayout, StageSidecar, parts_layouts,
+};
 use ddon_export::stage::{self, Layer, LayoutRead};
 use ddon_export::texture;
 use ddon_render::glam::{Mat4, Vec3};
 use ddon_render::{Look, Renderer, Scene, Shot, View};
-use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -133,13 +136,7 @@ pub fn export_model_with_status(
     container: ModelContainer,
     status: MaterialStatus,
 ) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rModel" {
-        return Err(format!(
-            "model export requires rModel, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "model export", &["rModel"])?;
     let records = open_records(state)?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let layout = state.client_build().layout();
@@ -171,7 +168,8 @@ pub fn export_model_with_status(
 
 /// Exports the selected `rCollision` (`.sbc`) or `rObjCollision` (`.obc`) as glTF or GLB.
 pub fn export_collision(state: &State, container: ModelContainer) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
+    let selected =
+        require_selected_class(state, "collision export", &["rCollision", "rObjCollision"])?;
     let kind = match selected.entry.class {
         "rCollision" => collision::Kind::Mesh,
         "rObjCollision" => collision::Kind::Object,
@@ -267,7 +265,8 @@ pub fn export_stage(state: &State, stage_id: &str) -> Result<ExportPayload, Stri
     let document = build_stage_document(&scene_name, &assembled)?;
     files.insert(format!("{scene_name}.gltf"), document);
     let sidecar = assemble_stage_sidecar(found.number, placed_layouts, &assembled);
-    let sidecar_bytes = serde_json::to_vec_pretty(&sidecar)
+    let sidecar_bytes = sidecar
+        .to_json_pretty()
         .map_err(|error| format!("{scene_name} sidecar: {error}"))?;
     files.insert(format!("{scene_name}.ddon-stage.json"), sidecar_bytes);
     Ok(ExportPayload::Folder {
@@ -305,11 +304,7 @@ fn assemble_stage_sidecar(
     layouts: Vec<StagePlacedLayout>,
     assembled: &[StagePart],
 ) -> StageSidecar {
-    let parts_layouts = layouts
-        .iter()
-        .filter(|layout| layout.file.starts_with("scr\\pd\\"))
-        .map(|layout| layout.file.clone())
-        .collect();
+    let parts_layouts = parts_layouts(&layouts);
     let drawn = assembled
         .iter()
         .filter_map(|part| {
@@ -595,43 +590,6 @@ struct StagePart {
     hashes: BTreeMap<String, String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StageClientEntry {
-    archive: String,
-    entry: String,
-    base_sha256: String,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StagePlacedLayout {
-    file: String,
-    #[serde(flatten)]
-    entry: StageClientEntry,
-    placed: Vec<i32>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StageDrawnFile {
-    folder: String,
-    name: String,
-    layer: String,
-    #[serde(flatten)]
-    entry: StageClientEntry,
-    written: BTreeMap<String, String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StageSidecar {
-    stage: u32,
-    layouts: Vec<StagePlacedLayout>,
-    parts_layouts: Vec<String>,
-    drawn: Vec<StageDrawnFile>,
-}
-
 fn stage_client_entry(
     records: &Records,
     key: &ResourceKey,
@@ -647,11 +605,11 @@ fn stage_client_entry(
         _ => return None,
     };
     let entry = ddon_client_fs::entry_file(&path, &extension_of(type_id)).ok()?;
-    Some(StageClientEntry {
-        archive: archive.replace('\\', "/"),
-        entry: entry.to_string_lossy().replace('\\', "/"),
-        base_sha256: sha256_hex(bytes),
-    })
+    Some(StageClientEntry::new(
+        archive.as_str(),
+        entry.to_string_lossy().into_owned(),
+        bytes,
+    ))
 }
 
 #[expect(

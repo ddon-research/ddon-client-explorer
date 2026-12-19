@@ -15,12 +15,11 @@
 
 pub(crate) use ddon_export::camera::*;
 
-use crate::motion::{ImportFiles, read, stem};
+use crate::motion::{ImportFiles, stem};
 use crate::{Context, Failure, inputs};
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
 use ddon_client::camera_list::CameraList;
-use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -81,48 +80,18 @@ pub(crate) fn run(
 }
 
 fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
-    let all_local = args.lists.iter().all(|path| path.is_file());
-    let client = if all_local {
-        None
-    } else {
-        crate::archive_input::open_client(args.client.as_ref(), context)?
-    };
-    let cipher = client
-        .as_ref()
-        .map(|_| Cipher::pc().map_err(Failure::Container))
-        .transpose()?;
-    let files: Vec<(String, String, Vec<u8>)> = args
-        .lists
-        .iter()
-        .map(|path| {
-            if path.is_file() {
-                Ok((path.display().to_string(), stem(path), read(path)?))
-            } else if let (Some(client), Some(cipher)) = (client.as_ref(), cipher.as_ref()) {
-                let resolved = crate::archive_input::read_entry(
-                    client,
-                    cipher,
-                    path,
-                    &[CameraList::CLASS],
-                    args.archive.as_deref(),
-                )?;
-                let slashed = resolved.path.replace('\\', "/");
-                let name = stem(Path::new(&slashed));
-                Ok((
-                    format!("{slashed}.{}", CameraList::EXTENSION),
-                    name,
-                    resolved.bytes,
-                ))
-            } else {
-                Ok((path.display().to_string(), stem(path), read(path)?))
-            }
-        })
-        .collect::<Result<_, Failure>>()?;
+    let mut loader = crate::archive_input::InputLoader::new(
+        args.client.as_ref(),
+        args.archive.as_deref(),
+        context,
+    );
+    let files = loader.load_many(&args.lists, &[CameraList::CLASS])?;
     let lists: Vec<ListSource<'_>> = files
         .iter()
-        .map(|(path, name, bytes)| ListSource {
-            path: path.clone(),
-            name: name.clone(),
-            bytes,
+        .map(|loaded| ListSource {
+            path: loaded.source_path.clone(),
+            name: loaded.stem.clone(),
+            bytes: &loaded.bytes,
         })
         .collect();
     let container = if inputs::has_extension(&args.out, "glb") {

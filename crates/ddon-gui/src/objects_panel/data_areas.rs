@@ -5,13 +5,13 @@ use crate::field_map::{
     LANDS, canonical_map_name, map_point, screen_of, setting_res_id, spots_archive,
 };
 use crate::objects::archived::ArchiveLists;
-use crate::objects::{Catalogue, Object, entries_by_ext, read_entry, read_res, stage_maps};
+use crate::objects::{Catalogue, ClientLookup, Object, entries_by_ext, read_entry, stage_maps};
 use crate::tree::Tree;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::deps::ResourceKey;
 use ddon_client::field_area::FieldAreaList;
-use ddon_client::framed::{AreaInfoStage, LandInfo};
+use ddon_client::framed::LandInfo;
 use ddon_client::map::spot::{MapSpotData, MapSpotStageList};
 use ddon_client::map::{FieldMapData, GuiMapSetting, MapSetting};
 use ddon_client::tbl2::{CWarpLocation, StageToSpot, WarpLocation};
@@ -69,19 +69,7 @@ impl AreaCtx<'_> {
     }
 
     fn area_stages(&self) -> BTreeMap<u32, BTreeSet<u32>> {
-        let mut map: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-        let ars = read_res::<AreaInfoStage>(self.records, ddon_client::enrich::AREA_STAGES)
-            .or_else(|| {
-                entries_by_ext(self.tree, "ars")
-                    .first()
-                    .and_then(|(_, e)| read_entry(self.records, e))
-            });
-        if let Some(AreaInfoStage::V2(body)) = ars {
-            for row in &body.area_info_stage.0 {
-                map.entry(row.area_id).or_default().insert(row.stage_no);
-            }
-        }
-        map
+        ClientLookup(self.records, self.tree).area_stage_map()
     }
 
     fn map_exists(&self, map_id: &str) -> bool {
@@ -93,11 +81,8 @@ impl AreaCtx<'_> {
     }
 
     fn land_map_for_area(&self, area_id: u32) -> Option<String> {
-        let lai = read_res::<LandInfo>(self.records, ddon_client::names::LAND_LIST).or_else(|| {
-            entries_by_ext(self.tree, "lai")
-                .first()
-                .and_then(|(_, e)| read_entry(self.records, e))
-        });
+        let lai = ClientLookup(self.records, self.tree)
+            .read_res_or_ext::<LandInfo>(ddon_client::names::LAND_LIST, "lai");
         let land_id = if let Some(LandInfo::V2(body)) = lai {
             body.land_info
                 .0
@@ -413,12 +398,8 @@ fn load_land(ctx: &AreaCtx<'_>, object: &Object, id_str: &str) -> Result<AreaWar
     let mut linked_areas = Vec::new();
     let mut linked_stages = Vec::new();
     let mut seen_st = BTreeSet::new();
-    if let Some(LandInfo::V2(body)) =
-        read_res::<LandInfo>(ctx.records, ddon_client::names::LAND_LIST).or_else(|| {
-            entries_by_ext(ctx.tree, "lai")
-                .first()
-                .and_then(|(_, e)| read_entry(ctx.records, e))
-        })
+    if let Some(LandInfo::V2(body)) = ClientLookup(ctx.records, ctx.tree)
+        .read_res_or_ext::<LandInfo>(ddon_client::names::LAND_LIST, "lai")
         && let Some(row) = body.land_info.0.into_iter().find(|r| r.land_id == land_id)
     {
         for a in row.area_array.0 {
@@ -455,13 +436,8 @@ fn load_field(ctx: &AreaCtx<'_>, object: &Object, id_str: &str) -> Result<AreaWa
     let field_id: u32 = id_str
         .parse()
         .map_err(|_| format!("{id_str}: invalid field area id"))?;
-    let fal = read_res::<FieldAreaList>(ctx.records, ddon_client::enrich::FIELD_AREA_LIST).or_else(
-        || {
-            entries_by_ext(ctx.tree, "fal")
-                .first()
-                .and_then(|(_, e)| read_entry(ctx.records, e))
-        },
-    );
+    let fal = ClientLookup(ctx.records, ctx.tree)
+        .read_res_or_ext::<FieldAreaList>(ddon_client::enrich::FIELD_AREA_LIST, "fal");
     let mut linked_stages = Vec::new();
     let mut linked_areas = Vec::new();
     let mut area_id = None;

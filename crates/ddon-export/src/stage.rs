@@ -16,9 +16,12 @@
 //! [`PlacementSkipKind::AuxiliaryNonGeometry`] without polluting dependency nodes with
 //! `not_applied` errors.
 
+pub mod import;
 pub mod lights;
 pub mod place;
+pub mod scene_meshes;
 pub mod sectors;
+pub mod sidecar;
 
 pub use lights::{
     SchedulerModelUnit, StageLight, StageLightKind, extract_scheduler_lights, scheduler_model_units,

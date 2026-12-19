@@ -17,7 +17,6 @@
 mod export;
 mod groups;
 mod import;
-mod scene_meshes;
 mod sidecar;
 
 use crate::model::load_effect;

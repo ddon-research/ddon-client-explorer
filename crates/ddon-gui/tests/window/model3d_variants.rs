@@ -27,6 +27,7 @@ fn variant_and_skinned_mesh() -> Arc<Mesh> {
             indices: vec![0, 1, 2, 0, 2, 3],
             material: 0,
             mesh: 0,
+            ..Draw::default()
         }],
         materials: vec![
             Material {

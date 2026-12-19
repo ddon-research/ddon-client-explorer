@@ -49,12 +49,8 @@ impl Renderer {
             Ok(scene
                 .images
                 .iter()
-                .enumerate()
                 .zip(&kinds)
-                .map(|((idx, image), &kind)| {
-                    let compressed = scene.compressed_images.get(idx).and_then(Option::as_ref);
-                    self.upload_image(image, compressed, kind, cache.as_deref_mut())
-                })
+                .map(|(image, &kind)| self.upload_image(image, kind, cache.as_deref_mut()))
                 .collect::<Vec<_>>())
         })?;
         self.within_memory(|| self.upload_with(scene, &textures))

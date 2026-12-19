@@ -7,8 +7,8 @@ use ddon_render::glam::Vec3;
 use ddon_render::plan::SceneLight;
 use ddon_render::{
     Alpha, BlendMode, Camera, DepthState, Draw, ExtendedSurfaceKind, Image, Look, Material,
-    MaterialRole, Projection, Sampler, Scene, Shading, ShadowProxies, Shot, TechniqueFamily,
-    TechniqueKind, Texture, UvTransform, Vertex, View, WaterParams, Wrap,
+    MaterialRole, Projection, Sampler, Scene, SceneImage, Shading, ShadowProxies, Shot,
+    TechniqueFamily, TechniqueKind, Texture, UvTransform, Vertex, View, WaterParams, Wrap,
 };
 
 fn sampler_repeat() -> Sampler {
@@ -125,6 +125,7 @@ fn terrain_vertex_alpha_blend_samples_albedo_blend_texture_via_uv1() {
         indices: vec![0, 1, 2, 0, 2, 3],
         material: 0,
         mesh: 0,
+        ..Draw::default()
     };
     let right = Draw {
         vertices: vec![
@@ -136,6 +137,7 @@ fn terrain_vertex_alpha_blend_samples_albedo_blend_texture_via_uv1() {
         indices: vec![0, 1, 2, 0, 2, 3],
         material: 0,
         mesh: 1,
+        ..Draw::default()
     };
     // 2x1 albedo_blend_texture: left texel blue, right texel green (proves uv1=[0.75,0.5] hits green).
     let blend_img = Image {
@@ -170,7 +172,10 @@ fn terrain_vertex_alpha_blend_samples_albedo_blend_texture_via_uv1() {
     let scene = Scene {
         draws: vec![left, right],
         materials: vec![mat],
-        images: vec![solid_image(2, 2, [255, 0, 0, 255]), blend_img],
+        images: vec![
+            SceneImage::Rgba(solid_image(2, 2, [255, 0, 0, 255])),
+            SceneImage::Rgba(blend_img),
+        ],
         ..Scene::default()
     };
     let image = renderer
@@ -298,7 +303,7 @@ fn foliage_technique_renders_two_sided_cutout() {
     let grass_scene = Scene {
         draws: vec![grass_draw],
         materials: vec![grass_mat],
-        images: vec![grass_tex],
+        images: vec![SceneImage::Rgba(grass_tex)],
         ..Scene::default()
     };
     let grass_img = renderer
@@ -411,7 +416,7 @@ fn proxy_deferred_and_helper_materials_contribute_zero_pixels() {
                 MaterialRole::Collision,
             ),
         ],
-        images: vec![solid_image(2, 2, [255, 255, 255, 255])],
+        images: vec![SceneImage::Rgba(solid_image(2, 2, [255, 255, 255, 255]))],
         ..Scene::default()
     };
 

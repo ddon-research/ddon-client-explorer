@@ -124,12 +124,16 @@ fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Res
     if args.inputs.iter().all(|path| path.is_file()) {
         return run_export_local(args, out);
     }
-    let Some(client) = crate::archive_input::open_client(args.client.as_ref(), context)? else {
+    let mut loader = crate::archive_input::InputLoader::new(
+        args.client.as_ref(),
+        args.archive.as_deref(),
+        context,
+    );
+    let Some((client, cipher)) = loader.client()? else {
         return run_export_local(args, out);
     };
-    let cipher = Cipher::pc().map_err(Failure::Container)?;
     if args.inputs.iter().all(|path| is_browser(path)) {
-        return run_export_bft_archive(args, &client, &cipher, out);
+        return run_export_bft_archive(args, client, cipher, out);
     }
     let [input] = args.inputs.as_slice() else {
         return Err(Failure::Refused(
@@ -143,8 +147,8 @@ fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Res
         )));
     }
     let resolved = crate::archive_input::read_entry(
-        &client,
-        &cipher,
+        client,
+        cipher,
         input,
         &[GuiFont::CLASS],
         args.archive.as_deref(),
@@ -153,8 +157,8 @@ fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Res
         .map_err(|error| Failure::Refused(format!("{}: {error}", input.display())))?;
     let own_archive = args.archive.as_deref().or(resolved.archive.as_deref());
     let pages = read_archive_gui_pages(
-        &client,
-        &cipher,
+        client,
+        cipher,
         &resolved.path,
         &font,
         own_archive,

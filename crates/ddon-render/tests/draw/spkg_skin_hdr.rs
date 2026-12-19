@@ -138,6 +138,10 @@ fn tmatrixmap_skin_scene() -> Scene {
         fallback_reason: None,
     };
 
+    quad.skin = Some(DrawSkin {
+        skin: 0,
+        vertices: skin_verts,
+    });
     Scene {
         draws: vec![quad],
         materials: vec![Material {
@@ -151,10 +155,6 @@ fn tmatrixmap_skin_scene() -> Scene {
             inverse_bind_matrices: vec![Mat4::IDENTITY],
             bind_worlds: vec![Mat4::IDENTITY],
         }],
-        draw_skins: vec![Some(DrawSkin {
-            skin: 0,
-            vertices: skin_verts,
-        })],
         ..Scene::default()
     }
 }
@@ -587,6 +587,7 @@ fn canary_b_hdr_msaa_edge_pixels_have_zero_dark_halo_over_blue_background() {
         indices: vec![0, 1, 2],
         material: 0,
         mesh: 0,
+        ..Draw::default()
     };
     let scene = Scene {
         draws: vec![tri],

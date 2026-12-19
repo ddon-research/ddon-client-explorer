@@ -1,8 +1,12 @@
 //! A target's resolved colour drawn into another pass, such as a window's: the pass's
 //! viewport covered with it.
 
+use super::pipelines::{PipelineSpec, build_render_pipeline};
 use super::{Renderer, Target};
-use wgpu::{BindGroup, BindGroupLayout, RenderPass, RenderPipeline, Sampler, TextureFormat};
+use wgpu::{
+    BindGroup, BindGroupLayout, FrontFace, PrimitiveTopology, RenderPass, RenderPipeline, Sampler,
+    TextureFormat,
+};
 
 /// Draws a [`Target`]'s frame into a pass of one sample, with no depth, whose colour is in
 /// `format`.
@@ -52,31 +56,26 @@ impl Blit {
         } else {
             "fs_encode"
         };
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ddon-render blit"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_blit"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
+        let pipeline = build_render_pipeline(
+            device,
+            &PipelineSpec {
+                label: "ddon-render blit",
+                layout: &pipeline_layout,
+                vertex_module: &module,
+                vertex_entry: "vs_blit",
+                vertex_buffers: &[],
+                fragment_module: &module,
+                fragment_entry: fragment,
+                topology: PrimitiveTopology::TriangleList,
+                front_face: FrontFace::Ccw,
+                cull_mode: None,
+                depth: None,
+                sample_count: 1,
+                alpha_to_coverage: false,
+                color_format: format,
+                blend: None,
             },
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some(fragment),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
+        );
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("ddon-render blit"),
             mag_filter: wgpu::FilterMode::Linear,

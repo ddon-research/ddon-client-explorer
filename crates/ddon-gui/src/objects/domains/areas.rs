@@ -1,17 +1,14 @@
 //! Areas, lands, field areas, spots, and warp locations with Stage and Map cross-links.
 
-use super::{
-    entries_by_ext, find_by_suffix, push_archive_prefix, read_entry, read_gmd_messages,
-    suffix_entry,
-};
+use super::{entries_by_ext, push_archive_prefix, read_entry, suffix_entry};
 use crate::content::Records;
-use crate::objects::files::{File, Files, ObjectLink, file, link, read_res, summed};
-use crate::objects::{Kind, Object, named_by_number};
+use crate::objects::files::{File, Files, ObjectLink, file, link, summed};
+use crate::objects::{ClientLookup, Kind, Object, named_by_number};
 use crate::tree::Tree;
 use ddon_client::core::Resource;
-use ddon_client::enrich::{AREA_STAGES, FIELD_AREA_LIST, FIELD_AREA_NAMES};
+use ddon_client::enrich::{FIELD_AREA_LIST, FIELD_AREA_NAMES};
 use ddon_client::field_area::FieldAreaList;
-use ddon_client::framed::{AreaInfo, AreaInfoStage, LandInfo};
+use ddon_client::framed::{AreaInfo, LandInfo};
 use ddon_client::gui_message::GuiMessage;
 use ddon_client::map::spot::MapSpotStageList;
 use ddon_client::names::{AREA_LIST, LAND_LIST, Names, Space};
@@ -23,7 +20,7 @@ pub(super) fn append(records: &Records, tree: &Tree, names: &Names, objects: &mu
     let area_names = named_by_number(names, Space::Areas);
     let land_names = named_by_number(names, Space::Lands);
     let spot_names = named_by_number(names, Space::Spots);
-    let area_stages = area_stage_map(records, tree);
+    let area_stages = ClientLookup(records, tree).area_stage_map();
 
     append_areas(records, tree, &area_names, &area_stages, objects);
     append_lands(records, tree, &land_names, &area_names, objects);
@@ -33,21 +30,6 @@ pub(super) fn append(records: &Records, tree: &Tree, names: &Names, objects: &mu
     append_msl(records, tree, objects);
 }
 
-fn area_stage_map(records: &Records, tree: &Tree) -> BTreeMap<u32, BTreeSet<u32>> {
-    let mut map: BTreeMap<u32, BTreeSet<u32>> = BTreeMap::new();
-    let ars = read_res::<AreaInfoStage>(records, AREA_STAGES).or_else(|| {
-        entries_by_ext(tree, "ars")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    });
-    if let Some(AreaInfoStage::V2(body)) = ars {
-        for row in &body.area_info_stage.0 {
-            map.entry(row.area_id).or_default().insert(row.stage_no);
-        }
-    }
-    map
-}
-
 fn append_areas(
     records: &Records,
     tree: &Tree,
@@ -55,11 +37,7 @@ fn append_areas(
     area_stages: &BTreeMap<u32, BTreeSet<u32>>,
     objects: &mut Vec<Object>,
 ) {
-    let ari = read_res::<AreaInfo>(records, AREA_LIST).or_else(|| {
-        entries_by_ext(tree, "ari")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    });
+    let ari = ClientLookup(records, tree).read_res_or_ext::<AreaInfo>(AREA_LIST, "ari");
     if let Some(AreaInfo::V2(body)) = ari {
         for row in &body.area_info.0 {
             let name = area_names.get(&row.area_id).cloned().unwrap_or_default();
@@ -85,11 +63,7 @@ fn append_lands(
     area_names: &BTreeMap<u32, String>,
     objects: &mut Vec<Object>,
 ) {
-    let lai = read_res::<LandInfo>(records, LAND_LIST).or_else(|| {
-        entries_by_ext(tree, "lai")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    });
+    let lai = ClientLookup(records, tree).read_res_or_ext::<LandInfo>(LAND_LIST, "lai");
     if let Some(LandInfo::V2(body)) = lai {
         for row in &body.land_info.0 {
             let name = land_names.get(&row.land_id).cloned().unwrap_or_default();
@@ -126,23 +100,12 @@ fn append_field_areas(
     area_names: &BTreeMap<u32, String>,
     objects: &mut Vec<Object>,
 ) {
-    let fal = read_res::<FieldAreaList>(records, FIELD_AREA_LIST).or_else(|| {
-        entries_by_ext(tree, "fal")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    });
+    let fal = ClientLookup(records, tree).read_res_or_ext::<FieldAreaList>(FIELD_AREA_LIST, "fal");
     let Some(FieldAreaList::V2(body)) = fal else {
         return;
     };
-    let fal_msgs = records
-        .file(FIELD_AREA_NAMES)
-        .and_then(|b| crate::objects::read_gmd(&b))
-        .or_else(|| {
-            find_by_suffix(tree, "/field_area_name.gmd", Some(GuiMessage::CLASS))
-                .and_then(|idx| tree.entries.get(idx))
-                .and_then(|e| read_gmd_messages(records, e))
-        })
-        .unwrap_or_default();
+    let fal_msgs =
+        ClientLookup(records, tree).read_gmd_or_suffix(FIELD_AREA_NAMES, "/field_area_name.gmd");
     for row in &body.areas.0 {
         let name = usize::try_from(row.gmd_idx)
             .ok()
@@ -340,11 +303,9 @@ fn area_files(
         files.push(file(lbl, Some(idx)));
     }
     let mut details = Vec::new();
-    if let Some(AreaInfo::V2(ari)) = read_res(records, AREA_LIST).or_else(|| {
-        entries_by_ext(tree, "ari")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    }) && let Some(row) = ari.area_info.0.iter().find(|r| r.area_id == area_id)
+    if let Some(AreaInfo::V2(ari)) =
+        ClientLookup(records, tree).read_res_or_ext::<AreaInfo>(AREA_LIST, "ari")
+        && let Some(row) = ari.area_info.0.iter().find(|r| r.area_id == area_id)
     {
         details.push(format!(
             "Area {area_id}: map pos ({}, {})",
@@ -353,7 +314,7 @@ fn area_files(
     }
     let mut links = Vec::new();
     let (mut seen_st, mut seen_maps) = (BTreeSet::new(), BTreeSet::new());
-    if let Some(stages) = area_stage_map(records, tree).get(&area_id) {
+    if let Some(stages) = ClientLookup(records, tree).area_stage_map().get(&area_id) {
         details.push(format!("Stages in area: {}", stages.len()));
         for &st in stages {
             add_stage_and_map_links(st, stage_map, &mut links, &mut seen_st, &mut seen_maps);
@@ -381,13 +342,11 @@ fn land_files(
     }
     let mut details = Vec::new();
     let mut links = Vec::new();
-    let area_stages = area_stage_map(records, tree);
+    let area_stages = ClientLookup(records, tree).area_stage_map();
     let (mut seen_st, mut seen_maps) = (BTreeSet::new(), BTreeSet::new());
-    if let Some(LandInfo::V2(lai)) = read_res(records, LAND_LIST).or_else(|| {
-        entries_by_ext(tree, "lai")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    }) && let Some(row) = lai.land_info.0.iter().find(|r| r.land_id == land_id)
+    if let Some(LandInfo::V2(lai)) =
+        ClientLookup(records, tree).read_res_or_ext::<LandInfo>(LAND_LIST, "lai")
+        && let Some(row) = lai.land_info.0.iter().find(|r| r.land_id == land_id)
     {
         details.push(format!("Land {land_id}: {} areas", row.area_array.0.len()));
         for a in &row.area_array.0 {
@@ -436,11 +395,9 @@ fn field_area_files(
     );
     let mut details = Vec::new();
     let mut links = Vec::new();
-    if let Some(FieldAreaList::V2(fal)) = read_res(records, FIELD_AREA_LIST).or_else(|| {
-        entries_by_ext(tree, "fal")
-            .first()
-            .and_then(|(_, e)| read_entry(records, e))
-    }) && let Some(row) = fal.areas.0.iter().find(|r| r.field_area_id == field_id)
+    if let Some(FieldAreaList::V2(fal)) =
+        ClientLookup(records, tree).read_res_or_ext::<FieldAreaList>(FIELD_AREA_LIST, "fal")
+        && let Some(row) = fal.areas.0.iter().find(|r| r.field_area_id == field_id)
     {
         details.push(format!(
             "FieldArea {field_id}: Land {}, Area {}, {} stage_no, {} belong_stage_no",

@@ -5,7 +5,6 @@ use crate::motion::{buffer_under, read, stem};
 use crate::{Context, Failure, inputs};
 use clap::{Args, Subcommand};
 use ddon_client::Layout;
-use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::navigation::NavigationMesh;
 use ddon_export::navmesh::{Container, ExportSource, ImportSource, Sidecar, export, import};
@@ -79,43 +78,19 @@ pub(crate) fn run(
     }
 }
 
-fn load_nav_bytes(
-    input: &Path,
-    client_arg: Option<&Option<PathBuf>>,
-    archive: Option<&str>,
-    context: &Context,
-) -> Result<(Vec<u8>, String, String, bool), Failure> {
-    if input.is_file() {
-        let bytes = read(input)?;
-        let stem_name = stem(input);
-        return Ok((bytes, stem_name, input.display().to_string(), true));
-    }
-    if let Some(client) = crate::archive_input::open_client(client_arg, context)? {
-        let cipher = Cipher::pc().map_err(Failure::Container)?;
-        let resolved = crate::archive_input::read_entry(
-            &client,
-            &cipher,
-            input,
-            &[NavigationMesh::CLASS],
-            archive,
-        )?;
-        let slashed = resolved.path.replace('\\', "/");
-        let stem_name = stem(Path::new(&slashed));
-        let source_path = format!("{slashed}.{}", NavigationMesh::EXTENSION);
-        return Ok((resolved.bytes, stem_name, source_path, false));
-    }
-    let bytes = read(input)?;
-    let stem_name = stem(input);
-    Ok((bytes, stem_name, input.display().to_string(), true))
-}
-
 fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
-    let (bytes, input_stem, source_path, is_local) = load_nav_bytes(
-        &args.input,
+    let mut loader = crate::archive_input::InputLoader::new(
         args.client.as_ref(),
         args.archive.as_deref(),
         context,
-    )?;
+    );
+    let loaded = loader.load_one(&args.input, &[NavigationMesh::CLASS])?;
+    let (bytes, input_stem, source_path, is_local) = (
+        loaded.bytes,
+        loaded.stem,
+        loaded.source_path,
+        loaded.is_local,
+    );
 
     let container = if args.glb
         || args
@@ -197,15 +172,14 @@ fn run_import(args: &ImportArgs, context: &Context, out: &mut impl Write) -> Res
         }
     };
     let base_nav = match &args.like {
-        Some(like_path) => Some(
-            load_nav_bytes(
-                like_path,
+        Some(like_path) => {
+            let mut loader = crate::archive_input::InputLoader::new(
                 args.client.as_ref(),
                 args.archive.as_deref(),
                 context,
-            )?
-            .0,
-        ),
+            );
+            Some(loader.load_one(like_path, &[NavigationMesh::CLASS])?.bytes)
+        }
         None => None,
     };
     if sidecar.is_none() && base_nav.is_none() {

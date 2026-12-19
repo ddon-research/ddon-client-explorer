@@ -1,7 +1,7 @@
 //! A stage's images on the device: each image larger than [`STAGE_IMAGE_SIDE`] halved until it
 //! fits, as its file is built, and an image two files hold added to the stage's scene once.
 
-use ddon_render::{CompressedImage, Image, Scene};
+use ddon_render::{Image, Scene, SceneImage};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -11,13 +11,11 @@ pub const STAGE_IMAGE_SIDE: u32 = 1024;
 
 /// `scene` with each uncompressed image larger than `side` pixels halved until it fits.
 pub fn fit_images(mut scene: Scene, side: u32) -> Scene {
-    for (idx, image) in scene.images.iter_mut().enumerate() {
-        let is_compressed = scene
-            .compressed_images
-            .get(idx)
-            .is_some_and(Option::is_some);
-        if !is_compressed && let Some(fitted) = fitted(image, side) {
-            *image = fitted;
+    for image in &mut scene.images {
+        if let SceneImage::Rgba(rgba) = image
+            && let Some(fitted) = fitted(rgba, side)
+        {
+            *rgba = fitted;
         }
     }
     scene
@@ -72,10 +70,14 @@ fn halved(image: &Image) -> Option<Image> {
 /// Content hash for `scene`'s image `idx`, hashing compressed mip payloads when present.
 pub(super) fn hash_scene_image(scene: &Scene, idx: usize) -> u64 {
     let mut hasher = DefaultHasher::new();
-    if let Some(Some(comp)) = scene.compressed_images.get(idx) {
-        (comp.width, comp.height, comp.format, &comp.mips).hash(&mut hasher);
-    } else if let Some(image) = scene.images.get(idx) {
-        (image.width, image.height, &image.pixels).hash(&mut hasher);
+    match scene.images.get(idx) {
+        Some(SceneImage::Compressed(comp)) => {
+            (comp.width, comp.height, comp.format, &comp.mips).hash(&mut hasher);
+        }
+        Some(SceneImage::Rgba(image)) => {
+            (image.width, image.height, &image.pixels).hash(&mut hasher);
+        }
+        None => {}
     }
     hasher.finish()
 }
@@ -87,7 +89,7 @@ pub(super) fn image_hashes(scene: &Scene) -> Vec<u64> {
         .collect()
 }
 
-struct SeenImage<'a>(&'a Image, Option<&'a CompressedImage>, usize);
+struct SeenImage<'a>(&'a SceneImage, usize);
 
 /// The images added to a stage's scene, by their pixels' hash, so an image two files hold is
 /// added once.
@@ -99,26 +101,21 @@ pub(super) struct Images<'a> {
 }
 
 impl<'a> Images<'a> {
-    /// The place in `scene`'s images of `(image, compressed)`, using a precomputed `hash`.
+    /// The place in `scene`'s images of `image`, using a precomputed `hash`.
     pub(super) fn add_with_hash(
         &mut self,
         scene: &mut Scene,
-        image: &'a Image,
-        compressed: Option<&'a CompressedImage>,
+        image: &'a SceneImage,
         hash: u64,
     ) -> usize {
         let found = self.seen.entry(hash).or_default();
-        if let Some(SeenImage(_, _, at)) = found
-            .iter()
-            .find(|SeenImage(seen, seen_comp, _)| *seen == image && *seen_comp == compressed)
-        {
+        if let Some(SeenImage(_, at)) = found.iter().find(|SeenImage(seen, _)| *seen == image) {
             self.shared += 1;
             return *at;
         }
         let at = scene.images.len();
         scene.images.push(image.clone());
-        scene.compressed_images.push(compressed.cloned());
-        found.push(SeenImage(image, compressed, at));
+        found.push(SeenImage(image, at));
         at
     }
 }

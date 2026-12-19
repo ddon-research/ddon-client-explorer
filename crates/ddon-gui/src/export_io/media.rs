@@ -1,6 +1,6 @@
 //! Texture (PNG/DDS), font (BMFont + PNG pages), and `rGUI` screen PNG exporters.
 
-use super::{ExportPayload, open_records, selected_record, stem_of};
+use super::{ExportPayload, open_records, require_selected_class, stem_of};
 use crate::content::Records;
 use crate::handlers::{SelectionKey, View2dExtra};
 use crate::picture::Picture;
@@ -24,13 +24,7 @@ pub fn export_texture_png(state: &State) -> Result<ExportPayload, String> {
 /// Exports the selected `rTexture` at the active mip level as PNG using `coverage`, writing a
 /// `<png>.json` pixel-hash sidecar beside each PNG.
 pub fn export_texture_png_with(state: &State, coverage: Coverage) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rTexture" {
-        return Err(format!(
-            "PNG export requires rTexture, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "PNG export", &["rTexture"])?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let layout = state.client_build().layout();
     let tex = Texture::read(bytes, layout).map_err(|error| error.to_string())?;
@@ -79,13 +73,7 @@ pub fn export_texture_png_with(state: &State, coverage: Coverage) -> Result<Expo
 
 /// Exports the selected `rTexture` as a DDS container holding every stored mip level.
 pub fn export_texture_dds(state: &State) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rTexture" {
-        return Err(format!(
-            "DDS export requires rTexture, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "DDS export", &["rTexture"])?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let layout = state.client_build().layout();
     let tex = Texture::read(bytes, layout).map_err(|error| error.to_string())?;
@@ -104,7 +92,7 @@ pub fn export_texture_dds(state: &State) -> Result<ExportPayload, String> {
 /// Exports the selected `rGUIFont` (`.gfd`) or `rBrowserFont` (`.bft`) as BMFont text, XML,
 /// sidecar JSON, and PNG pages.
 pub fn export_font_bmfont(state: &State) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
+    let selected = require_selected_class(state, "BMFont export", &["rGUIFont", "rBrowserFont"])?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let layout = state.client_build().layout();
     let stem = stem_of(&selected.entry.path);
@@ -154,13 +142,7 @@ pub fn export_screen_png(state: &State) -> Result<ExportPayload, String> {
 /// Exports the active frame of the selected `rGUI` screen as a PNG image, respecting the active
 /// custom `Sequence`, `Language`, and hidden `GUI Nodes` state in `extra`.
 pub fn export_screen_png_with(state: &State, extra: &View2dExtra) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rGUI" {
-        return Err(format!(
-            "Screen PNG export requires rGUI, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "Screen PNG export", &["rGUI"])?;
     let matches_selection = extra
         .key
         .as_ref()

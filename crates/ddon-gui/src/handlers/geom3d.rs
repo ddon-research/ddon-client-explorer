@@ -47,6 +47,7 @@ pub fn obj_collision_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
                 indices,
                 material: mat_idx,
                 mesh: shape.node,
+                ..Draw::default()
             });
         }
     }
@@ -157,6 +158,7 @@ pub fn navigation_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
             indices: walkable_idx,
             material: 0,
             mesh: 0,
+            ..Draw::default()
         });
     }
     if !disc_idx.is_empty() {
@@ -165,6 +167,7 @@ pub fn navigation_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
             indices: disc_idx,
             material: 1,
             mesh: 1,
+            ..Draw::default()
         });
     }
     if scene.draws.is_empty() {
@@ -200,6 +203,7 @@ pub fn motion_preview_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
         indices,
         material: 0,
         mesh: 0,
+        ..Draw::default()
     });
     let (v2, i2) = sphere_mesh(Vec3::new(0.0, 90.0, 0.0), 12.0, 10, 6);
     scene.draws.push(Draw {
@@ -207,6 +211,7 @@ pub fn motion_preview_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
         indices: i2,
         material: 0,
         mesh: 1,
+        ..Draw::default()
     });
     Ok((scene, count))
 }
@@ -264,6 +269,7 @@ pub fn camera_preview_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
                         indices: i,
                         material: 0,
                         mesh: idx,
+                        ..Draw::default()
                     });
                 }
                 if target.is_finite() {
@@ -273,6 +279,7 @@ pub fn camera_preview_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
                         indices: i,
                         material: 1,
                         mesh: idx,
+                        ..Draw::default()
                     });
                 }
             }
@@ -285,6 +292,7 @@ pub fn camera_preview_scene(bytes: &[u8]) -> Result<(Scene, usize), String> {
             indices: i,
             material: 0,
             mesh: 0,
+            ..Draw::default()
         });
     }
     Ok((scene, cams.cameras.len()))

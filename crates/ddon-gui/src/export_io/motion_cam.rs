@@ -3,7 +3,10 @@
 
 use super::import::{ImportRequest, StagedImport};
 use super::scene::{ModelContainer, collect_model_files, export_resolved_model};
-use super::{ExportPayload, open_records, selected_record, stem_of};
+use super::{
+    ExportPayload, buffer_adapter, open_records, package_gltf_folder, parse_sidecar,
+    require_selected_class, stem_of,
+};
 use crate::content::Records;
 use crate::edit::{EditKey, key_of_selected};
 use crate::model3d;
@@ -30,13 +33,7 @@ pub fn export_motion_with_model(
     container: ModelContainer,
     bound_model: Option<usize>,
 ) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rMotionList" {
-        return Err(format!(
-            "motion export requires rMotionList, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "motion export", &["rMotionList"])?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let layout = state.client_build().layout();
     let stem = stem_of(&selected.entry.path);
@@ -75,23 +72,15 @@ pub fn export_motion_with_model(
     };
     let sidecar = serde_json::to_vec_pretty(&exported.sidecar)
         .map_err(|error| format!("motion sidecar failed to serialize: {error}"))?;
-    let ext = match container {
-        ModelContainer::Gltf => "gltf",
-        ModelContainer::Glb => "glb",
-    };
-    files.insert(format!("{stem}.{ext}"), exported.document);
-    if let Some(buffer) = exported.buffer {
-        files.insert(format!("{stem}.bin"), buffer);
-    }
-    files.insert(format!("{stem}.ddon-motion.json"), sidecar);
-    let title = match container {
-        ModelContainer::Gltf => "Export Motion glTF + Sidecar",
-        ModelContainer::Glb => "Export Motion GLB + Sidecar",
-    };
-    Ok(ExportPayload::Folder {
-        title: title.to_owned(),
+    Ok(package_gltf_folder(
+        "Motion",
+        &stem,
+        container,
+        exported.document,
+        exported.buffer,
+        Some(("ddon-motion.json", sidecar)),
         files,
-    })
+    ))
 }
 
 fn export_bound_model(
@@ -155,13 +144,7 @@ fn export_bound_model(
 /// Exports the selected `rCameraList` (`.lcm`) as glTF or GLB with its `.ddon-camera.json`
 /// sidecar.
 pub fn export_camera(state: &State, container: ModelContainer) -> Result<ExportPayload, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rCameraList" {
-        return Err(format!(
-            "camera export requires rCameraList, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "camera export", &["rCameraList"])?;
     let bytes = selected.bytes.as_ref().map_err(Clone::clone)?;
     let layout = state.client_build().layout();
     let stem = stem_of(&selected.entry.path);
@@ -178,35 +161,20 @@ pub fn export_camera(state: &State, container: ModelContainer) -> Result<ExportP
     let exported = camera::export(&[list], &options).map_err(|error| error.0)?;
     let sidecar = serde_json::to_vec_pretty(&exported.sidecar)
         .map_err(|error| format!("camera sidecar failed to serialize: {error}"))?;
-    let ext = match container {
-        ModelContainer::Gltf => "gltf",
-        ModelContainer::Glb => "glb",
-    };
-    let mut files = BTreeMap::new();
-    files.insert(format!("{stem}.{ext}"), exported.document);
-    if let Some(buffer) = exported.buffer {
-        files.insert(format!("{stem}.bin"), buffer);
-    }
-    files.insert(format!("{stem}.ddon-camera.json"), sidecar);
-    let title = match container {
-        ModelContainer::Gltf => "Export Camera glTF + Sidecar",
-        ModelContainer::Glb => "Export Camera GLB + Sidecar",
-    };
-    Ok(ExportPayload::Folder {
-        title: title.to_owned(),
-        files,
-    })
+    Ok(package_gltf_folder(
+        "Camera",
+        &stem,
+        container,
+        exported.document,
+        exported.buffer,
+        Some(("ddon-camera.json", sidecar)),
+        BTreeMap::new(),
+    ))
 }
 
 /// Builds an [`ImportRequest::Motion`] for the currently selected `rMotionList`.
 pub fn prepare_motion_import(state: &State) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rMotionList" {
-        return Err(format!(
-            "motion import requires rMotionList, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "motion import", &["rMotionList"])?;
     Ok(ImportRequest::Motion {
         key: key_of_selected(selected),
         layout: state.client_build().layout(),
@@ -223,10 +191,8 @@ pub fn import_motion_files(
     sidecar_bytes: &[u8],
     buffer_reader: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<StagedImport, String> {
-    let sidecar: motion::Sidecar = serde_json::from_slice(sidecar_bytes)
-        .map_err(|error| format!("invalid motion sidecar: {error}"))?;
-    let buf_cb =
-        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
+    let sidecar: motion::Sidecar = parse_sidecar("motion", sidecar_bytes)?;
+    let buf_cb = buffer_adapter(buffer_reader);
     let imported = motion::import(&motion::ImportSource {
         document,
         buffer: &buf_cb,
@@ -273,13 +239,7 @@ pub fn import_motion_files(
 
 /// Builds an [`ImportRequest::Camera`] for the currently selected `rCameraList`.
 pub fn prepare_camera_import(state: &State) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rCameraList" {
-        return Err(format!(
-            "camera import requires rCameraList, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "camera import", &["rCameraList"])?;
     Ok(ImportRequest::Camera {
         key: key_of_selected(selected),
         layout: state.client_build().layout(),
@@ -296,10 +256,8 @@ pub fn import_camera_files(
     sidecar_bytes: &[u8],
     buffer_reader: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<StagedImport, String> {
-    let sidecar: camera::Sidecar = serde_json::from_slice(sidecar_bytes)
-        .map_err(|error| format!("invalid camera sidecar: {error}"))?;
-    let buf_cb =
-        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
+    let sidecar: camera::Sidecar = parse_sidecar("camera", sidecar_bytes)?;
+    let buf_cb = buffer_adapter(buffer_reader);
     let imported = camera::import(&camera::ImportSource {
         document,
         buffer: &buf_cb,

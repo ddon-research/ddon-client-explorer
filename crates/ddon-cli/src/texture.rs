@@ -18,7 +18,6 @@ use crate::inputs::{self, Converted, Job, Naming, Summary, has_extension, with_s
 use crate::{Context, Failure};
 use clap::{Args, ValueEnum};
 use ddon_client::Layout;
-use ddon_client::container::Cipher;
 use ddon_client::core::Resource;
 use ddon_client::texture::Texture;
 pub(crate) use ddon_export::texture::{
@@ -113,17 +112,21 @@ pub(crate) fn run(
         args.inputs.iter().cloned().partition(|path| path.exists());
     let mut results: Vec<(PathBuf, Converted)> = Vec::new();
     let mut refused = Vec::new();
+    let mut loader = crate::archive_input::InputLoader::new(
+        args.client.as_ref(),
+        args.archive.as_deref(),
+        context,
+    );
     if archive_inputs.is_empty() {
         let plan = inputs::plan(&local_inputs, &args.out, &NAMING).map_err(Failure::Input)?;
         refused = plan.refused;
         results.extend(run_local_jobs(&plan.jobs, args));
-    } else if let Some(client) = crate::archive_input::open_client(args.client.as_ref(), context)? {
+    } else if let Some((client, cipher)) = loader.client()? {
         if !local_inputs.is_empty() {
             let plan = inputs::plan(&local_inputs, &args.out, &NAMING).map_err(Failure::Input)?;
             refused = plan.refused;
             results.extend(run_local_jobs(&plan.jobs, args));
         }
-        let cipher = Cipher::pc().map_err(Failure::Container)?;
         for input in &archive_inputs {
             let normalized = input.to_string_lossy().replace('\\', "/");
             let file_name = Path::new(&normalized)
@@ -131,8 +134,8 @@ pub(crate) fn run(
                 .unwrap_or(input.as_os_str());
             let output = args.out.join(Path::new(file_name).with_extension(""));
             let outcome = match crate::archive_input::read_entry(
-                &client,
-                &cipher,
+                client,
+                cipher,
                 input,
                 &[Texture::CLASS],
                 args.archive.as_deref(),
@@ -233,24 +236,15 @@ fn imported(
     like: &Path,
     context: &Context,
 ) -> Result<Imported, String> {
-    let like_bytes = if like.is_file() {
-        read_file(like)?
-    } else if let Some(client) = crate::archive_input::open_client(args.client.as_ref(), context)
+    let mut loader = crate::archive_input::InputLoader::new(
+        args.client.as_ref(),
+        args.archive.as_deref(),
+        context,
+    );
+    let like_bytes = loader
+        .load_one(like, &[Texture::CLASS])
         .map_err(|failure| failure.to_string())?
-    {
-        let cipher = Cipher::pc().map_err(|error| error.to_string())?;
-        crate::archive_input::read_entry(
-            &client,
-            &cipher,
-            like,
-            &[Texture::CLASS],
-            args.archive.as_deref(),
-        )
-        .map_err(|failure| failure.to_string())?
-        .bytes
-    } else {
-        read_file(like)?
-    };
+        .bytes;
     let like = Texture::read(&like_bytes, args.layout).map_err(|error| error.to_string())?;
     let files = PictureFiles {
         inputs: &args.inputs,

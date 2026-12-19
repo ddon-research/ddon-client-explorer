@@ -2,7 +2,7 @@
 //! compiled resource bytes ready to stage into the in-memory edit buffer.
 
 use super::stage_import::StageImportContext;
-use super::{open_records, selected_record};
+use super::{buffer_adapter, open_records, parse_sidecar, require_selected_class};
 use crate::edit::{EditKey, key_of_selected};
 use crate::model3d;
 use crate::state::{LOOSE, State};
@@ -198,13 +198,7 @@ pub fn prepare_texture_import_with(
     state: &State,
     coverage: Coverage,
 ) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rTexture" {
-        return Err(format!(
-            "texture import requires rTexture, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "texture import", &["rTexture"])?;
     let original = Arc::clone(selected.bytes.as_ref().map_err(Clone::clone)?);
     Ok(ImportRequest::Texture {
         key: key_of_selected(selected),
@@ -333,13 +327,8 @@ pub fn texture_layer_index(file_name: &str) -> Option<usize> {
 
 /// Builds an [`ImportRequest::Font`] for the currently selected `rGUIFont` or `rBrowserFont`.
 pub fn prepare_font_import(state: &State) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
+    let selected = require_selected_class(state, "BMFont import", &["rGUIFont", "rBrowserFont"])?;
     let class = selected.entry.class;
-    if class != "rGUIFont" && class != "rBrowserFont" {
-        return Err(format!(
-            "BMFont import requires rGUIFont or rBrowserFont, not {class}"
-        ));
-    }
     let layout = state.client_build().layout();
     let mut original_pages = BTreeMap::new();
     if class == "rGUIFont" {
@@ -432,13 +421,7 @@ pub fn import_font_files(
 
 /// Builds an [`ImportRequest::Model`] for the currently selected `rModel`.
 pub fn prepare_model_import(state: &State) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
-    if selected.entry.class != "rModel" {
-        return Err(format!(
-            "glTF import requires rModel, not {}",
-            selected.entry.class
-        ));
-    }
+    let selected = require_selected_class(state, "glTF import", &["rModel"])?;
     let records = open_records(state)?;
     let effect = Arc::new(model3d::effect(records)?);
     Ok(ImportRequest::Model {
@@ -458,10 +441,8 @@ pub fn import_model_files(
     sidecar_bytes: &[u8],
     buffer_reader: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> Result<StagedImport, String> {
-    let sidecar: Sidecar = serde_json::from_slice(sidecar_bytes)
-        .map_err(|error| format!("invalid model sidecar: {error}"))?;
-    let buf_cb =
-        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
+    let sidecar: Sidecar = parse_sidecar("model", sidecar_bytes)?;
+    let buf_cb = buffer_adapter(buffer_reader);
     let imported = model::import(&ImportSource {
         document,
         sidecar: &sidecar,
@@ -483,13 +464,9 @@ pub fn import_model_files(
 /// Builds an [`ImportRequest::Collision`] for the currently selected `rCollision` or
 /// `rObjCollision`.
 pub fn prepare_collision_import(state: &State) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
+    let selected =
+        require_selected_class(state, "collision import", &["rCollision", "rObjCollision"])?;
     let class = selected.entry.class;
-    if class != "rCollision" && class != "rObjCollision" {
-        return Err(format!(
-            "collision import requires rCollision or rObjCollision, not {class}"
-        ));
-    }
     let original = Arc::clone(selected.bytes.as_ref().map_err(Clone::clone)?);
     Ok(ImportRequest::Collision {
         key: key_of_selected(selected),
@@ -515,14 +492,12 @@ pub fn import_collision_files(
         "rObjCollision" => (CollisionKind::Object, "col"),
         other => return Err(format!("collision import does not apply to {other}")),
     };
-    let buf_cb =
-        |uri: &str| buffer_reader(uri).map_err(ddon_export::gltf_builder::BufferError::Missing);
     let imported = collision::import(&CollisionImportSource {
         original,
         kind,
         layout,
         document,
-        buffer: &buf_cb,
+        buffer: &buffer_adapter(buffer_reader),
     })
     .map_err(|error| error.0)?;
     Ok(StagedImport {
@@ -535,13 +510,12 @@ pub fn import_collision_files(
 
 /// Builds an [`ImportRequest::Sound`] for the currently selected wave or stream.
 pub fn prepare_sound_import(state: &State) -> Result<ImportRequest, String> {
-    let selected = selected_record(state)?;
+    let selected = require_selected_class(
+        state,
+        "sound import",
+        &["rSoundSourceMSADPCM", "rSoundSourceOggVorbis"],
+    )?;
     let class = selected.entry.class;
-    if class != "rSoundSourceMSADPCM" && class != "rSoundSourceOggVorbis" {
-        return Err(format!(
-            "sound import requires rSoundSourceMSADPCM or rSoundSourceOggVorbis, not {class}"
-        ));
-    }
     let original = Arc::clone(selected.bytes.as_ref().map_err(Clone::clone)?);
     Ok(ImportRequest::Sound {
         key: key_of_selected(selected),
