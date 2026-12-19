@@ -17,6 +17,7 @@ include = ["src/**", "LICENSE", "README.md"]
 
 [dependencies]
 binrw.workspace = true
+bitflags.workspace = true
 crc.workspace = true
 ddon-schema-api.workspace = true
 glam.workspace = true

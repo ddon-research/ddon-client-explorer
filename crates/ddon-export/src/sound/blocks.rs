@@ -4,12 +4,13 @@
 //! stream's as they are read ([`SngwReader`]).
 
 use super::{
-    AdpcmShape, DecodeError, FORMAT_ADPCM, FORMAT_PCM, Format, Pcm, VorbisTrackDecoder,
+    AdpcmShape, DecodeError, FORMAT_ADPCM, FORMAT_PCM, Format, Pcm, decode_vorbis_packet,
     open_vorbis_track, pcm16,
 };
 use ddon_client::sound_source_ogg::{self, CAPTURE_PATTERN};
 use ddon_client::wave::Wave;
 use std::io::{self, Read};
+use symphonia_codec_vorbis::VorbisDecoder;
 use symphonia_core::formats::FormatReader;
 use symphonia_core::io::{MediaSourceStream, MediaSourceStreamOptions, ReadOnlySource};
 
@@ -149,7 +150,9 @@ impl<R: Read> Iterator for WaveBlocks<R> {
 /// it reads no more.
 pub struct StreamBlocks<'s> {
     reader: symphonia_format_ogg::OggReader<'s>,
-    decoder: VorbisTrackDecoder,
+    decoder: VorbisDecoder,
+    channels: u16,
+    sample_rate: u32,
     track: u32,
     done: bool,
 }
@@ -170,6 +173,8 @@ impl<'s> StreamBlocks<'s> {
         Ok(Self {
             reader: opened.reader,
             decoder: opened.decoder,
+            channels: opened.channels,
+            sample_rate: opened.sample_rate,
             track: opened.track_id,
             done: false,
         })
@@ -182,11 +187,12 @@ impl<'s> StreamBlocks<'s> {
             if packet.track_id != self.track {
                 continue;
             }
-            let samples = self.decoder.decode_packet(&packet)?;
+            let mut samples = Vec::new();
+            decode_vorbis_packet(&mut self.decoder, &packet, &mut samples)?;
             return Ok(Some(Pcm {
                 encoding: "OGG_VORBIS",
-                channels: self.decoder.channels(),
-                sample_rate: self.decoder.sample_rate(),
+                channels: self.channels,
+                sample_rate: self.sample_rate,
                 samples,
             }));
         }

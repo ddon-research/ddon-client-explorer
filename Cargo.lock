@@ -1216,7 +1216,9 @@ name = "ddon-client"
 version = "0.1.0"
 dependencies = [
  "adler2",
+ "base16ct",
  "binrw",
+ "bitflags 2.13.2",
  "blowfish",
  "byteorder",
  "crc",
@@ -1310,13 +1312,13 @@ dependencies = [
  "divan",
  "encoding_rs",
  "flacenc",
+ "font8x8",
  "glam",
  "gltf",
  "hound",
  "image",
  "image_dds",
  "jsonschema",
- "lewton",
  "naga",
  "nanoaudio-adpcm",
  "nanoaudio-core",
@@ -1326,6 +1328,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "symphonia-codec-adpcm",
+ "symphonia-codec-vorbis",
  "symphonia-core",
  "symphonia-format-ogg",
  "tempfile",
@@ -1386,6 +1389,7 @@ name = "ddon-schema"
 version = "0.1.0"
 dependencies = [
  "binrw",
+ "bitflags 2.13.2",
  "crc",
  "ddon-client-test",
  "ddon-schema-api",
@@ -2003,6 +2007,12 @@ checksum = "835ae9d781464a79026cde387f9cbc650c9a4909d7cf7e658b127e3c35d2f35d"
 dependencies = [
  "bytemuck",
 ]
+
+[[package]]
+name = "font8x8"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "875488b8711a968268c7cf5d139578713097ca4635a76044e8fe8eedf831d07e"
 
 [[package]]
 name = "fontique"
@@ -2686,16 +2696,6 @@ name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
-
-[[package]]
-name = "lewton"
-version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "777b48df9aaab155475a83a7df3070395ea1ac6902f5cd062b8f2b028075c030"
-dependencies = [
- "byteorder",
- "tinyvec",
-]
 
 [[package]]
 name = "libc"
@@ -4581,6 +4581,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "symphonia-codec-vorbis"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73d90b4fcf796137cc683c538282804ff9629f8ad9dbfd881fcbba331ac4e986"
+dependencies = [
+ "log",
+ "symphonia-common",
+ "symphonia-core",
+]
+
+[[package]]
 name = "symphonia-common"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4712,7 +4723,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix 1.1.6",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4808,12 +4819,6 @@ dependencies = [
  "bytemuck",
  "strict-num",
 ]
-
-[[package]]
-name = "tinyvec"
-version = "1.13.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
 
 [[package]]
 name = "tokio"

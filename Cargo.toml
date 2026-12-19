@@ -65,7 +65,7 @@ crc = "3.4.0"
 # Apache-2.0).
 glam = { version = "0.34.3", default-features = false, features = ["std"] }
 # The CLI: `--filter` globs (globset, Unlicense OR MIT) and one archive per thread (rayon,
-# MIT OR Apache-2.0); its tests' scratch folders (tempfile, MIT OR Apache-2.0).
+# MIT OR Apache-2.0); scratch folders (tempfile, MIT OR Apache-2.0).
 globset = "0.4.22"
 # A mod's base files are named by their SHA-256 (sha2, MIT OR Apache-2.0), written in hex
 # (base16ct, Apache-2.0 OR MIT). A local save file's data digest is SHA-1 (sha1, MIT OR
@@ -79,6 +79,10 @@ pathdiff = "0.2.3"
 csv = "1.4.0"
 rayon = "1.12.0"
 tempfile = "3.27.0"
+# Typed bitflag sets (bitflags, MIT OR Apache-2.0).
+bitflags = "2.13.2"
+# An 8x8 monochrome bitmap font for map marker labels (font8x8, MIT).
+font8x8 = { version = "0.3.1", default-features = false, features = ["unicode"] }
 # `shader extract --disasm` finds `fxc` on PATH (which, MIT).
 which = "8.0.6"
 
@@ -109,15 +113,15 @@ gltf = { version = "1.4.1", default-features = false, features = ["names", "extr
 # `sound`: WAV through hound (Apache-2.0), FLAC through flacenc's pure-Rust encoder
 # (Apache-2.0) without its threads, and Microsoft ADPCM decoded by symphonia's codec
 # (symphonia-codec-adpcm and symphonia-core, MPL-2.0); Ogg Vorbis streams read by symphonia-format-ogg
-# (MPL-2.0) and decoded by lewton (MIT OR Apache-2.0) without its own ogg demuxer. `sound import`:
+# and decoded by symphonia-codec-vorbis (MPL-2.0). `sound import`:
 # FLAC read by claxon (Apache-2.0), and Microsoft ADPCM encoded by nanoaudio-adpcm and its
 # nanoaudio-core (MIT) with a file's own block size and coefficients.
 hound = "3.5.1"
 flacenc = { version = "0.5.1", default-features = false }
 symphonia-core = "0.6.1"
 symphonia-codec-adpcm = "0.6.1"
+symphonia-codec-vorbis = "0.6.1"
 symphonia-format-ogg = "0.6.1"
-lewton = { version = "0.10.2", default-features = false }
 claxon = "0.4.3"
 nanoaudio-adpcm = "0.1.2"
 nanoaudio-core = "0.1.1"

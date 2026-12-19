@@ -4,8 +4,8 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 use thiserror::Error;
 
 const COMPILE_LIMIT: Duration = Duration::from_secs(30);
@@ -13,31 +13,14 @@ const FXC_ENV_VAR: &str = "DDON_FXC";
 const WINDOWS_KITS_BIN: &str = r"C:\Program Files (x86)\Windows Kits\10\bin";
 const DXSDK_BIN: &str = r"C:\Program Files (x86)\Microsoft DirectX SDK (June 2010)\Utilities\bin";
 
-static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
-
-/// Unique temporary directory removed on drop.
-struct TempDirGuard(PathBuf);
-
-impl TempDirGuard {
-    fn create() -> Result<Self, FxcError> {
-        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!("ddon-fxc-{}-{seq}", std::process::id()));
-        std::fs::create_dir_all(&dir).map_err(|source| FxcError::Io {
-            path: dir.clone(),
+fn create_temp_dir() -> Result<TempDir, FxcError> {
+    tempfile::Builder::new()
+        .prefix("ddon-fxc-")
+        .tempdir()
+        .map_err(|source| FxcError::Io {
+            path: std::env::temp_dir(),
             source,
-        })?;
-        Ok(Self(dir))
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDirGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+        })
 }
 
 /// Errors returned while locating or running `fxc.exe`.
@@ -194,7 +177,7 @@ impl FxcRunner {
         entry: &str,
         flags: &[&str],
     ) -> Result<Vec<u8>, FxcError> {
-        let scratch = TempDirGuard::create()?;
+        let scratch = create_temp_dir()?;
         self.compile_source_in(scratch.path(), hlsl_source, target, entry, flags)
     }
 
@@ -251,7 +234,7 @@ impl FxcRunner {
         } else {
             folder
         };
-        let scratch = TempDirGuard::create()?;
+        let scratch = create_temp_dir()?;
         self.compile_file_in(
             folder,
             Path::new(name),
@@ -408,7 +391,7 @@ impl FxcRunner {
     /// Returns an [`FxcError`] if creating scratch files, running `fxc /dumpbin`, or reading the
     /// assembly text fails.
     pub fn disassemble_bytes(&self, bytecode: &[u8]) -> Result<String, FxcError> {
-        let scratch = TempDirGuard::create()?;
+        let scratch = create_temp_dir()?;
         let program = scratch.path().join("program.dxbc");
         std::fs::write(&program, bytecode).map_err(|source| FxcError::Io {
             path: program.clone(),

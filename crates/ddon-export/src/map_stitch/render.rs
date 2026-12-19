@@ -1,5 +1,5 @@
 //! Vector marker dots and readable ASCII labels drawn over stitched map images via
-//! `tiny-skia` and the built-in 5x7 bitmap font.
+//! `tiny-skia` and the `font8x8` bitmap font.
 
 use super::bitmap_font::{draw_text_with_backdrop, measure_text};
 use super::{MapStitchError, Marker, MarkerKind, TILE_SIDE};

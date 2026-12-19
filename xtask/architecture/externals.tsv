@@ -20,8 +20,8 @@ hound	ddon-cli ddon-export
 flacenc	ddon-cli ddon-export
 symphonia-core	ddon-export
 symphonia-codec-adpcm	ddon-export
+symphonia-codec-vorbis	ddon-export
 symphonia-format-ogg	ddon-export
-lewton	ddon-export
 claxon	ddon-export
 nanoaudio-adpcm	ddon-export
 nanoaudio-core	ddon-export

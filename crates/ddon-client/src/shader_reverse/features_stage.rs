@@ -12,90 +12,94 @@ const INTRINSIC_CLIP: u16 = 14;
 const INTRINSIC_SAMPLE: u16 = 96;
 const INTRINSIC_LOAD: u16 = 102;
 
-/// Texture dimensions present in a pass's required, selected, or maximal resource set.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct TextureDims(u8);
+bitflags::bitflags! {
+    /// Texture dimensions present in a pass's required, selected, or maximal resource set.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(super) struct TextureDims: u8 {
+        const D1 = 1 << 0;
+        const D2 = 1 << 1;
+        const CUBE = 1 << 2;
+        const VOLUME = 1 << 3;
+    }
+}
 
 impl TextureDims {
-    const D1: u8 = 1 << 0;
-    const D2: u8 = 1 << 1;
-    const CUBE: u8 = 1 << 2;
-    const VOLUME: u8 = 1 << 3;
-
     pub(super) const fn has_1d(self) -> bool {
-        self.0 & Self::D1 != 0
+        self.contains(Self::D1)
     }
 
     pub(super) const fn has_cube(self) -> bool {
-        self.0 & Self::CUBE != 0
+        self.contains(Self::CUBE)
     }
 
     pub(super) const fn has_volume(self) -> bool {
-        self.0 & Self::VOLUME != 0
+        self.contains(Self::VOLUME)
     }
 
     pub(super) const fn set_1d(&mut self) {
-        self.0 |= Self::D1;
+        *self = self.union(Self::D1);
     }
 
     pub(super) const fn set_2d(&mut self) {
-        self.0 |= Self::D2;
+        *self = self.union(Self::D2);
     }
 
     pub(super) const fn set_cube(&mut self) {
-        self.0 |= Self::CUBE;
+        *self = self.union(Self::CUBE);
     }
 
     pub(super) const fn set_volume(&mut self) {
-        self.0 |= Self::VOLUME;
+        *self = self.union(Self::VOLUME);
     }
 
     pub(super) const fn record_ttype(&mut self, ttype: u8) {
         match ttype {
-            1 | 4 => self.0 |= Self::D1,
-            2 | 5 | 8 | 9 => self.0 |= Self::D2,
-            3 => self.0 |= Self::VOLUME,
-            6 | 7 => self.0 |= Self::CUBE,
+            1 | 4 => self.set_1d(),
+            2 | 5 | 8 | 9 => self.set_2d(),
+            3 => self.set_volume(),
+            6 | 7 => self.set_cube(),
             _ => {}
         }
     }
 
     pub(super) const fn merge(&mut self, other: Self) {
-        self.0 |= other.0;
+        *self = self.union(other);
     }
 }
 
-/// Bitmask of pixel-shader special input semantics (`VPOS`, `VFACE`, `COLOR0`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct PsInputFlags(u8);
+bitflags::bitflags! {
+    /// Bitmask of pixel-shader special input semantics (`VPOS`, `VFACE`, `COLOR0`).
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    pub(super) struct PsInputFlags: u8 {
+        const VPOS = 1 << 0;
+        const VFACE = 1 << 1;
+        const COLOR0 = 1 << 2;
+    }
+}
 
 impl PsInputFlags {
-    const VPOS: u8 = 1 << 0;
-    const VFACE: u8 = 1 << 1;
-    const COLOR0: u8 = 1 << 2;
-
     pub(super) const fn has_vpos(self) -> bool {
-        self.0 & Self::VPOS != 0
+        self.contains(Self::VPOS)
     }
 
     pub(super) const fn has_vface(self) -> bool {
-        self.0 & Self::VFACE != 0
+        self.contains(Self::VFACE)
     }
 
     pub(super) const fn has_color0(self) -> bool {
-        self.0 & Self::COLOR0 != 0
+        self.contains(Self::COLOR0)
     }
 
     pub(super) const fn set_vpos(&mut self) {
-        self.0 |= Self::VPOS;
+        *self = self.union(Self::VPOS);
     }
 
     pub(super) const fn set_vface(&mut self) {
-        self.0 |= Self::VFACE;
+        *self = self.union(Self::VFACE);
     }
 
     pub(super) const fn set_color0(&mut self) {
-        self.0 |= Self::COLOR0;
+        *self = self.union(Self::COLOR0);
     }
 }
 

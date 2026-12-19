@@ -24,6 +24,7 @@ glam = { workspace = true, optional = true }
 gltf = { workspace = true, optional = true }
 bmfont_rs = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
+font8x8 = { workspace = true, optional = true }
 image = { workspace = true, optional = true }
 image_dds = { workspace = true, optional = true }
 naga = { workspace = true, optional = true }
@@ -34,8 +35,8 @@ sha2 = { workspace = true, optional = true }
 texpresso = { workspace = true, optional = true }
 symphonia-core = { workspace = true, optional = true }
 symphonia-codec-adpcm = { workspace = true, optional = true }
+symphonia-codec-vorbis = { workspace = true, optional = true }
 symphonia-format-ogg = { workspace = true, optional = true }
-lewton = { workspace = true, optional = true }
 claxon = { workspace = true, optional = true }
 hound = { workspace = true, optional = true }
 flacenc = { workspace = true, optional = true }
@@ -63,8 +64,8 @@ sound = [
     "dep:ddon-client",
     "dep:symphonia-core",
     "dep:symphonia-codec-adpcm",
+    "dep:symphonia-codec-vorbis",
     "dep:symphonia-format-ogg",
-    "dep:lewton",
     "dep:claxon",
     "dep:hound",
     "dep:flacenc",
@@ -82,7 +83,7 @@ shader = [
     "dep:thiserror",
 ]
 # A screen's draw list drawn into an RGBA image (`gui_raster`), and editable screen documents (`gui`).
-gui = ["texture", "dep:tiny-skia", "dep:serde_json", "ddon-client/document"]
+gui = ["texture", "dep:font8x8", "dep:tiny-skia", "dep:serde_json", "ddon-client/document"]
 # An rGUIFont or rBrowserFont as a BMFont with PNG pages, and back; its pages as RGBA with
 # their glyphs' rectangles.
 font = ["texture", "dep:bmfont_rs", "dep:encoding_rs", "dep:serde_json"]

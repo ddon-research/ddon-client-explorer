@@ -17,7 +17,9 @@ include = ["src/**", "LICENSE", "README.md"]
 
 [dependencies]
 adler2.workspace = true
+base16ct.workspace = true
 binrw.workspace = true
+bitflags.workspace = true
 blowfish.workspace = true
 byteorder.workspace = true
 crc.workspace = true

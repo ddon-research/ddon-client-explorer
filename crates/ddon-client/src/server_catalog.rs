@@ -177,12 +177,7 @@ pub fn require_build(build: ClientBuild) -> Result<(), CatalogError> {
 /// `bytes`' SHA-256 in lowercase hex.
 #[must_use]
 pub fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .fold(String::with_capacity(64), |mut hex, byte| {
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        })
+    base16ct::lower::encode_string(&Sha256::digest(bytes))
 }
 
 /// The table `table` of `files`, sorted by path; a file of another class is refused.
