@@ -21,20 +21,44 @@ pub fn find_text_matches(text: &str, query: &str) -> Vec<TextMatch> {
     if query.is_empty() {
         return Vec::new();
     }
-    let query_chars: Vec<char> = query.chars().flat_map(char::to_lowercase).collect();
-    if query_chars.is_empty() {
-        return Vec::new();
-    }
     let mut matches = Vec::new();
     let mut doc_char_base = 0usize;
+    if query.is_ascii() {
+        let lower_q: Vec<u8> = query.bytes().map(|b| b.to_ascii_lowercase()).collect();
+        let finder = memchr::memmem::Finder::new(&lower_q);
+        let mut scratch = Vec::new();
+        for (line_idx, line) in text.split('\n').enumerate() {
+            let trimmed = line.strip_suffix('\r').unwrap_or(line);
+            find_line_matches_ascii(
+                trimmed,
+                line_idx,
+                doc_char_base,
+                &lower_q,
+                &finder,
+                &mut scratch,
+                &mut matches,
+            );
+            doc_char_base += line.chars().count() + 1;
+        }
+        return matches;
+    }
+    let lower_q: String = query.chars().flat_map(char::to_lowercase).collect();
+    if lower_q.is_empty() {
+        return Vec::new();
+    }
+    let finder = memchr::memmem::Finder::new(lower_q.as_bytes());
+    let mut folded = String::new();
+    let mut orig_map: Vec<(usize, usize, usize)> = Vec::new();
     for (line_idx, line) in text.split('\n').enumerate() {
         let trimmed = line.strip_suffix('\r').unwrap_or(line);
-        find_line_matches(
+        find_line_matches_unicode(
             trimmed,
             line_idx,
             doc_char_base,
-            query,
-            &query_chars,
+            lower_q.len(),
+            &finder,
+            &mut folded,
+            &mut orig_map,
             &mut matches,
         );
         doc_char_base += line.chars().count() + 1;
@@ -42,72 +66,199 @@ pub fn find_text_matches(text: &str, query: &str) -> Vec<TextMatch> {
     matches
 }
 
-fn find_line_matches(
+fn find_line_matches_ascii(
     line: &str,
     line_idx: usize,
     doc_char_base: usize,
-    query: &str,
-    query_chars: &[char],
+    lower_q: &[u8],
+    finder: &memchr::memmem::Finder<'_>,
+    scratch: &mut Vec<u8>,
     out: &mut Vec<TextMatch>,
 ) {
-    if query.is_ascii() {
-        let q = query.as_bytes();
-        let bytes = line.as_bytes();
-        let mut i = 0usize;
-        while i + q.len() <= bytes.len() {
-            if bytes[i..i + q.len()].eq_ignore_ascii_case(q) {
-                let prefix_chars = line[..i].chars().count();
-                let match_chars = line[i..i + q.len()].chars().count();
-                out.push(TextMatch {
-                    line: line_idx,
-                    line_byte_start: i,
-                    line_byte_end: i + q.len(),
-                    doc_char_start: doc_char_base + prefix_chars,
-                    doc_char_end: doc_char_base + prefix_chars + match_chars,
-                });
-                i += q.len();
-            } else {
-                i += 1;
-            }
-        }
+    if line.len() < lower_q.len() {
         return;
     }
-    let chars: Vec<(usize, char)> = line.char_indices().collect();
-    let mut i = 0usize;
-    while i < chars.len() {
-        if let Some(end_idx) = match_unicode_at(&chars[i..], query_chars) {
-            let line_byte_start = chars[i].0;
-            let line_byte_end = chars
-                .get(i + end_idx)
-                .map_or(line.len(), |(byte_idx, _)| *byte_idx);
-            out.push(TextMatch {
-                line: line_idx,
-                line_byte_start,
-                line_byte_end,
-                doc_char_start: doc_char_base + i,
-                doc_char_end: doc_char_base + i + end_idx,
-            });
-            i += end_idx.max(1);
-        } else {
-            i += 1;
-        }
+    let haystack = if line.bytes().any(|b| b.is_ascii_uppercase()) {
+        scratch.clear();
+        scratch.extend(line.bytes().map(|b| b.to_ascii_lowercase()));
+        scratch.as_slice()
+    } else {
+        line.as_bytes()
+    };
+    let mut pos = 0usize;
+    let mut prev_byte = 0usize;
+    let mut prev_chars = 0usize;
+    while let Some(rel) = finder.find(&haystack[pos..]) {
+        let start = pos + rel;
+        let end = start + lower_q.len();
+        let prefix_chars = prev_chars + line[prev_byte..start].chars().count();
+        let match_chars = line[start..end].chars().count();
+        out.push(TextMatch {
+            line: line_idx,
+            line_byte_start: start,
+            line_byte_end: end,
+            doc_char_start: doc_char_base + prefix_chars,
+            doc_char_end: doc_char_base + prefix_chars + match_chars,
+        });
+        prev_byte = end;
+        prev_chars = prefix_chars + match_chars;
+        pos = end;
     }
 }
 
-fn match_unicode_at(hay: &[(usize, char)], needle: &[char]) -> Option<usize> {
-    let mut n_pos = 0usize;
-    for (idx, &(_, ch)) in hay.iter().enumerate() {
-        for lc in ch.to_lowercase() {
-            if needle.get(n_pos) != Some(&lc) {
-                return None;
+/// Case-insensitive substring matcher backed by `memchr::memmem::Finder`.
+///
+/// Uses an ASCII fast path over lowercased bytes in a caller-owned scratch buffer when the
+/// needle is ASCII, and falls back to `char::to_lowercase()` folding for non-ASCII needles,
+/// rejecting match starts inside expanded lowercase sequences.
+pub(crate) struct SubstrFinder {
+    is_ascii: bool,
+    needle_len: usize,
+    finder: memchr::memmem::Finder<'static>,
+}
+
+/// Reusable scratch buffers for [`SubstrFinder::is_match`].
+#[derive(Default)]
+pub(crate) struct SubstrScratch {
+    ascii_buf: Vec<u8>,
+    folded: String,
+    orig_map: Vec<(usize, usize, usize)>,
+}
+
+impl SubstrFinder {
+    /// Compiles a case-insensitive substring matcher for `needle`.
+    pub(crate) fn new(needle: &str) -> Self {
+        if needle.is_ascii() {
+            let lower: Vec<u8> = needle.bytes().map(|b| b.to_ascii_lowercase()).collect();
+            let needle_len = lower.len();
+            let finder = memchr::memmem::Finder::new(&lower).into_owned();
+            Self {
+                is_ascii: true,
+                needle_len,
+                finder,
             }
-            n_pos += 1;
-            if n_pos == needle.len() {
-                return Some(idx + 1);
+        } else {
+            let lower: String = needle.chars().flat_map(char::to_lowercase).collect();
+            let needle_len = lower.len();
+            let finder = memchr::memmem::Finder::new(lower.as_bytes()).into_owned();
+            Self {
+                is_ascii: false,
+                needle_len,
+                finder,
             }
         }
     }
-    None
+
+    /// Returns the underlying ASCII finder when the needle is ASCII.
+    pub(crate) const fn ascii_finder(&self) -> Option<&memchr::memmem::Finder<'static>> {
+        if self.is_ascii {
+            Some(&self.finder)
+        } else {
+            None
+        }
+    }
+
+    /// Returns whether `haystack` contains the needle in any case.
+    pub(crate) fn is_match(&self, haystack: &str, scratch: &mut SubstrScratch) -> bool {
+        if self.needle_len == 0 {
+            return true;
+        }
+        if self.is_ascii {
+            if haystack.len() < self.needle_len {
+                return false;
+            }
+            let bytes = if haystack.bytes().any(|b| b.is_ascii_uppercase()) {
+                scratch.ascii_buf.clear();
+                scratch
+                    .ascii_buf
+                    .extend(haystack.bytes().map(|b| b.to_ascii_lowercase()));
+                scratch.ascii_buf.as_slice()
+            } else {
+                haystack.as_bytes()
+            };
+            return self.finder.find(bytes).is_some();
+        }
+        fold_unicode_map(haystack, &mut scratch.folded, &mut scratch.orig_map);
+        let bytes = scratch.folded.as_bytes();
+        let mut pos = 0usize;
+        while let Some(rel) = self.finder.find(&bytes[pos..]) {
+            let start_f = pos + rel;
+            let end_f = start_f + self.needle_len;
+            if is_valid_unicode_span(&scratch.orig_map, start_f, end_f).is_some() {
+                return true;
+            }
+            pos = start_f + 1;
+        }
+        false
+    }
+}
+
+fn fold_unicode_map(line: &str, folded: &mut String, orig_map: &mut Vec<(usize, usize, usize)>) {
+    folded.clear();
+    orig_map.clear();
+    let mut char_idx = 0usize;
+    for (byte_idx, ch) in line.char_indices() {
+        for lc in ch.to_lowercase() {
+            orig_map.push((folded.len(), byte_idx, char_idx));
+            folded.push(lc);
+        }
+        char_idx += 1;
+    }
+    orig_map.push((folded.len(), line.len(), char_idx));
+}
+
+fn is_valid_unicode_span(
+    orig_map: &[(usize, usize, usize)],
+    start_f: usize,
+    end_f: usize,
+) -> Option<(usize, usize)> {
+    let si = orig_map
+        .binary_search_by_key(&start_f, |entry| entry.0)
+        .ok()?;
+    if si > 0 && orig_map[si].1 == orig_map[si - 1].1 {
+        return None;
+    }
+    let ei = orig_map
+        .binary_search_by_key(&end_f, |entry| entry.0)
+        .ok()?;
+    Some((si, ei))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "reuses caller-owned scratch buffers across lines"
+)]
+fn find_line_matches_unicode(
+    line: &str,
+    line_idx: usize,
+    doc_char_base: usize,
+    needle_len: usize,
+    finder: &memchr::memmem::Finder<'_>,
+    folded: &mut String,
+    orig_map: &mut Vec<(usize, usize, usize)>,
+    out: &mut Vec<TextMatch>,
+) {
+    fold_unicode_map(line, folded, orig_map);
+    let haystack = folded.as_bytes();
+    let mut pos = 0usize;
+    while let Some(rel) = finder.find(&haystack[pos..]) {
+        let start_f = pos + rel;
+        let end_f = start_f + needle_len;
+        if let Some((si, ei)) = is_valid_unicode_span(orig_map, start_f, end_f) {
+            let start = orig_map[si];
+            let end = orig_map[ei];
+            out.push(TextMatch {
+                line: line_idx,
+                line_byte_start: start.1,
+                line_byte_end: end.1,
+                doc_char_start: doc_char_base + start.2,
+                doc_char_end: doc_char_base + end.2,
+            });
+            pos = end_f.max(start_f + 1);
+        } else {
+            pos = start_f + 1;
+        }
+    }
 }
 
 /// Returns the 0-based character offset of the beginning of 0-based `target_line` in `text`.

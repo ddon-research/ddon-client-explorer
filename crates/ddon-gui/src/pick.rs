@@ -3,9 +3,9 @@
 //! arrows move the highlight, Enter picks the highlighted choice and Escape closes the list.
 //!
 //! The list draws only the rows in view, each the same height, so a list of any length costs
-//! a screenful a frame. The choices' lower-case labels are made once, when the choices are,
-//! and each search's matches are kept until its text or the choices change.
+//! a screenful a frame. Each search's matches are kept until its text or the choices change.
 
+use crate::ux::text_nav::{SubstrFinder, SubstrScratch};
 use eframe::egui::{self, Id, Key, Modifiers, ScrollArea, TextEdit, Ui};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
@@ -13,11 +13,10 @@ use std::sync::Arc;
 /// The rows a list shows at most before it scrolls.
 pub const ROWS: usize = 12;
 
-/// A drop-down's choices: their labels, and the same in lower case for the search.
+/// A drop-down's choices.
 #[derive(Debug, Clone)]
 pub struct Choices {
     labels: Vec<String>,
-    lower: Vec<String>,
     /// A hash of the labels, so a search's kept matches know their list.
     stamp: u64,
 }
@@ -31,12 +30,10 @@ impl Default for Choices {
 impl Choices {
     /// The choices `labels`, in their order.
     pub fn new(labels: Vec<String>) -> Self {
-        let lower = labels.iter().map(|label| label.to_lowercase()).collect();
         let mut hasher = DefaultHasher::new();
         labels.hash(&mut hasher);
         Self {
             labels,
-            lower,
             stamp: hasher.finish(),
         }
     }
@@ -58,11 +55,15 @@ impl Choices {
 
     /// The choices whose label holds `query`, in any case, by their place, in order.
     pub fn matching(&self, query: &str) -> Vec<usize> {
-        let query = query.to_lowercase();
-        self.lower
+        if query.is_empty() {
+            return (0..self.labels.len()).collect();
+        }
+        let finder = SubstrFinder::new(query);
+        let mut scratch = SubstrScratch::default();
+        self.labels
             .iter()
             .enumerate()
-            .filter(|(_, label)| label.contains(&query))
+            .filter(|(_, label)| finder.is_match(label, &mut scratch))
             .map(|(at, _)| at)
             .collect()
     }

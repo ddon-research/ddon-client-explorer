@@ -72,6 +72,7 @@ deny = [
     # The sound tab's audio device: rodio only at the window's composition root, cpal only
     # under rodio.
     { crate = "rodio", wrappers = ["ddon-gui"] },
+    { crate = "obvhs", wrappers = ["ddon-gui"] },
     { crate = "cpal", wrappers = ["rodio"] },
     { crate = "hound", wrappers = ["ddon-cli", "ddon-export"] },
     { crate = "flacenc", wrappers = ["ddon-cli", "ddon-export"] },

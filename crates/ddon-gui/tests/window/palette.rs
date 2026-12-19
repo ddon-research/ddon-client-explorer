@@ -242,6 +242,39 @@ fn a_query_lists_what_its_mode_names(#[case] query: &str, #[case] items: &[Item]
     assert_eq!(found, items);
 }
 
+#[rstest]
+#[case::cjk_suffix("龍の剣", "の剣", true)]
+#[case::mixed_ascii_suffix("テスト.arc", ".arc", true)]
+#[case::accented_suffix("café", "fé", true)]
+#[case::digit_prefix("boss_100_hp", "100_hp", true)]
+#[case::zero_prefix("item_00_a", "00_a", true)]
+#[case::combining_exact("a\u{301}", "a\u{301}", true)]
+#[case::combining_mismatch("e\u{301}é", "eé", false)]
+#[case::full_fold_dotted_i("İ", "i\u{307}", true)]
+#[case::lone_combining_mark_inside_fold("İ", "\u{307}", false)]
+fn palette_matches_unicode_digits_and_combining_marks(
+    #[case] name: &str,
+    #[case] query: &str,
+    #[case] expected: bool,
+) {
+    let searched = Searched {
+        objects: [(0, name.to_owned())].into_iter(),
+        paths: std::iter::empty(),
+    };
+    let found = palette::matches(
+        &format!("@{query}"),
+        &Selection::default(),
+        searched,
+        &Recent::default(),
+        10,
+    );
+    assert_eq!(
+        found.iter().any(|line| line.item == Item::Object(0)),
+        expected,
+        "{name:?} vs {query:?}"
+    );
+}
+
 #[test]
 fn the_actions_list_their_shortcut_and_refusal() {
     let found = lines("> rescan", &Recent::default());

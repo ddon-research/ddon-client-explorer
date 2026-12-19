@@ -29,9 +29,6 @@ pub struct ContentHit {
     pub key_or_index: String,
     /// Full searchable text for this entry.
     pub text: String,
-    lower_text: String,
-    lower_path: String,
-    lower_key: String,
     /// Target row index when opening the entry in the Table pane.
     pub row_index: Option<usize>,
 }
@@ -144,6 +141,8 @@ impl ContentIndex {
     /// returning at most `limit` ranked results.
     #[must_use]
     pub fn search(&self, query: &str, limit: usize) -> Vec<ContentSearchResult> {
+        use crate::ux::text_nav::{SubstrFinder, SubstrScratch};
+
         struct RankedHit<'a> {
             not_prefix: bool,
             text_len: usize,
@@ -152,25 +151,26 @@ impl ContentIndex {
             result: ContentSearchResult,
         }
 
-        let lower = query.trim().to_lowercase();
-        let terms: Vec<&str> = lower.split_whitespace().collect();
+        let terms: Vec<&str> = query.split_whitespace().collect();
         if terms.is_empty() || limit == 0 {
             return Vec::new();
         }
+        let finders: Vec<SubstrFinder> = terms.iter().map(|term| SubstrFinder::new(term)).collect();
+        let first_term = terms.first().copied().unwrap_or("");
+        let first_finder = finders.first().and_then(SubstrFinder::ascii_finder);
+        let mut scratch = SubstrScratch::default();
         let mut matched: Vec<RankedHit<'_>> = Vec::new();
         for hit in &self.hits {
-            let matches_all = terms.iter().all(|term| {
-                hit.lower_text.contains(term)
-                    || hit.lower_key.contains(term)
-                    || hit.lower_path.contains(term)
+            let matches_all = finders.iter().all(|finder| {
+                finder.is_match(&hit.text, &mut scratch)
+                    || finder.is_match(&hit.key_or_index, &mut scratch)
+                    || finder.is_match(&hit.entry_path, &mut scratch)
             });
             if !matches_all {
                 continue;
             }
-            let exact_prefix = terms
-                .first()
-                .is_some_and(|first| hit.lower_text.starts_with(first));
-            let snippet = build_snippet(&hit.text, terms.first().copied().unwrap_or(""));
+            let exact_prefix = crate::palette::starts_with_ci(&hit.text, first_term);
+            let snippet = build_snippet(&hit.text, first_term, first_finder);
             matched.push(RankedHit {
                 not_prefix: !exact_prefix,
                 text_len: hit.text.len(),
@@ -498,36 +498,42 @@ fn push_hit(
     text: String,
     row_index: Option<usize>,
 ) {
-    let lower_text = text.to_lowercase();
-    let lower_path = entry_path.to_lowercase();
-    let lower_key = key_or_index.to_lowercase();
     hits.push(ContentHit {
         entry_index,
         entry_path: entry_path.to_owned(),
         class,
         key_or_index,
         text,
-        lower_text,
-        lower_path,
-        lower_key,
         row_index,
     });
 }
 
-fn build_snippet(text: &str, term: &str) -> String {
+fn build_snippet(
+    text: &str,
+    term: &str,
+    ascii_finder: Option<&memchr::memmem::Finder<'_>>,
+) -> String {
     let single = text.replace("\r\n", " ").replace(['\n', '\r'], " ");
     let max_chars = 96usize;
     let total_chars = single.chars().count();
     if total_chars <= max_chars {
         return single;
     }
-    let lower = single.to_lowercase();
-    let byte_pos = if term.is_empty() {
+    let char_pos = if term.is_empty() {
         0
+    } else if let Some(finder) = ascii_finder {
+        let byte_pos = if single.bytes().any(|b| b.is_ascii_uppercase()) {
+            let lowered: Vec<u8> = single.bytes().map(|b| b.to_ascii_lowercase()).collect();
+            finder.find(&lowered).unwrap_or(0)
+        } else {
+            finder.find(single.as_bytes()).unwrap_or(0)
+        };
+        single[..byte_pos].chars().count()
     } else {
-        lower.find(term).unwrap_or(0)
+        crate::ux::text_nav::find_text_matches(&single, term)
+            .first()
+            .map_or(0, |m| m.doc_char_start)
     };
-    let char_pos = single[..byte_pos].chars().count();
     let start_char = char_pos.saturating_sub(24);
     let end_char = (start_char + max_chars).min(total_chars);
     let mut out = String::new();

@@ -76,13 +76,47 @@ pub(super) fn format_delimited(
     sep: u8,
     include_badges: bool,
 ) -> String {
-    let sep_char = char::from(sep);
+    if sep == b'\t' && include_badges {
+        return format_lossy_tsv(table, visible);
+    }
+    let mut writer = csv::WriterBuilder::new()
+        .delimiter(sep)
+        .quote_style(csv::QuoteStyle::Necessary)
+        .from_writer(Vec::new());
+    if writer.write_record(&table.columns).is_err() {
+        return String::new();
+    }
+    let mut fields = Vec::with_capacity(table.columns.len());
+    for &row_idx in visible {
+        let Some(row) = table.rows.get(row_idx) else {
+            continue;
+        };
+        fields.clear();
+        for cell in &row.cells {
+            let text = match (&cell.badge, include_badges) {
+                (Some(badge), true) => format!("{} [{badge}]", cell.raw),
+                _ => cell.raw.clone(),
+            };
+            fields.push(text);
+        }
+        if writer.write_record(&fields).is_err() {
+            return String::new();
+        }
+    }
+    match writer.into_inner() {
+        Ok(bytes) => String::from_utf8(bytes)
+            .unwrap_or_else(|e| String::from_utf8_lossy(&e.into_bytes()).into_owned()),
+        Err(_) => String::new(),
+    }
+}
+
+fn format_lossy_tsv(table: &TableData, visible: &[usize]) -> String {
     let mut out = String::new();
     for (idx, col) in table.columns.iter().enumerate() {
         if idx > 0 {
-            out.push(sep_char);
+            out.push('\t');
         }
-        push_delimited_field(&mut out, col, sep_char, !include_badges);
+        push_sanitized_tsv_field(&mut out, col);
     }
     out.push('\n');
     for &row_idx in visible {
@@ -91,40 +125,27 @@ pub(super) fn format_delimited(
         };
         for (idx, cell) in row.cells.iter().enumerate() {
             if idx > 0 {
-                out.push(sep_char);
+                out.push('\t');
             }
-            let text = match (&cell.badge, include_badges) {
-                (Some(badge), true) => format!("{} [{badge}]", cell.raw),
-                _ => cell.raw.clone(),
-            };
-            push_delimited_field(&mut out, &text, sep_char, !include_badges);
+            push_sanitized_tsv_field(&mut out, &cell.raw);
+            if let Some(badge) = &cell.badge {
+                out.push_str(" [");
+                push_sanitized_tsv_field(&mut out, badge);
+                out.push(']');
+            }
         }
         out.push('\n');
     }
     out
 }
 
-fn push_delimited_field(out: &mut String, field: &str, sep: char, lossless_tsv: bool) {
-    let needs_quote =
-        field.contains(sep) || field.contains('"') || field.contains('\n') || field.contains('\r');
-    if sep == ',' && needs_quote || (sep == '\t' && lossless_tsv && needs_quote) {
-        out.push('"');
-        for ch in field.chars() {
-            if ch == '"' {
-                out.push('"');
-            }
+fn push_sanitized_tsv_field(out: &mut String, field: &str) {
+    for ch in field.chars() {
+        if matches!(ch, '\t' | '\n' | '\r') {
+            out.push(' ');
+        } else {
             out.push(ch);
         }
-        out.push('"');
-    } else if sep == '\t' {
-        for ch in field.chars() {
-            match ch {
-                '\t' | '\n' | '\r' => out.push(' '),
-                _ => out.push(ch),
-            }
-        }
-    } else {
-        out.push_str(field);
     }
 }
 
@@ -188,57 +209,44 @@ pub fn apply_delimited_import(
 fn parse_delimited_records(bytes: &[u8], sep: u8) -> Result<Vec<Vec<String>>, String> {
     let text = std::str::from_utf8(bytes).map_err(|e| format!("invalid UTF-8: {e}"))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    let sep_char = char::from(sep);
-    let mut rows: Vec<Vec<String>> = Vec::new();
-    let mut row: Vec<String> = Vec::new();
-    let mut field = String::new();
+    if has_unterminated_quote(text.as_bytes(), sep) {
+        return Err("unterminated quoted field".to_owned());
+    }
+    let mut reader = csv::ReaderBuilder::new()
+        .delimiter(sep)
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(text.as_bytes());
+    let mut rows = Vec::new();
+    for result in reader.records() {
+        let record = result.map_err(|e| e.to_string())?;
+        rows.push(record.iter().map(str::to_owned).collect());
+    }
+    Ok(rows)
+}
+
+fn has_unterminated_quote(bytes: &[u8], sep: u8) -> bool {
     let mut in_quotes = false;
     let mut at_start = true;
-    let mut chars = text.chars().peekable();
-    while let Some(ch) = chars.next() {
+    let mut i = 0usize;
+    while let Some(&b) = bytes.get(i) {
         if in_quotes {
-            if ch == '"' {
-                if chars.peek() == Some(&'"') {
-                    chars.next();
-                    field.push('"');
+            if b == b'"' {
+                if bytes.get(i + 1) == Some(&b'"') {
+                    i += 1;
                 } else {
                     in_quotes = false;
                 }
-            } else {
-                field.push(ch);
             }
-            continue;
-        }
-        if at_start && ch == '"' {
+        } else if at_start && b == b'"' {
             in_quotes = true;
             at_start = false;
-        } else if ch == sep_char {
-            row.push(std::mem::take(&mut field));
-            at_start = true;
-        } else if ch == '\r' || ch == '\n' {
-            if ch == '\r' && chars.peek() == Some(&'\n') {
-                chars.next();
-            }
-            row.push(std::mem::take(&mut field));
-            if row.len() == 1 && row[0].is_empty() && rows.is_empty() {
-                row.clear();
-            } else {
-                rows.push(std::mem::take(&mut row));
-            }
-            at_start = true;
         } else {
-            field.push(ch);
-            at_start = false;
+            at_start = b == sep || b == b'\r' || b == b'\n';
         }
+        i += 1;
     }
-    if in_quotes {
-        return Err("unterminated quoted field".to_owned());
-    }
-    if !at_start || !row.is_empty() {
-        row.push(field);
-        rows.push(row);
-    }
-    Ok(rows)
+    in_quotes
 }
 
 enum KeyCols {

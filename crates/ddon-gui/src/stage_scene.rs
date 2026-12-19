@@ -20,8 +20,8 @@ use ddon_render::glam::{Mat3, Mat4, Vec2, Vec3, Vec4};
 use ddon_render::plan::SceneLight;
 use ddon_render::{Bounds, Scene, Texture};
 use std::collections::BTreeSet;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 mod edit;
@@ -91,6 +91,12 @@ impl SectorFilter {
     }
 }
 
+#[derive(Debug)]
+struct CachedSceneBvh {
+    scene: Weak<Scene>,
+    bvh: Option<Arc<pick::SceneBvh>>,
+}
+
 /// One file the stage draws, and its scene once built.
 #[derive(Debug, Clone)]
 pub struct StageFile {
@@ -107,6 +113,8 @@ pub struct StageFile {
     /// Cached image hashes for `built`, valid when `hashed_scene` matches `Arc::as_ptr`.
     image_hashes: Vec<u64>,
     hashed_scene: usize,
+    /// Lazily built ray-picking BVH for `built`.
+    bvh: Option<Arc<Mutex<Option<CachedSceneBvh>>>>,
 }
 
 impl StageFile {
@@ -120,6 +128,7 @@ impl StageFile {
             built: None,
             image_hashes: Vec::new(),
             hashed_scene: 0,
+            bvh: None,
         }
     }
 
@@ -142,13 +151,37 @@ impl StageFile {
                 self.hashed_scene = Arc::as_ptr(&built.scene).addr();
                 self.image_hashes = built.image_hashes;
                 self.built = Some(Ok(built.scene));
+                self.bvh = Some(Arc::new(Mutex::new(None)));
             }
             Err(why) => {
                 self.hashed_scene = 0;
                 self.image_hashes.clear();
                 self.built = Some(Err(why));
+                self.bvh = None;
             }
         }
+    }
+
+    /// Returns the cached ray-picking BVH for `scene`, building it lazily on first query.
+    fn scene_bvh(&self, scene: &Arc<Scene>) -> Option<Arc<pick::SceneBvh>> {
+        let Some(slot) = &self.bvh else {
+            return pick::SceneBvh::build(scene).map(Arc::new);
+        };
+        let weak = Arc::downgrade(scene);
+        if let Ok(guard) = slot.lock()
+            && let Some(cached) = guard.as_ref()
+            && Weak::ptr_eq(&cached.scene, &weak)
+        {
+            return cached.bvh.clone();
+        }
+        let built = pick::SceneBvh::build(scene).map(Arc::new);
+        if let Ok(mut guard) = slot.lock() {
+            *guard = Some(CachedSceneBvh {
+                scene: weak,
+                bvh: built.clone(),
+            });
+        }
+        built
     }
 
     /// Cached image hashes for `scene`, if `scene` matches the allocation last hashed.

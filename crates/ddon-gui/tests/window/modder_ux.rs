@@ -663,6 +663,12 @@ fn text_nav_finds_matches_maps_pointers_and_extracts_error_lines() {
     assert_eq!(u_matches.len(), 1);
     assert_eq!(u_matches[0].line, 1);
 
+    assert_eq!(text_nav::find_text_matches("İ", "\u{307}"), []);
+    let folded_matches = text_nav::find_text_matches("İ", "i\u{307}");
+    assert_eq!(folded_matches.len(), 1);
+    assert_eq!(folded_matches[0].doc_char_start, 0);
+    assert_eq!(folded_matches[0].doc_char_end, 1);
+
     assert_eq!(
         text_nav::pointer_to_line(doc, "/data/records/0/name"),
         Some(4)

@@ -515,8 +515,8 @@ where
 }
 
 /// A line's rank: its place among the recent, whether its name does not begin with the
-/// query's text, the name's length, and the name in lower case.
-type Rank = (usize, bool, usize, String);
+/// query's first term, and the name's length.
+type Rank = (usize, bool, usize);
 
 /// The lines whose name holds every whitespace-separated term of the query's text in any
 /// case, as its mode lists them: the recent first, then those beginning with the first term,
@@ -532,23 +532,27 @@ where
     O: Iterator<Item = (usize, String)>,
     P: Iterator<Item = (usize, String)>,
 {
+    use crate::ux::text_nav::{SubstrFinder, SubstrScratch};
+
     let (mode, text) = mode(query);
     if mode == Mode::Content {
         return Vec::new();
     }
-    let text = text.to_lowercase();
     let terms: Vec<&str> = text.split_whitespace().collect();
+    let finders: Vec<SubstrFinder> = terms.iter().map(|term| SubstrFinder::new(term)).collect();
     let first = terms.first().copied();
+    let mut scratch = SubstrScratch::default();
     let mut ranked: Vec<(Rank, Item, String)> = Vec::new();
     let mut rank = |name: &str, item: Item| {
-        let lower = name.to_lowercase();
-        if terms.iter().all(|term| lower.contains(term)) {
-            let starts = first.is_none_or(|head| lower.starts_with(head));
+        if finders
+            .iter()
+            .all(|finder| finder.is_match(name, &mut scratch))
+        {
+            let starts = first.is_none_or(|head| starts_with_ci(name, head));
             let key = (
                 recent.place(item).unwrap_or(usize::MAX),
                 !starts,
-                lower.len(),
-                lower,
+                name.len(),
             );
             ranked.push((key, item, name.to_owned()));
         }
@@ -568,7 +572,7 @@ where
             rank(&name, Item::Path(at));
         }
     }
-    ranked.sort_by(|a, b| a.0.cmp(&b.0));
+    ranked.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| cmp_ci(&a.2, &b.2)));
     ranked
         .into_iter()
         .take(limit)
@@ -588,4 +592,30 @@ where
             }
         })
         .collect()
+}
+
+pub(crate) fn starts_with_ci(hay: &str, prefix: &str) -> bool {
+    if hay.is_ascii() && prefix.is_ascii() {
+        return hay.len() >= prefix.len()
+            && hay.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes());
+    }
+    let mut hay_iter = hay.chars().flat_map(char::to_lowercase);
+    for p in prefix.chars().flat_map(char::to_lowercase) {
+        if hay_iter.next() != Some(p) {
+            return false;
+        }
+    }
+    true
+}
+
+fn cmp_ci(a: &str, b: &str) -> std::cmp::Ordering {
+    if a.is_ascii() && b.is_ascii() {
+        return a
+            .bytes()
+            .map(|c| c.to_ascii_lowercase())
+            .cmp(b.bytes().map(|c| c.to_ascii_lowercase()));
+    }
+    a.chars()
+        .flat_map(char::to_lowercase)
+        .cmp(b.chars().flat_map(char::to_lowercase))
 }

@@ -746,3 +746,39 @@ fn sound_loop_volume_mute_and_ledger_work() {
         LedgerBadge::Editable
     );
 }
+
+#[test]
+fn lossy_tsv_formats_empty_header_and_single_empty_row_without_quotes() {
+    use ddon_gui::handlers::table::{CellKind, TableCell, TableData, TableRow};
+
+    let empty_header = TableData {
+        class: "rTbl2".to_owned(),
+        columns: Vec::new(),
+        col_widths: Vec::new(),
+        rows: Vec::new(),
+        document: serde_json::Value::Null,
+        ledger: handlers::ledger_for_class("rTbl2"),
+        subtitle: String::new(),
+    };
+    assert_eq!(empty_header.to_tsv(&[]), "\n");
+
+    let one_empty_row = TableData {
+        class: "rTbl2".to_owned(),
+        columns: vec!["col".to_owned()],
+        col_widths: vec![64.0],
+        rows: vec![TableRow {
+            index: 0,
+            cells: vec![TableCell {
+                raw: String::new(),
+                badge: None,
+                jump: None,
+                pointer: None,
+                kind: CellKind::Text,
+            }],
+        }],
+        document: serde_json::Value::Null,
+        ledger: handlers::ledger_for_class("rTbl2"),
+        subtitle: String::new(),
+    };
+    assert_eq!(one_empty_row.to_tsv(&[0]), "col\n\n");
+}

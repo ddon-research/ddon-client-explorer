@@ -27,6 +27,25 @@ fn the_search_keeps_the_choices_holding_it(#[case] query: &str, #[case] kept: &[
     assert_eq!(choices().matching(query), kept);
 }
 
+#[rstest]
+#[case::cjk_suffix("龍の剣", "の剣", true)]
+#[case::mixed_ascii_suffix("テスト.arc", ".arc", true)]
+#[case::accented_suffix("café", "fé", true)]
+#[case::digit_prefix("boss_100_hp", "100_hp", true)]
+#[case::zero_prefix("item_00_a", "00_a", true)]
+#[case::combining_exact("a\u{301}", "a\u{301}", true)]
+#[case::combining_mismatch("e\u{301}é", "eé", false)]
+#[case::full_fold_dotted_i("İ", "i\u{307}", true)]
+#[case::lone_combining_mark_inside_fold("İ", "\u{307}", false)]
+fn substring_matching_handles_unicode_digits_and_combining_marks(
+    #[case] label: &str,
+    #[case] query: &str,
+    #[case] matches: bool,
+) {
+    let found = Choices::new(vec![label.to_owned()]).matching(query);
+    assert_eq!(!found.is_empty(), matches, "{label:?} vs {query:?}");
+}
+
 /// How many choices the large list holds.
 const MANY: usize = 100_000;
 

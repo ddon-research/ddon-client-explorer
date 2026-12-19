@@ -26,8 +26,8 @@ description: "Task list for Spec 049: Library Adoption & Self-Implemented Code R
 
 ## Wave 4: GUI CSV/TSV, SIMD Fuzzy Search & BVH Stage Picking (`US4`)
 
-- [ ] T007 [US4] Replace hand-rolled CSV/TSV parser/writer with `csv` (`ddon-gui/src/handlers/table_delimited.rs`) and upgrade `palette`/`search`/`pick`/`text_nav` with `nucleo-matcher` and `memchr::memmem` (`B3022`)
-- [ ] T008 [US4] Replace brute-force ray-triangle stage picking with cached `bvh` (`ddon-gui/src/stage_scene/pick.rs`, `externals.tsv`/`deny.toml`) + `WAVE4-REV-1` review (`B3023`)
+- [x] T007 [US4] Replace hand-rolled CSV/TSV parser/writer with `csv` (`ddon-gui/src/handlers/table_delimited.rs`) and upgrade `palette`/`search`/`pick`/`text_nav` with `memchr::memmem` (`nucleo-matcher` evaluated & dropped in `WAVE4-REV-1` due to upstream non-ASCII/combining-mark bugs) (`B3022`)
+- [x] T008 [US4] Replace brute-force ray-triangle stage picking with cached `obvhs` (`0.4.0`, substituting `bvh`, `ddon-gui/src/stage_scene/pick.rs`, `externals.tsv`/`deny.toml`) + `WAVE4-REV-1` review & `WAVE4-FIX-1` (`B3023`)
 
 ## Wave 5: Full Gates, Retrospective & Closure (`US5`)
 
@@ -44,7 +44,7 @@ description: "Task list for Spec 049: Library Adoption & Self-Implemented Code R
 - [x] B3019 [high] LIB-BLOOM-BUFS (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-2` Wave 2, T004): `fastbloom`, `bytes`, `smallvec`.
 - [x] B3020 [high] LIB-BYTEMUCK (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T005): Safe `bytemuck::cast_slice` in `ddon-render`.
 - [x] B3021 [high] LIB-SIMDRESIZE (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-3` Wave 3, T006): SIMD `fast_image_resize` mipmaps/resize.
-- [ ] B3022 [high] LIB-GUI-CSV-SEARCH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T007): `csv`, `nucleo-matcher`, `memchr`.
-- [ ] B3023 [high] LIB-GUI-BVH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T008): `bvh` stage click-picking.
+- [x] B3022 [high] LIB-GUI-CSV-SEARCH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T007): `csv` & `memchr::memmem` (`nucleo-matcher` dropped after review).
+- [x] B3023 [high] LIB-GUI-BVH (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-4` Wave 4, T008): `obvhs` stage click-picking (substitutes `bvh`).
 - [ ] B3024 [high] LIB-VERIFY-049 (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-5` Wave 5, T009): Unfiltered final gates & conformance.
 - [ ] B3025 [medium] RETRO-049 (`specs/049-library-adoption-and-code-reduction/tasks.md#wave-5` Wave 5, T010): Retrospective and `docs`/`tests`/`performance`/`tools`/`harness` 5-pillar revalidation.

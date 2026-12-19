@@ -16,6 +16,7 @@ name = "ddon-client-explorer-gui"
 path = "src/main.rs"
 
 [dependencies]
+csv.workspace = true
 ddon-client = { workspace = true, features = ["document"] }
 ddon-client-fs.workspace = true
 ddon-export = { workspace = true, features = ["document", "font", "gui", "model", "shader", "sound", "texture"] }
@@ -25,6 +26,8 @@ eframe.workspace = true
 egui_dock.workspace = true
 globset.workspace = true
 hashlink.workspace = true
+memchr.workspace = true
+obvhs.workspace = true
 rfd.workspace = true
 rodio.workspace = true
 rustc-hash.workspace = true

@@ -17,6 +17,7 @@ eframe	ddon-gui
 egui_dock	ddon-gui
 rfd	ddon-gui
 rodio	ddon-gui
+obvhs	ddon-gui
 hound	ddon-cli ddon-export
 flacenc	ddon-cli ddon-export
 symphonia-core	ddon-export

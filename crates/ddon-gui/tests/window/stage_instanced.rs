@@ -422,3 +422,53 @@ fn instanced_stage_draws_in_window_pass_and_loads_deferred_layouts_via_ui() {
         StageLayoutsState::Loaded
     );
 }
+
+#[test]
+fn ray_picking_hits_distant_triangle_along_axis_aligned_ray() {
+    use ddon_gui::model3d::Orbit;
+    use ddon_render::glam::Vec2;
+    use ddon_render::{Bounds, Draw, Material, Vertex};
+
+    let vertex = |position: [f32; 3]| Vertex {
+        position,
+        normal: [0.0, 0.0, -1.0],
+        tangent: [1.0, 0.0, 0.0, 1.0],
+        uv: [0.0, 0.0],
+        uv1: [0.0, 0.0],
+        color: [1.0; 4],
+    };
+    let distant = Arc::new(Scene {
+        draws: vec![Draw {
+            vertices: vec![
+                vertex([-10.0, -10.0, 1000.0]),
+                vertex([10.0, -10.0, 1000.0]),
+                vertex([0.0, 10.0, 1000.0]),
+            ],
+            indices: vec![0, 1, 2],
+            material: 0,
+            mesh: 0,
+            ..Draw::default()
+        }],
+        materials: vec![Material::default()],
+        images: Vec::new(),
+        notes: Vec::new(),
+        ..Scene::default()
+    });
+    let mut stage = plan(vec![file(Layer::Scenery, distant)]);
+    stage.placed[0].matrix = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
+    let mut orbit = Orbit::framing(Bounds {
+        min: Vec3::splat(-10.0),
+        max: Vec3::splat(10.0),
+    });
+    orbit.target = Vec3::new(0.0, 0.0, -1000.0);
+    orbit.yaw = 0.0;
+    orbit.pitch = 0.0;
+    orbit.distance = 1000.0;
+    let (origin, dir) = orbit.ray(Vec2::ZERO, 1.0);
+    assert_eq!(origin, Vec3::ZERO);
+    assert_eq!(dir, Vec3::new(0.0, 0.0, -1.0));
+    assert_eq!(
+        stage_scene::pick(&stage, &Showing::default(), &orbit, 1.0, Vec2::ZERO),
+        Some(0)
+    );
+}
