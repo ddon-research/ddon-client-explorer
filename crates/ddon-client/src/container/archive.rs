@@ -17,6 +17,7 @@ use super::table::{self, ID_SIZE};
 use super::zlib::{self, Inflated};
 use super::{ContainerError, slice_at};
 use binrw::BinWrite;
+use std::borrow::Cow;
 use std::fmt;
 use std::io::Cursor;
 
@@ -167,7 +168,8 @@ impl ResourceArchive {
                 slice_at(bytes, to_usize(info.offset), to_usize(info.datasize))?,
                 ciphering,
                 cipher,
-            )?;
+            )?
+            .into_owned();
             entries.push(Entry { info, stored });
         }
         let archive = Self {
@@ -224,47 +226,74 @@ impl ResourceArchive {
     }
 
     fn write(&self, cipher: &Cipher) -> Result<Vec<u8>, ContainerError> {
+        let table_end = self.table_end();
         let mut out = vec![0; self.len()];
-        let records = self.records(cipher)?;
-        place(&mut out, 0, &records)?;
+        let header_buf = slice_mut_at(&mut out, 0, table_end)?;
+        self.write_records_into(header_buf, cipher)?;
         for entry in &self.entries {
-            place(
-                &mut out,
-                to_usize(entry.info.offset),
-                &self.stored(entry, cipher)?,
-            )?;
+            let dest = slice_mut_at(&mut out, to_usize(entry.info.offset), entry.stored.len())?;
+            dest.copy_from_slice(&entry.stored);
+            if self.ciphering == Ciphering::Blowfish {
+                cipher.apply(dest, Direction::Encipher)?;
+            }
         }
         if self.shares_bytes() {
+            let records = self.records(cipher)?;
             self.check_shared(&out, &records, cipher)?;
         }
         Ok(out)
     }
 
-    /// The header and the records, enciphered in an ARCC file.
-    fn records(&self, cipher: &Cipher) -> Result<Vec<u8>, ContainerError> {
-        let mut out = header_bytes(self.kind(), self.version, self.entries.len())?;
-        let mut table = Cursor::new(Vec::with_capacity(self.table_end()));
+    /// Writes the header and records directly into `dest` (exact length `self.table_end()`),
+    /// enciphering the records in place in an ARCC file.
+    fn write_records_into(&self, dest: &mut [u8], cipher: &Cipher) -> Result<(), ContainerError> {
+        let header = ArcHeader {
+            kind: self.kind(),
+            version: self.version,
+            resource_num: u16::try_from(self.entries.len()).map_err(|_| {
+                ContainerError::TooLarge {
+                    field: "ARCHIVE_HDR.resource_num",
+                    value: self.entries.len(),
+                }
+            })?,
+        };
+        let mut cursor = Cursor::new(dest);
+        header
+            .write(&mut cursor)
+            .map_err(|error| malformed(&error))?;
         for entry in &self.entries {
             entry
                 .info
-                .write(&mut table)
+                .write(&mut cursor)
                 .map_err(|error| malformed(&error))?;
         }
-        let mut table = table.into_inner();
         if self.ciphering == Ciphering::Blowfish {
-            cipher.apply(&mut table, Direction::Encipher)?;
+            let dest = cursor.into_inner();
+            cipher.apply(&mut dest[HEADER_SIZE..], Direction::Encipher)?;
         }
-        out.extend_from_slice(&table);
+        Ok(())
+    }
+
+    /// The header and the records, enciphered in an ARCC file.
+    fn records(&self, cipher: &Cipher) -> Result<Vec<u8>, ContainerError> {
+        let mut out = vec![0; self.table_end()];
+        self.write_records_into(&mut out, cipher)?;
         Ok(out)
     }
 
     /// An entry's stored bytes as the file holds them, enciphered in an ARCC file.
-    fn stored(&self, entry: &Entry, cipher: &Cipher) -> Result<Vec<u8>, ContainerError> {
-        let mut stored = entry.stored.clone();
+    fn stored<'a>(
+        &self,
+        entry: &'a Entry,
+        cipher: &Cipher,
+    ) -> Result<Cow<'a, [u8]>, ContainerError> {
         if self.ciphering == Ciphering::Blowfish {
+            let mut stored = entry.stored.clone();
             cipher.apply(&mut stored, Direction::Encipher)?;
+            Ok(Cow::Owned(stored))
+        } else {
+            Ok(Cow::Borrowed(&entry.stored))
         }
-        Ok(stored)
     }
 
     /// Fails at the first entry whose bytes are not the ones `out` holds where it lies, or
@@ -438,6 +467,18 @@ impl Entry {
         zlib::inflate(&self.stored, to_usize(self.info.size.orgsize()))
     }
 
+    /// The entry's content, resetting and reusing `decompressor`.
+    pub(super) fn inflate_with(
+        &self,
+        decompressor: &mut flate2::Decompress,
+    ) -> Result<Inflated, ContainerError> {
+        zlib::inflate_with(
+            &self.stored,
+            to_usize(self.info.size.orgsize()),
+            decompressor,
+        )
+    }
+
     /// Gives the entry new content: zlib at level 6, zero-padded to [`STORED_ALIGNMENT`], with
     /// `datasize` and `orgsize` to match. Its offset stays until the archive is laid out again.
     pub fn set_content(&mut self, data: &[u8]) -> Result<(), ContainerError> {
@@ -473,10 +514,20 @@ impl Entry {
 
 /// Reusable workspace for [`Entry::recompresses_to_stored_with`] and
 /// [`check_entry_with`](super::check_entry_with).
-#[derive(Default)]
 pub struct RecompressScratch {
     deflater: ddon_deflate::Deflater,
+    pub(super) decompressor: flate2::Decompress,
     stream: Vec<u8>,
+}
+
+impl Default for RecompressScratch {
+    fn default() -> Self {
+        Self {
+            deflater: ddon_deflate::Deflater::default(),
+            decompressor: flate2::Decompress::new(true),
+            stream: Vec::new(),
+        }
+    }
 }
 
 impl RecompressScratch {
@@ -507,21 +558,12 @@ fn header_bytes(kind: ArcKind, version: u16, count: usize) -> Result<Vec<u8>, Co
     Ok(out.into_inner())
 }
 
-/// Copies `bytes` into `out` at `offset`, which must hold them.
-fn place(out: &mut [u8], offset: usize, bytes: &[u8]) -> Result<(), ContainerError> {
+/// Mutable slice of `len` bytes at `offset` in `out`, or [`ContainerError::OutOfBounds`].
+fn slice_mut_at(out: &mut [u8], offset: usize, len: usize) -> Result<&mut [u8], ContainerError> {
     let size = out.len();
-    let out_of_bounds = ContainerError::OutOfBounds {
-        offset,
-        len: bytes.len(),
-        size,
-    };
-    let end = offset
-        .checked_add(bytes.len())
-        .ok_or(out_of_bounds.clone())?;
-    out.get_mut(offset..end)
-        .ok_or(out_of_bounds)?
-        .copy_from_slice(bytes);
-    Ok(())
+    let out_of_bounds = ContainerError::OutOfBounds { offset, len, size };
+    let end = offset.checked_add(len).ok_or(out_of_bounds.clone())?;
+    out.get_mut(offset..end).ok_or(out_of_bounds)
 }
 
 /// Fails when the file holds bytes past `end`, where its model ends.

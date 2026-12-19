@@ -31,6 +31,7 @@ impl<'a> EntryReader<'a> {
             plain: Vec::new(),
             at: 0,
             pending: Vec::new(),
+            chunk: Vec::new(),
         };
         Self {
             inflate: ZlibDecoder::new(deciphering),
@@ -72,19 +73,21 @@ struct Deciphering<'a> {
     plain: Vec<u8>,
     at: usize,
     pending: Vec<u8>,
+    chunk: Vec<u8>,
 }
 
 impl Deciphering<'_> {
     /// Reads the next chunk of stored bytes into `plain`, deciphered; `false` at their end.
     fn refill(&mut self) -> io::Result<bool> {
-        let mut chunk = vec![0; CHUNK];
-        let n = self.stored.read(&mut chunk)?;
-        chunk.truncate(n);
         let Some(cipher) = self.cipher else {
-            self.plain = chunk;
+            self.plain.resize(CHUNK, 0);
+            let n = self.stored.read(&mut self.plain)?;
+            self.plain.truncate(n);
             self.at = 0;
             return Ok(n > 0);
         };
+        self.chunk.resize(CHUNK, 0);
+        let n = self.stored.read(&mut self.chunk)?;
         if n == 0 {
             if self.pending.is_empty() {
                 return Ok(false);
@@ -97,14 +100,14 @@ impl Deciphering<'_> {
                 ),
             ));
         }
-        self.pending.extend_from_slice(&chunk);
+        self.pending.extend_from_slice(&self.chunk[..n]);
         let whole = self.pending.len() - self.pending.len() % BLOCK;
-        let tail = self.pending.split_off(whole);
-        let mut plain = std::mem::replace(&mut self.pending, tail);
+        self.plain.clear();
+        self.plain.extend_from_slice(&self.pending[..whole]);
+        self.pending.drain(..whole);
         cipher
-            .apply(&mut plain, Direction::Decipher)
+            .apply(&mut self.plain, Direction::Decipher)
             .map_err(io::Error::other)?;
-        self.plain = plain;
         self.at = 0;
         Ok(true)
     }

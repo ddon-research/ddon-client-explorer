@@ -27,6 +27,7 @@ pub use format::{
     ArcHeader, ArcKind, DATA_VERSION, HEADER_SIZE, PATH_SIZE, PackedSize, RESOURCE_INFO_SIZE,
     ResourceInfo,
 };
+pub(crate) use table::entry_content_in_place;
 pub use table::{ArchiveTable, entry_content};
 pub use verify::{
     ArchiveCheck, CheckedContainer, EntryCheck, EntryFailure, Recompression, RoundTrip, check,

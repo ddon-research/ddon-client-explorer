@@ -135,7 +135,7 @@ pub fn check_entry_with(
     recompression: Recompression,
     scratch: &mut RecompressScratch,
 ) -> EntryCheck {
-    match entry.inflate() {
+    match entry.inflate_with(&mut scratch.decompressor) {
         Ok(content) => {
             let reproduced = match recompression {
                 Recompression::Skip => None,

@@ -34,7 +34,12 @@ impl Deflater {
 
     /// Compresses `data` as a raw deflate stream, reusing this workspace's allocations.
     pub fn deflate_raw_level6(&mut self, data: &[u8]) -> Vec<u8> {
-        let mut out = Vec::new();
+        let initial = if data.is_empty() {
+            2
+        } else {
+            (data.len() / 2).saturating_add(16)
+        };
+        let mut out = Vec::with_capacity(initial);
         self.0.compress_into(data, &mut out);
         out
     }

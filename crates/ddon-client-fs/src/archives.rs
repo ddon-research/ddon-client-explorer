@@ -220,7 +220,7 @@ thread_local! {
     static RECOMPRESS_SCRATCH: RefCell<RecompressScratch> = RefCell::new(RecompressScratch::new());
 }
 
-fn with_scratch<T>(f: impl FnOnce(&mut RecompressScratch) -> T) -> T {
+pub(crate) fn with_scratch<T>(f: impl FnOnce(&mut RecompressScratch) -> T) -> T {
     RECOMPRESS_SCRATCH.with(|cell| match cell.try_borrow_mut() {
         Ok(mut scratch) => f(&mut scratch),
         Err(_) => f(&mut RecompressScratch::new()),
@@ -242,12 +242,13 @@ enum EntryOutcome {
 
 fn check_one_archive(
     archive_name: &str,
-    bytes: &[u8],
+    bytes: Vec<u8>,
     cipher: &Cipher,
     recompression: Recompression,
     want_census: bool,
 ) -> CheckedArchive {
-    let container = check_container(bytes, cipher);
+    let container = check_container(&bytes, cipher);
+    drop(bytes);
     let mut check = ArchiveCheck {
         kind: container.kind,
         version: container.version,
@@ -336,7 +337,7 @@ where
         .map(|archive| {
             let name = archive.display().to_string();
             read(archive)
-                .map(|bytes| check_one_archive(&name, &bytes, cipher, recompression, want_census))
+                .map(|bytes| check_one_archive(&name, bytes, cipher, recompression, want_census))
         })
         .collect();
     let mut report = ArchiveReport::default();

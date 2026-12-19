@@ -5,6 +5,7 @@
 
 use super::ContainerError;
 use flate2::bufread::ZlibDecoder;
+use flate2::{Decompress, FlushDecompress, Status};
 use std::io::Read;
 
 /// The zlib header stock zlib writes at level 6: deflate, a 32 KiB window, `FLEVEL` 2.
@@ -38,11 +39,71 @@ pub fn inflate(stored: &[u8], orgsize: usize) -> Result<Inflated, ContainerError
     Ok(Inflated { data, stream_len })
 }
 
+/// Inflates `stored` into a fresh `Vec` of `orgsize` capacity, resetting and reusing
+/// `decompressor`'s internal state.
+pub(crate) fn inflate_with(
+    stored: &[u8],
+    orgsize: usize,
+    decompressor: &mut Decompress,
+) -> Result<Inflated, ContainerError> {
+    decompressor.reset(true);
+    let mut data = Vec::with_capacity(orgsize);
+    loop {
+        let in_before = decompressor.total_in();
+        let out_before = decompressor.total_out();
+        let consumed = usize::try_from(in_before)
+            .map_err(|error| ContainerError::Inflate(error.to_string()))?;
+        let input = stored.get(consumed..).unwrap_or_default();
+        if data.len() == data.capacity() {
+            let grow = if orgsize == 0 {
+                64
+            } else {
+                data.len().max(4096)
+            };
+            data.reserve(grow);
+        }
+        let status = decompressor
+            .decompress_vec(input, &mut data, FlushDecompress::None)
+            .map_err(|error| ContainerError::Inflate(error.to_string()))?;
+        match status {
+            Status::StreamEnd => break,
+            Status::Ok | Status::BufError => {
+                if decompressor.total_in() == in_before && decompressor.total_out() == out_before {
+                    if input.is_empty() {
+                        return Err(ContainerError::Inflate(
+                            "unexpected end of deflate stream".to_owned(),
+                        ));
+                    }
+                    if data.len() < data.capacity() {
+                        return Err(ContainerError::Inflate(
+                            "deflate stream made no progress".to_owned(),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    if data.len() != orgsize {
+        return Err(ContainerError::OrgSize {
+            orgsize,
+            inflated: data.len(),
+        });
+    }
+    let stream_len = usize::try_from(decompressor.total_in())
+        .map_err(|error| ContainerError::Inflate(error.to_string()))?;
+    Ok(Inflated { data, stream_len })
+}
+
 /// `data` as stock zlib's `compress2(…, 6)` writes it: the level-6 header, the raw deflate
 /// stream, and the Adler-32 of `data`, big-endian.
 pub fn deflate(data: &[u8]) -> Vec<u8> {
     let mut deflater = ddon_deflate::Deflater::new();
-    let mut stream = Vec::new();
+    let initial = if data.is_empty() {
+        8
+    } else {
+        (data.len() / 2).saturating_add(22)
+    };
+    let mut stream = Vec::with_capacity(initial);
     deflate_with_into(data, &mut deflater, &mut stream);
     stream
 }

@@ -87,9 +87,8 @@ enum Run {
     ZerosLong { count: usize },
 }
 
-/// The runs of the code lengths of `tree` up to `max_code`.
-fn runs(tree: &[Node], max_code: usize) -> Vec<Run> {
-    let mut out = Vec::new();
+/// Visits the runs of the code lengths of `tree` up to `max_code` without allocating.
+fn for_each_run(tree: &[Node], max_code: usize, mut f: impl FnMut(Run)) {
     let mut prev_len: Option<usize> = None;
     let mut next_len = usize::from(tree[0].dl);
     let mut count = 0;
@@ -106,7 +105,7 @@ fn runs(tree: &[Node], max_code: usize) -> Vec<Run> {
         if count < max_count && len == next_len {
             continue;
         }
-        out.push(if count < min_count {
+        f(if count < min_count {
             Run::Plain { len, count }
         } else if len != 0 {
             Run::Repeat {
@@ -129,7 +128,6 @@ fn runs(tree: &[Node], max_code: usize) -> Vec<Run> {
             (7, 4)
         };
     }
-    out
 }
 
 /// The current block: its symbols, the trees' frequencies, and the stream written so far.
@@ -235,13 +233,22 @@ impl BlockWriter {
             Some(buf) if buf.len() as u64 + 4 <= opt_lenb => self.stored_block(buf, last),
             _ if static_lenb == opt_lenb => {
                 self.bits.send_bits(last + 2, 3);
-                self.compress_block(&CODES.static_ltree, &CODES.static_dtree);
+                compress_block(
+                    &mut self.bits,
+                    &self.sym_buf,
+                    &CODES.static_ltree,
+                    &CODES.static_dtree,
+                );
             }
             _ => {
                 self.bits.send_bits(last + 4, 3);
                 self.send_all_trees(l_max_code + 1, d_max_code + 1, max_blindex + 1);
-                let (ltree, dtree) = (self.dyn_ltree, self.dyn_dtree);
-                self.compress_block(&ltree, &dtree);
+                compress_block(
+                    &mut self.bits,
+                    &self.sym_buf,
+                    &self.dyn_ltree,
+                    &self.dyn_dtree,
+                );
             }
         }
         self.init_block();
@@ -270,7 +277,7 @@ impl BlockWriter {
             (&self.dyn_ltree[..], l_max_code),
             (&self.dyn_dtree[..], d_max_code),
         ] {
-            for run in runs(tree, max_code) {
+            for_each_run(tree, max_code, |run| {
                 let bl = &mut self.bl_tree;
                 match run {
                     Run::Plain { len, count } => {
@@ -285,7 +292,7 @@ impl BlockWriter {
                     Run::ZerosShort { .. } => bl[REPZ_3_10].fc += 1,
                     Run::ZerosLong { .. } => bl[REPZ_11_138].fc += 1,
                 }
-            }
+            });
         }
         self.builder.build_tree(&mut self.bl_tree, &BIT_LENGTH_TREE);
         let mut max_blindex = BL_CODES - 1;
@@ -305,69 +312,64 @@ impl BlockWriter {
             self.bits
                 .send_bits(u32::from(self.bl_tree[usize::from(code)].dl), 3);
         }
-        let (ltree, dtree) = (self.dyn_ltree, self.dyn_dtree);
-        self.send_tree(&ltree, lcodes - 1);
-        self.send_tree(&dtree, dcodes - 1);
+        send_tree(&mut self.bits, &self.dyn_ltree, lcodes - 1, &self.bl_tree);
+        send_tree(&mut self.bits, &self.dyn_dtree, dcodes - 1, &self.bl_tree);
     }
+}
 
-    fn send_tree(&mut self, tree: &[Node], max_code: usize) {
-        let bl = self.bl_tree;
-        for run in runs(tree, max_code) {
-            match run {
-                Run::Plain { len, count } => {
-                    for _ in 0..count {
-                        self.bits.send_code(len, &bl);
-                    }
-                }
-                Run::Repeat {
-                    len,
-                    mut count,
-                    prev_len,
-                } => {
-                    if prev_len != Some(len) {
-                        self.bits.send_code(len, &bl);
-                        count -= 1;
-                    }
-                    self.bits.send_code(REP_3_6, &bl);
-                    self.bits.send_bits(small(count - 3), 2);
-                }
-                Run::ZerosShort { count } => {
-                    self.bits.send_code(REPZ_3_10, &bl);
-                    self.bits.send_bits(small(count - 3), 3);
-                }
-                Run::ZerosLong { count } => {
-                    self.bits.send_code(REPZ_11_138, &bl);
-                    self.bits.send_bits(small(count - 11), 7);
-                }
+fn send_tree(bits: &mut BitWriter, tree: &[Node], max_code: usize, bl: &[Node]) {
+    for_each_run(tree, max_code, |run| match run {
+        Run::Plain { len, count } => {
+            for _ in 0..count {
+                bits.send_code(len, bl);
             }
         }
-    }
-
-    fn compress_block(&mut self, ltree: &[Node], dtree: &[Node]) {
-        for sym in self.sym_buf.as_chunks::<3>().0 {
-            let dist = u32::from(u16::from_le_bytes([sym[0], sym[1]]));
-            let lc = usize::from(sym[2]);
-            if dist == 0 {
-                self.bits.send_code(lc, ltree);
-                continue;
+        Run::Repeat {
+            len,
+            mut count,
+            prev_len,
+        } => {
+            if prev_len != Some(len) {
+                bits.send_code(len, bl);
+                count -= 1;
             }
-            let code = usize::from(CODES.length_code[lc]);
-            self.bits.send_code(code + LITERALS + 1, ltree);
-            let extra = u32::from(EXTRA_LBITS[code]);
-            if extra != 0 {
-                self.bits
-                    .send_bits(small(lc) - CODES.base_length[code], extra);
-            }
-            let dist = dist - 1;
-            let code = CODES.d_code(dist);
-            self.bits.send_code(code, dtree);
-            let extra = u32::from(EXTRA_DBITS[code]);
-            if extra != 0 {
-                self.bits.send_bits(dist - CODES.base_dist[code], extra);
-            }
+            bits.send_code(REP_3_6, bl);
+            bits.send_bits(small(count - 3), 2);
         }
-        self.bits.send_code(END_BLOCK, ltree);
+        Run::ZerosShort { count } => {
+            bits.send_code(REPZ_3_10, bl);
+            bits.send_bits(small(count - 3), 3);
+        }
+        Run::ZerosLong { count } => {
+            bits.send_code(REPZ_11_138, bl);
+            bits.send_bits(small(count - 11), 7);
+        }
+    });
+}
+
+fn compress_block(bits: &mut BitWriter, sym_buf: &[u8], ltree: &[Node], dtree: &[Node]) {
+    for sym in sym_buf.as_chunks::<3>().0 {
+        let dist = u32::from(u16::from_le_bytes([sym[0], sym[1]]));
+        let lc = usize::from(sym[2]);
+        if dist == 0 {
+            bits.send_code(lc, ltree);
+            continue;
+        }
+        let code = usize::from(CODES.length_code[lc]);
+        bits.send_code(code + LITERALS + 1, ltree);
+        let extra = u32::from(EXTRA_LBITS[code]);
+        if extra != 0 {
+            bits.send_bits(small(lc) - CODES.base_length[code], extra);
+        }
+        let dist = dist - 1;
+        let code = CODES.d_code(dist);
+        bits.send_code(code, dtree);
+        let extra = u32::from(EXTRA_DBITS[code]);
+        if extra != 0 {
+            bits.send_bits(dist - CODES.base_dist[code], extra);
+        }
     }
+    bits.send_code(END_BLOCK, ltree);
 }
 
 /// A count or code below 2^16 as the bit writer and the frequencies take it.

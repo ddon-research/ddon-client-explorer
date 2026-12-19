@@ -16,8 +16,8 @@ description: "Task list for Spec 048: Performance Profiling, Tooling & Bottlenec
 
 ## Wave 2: Core Storage, Archive & Deflate Memory + Throughput (`US2`)
 
-- [ ] T003 [US2] Eliminate `ResourceArchive::write` per-entry clone, drop `bytes` after `check_container` in `verify`, reuse `flate2::Decompress`, skip `Plain` `to_vec()`, and single-pass `verify/entries.rs` for XFS/`rZone`/nested archives (`B3008`)
-- [ ] T004 [US2] Compact `ArchiveIndex` (single `holders: Vec<Holder>`, no per-lookup lowercase alloc, $O(\log N)$/$O(1)$ loose lookup, reusable `Deciphering` buffer) and optimize `ddon-deflate` (`runs` iterator, split borrow, pre-sized output) + `WAVE2-REV-1` review (`B3009`)
+- [x] T003 [US2] Eliminate `ResourceArchive::write` per-entry clone, drop `bytes` after `check_container` in `verify`, reuse `flate2::Decompress`, skip `Plain` `to_vec()`, and single-pass `verify/entries.rs` for XFS/`rZone`/nested archives (`B3008`)
+- [x] T004 [US2] Compact `ArchiveIndex` (single `holders: Vec<Holder>`, no per-lookup lowercase alloc, $O(\log N)$/$O(1)$ loose lookup, reusable `Deciphering` buffer) and optimize `ddon-deflate` (`runs` iterator, split borrow, pre-sized output) + `WAVE2-REV-1` review (`B3009`)
 
 ## Wave 3: Schema & Shader Pipeline Hotspots (`US3`)
 
@@ -40,8 +40,8 @@ description: "Task list for Spec 048: Performance Profiling, Tooling & Bottlenec
 
 - [x] B3006 [high] PERF-TOOLING (`specs/048-performance-profiling-and-optimization/tasks.md#wave-1` Wave 1, T001): `[profile.profiling]`, `xtask profile`, `dhat-heap`, BC codec dev opt-level 3.
 - [x] B3007 [high] PERF-BENCHES (`specs/048-performance-profiling-and-optimization/tasks.md#wave-1` Wave 1, T002): `divan` microbenchmarks across 5 crates.
-- [ ] B3008 [high] PERF-ARCHIVE-VERIFY (`specs/048-performance-profiling-and-optimization/tasks.md#wave-2` Wave 2, T003): In-place archive write, drop raw `.arc`, reusable `Decompress`, single-pass verify.
-- [ ] B3009 [high] PERF-INDEX-DEFLATE (`specs/048-performance-profiling-and-optimization/tasks.md#wave-2` Wave 2, T004): Compact `ArchiveIndex` & `ddon-deflate` zero-alloc `runs`.
+- [x] B3008 [high] PERF-ARCHIVE-VERIFY (`specs/048-performance-profiling-and-optimization/tasks.md#wave-2` Wave 2, T003): In-place archive write, drop raw `.arc`, reusable `Decompress`, single-pass verify.
+- [x] B3009 [high] PERF-INDEX-DEFLATE (`specs/048-performance-profiling-and-optimization/tasks.md#wave-2` Wave 2, T004): Compact `ArchiveIndex` & `ddon-deflate` zero-alloc `runs`.
 - [ ] B3010 [high] PERF-REVERSE-EFL (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T005): `shader_reverse` 8–20× speedup & `rEffectList` single-pass.
 - [ ] B3011 [high] PERF-SCHEMA-SHADER (`specs/048-performance-profiling-and-optimization/tasks.md#wave-3` Wave 3, T006): `.mfx`, `.spkg`, `Xfs`, `.gmd`, `hlsl::dag`, SM3→naga emit coalescing.
 - [ ] B3012 [high] PERF-STAGE-EXPORT (`specs/048-performance-profiling-and-optimization/tasks.md#wave-4` Wave 4, T007): `dhat-heap`-guided `stage export 100` peak RAM reduction, progressive mips, `Hierarchy::of`.

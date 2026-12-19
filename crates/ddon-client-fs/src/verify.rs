@@ -16,7 +16,7 @@ pub use entries::{Entries, EntryCensus, UnreadEntries, XfsReadable};
 
 use crate::{ARCHIVE_EXTENSION, ArchiveReport};
 use ddon_client::Layout;
-use ddon_client::catalog::{self, ClassInfo, Kind};
+use ddon_client::catalog::{self, AnyResource, ClassInfo, Kind};
 use ddon_client::container::ContainerError;
 use ddon_client::container::{Cipher, Recompression};
 use ddon_client::core::VersionStatus;
@@ -452,10 +452,21 @@ fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -
 /// A file read and written back: what its model keeps as bytes, when it read, and how the
 /// written bytes compare.
 pub(crate) fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> (Option<Kept>, Outcome) {
+    let (_, kept, outcome) = check_with_model(format, bytes, layout);
+    (kept, outcome)
+}
+
+/// Like [`check`], also returning the parsed model so callers can inspect it without parsing
+/// the bytes a second time.
+pub(crate) fn check_with_model(
+    format: &ClassInfo,
+    bytes: &[u8],
+    layout: Layout,
+) -> (Option<AnyResource>, Option<Kept>, Outcome) {
     let Kind::Resource(id) = format.kind;
     let model = match id.read(bytes, layout) {
         Ok(model) => model,
-        Err(error) => return (None, Outcome::Refused(error.to_string())),
+        Err(error) => return (None, None, Outcome::Refused(error.to_string())),
     };
     let kept = Kept {
         carried: matches!(
@@ -472,7 +483,7 @@ pub(crate) fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> (Option
         }
         Err(error) => Outcome::Refused(error.to_string()),
     };
-    (Some(kept), outcome)
+    (Some(model), Some(kept), outcome)
 }
 
 /// The class `rArchive` loads every archive format with.

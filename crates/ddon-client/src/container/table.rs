@@ -10,6 +10,7 @@ use super::zlib;
 use super::{ContainerError, slice_at};
 use crate::dti::ResPathId;
 use binrw::BinRead;
+use std::borrow::Cow;
 use std::io::Cursor;
 
 /// The size of one ARCS id.
@@ -101,6 +102,27 @@ pub fn entry_content(
     zlib::inflate(&stored, to_usize(info.size.orgsize())).map(|inflated| inflated.data)
 }
 
+/// Like [`entry_content`], deciphering owned `stored` bytes in place.
+pub(crate) fn entry_content_in_place(
+    info: &ResourceInfo,
+    mut stored: Vec<u8>,
+    ciphering: Ciphering,
+    cipher: &Cipher,
+) -> Result<Vec<u8>, ContainerError> {
+    let datasize = to_usize(info.datasize);
+    if stored.len() != datasize {
+        return Err(ContainerError::OutOfBounds {
+            offset: to_usize(info.offset),
+            len: datasize,
+            size: stored.len(),
+        });
+    }
+    if ciphering == Ciphering::Blowfish {
+        cipher.apply(&mut stored, Direction::Decipher)?;
+    }
+    zlib::inflate(&stored, to_usize(info.size.orgsize())).map(|inflated| inflated.data)
+}
+
 impl ResourceInfo {
     /// The resource's key, as a `cResPath` names it: the class's DTI id in the high word and
     /// jamcrc of the record's path bytes up to their NUL in the low word.
@@ -164,15 +186,17 @@ pub(super) fn ids(bytes: &[u8], header: ArcHeader) -> Result<Vec<u64>, Container
         .collect())
 }
 
-/// `bytes` as the plain ones: deciphered in an ARCC file.
-pub(super) fn deciphered(
-    bytes: &[u8],
+/// `bytes` as the plain ones: borrowed when plain, deciphered into a copy in an ARCC file.
+pub(super) fn deciphered<'a>(
+    bytes: &'a [u8],
     ciphering: Ciphering,
     cipher: &Cipher,
-) -> Result<Vec<u8>, ContainerError> {
-    let mut plain = bytes.to_vec();
+) -> Result<Cow<'a, [u8]>, ContainerError> {
     if ciphering == Ciphering::Blowfish {
+        let mut plain = bytes.to_vec();
         cipher.apply(&mut plain, Direction::Decipher)?;
+        Ok(Cow::Owned(plain))
+    } else {
+        Ok(Cow::Borrowed(bytes))
     }
-    Ok(plain)
 }

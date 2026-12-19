@@ -5,15 +5,16 @@
 //! archive that does not read and an entry that does not inflate are the archive check's
 //! findings, and are not counted here.
 
-use super::{ARCHIVE_CLASS, ClassReport, Kept, Outcome, check, print_rows};
+use super::{ARCHIVE_CLASS, ClassReport, Kept, Outcome, check_with_model, print_rows};
 use ddon_client::Layout;
-use ddon_client::catalog::{self, ClassInfo};
-use ddon_client::container::{Cipher, Recompression, ResourceInfo, RoundTrip};
+use ddon_client::catalog::{self, AnyResource, ClassInfo};
+use ddon_client::container::{
+    Cipher, EntryCheck, Recompression, ResourceArchive, ResourceInfo, RoundTrip, check_container,
+    check_entry_with,
+};
 use ddon_client::core::Family;
-use ddon_client::core::Resource as _;
 use ddon_client::dti;
-use ddon_client::xfs::{self, Readability};
-use ddon_client::zone::Zone;
+use ddon_client::xfs::{self, Readability, XfsFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 
@@ -100,9 +101,11 @@ pub(crate) fn check_entry(
     let path = format!("{archive}: {}", info.path_text());
     let class = dti::class_of(info.type_id);
     if class.is_some_and(|class| class.name == ARCHIVE_CLASS) {
-        let (line, kept, outcome) = archive_entry(data, cipher);
+        let (line, kept, outcome, resources) = archive_entry(data, cipher);
         let mut nested = Read::default();
-        nested.count(&path, data, cipher);
+        if let Some(resources) = resources {
+            nested.count_resources(&path, &resources, cipher);
+        }
         EntryCensusOutcome::Archive {
             path,
             line,
@@ -111,8 +114,8 @@ pub(crate) fn check_entry(
             nested,
         }
     } else if let Some(format) = class.and_then(|class| catalog::by_class(class.name)) {
-        let readable = readable_outcome(format, data);
-        let (kept, outcome) = check(format, data, Layout::Pc);
+        let (model, kept, outcome) = check_with_model(format, data, Layout::Pc);
+        let readable = readable_of_model(format, model.as_ref(), data);
         EntryCensusOutcome::Class {
             path,
             format,
@@ -129,19 +132,55 @@ pub(crate) fn check_entry(
     }
 }
 
-fn readable_outcome(format: &ClassInfo, data: &[u8]) -> ReadableOutcome {
+fn xfs_file_of(model: &AnyResource) -> Option<&XfsFile> {
+    match model {
+        AnyResource::AiFsm(v) => Some(&v.0),
+        AnyResource::BowActParamList(v) => Some(&v.0),
+        AnyResource::CameraParamList(v) => Some(&v.0),
+        AnyResource::CameraQuakeList(v) => Some(&v.0),
+        AnyResource::CnsIk(v) => Some(&v.0),
+        AnyResource::FullbodyIkHuman2(v) => Some(&v.0),
+        AnyResource::LoadingParam(v) => Some(&v.0),
+        AnyResource::OccluderEx(v) => Some(&v.0),
+        AnyResource::OmKey(v) => Some(&v.0),
+        AnyResource::OutlineParamList(v) => Some(&v.0),
+        AnyResource::QuestList(v) => Some(&v.0),
+        AnyResource::Scenario(v) => Some(&v.0),
+        AnyResource::ShlParamList(v) => Some(&v.0),
+        AnyResource::SoundAttributeSe(v) => Some(&v.0),
+        AnyResource::SoundMotionSe(v) => Some(&v.0),
+        AnyResource::SoundSequenceSe(v) => Some(&v.0),
+        AnyResource::SoundSubMixerSet(v) => Some(&v.0),
+        AnyResource::TblMenuComm(v) => Some(&v.0),
+        AnyResource::TblMenuOption(v) => Some(&v.0),
+        AnyResource::TexDetailEdit(v) => Some(&v.0),
+        _ => None,
+    }
+}
+
+fn readable_of_model(
+    format: &ClassInfo,
+    model: Option<&AnyResource>,
+    data: &[u8],
+) -> ReadableOutcome {
     if format.family == Family::Xfs {
-        ReadableOutcome::Xfs(
-            format.class,
-            xfs::readability_of(data, Layout::Pc).ok().flatten(),
-        )
+        let item = match model {
+            Some(model) => match xfs_file_of(model) {
+                Some(XfsFile::V15(graph)) => Some(xfs::readability(graph)),
+                Some(XfsFile::Unknown { .. }) => None,
+                None => xfs::readability_of(data, Layout::Pc).ok().flatten(),
+            },
+            None => None,
+        };
+        ReadableOutcome::Xfs(format.class, item)
     } else if format.class == ZONE {
-        let zone = Zone::read(data, Layout::Pc).ok();
-        ReadableOutcome::Zone(
-            format.class,
-            zone.as_ref()
-                .map(|zone| zone.graphs().into_iter().map(xfs::readability).collect()),
-        )
+        let graphs = match model {
+            Some(AnyResource::Zone(zone)) => {
+                Some(zone.graphs().into_iter().map(xfs::readability).collect())
+            }
+            _ => None,
+        };
+        ReadableOutcome::Zone(format.class, graphs)
     } else {
         ReadableOutcome::None
     }
@@ -241,17 +280,14 @@ impl Read {
         }
     }
 
-    /// Counts the entries of a nested archive `bytes`, which a failure names `archive`. An entry
+    /// Counts the entries of a parsed nested archive, which a failure names `archive`. An entry
     /// that is an archive itself is written back as one, under its format, and its own
     /// entries are counted after it.
-    fn count(&mut self, archive: &str, bytes: &[u8], cipher: &Cipher) {
-        let Ok(ddon_client::container::Archive::Resources(resources)) =
-            ddon_client::container::Archive::read(bytes, cipher)
-        else {
-            return;
-        };
+    fn count_resources(&mut self, archive: &str, resources: &ResourceArchive, cipher: &Cipher) {
         for entry in &resources.entries {
-            let Ok(content) = entry.inflate() else {
+            let EntryCheck::Inflated { content, .. } = crate::archives::with_scratch(|scratch| {
+                check_entry_with(entry, Recompression::Skip, scratch)
+            }) else {
                 continue;
             };
             self.record(check_entry(archive, entry.info(), &content.data, cipher));
@@ -260,9 +296,13 @@ impl Read {
 }
 
 /// An entry that is an archive, written back as one: its format's line before any entry,
-/// what its model keeps as bytes when it read (nothing), and how the written bytes compare.
-fn archive_entry(bytes: &[u8], cipher: &Cipher) -> (ClassReport, Option<Kept>, Outcome) {
-    let checked = ddon_client::container::check(bytes, cipher, Recompression::Skip);
+/// what its model keeps as bytes when it read (nothing), how the written bytes compare, and
+/// its parsed resource archive when it read.
+fn archive_entry(
+    bytes: &[u8],
+    cipher: &Cipher,
+) -> (ClassReport, Option<Kept>, Outcome, Option<ResourceArchive>) {
+    let checked = check_container(bytes, cipher);
     let line = ClassReport {
         class: ARCHIVE_CLASS,
         family: checked.kind.map_or("unknown", |kind| kind.name()),
@@ -273,11 +313,12 @@ fn archive_entry(bytes: &[u8], cipher: &Cipher) -> (ClassReport, Option<Kept>, O
         first_failure: None,
     };
     let fields = Kept { carried: false };
-    match checked.round_trip {
-        RoundTrip::Identical => (line, Some(fields), Outcome::Identical),
-        RoundTrip::Differs { offset } => (line, Some(fields), Outcome::Differs(offset)),
-        RoundTrip::Refused(error) => (line, None, Outcome::Refused(error.to_string())),
-    }
+    let (kept, outcome) = match checked.round_trip {
+        RoundTrip::Identical => (Some(fields), Outcome::Identical),
+        RoundTrip::Differs { offset } => (Some(fields), Outcome::Differs(offset)),
+        RoundTrip::Refused(error) => (None, Outcome::Refused(error.to_string())),
+    };
+    (line, kept, outcome, checked.resources)
 }
 
 /// Writes the census: a header, one line per class with entries and the totals, each after

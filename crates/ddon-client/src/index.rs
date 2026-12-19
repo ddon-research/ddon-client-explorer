@@ -10,6 +10,7 @@ mod cache;
 mod entry;
 mod stage;
 mod stage_tree;
+mod storage;
 mod tree;
 
 pub use cache::{CacheError, CachedBuild, Rescan, TableCache};
@@ -24,7 +25,8 @@ pub use stage_tree::{
 pub use tree::TreeEntries;
 
 use crate::container::{
-    ArchiveTable, Cipher, Ciphering, ContainerError, PATH_SIZE, ResourceInfo, entry_content,
+    ArchiveTable, Cipher, Ciphering, ContainerError, PATH_SIZE, ResourceInfo,
+    entry_content_in_place,
 };
 use crate::deps::ResourceKey;
 use crate::dti::{ResPathId, extension_of};
@@ -140,6 +142,11 @@ struct Indexed {
     ciphering: Ciphering,
 }
 
+use storage::{
+    KeySpan, Span, Staging, compact, normalize_loose, to_usize, with_lower_ascii,
+    with_normalized_loose,
+};
+
 /// Every resource archive's records, by path and class and by resource key, the loose files
 /// beside them, and the client build they are of.
 #[derive(Debug, Clone)]
@@ -147,12 +154,16 @@ pub struct ArchiveIndex {
     build: ClientBuild,
     archives: Vec<Indexed>,
     loose: Vec<String>,
-    by_path: BTreeMap<(String, u32), Vec<Holder>>,
-    by_key: BTreeMap<ResPathId, Vec<Holder>>,
+    loose_by_norm: Vec<(String, u32)>,
+    holders: Vec<Holder>,
+    key_overflow: Vec<Holder>,
+    by_path: BTreeMap<String, Span>,
+    by_key: BTreeMap<ResPathId, KeySpan>,
     collisions: Vec<KeyCollision>,
     unindexed: Vec<Unindexed>,
     id_lists: usize,
     record_count: usize,
+    staging: Option<Box<Staging>>,
 }
 
 impl ArchiveIndex {
@@ -209,16 +220,26 @@ impl ArchiveIndex {
         if !loose.is_sorted() {
             loose.sort();
         }
+        let mut loose_by_norm: Vec<(String, u32)> = loose
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, name)| Some((normalize_loose(name), u32::try_from(idx).ok()?)))
+            .collect();
+        loose_by_norm.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
         Self {
             build,
             archives: Vec::new(),
             loose,
+            loose_by_norm,
+            holders: Vec::new(),
+            key_overflow: Vec::new(),
             by_path: BTreeMap::new(),
             by_key: BTreeMap::new(),
             collisions: Vec::new(),
             unindexed: Vec::new(),
             id_lists: 0,
             record_count: 0,
+            staging: None,
         }
     }
 
@@ -234,6 +255,14 @@ impl ArchiveIndex {
     }
 
     pub(crate) fn finish(&mut self) {
+        if let Some(staging) = self.staging.take() {
+            let raw = std::mem::take(&mut self.holders);
+            let compacted = compact(raw, *staging);
+            self.holders = compacted.holders;
+            self.key_overflow = compacted.key_overflow;
+            self.by_path = compacted.by_path;
+            self.by_key = compacted.by_key;
+        }
         self.collisions = self.find_collisions();
     }
 
@@ -245,32 +274,44 @@ impl ArchiveIndex {
     ) {
         let archive = self.archives.len();
         self.archives.push(Indexed { source, ciphering });
+        let staging = self.staging.get_or_insert_with(Box::default);
         for (record, info) in records.enumerate() {
+            let Ok(idx) = u32::try_from(self.holders.len()) else {
+                break;
+            };
             self.record_count += 1;
-            let holder = Holder {
+            self.holders.push(Holder {
                 archive,
                 record,
                 info,
-            };
-            match self.by_path.entry((lower_path(&info), info.type_id)) {
-                MapEntry::Occupied(mut entry) => entry.get_mut().push(holder),
+            });
+            match staging.by_path.entry((lower_path(&info), info.type_id)) {
+                MapEntry::Occupied(mut entry) => entry.get_mut().push(idx),
                 MapEntry::Vacant(entry) => {
-                    entry.insert(vec![holder]);
+                    entry.insert(vec![idx]);
                 }
             }
-            match self.by_key.entry(info.resource_key()) {
-                MapEntry::Occupied(mut entry) => entry.get_mut().push(holder),
+            match staging.by_key.entry(info.resource_key()) {
+                MapEntry::Occupied(mut entry) => entry.get_mut().push(idx),
                 MapEntry::Vacant(entry) => {
-                    entry.insert(vec![holder]);
+                    entry.insert(vec![idx]);
                 }
             }
+        }
+    }
+
+    fn key_holders(&self, span: KeySpan) -> &[Holder] {
+        match span {
+            KeySpan::Contiguous(span) => span.slice(&self.holders),
+            KeySpan::Overflow(span) => span.slice(&self.key_overflow),
         }
     }
 
     fn find_collisions(&self) -> Vec<KeyCollision> {
         self.by_key
             .iter()
-            .filter_map(|(key, holders)| {
+            .filter_map(|(key, &span)| {
+                let holders = self.key_holders(span);
                 let first = path_slice(&holders.first()?.info);
                 if holders.len() <= 1
                     || holders[1..]
@@ -297,7 +338,7 @@ impl ArchiveIndex {
 
     /// Every indexed record, by path (without ASCII case) and class, then in archive order.
     pub fn entries(&self) -> impl Iterator<Item = &Holder> {
-        self.by_path.values().flatten()
+        self.holders.iter()
     }
 
     /// The indexed archives' paths, sorted: a [`Holder::archive`] is a place in it.
@@ -352,36 +393,54 @@ impl ArchiveIndex {
         &self.collisions
     }
 
+    fn path_all_holders(&self, path: &str) -> &[Holder] {
+        with_lower_ascii(path, |lower| {
+            self.by_path
+                .get(lower)
+                .map_or(&[][..], |span| span.slice(&self.holders))
+        })
+    }
+
     /// Every record of `path` (without its extension, any ASCII case) and class `type_id`, in
     /// sorted archive order.
     pub fn holders(&self, path: &str, type_id: u32) -> &[Holder] {
-        self.by_path
-            .get(&(path.to_ascii_lowercase(), type_id))
-            .map_or(&[], Vec::as_slice)
+        let slice = self.path_all_holders(path);
+        let (Some(first), Some(last)) = (slice.first(), slice.last()) else {
+            return &[];
+        };
+        if first.info.type_id == type_id && last.info.type_id == type_id {
+            return slice;
+        }
+        let start = slice.partition_point(|holder| holder.info.type_id < type_id);
+        let rest = slice.get(start..).unwrap_or(&[]);
+        let len = rest.partition_point(|holder| holder.info.type_id == type_id);
+        rest.get(..len).unwrap_or(&[])
     }
 
     /// Every record of `path` of any class, by class and then in sorted archive order.
     pub fn holders_of_path(&self, path: &str) -> Vec<&Holder> {
-        let path = path.to_ascii_lowercase();
-        self.by_path
-            .range((path.clone(), 0)..=(path, u32::MAX))
-            .flat_map(|(_, holders)| holders)
-            .collect()
+        self.path_all_holders(path).iter().collect()
     }
 
     /// Every record whose resource key is `key`, in sorted archive order.
     pub fn holders_of_key(&self, key: ResPathId) -> &[Holder] {
-        self.by_key.get(&key).map_or(&[], Vec::as_slice)
+        self.by_key
+            .get(&key)
+            .map_or(&[], |&span| self.key_holders(span))
     }
 
     /// The loose file named `name` (any ASCII case, either separator), where the index lists
     /// one.
     pub fn loose_file(&self, name: &str) -> Option<&str> {
-        let name = name.replace('\\', "/");
-        self.loose
-            .iter()
-            .find(|loose| loose.eq_ignore_ascii_case(&name))
-            .map(String::as_str)
+        with_normalized_loose(name, |needle| {
+            let pos = self
+                .loose_by_norm
+                .partition_point(|(norm, _)| norm.as_str() < needle);
+            self.loose_by_norm
+                .get(pos)
+                .filter(|(norm, _)| norm.as_str() == needle)
+                .and_then(|&(_, idx)| self.loose.get(to_usize(idx)).map(String::as_str))
+        })
     }
 
     /// The record a file of class `type_id` extracted from the archives is: the longest tail
@@ -449,13 +508,13 @@ impl ArchiveIndex {
                 archive: archive.to_owned(),
                 error,
             })?;
-        entry_content(&holder.info, &stored, self.ciphering(holder), cipher).map_err(|error| {
-            EntryError::Content {
+        entry_content_in_place(&holder.info, stored, self.ciphering(holder), cipher).map_err(
+            |error| EntryError::Content {
                 archive: archive.to_owned(),
                 path: holder.info.path_text(),
                 error,
-            }
-        })
+            },
+        )
     }
 
     /// The content of `holder`'s entry as a stream: its stored bytes read through `source` a
