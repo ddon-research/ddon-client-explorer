@@ -14,9 +14,10 @@ use ddon_client::shader_package::key::{
     Placement,
 };
 use ddon_export::shader::{
-    ResolvedSpkgBinding, SpkgSamplerRole, probe_spkg_binding, resolve_program_pair,
+    ResolvedSpkgBinding, SpkgPassKind, SpkgSamplerRole, probe_spkg_binding, resolve_program_pair,
 };
 use ddon_render::glam::Vec3;
+use ddon_render::plan::SceneLight;
 use ddon_render::{
     Camera, DepthState, Draw, Image, Look, Material, NativePassKind, NativeSamplerRole,
     NativeShaderBinding, Renderer, Sampler, Scene, Shading, ShadingTier, Shot, Texture,
@@ -134,6 +135,16 @@ fn to_native_binding(
         };
         sampler_roles.insert(s.sampler_index, role);
     }
+    let pass_kind = match resolved.pass_kind {
+        SpkgPassKind::Forward => NativePassKind::Forward,
+        SpkgPassKind::LightPrePass { gbuffer_pass, mrt } => {
+            NativePassKind::LightPrePass { gbuffer_pass, mrt }
+        }
+    };
+    let gbuffer_pass = resolved
+        .gbuffer_pass
+        .as_deref()
+        .map(|gb| Box::new(to_native_binding(gb, fallback_image)));
     NativeShaderBinding {
         shader_id: resolved.shader_id,
         vs_index: resolved.vs_index,
@@ -153,8 +164,8 @@ fn to_native_binding(
         output_encode: resolved.output_encode,
         vertex_streams: resolved.vertex_streams.clone(),
         vertex_layout: resolved.vertex_layout.clone(),
-        pass_kind: NativePassKind::Forward,
-        gbuffer_pass: None,
+        pass_kind,
+        gbuffer_pass,
         forward_compatible: resolved.forward_compatible,
         fallback_reason: resolved.fallback_reason.clone(),
     }
@@ -206,6 +217,11 @@ fn quad_scene(native_shader: NativeShaderBinding) -> Scene {
             ..Material::default()
         }],
         images: vec![ddon_render::SceneImage::Rgba(solid)],
+        lights: vec![SceneLight::Directional {
+            direction: [0.0, 0.0, 1.0],
+            day_color: [1.0, 0.9, 0.75],
+            night_color: [0.3, 0.3, 0.4],
+        }],
         ..Scene::default()
     }
 }
@@ -303,5 +319,159 @@ fn native_spkg_wgsl_gpu_draw() {
         center, FALLBACK_BLUE,
         "center pixel stayed clear background blue: tech={} id={:#018x} vs={} ps={}",
         resolved.technique_name, resolved.shader_id, resolved.vs_index, resolved.ps_index
+    );
+}
+
+fn find_lpp_real_binding(
+    inputs: &super::PcShaderInputs,
+) -> Result<ResolvedSpkgBinding, String> {
+    let tech_name = "TDDMaterialStdEstObj";
+    let named = empty_named_material(tech_name);
+    let mut shade_candidate: Option<ResolvedSpkgBinding> = None;
+    let mut gbuffer_candidate: Option<ResolvedSpkgBinding> = None;
+
+    for entry in &inputs.package.tables {
+        if shade_candidate.is_some() && gbuffer_candidate.is_some() {
+            break;
+        }
+        let Ok(shader) = inputs.package.shader(entry.id) else {
+            continue;
+        };
+        let Ok(resolved) = resolve_program_pair(
+            &inputs.effect,
+            &inputs.package,
+            entry.id,
+            shader,
+            &named,
+            tech_name,
+            0,
+        ) else {
+            continue;
+        };
+        if !resolved.forward_compatible
+            || resolved.vs_wgsl.is_empty()
+            || resolved.ps_wgsl.is_empty()
+            || resolved.vertex_layout.is_none()
+        {
+            continue;
+        }
+        let samples_light_accum = resolved
+            .samplers
+            .iter()
+            .any(|s| matches!(s.role, SpkgSamplerRole::LightAccumulation0));
+        if samples_light_accum {
+            if shade_candidate.is_none() {
+                shade_candidate = Some(resolved);
+            }
+        } else if gbuffer_candidate.is_none() {
+            gbuffer_candidate = Some(resolved);
+        }
+    }
+
+    let mut shade = shade_candidate.ok_or_else(|| {
+        "no forward-compatible root.spkg shader sampling tLightAccumulationTexture0 with playout"
+            .to_owned()
+    })?;
+    let gb = gbuffer_candidate.ok_or_else(|| {
+        "no forward-compatible root.spkg G-buffer candidate shader with playout".to_owned()
+    })?;
+    shade.pass_kind = SpkgPassKind::LightPrePass {
+        gbuffer_pass: 1,
+        mrt: false,
+    };
+    shade.gbuffer_pass = Some(Box::new(gb));
+    Ok(shade)
+}
+
+/// Resolves a real deferred `TDDMaterialStdEstObj` / `TDDMaterialStdEstScr` Light Pre-Pass pair
+/// (`pass=1/2` G-buffer -> `light_accum0` -> `pass=0` shading) with active `playout` co-packing
+/// from `DDOShaderPackage.mfx` + `root.spkg`, and verifies nonzero lit pixel output on the GPU.
+#[test]
+fn native_spkg_playout_light_pre_pass_gpu_draw() {
+    let Some(inputs) = pc_shader_inputs() else {
+        return;
+    };
+    let renderer = match Renderer::new() {
+        Ok(renderer) => renderer,
+        Err(why) => {
+            eprintln!(
+                "conformance: native_spkg_playout_light_pre_pass_gpu_draw unavailable (no GPU adapter: {why})"
+            );
+            return;
+        }
+    };
+
+    let resolved = find_lpp_real_binding(inputs)
+        .expect("expected a LightPrePass binding in DDOShaderPackage.mfx + root.spkg");
+    let SpkgPassKind::LightPrePass { gbuffer_pass, mrt } = resolved.pass_kind else {
+        assert!(
+            matches!(resolved.pass_kind, SpkgPassKind::LightPrePass { .. }),
+            "expected LightPrePass binding"
+        );
+        return;
+    };
+    let gb = resolved.gbuffer_pass.as_deref().expect("paired gbuffer_pass");
+    let binding = to_native_binding(&resolved, 0);
+    let scene = quad_scene(binding);
+
+    let tier1_img = renderer
+        .draw_shot(&scene, &front_shot(ShadingTier::TechniqueMapped), SIZE, SIZE)
+        .expect("tier1 fallback renders");
+    let native_img = renderer
+        .draw_shot(&scene, &front_shot(ShadingTier::NativeSpkg), SIZE, SIZE)
+        .expect("native spkg LPP renders");
+
+    let center = native_img.pixel(SIZE / 2, SIZE / 2).expect("center pixel");
+    let non_bg_pixels = native_img
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| **px != FALLBACK_BLUE)
+        .count();
+    let max_luma = native_img
+        .pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|px| **px != FALLBACK_BLUE)
+        .map(|px| u32::from(px[0]) + u32::from(px[1]) + u32::from(px[2]))
+        .max()
+        .unwrap_or(0);
+    eprintln!(
+        "conformance: native_spkg_playout_light_pre_pass_gpu_draw: tech={} pass={} mrt={} gb_id={:#018x} gb_vs={} gb_ps={} gb_playout={:?} shade_id={:#018x} shade_vs={} shade_ps={} shade_playout={:?} center={center:?} non_bg={non_bg_pixels}/{} max_luma={max_luma}",
+        resolved.technique_name,
+        gbuffer_pass,
+        mrt,
+        gb.shader_id,
+        gb.vs_index,
+        gb.ps_index,
+        gb.vertex_layout.as_ref().map(|l| l.slots.len()),
+        resolved.shader_id,
+        resolved.vs_index,
+        resolved.ps_index,
+        resolved.vertex_layout.as_ref().map(|l| l.slots.len()),
+        SIZE * SIZE,
+    );
+    assert!(
+        non_bg_pixels > 0,
+        "LPP drew no non-background pixels (0/{}): tech={}",
+        SIZE * SIZE,
+        resolved.technique_name
+    );
+    assert!(
+        max_luma > 0,
+        "LPP drew only zero-luminance pixels: tech={} center={center:?}",
+        resolved.technique_name
+    );
+    assert_ne!(
+        center, FALLBACK_BLUE,
+        "LPP center pixel stayed clear background blue: tech={}",
+        resolved.technique_name
+    );
+    assert_ne!(
+        native_img.pixels, tier1_img.pixels,
+        "LPP output matched Tier-1 fallback: tech={}",
+        resolved.technique_name
     );
 }

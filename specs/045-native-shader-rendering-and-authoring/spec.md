@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Active
+**Status**: Closed
 
 **Input**: Empirical closure of the remaining 3 DX9 `.mfx` → `root.spkg` bridge bugs, full `.spkg` shader synthesis/forking & `.mfx` descriptor editing, and two-phase `NativeSpkg` 3D viewer rendering (co-packed `playout` vertices, engine uniforms, `tMatrixMap` GPU skinning, linear HDR target, and DDON's 3-stage Light Pre-Pass) from [spec-045-forensics.md](research/spec-045-forensics.md).
 

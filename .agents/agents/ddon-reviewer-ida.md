@@ -53,7 +53,7 @@ You review one risk that your brief names, within its **time box**: 30 minutes b
 
 ## How
 1. **The premise first.** Restate in your own words the claim the change makes and the premise it rests on. Then say whether you reproduced the premise, with the command and its output. A premise you could not reproduce is a finding of its own. Then try to falsify the claim with a canary or counter-example, using real ELF bytes and golden bodies where they exist.
-2. For a loop-comparator change, run the differential fuzz test: `cargo test --release -p reconstructor-lift --test lift review_loop_fuzz_test -- --ignored`, with `REVIEW_FUZZ`, `REVIEW_SEED` and `REVIEW_FUZZ_V2`.
+2. For a reader/writer, format, or shader change, verify the touched `cargo xtask conformance <family>` rows against real client files (`DDON_CLIENT_DIR`) and round-trip invariants byte for byte.
 3. For a guard the diff adds or widens, plant two spellings that break its rule (`.agents/rules/guards.md`).
 
 ## Output

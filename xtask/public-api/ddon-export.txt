@@ -2362,6 +2362,7 @@ pub use ddon_export::shader::SpkgEngineUniformSlots
 pub use ddon_export::shader::SpkgMatrixRows
 pub use ddon_export::shader::SpkgMatrixSlots
 pub use ddon_export::shader::SpkgOutputEncode
+pub use ddon_export::shader::SpkgPassKind
 pub use ddon_export::shader::SpkgStageSlot
 pub use ddon_export::shader::SpkgVertexAttr
 pub use ddon_export::shader::SpkgVertexAttrKind
@@ -2423,9 +2424,11 @@ pub ddon_export::shader::ResolvedSpkgBinding::engine_slots: ddon_render_api::Eng
 pub ddon_export::shader::ResolvedSpkgBinding::fallback_reason: core::option::Option<alloc::string::String>
 pub ddon_export::shader::ResolvedSpkgBinding::float_constants: alloc::vec::Vec<(u16, [f32; 4])>
 pub ddon_export::shader::ResolvedSpkgBinding::forward_compatible: bool
+pub ddon_export::shader::ResolvedSpkgBinding::gbuffer_pass: core::option::Option<alloc::boxed::Box<ddon_export::shader::ResolvedSpkgBinding>>
 pub ddon_export::shader::ResolvedSpkgBinding::int_constants: alloc::vec::Vec<(u8, [i32; 4])>
 pub ddon_export::shader::ResolvedSpkgBinding::matrix_slots: ddon_render_api::MatrixRegisterSlots
 pub ddon_export::shader::ResolvedSpkgBinding::output_encode: ddon_render_api::OutputEncode
+pub ddon_export::shader::ResolvedSpkgBinding::pass_kind: ddon_render_api::NativePassKind
 pub ddon_export::shader::ResolvedSpkgBinding::ps_index: u32
 pub ddon_export::shader::ResolvedSpkgBinding::ps_wgsl: alloc::rcs::arc::Arc<str>
 pub ddon_export::shader::ResolvedSpkgBinding::samplers: alloc::vec::Vec<ddon_export::shader::SpkgSamplerBinding>
@@ -2433,6 +2436,7 @@ pub ddon_export::shader::ResolvedSpkgBinding::shader_id: u64
 pub ddon_export::shader::ResolvedSpkgBinding::technique_name: alloc::string::String
 pub ddon_export::shader::ResolvedSpkgBinding::vertex_layout: core::option::Option<ddon_render_api::VertexLayout>
 pub ddon_export::shader::ResolvedSpkgBinding::vertex_streams: alloc::vec::Vec<ddon_render_api::VertexAttr>
+pub ddon_export::shader::ResolvedSpkgBinding::vs_float_constants: alloc::vec::Vec<(u16, [f32; 4])>
 pub ddon_export::shader::ResolvedSpkgBinding::vs_index: u32
 pub ddon_export::shader::ResolvedSpkgBinding::vs_wgsl: alloc::rcs::arc::Arc<str>
 pub struct ddon_export::shader::SpkgSamplerBinding

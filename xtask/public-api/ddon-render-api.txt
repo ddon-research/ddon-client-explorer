@@ -90,6 +90,11 @@ pub const fn ddon_render_api::MatrixRows::count(self) -> usize
 impl core::convert::TryFrom<u8> for ddon_render_api::MatrixRows
 pub type ddon_render_api::MatrixRows::Error = ddon_render_api::InvalidMatrixRows
 pub fn ddon_render_api::MatrixRows::try_from(u8) -> core::result::Result<Self, Self::Error>
+pub enum ddon_render_api::NativePassKind
+pub ddon_render_api::NativePassKind::Forward
+pub ddon_render_api::NativePassKind::LightPrePass
+pub ddon_render_api::NativePassKind::LightPrePass::gbuffer_pass: u8
+pub ddon_render_api::NativePassKind::LightPrePass::mrt: bool
 pub enum ddon_render_api::OutputEncode
 pub ddon_render_api::OutputEncode::Raw
 pub ddon_render_api::OutputEncode::Srgb0x5
@@ -98,6 +103,7 @@ pub ddon_render_api::OutputEncode::SrgbRrRgbI0x7
 impl ddon_render_api::OutputEncode
 pub const fn ddon_render_api::OutputEncode::from_encode_targets(u32) -> Self
 pub enum ddon_render_api::SamplerRole<T>
+pub ddon_render_api::SamplerRole::DepthMap
 pub ddon_render_api::SamplerRole::LightAccumulation0
 pub ddon_render_api::SamplerRole::LightMaskWhite
 pub ddon_render_api::SamplerRole::MatrixMap

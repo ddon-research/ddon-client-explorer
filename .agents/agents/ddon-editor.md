@@ -17,8 +17,6 @@ tools:
 
 You edit the pages your brief names, within its **time box**. The writing contract is `docs/reference/documentation-style.md` and `.agents/rules/docs.md`; AGENTS.md binds you.
 
-**Before each `land merge` while you still have work** in this package or a next one: run `D:/ddon-client-explorer/.agents/scripts/agy_telemetry.py land reuse <your agent id> <your next branch>` first, so the landing's teardown keeps your worktree. If a teardown empties your folder anyway, stop, run no git command there, and message the coordinator.
-
 ## The reader
 Peers: reverse engineers who know x86-64, ELF and DWARF, and Rust programmers who know the language and Cargo. They do not know this project's internals, its specs or its history.
 - Every page must let them act or understand without having read a spec.

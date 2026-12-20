@@ -43,9 +43,9 @@ description: "Task list for Spec 045: NativeSpkg Full 3D Rendering, .spkg Author
 
 ## Phase 5 (Wave 5): Conformance Gates, Docs, `.agents/` Hygiene & 5-Pillar Closure (`US5`)
 
-- [ ] T012 [P] [US5] Clean stale reconstructor references from all 10 `.agents/agents/*.md` prompts; add fast non-milestone conformance rows (`TDevelop:0` + `TDDMaterialStdEstObj`, `shader replace --fork` + `shader add`, `NativeSpkg` `playout` + Light Pre-Pass resolution); update manual docs (`shaders.md`, `commands.md`, `inspect-and-translate-shaders.md`, `window.md`) (`B2984`)
-- [ ] T013 [P] [US5] Polish updated manual docs via `ddon-editor` (`DOCS-ED-045`), run `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `zensical build --strict --clean` (`B2984`)
-- [ ] T014 [US5] Run unfiltered `cargo xtask check`, `cargo xtask doc`, and `cargo xtask conformance shader`; complete mandatory 5-pillar revalidation & improvement pass across **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)** and write `research/retrospective.md` before closing Spec `045` (`B2985`)
+- [x] T012 [P] [US5] Clean stale reconstructor references from all 10 `.agents/agents/*.md` prompts; add fast non-milestone conformance rows (`TDevelop:0` + `TDDMaterialStdEstObj`, `shader replace --fork` + `shader add`, `NativeSpkg` `playout` + Light Pre-Pass resolution); update manual docs (`shaders.md`, `commands.md`, `inspect-and-translate-shaders.md`, `window.md`) (`B2984`)
+- [x] T013 [P] [US5] Polish updated manual docs via `ddon-editor` (`DOCS-ED-045`), run `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `zensical build --strict --clean` (`B2984`)
+- [x] T014 [US5] Run unfiltered `cargo xtask check`, `cargo xtask doc`, and `cargo xtask conformance shader`; complete mandatory 5-pillar revalidation & improvement pass across **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)** and write `research/retrospective.md` before closing Spec `045` (`B2985`)
 
 ---
 
@@ -59,5 +59,5 @@ description: "Task list for Spec 045: NativeSpkg Full 3D Rendering, .spkg Author
 - [x] B2981 [high] RENDER-SKIN-HDR (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-3` Wave 3, T008–T009): `tMatrixMap` `Rgba32Float` GPU skinning + linear HDR decode + GUI `DrawState` resolution.
 - [x] B2982 [high] RENDER-LPP-CORE (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-4` Wave 4, T010): 3-stage Light Pre-Pass (`G-Buffer` -> `light_accum0` -> `pass=0`) in `ddon-render`.
 - [x] B2983 [medium] GUI-LPP-DIAG (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-4` Wave 4, T011): paired `pass=1/2` + `pass=0` binding and diagnostics in `ddon-gui`.
-- [ ] B2984 [medium] GATES-DOCS-AGENTS (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-5` Wave 5, T012–T013): fast conformance gates, `.agents/agents/*.md` cleanup, manual doc sync + `ddon-editor` + `zensical --strict`.
-- [ ] B2985 [medium] RETRO-045 (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-5` Wave 5, T014): full verification, `research/retrospective.md`, and 5-pillar closure (`docs, tests, performance, tools, harness`).
+- [x] B2984 [medium] GATES-DOCS-AGENTS (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-5` Wave 5, T012–T013): fast conformance gates, `.agents/agents/*.md` cleanup, manual doc sync + `ddon-editor` + `zensical --strict`.
+- [x] B2985 [medium] RETRO-045 (`specs/045-native-shader-rendering-and-authoring/tasks.md#phase-5` Wave 5, T014): full verification, `research/retrospective.md`, and 5-pillar closure (`docs, tests, performance, tools, harness`).
