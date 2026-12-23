@@ -74,6 +74,12 @@ mod shader;
 )]
 mod shader_bind;
 #[cfg(feature = "shader")]
+#[expect(
+    clippy::expect_used,
+    reason = "synthetic shader fixture construction in tests"
+)]
+mod shader_bind_extras;
+#[cfg(feature = "shader")]
 mod shader_bind_playout;
 #[cfg(feature = "shader")]
 #[expect(

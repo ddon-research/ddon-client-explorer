@@ -22,13 +22,13 @@ The [drawing tests](../../reference/glossary.md#drawing-tests) need a graphics a
 
 **What settles it:** a drawing change runs a local `cargo xtask check` on a machine with a GPU, which runs every test; or a software adapter the drawing tests run on in CI, so the drawing tests run there too.
 
-## R4: the client's shader programs are not drawn with { #r4 }
+## R4: incomplete static shader parity in the viewport { #r4 }
 
-`shader naga` translates the client's Direct3D 9 shader programs to WGSL and validates them, refusing an instruction it does not translate. The window and `render` do not yet draw materials through their translated programs; they draw each model with their own shading (its material and vertex colours under a light, or its normals as colours).
+In the **Native SPKG** shading tier, the window and `render` translate the client's Direct3D 9 shader programs to WGSL. They draw resolved materials through either the forward path or the three-stage Light Pre-Pass (`pass=1/2` G-buffer, fullscreen accumulation, and `pass=0` shading), with `SHADER::playout` co-packing, `tMatrixMap` skinning, and `encode_targets` decoding. Materials whose shader request cannot be resolved statically from the client's files alone, or whose program uses a construct the translator refuses, fall back to technique-mapped or standard shading. Frame-by-frame visual parity against the game is not automated.
 
-**Consequence:** what the window shows is the model's geometry, textures and colours, not the game's look: the game's own lighting, effects and anything else a program computes are missing.
+**Consequence:** models that fall back or depend on runtime-only scene states do not show the game's exact lighting and effects, and regressions against live frames can go unnoticed.
 
-**What settles it:** a material drawn through its translated programs, compared with frames of the game drawing the same model.
+**What settles it:** resolving the unresolved shader requests (including runtime captures passed via `--solved`), extending translator coverage for any refused constructs, and comparing rendered frames against frames of the game drawing the same models.
 
 ## R5: checks outside the gate { #r5 }
 

@@ -2,10 +2,8 @@
 //! probing across lighting, output encoding, dissolve, fog, ambient mask, color space,
 //! alpha-test, and instancing dimensions.
 
-use super::{
-    ResolveSpkgError, ResolvedSpkgBinding, SpkgPassKind, SpkgTextureFormat, TechniqueSelector,
-    resolve_gbuffer_pass_binding, resolve_spkg_binding_with_textures,
-};
+use super::probe::{ProbeHints, probe_spkg_binding_with_hints};
+use super::{ResolveSpkgError, ResolvedSpkgBinding, SpkgTextureFormat};
 use ddon_client::material::{MaterialClass, NamedMaterial, TextureRef};
 use ddon_client::shader::{Effect, PassType};
 use ddon_client::shader_package::ShaderPackage;
@@ -16,9 +14,6 @@ use ddon_client::shader_package::key::{
 use ddon_render_api::MaterialTextureSlot;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-
-const ENCODE_TARGETS_ORDER: [u32; 4] = [0x6, 0x0, 0x5, 0x7];
-const DISSOLVE_ORDER: [Dissolve; 2] = [Dissolve::Texture, Dissolve::Own];
 
 /// Metadata collected for one material in glTF scene-draw traversal order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,16 +58,6 @@ pub struct UnresolvedMaterialBinding {
     pub draw_pass: u8,
     /// Human-readable reason resolution failed.
     pub reason: String,
-}
-
-struct ProbeContext<'a> {
-    effect: &'a Effect,
-    package: &'a ShaderPackage,
-    tech_name: &'a str,
-    named: &'a NamedMaterial,
-    texture_formats: &'a BTreeMap<String, SpkgTextureFormat>,
-    lighting_attempts: &'a [Lighting],
-    layout_lambert_attempts: &'a [(u32, Lambert)],
 }
 
 /// Maps a material's texture image indices onto their MFX sampler slot names.
@@ -200,14 +185,22 @@ pub fn resolve_gltf_material_binding(
         dissolve: Dissolve::Texture,
         encode_targets: 0x6,
     };
+    let hints = ProbeHints {
+        prefer_two_sided: gltf_mat
+            .get("doubleSided")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    };
+    let texture_formats = collect_material_texture_formats(&named, lookup_format);
     Some(
-        probe_spkg_binding(
+        probe_spkg_binding_with_hints(
             effect,
             package,
             tech_name,
             &named,
             &mut draw_state,
-            lookup_format,
+            &texture_formats,
+            hints,
         )
         .map_err(|err| UnresolvedMaterialBinding {
             technique: tech_name.to_owned(),
@@ -258,183 +251,15 @@ pub fn probe_spkg_binding_with_textures(
     draw_state: &mut DrawState,
     texture_formats: &BTreeMap<String, SpkgTextureFormat>,
 ) -> Result<ResolvedSpkgBinding, ResolveSpkgError> {
-    let orig = *draw_state;
-    let layout_lambert_attempts: &[(u32, Lambert)] = if orig.inputlayout == 0 {
-        &[(0, Lambert::Full), (0, Lambert::Half)]
-    } else {
-        &[
-            (orig.inputlayout, Lambert::Full),
-            (0, Lambert::Full),
-            (orig.inputlayout, Lambert::Half),
-            (0, Lambert::Half),
-        ]
-    };
-    let lighting_attempts: &[Lighting] =
-        if u8::try_from(orig.scene_pass).is_ok_and(|p| PassType(p).is_deferred()) {
-            &[
-                Lighting::Deferred(DeferredLight::ApproximateSpecular),
-                Lighting::Deferred(DeferredLight::Monochrome),
-                Lighting::Deferred(DeferredLight::SeparateSpecular),
-                Lighting::Forward,
-            ]
-        } else {
-            &[Lighting::Forward]
-        };
-    let ctx = ProbeContext {
+    probe_spkg_binding_with_hints(
         effect,
         package,
         tech_name,
         named,
-        texture_formats,
-        lighting_attempts,
-        layout_lambert_attempts,
-    };
-    let mut last_not_found = None;
-    let mut last_other_err = None;
-
-    if let Some(res) = probe_env_grid(&ctx, draw_state, &mut last_not_found, &mut last_other_err)? {
-        return Ok(res);
-    }
-
-    if let Some(res) = probe_secondary_grid(
-        &ctx,
-        orig,
         draw_state,
-        &mut last_not_found,
-        &mut last_other_err,
-    )? {
-        return Ok(res);
-    }
-
-    *draw_state = orig;
-    Err(last_not_found
-        .or(last_other_err)
-        .unwrap_or_else(|| ResolveSpkgError::UnknownTechnique(tech_name.to_owned())))
-}
-
-fn probe_secondary_grid(
-    ctx: &ProbeContext<'_>,
-    orig: DrawState,
-    draw_state: &mut DrawState,
-    last_not_found: &mut Option<ResolveSpkgError>,
-    last_other_err: &mut Option<ResolveSpkgError>,
-) -> Result<Option<ResolvedSpkgBinding>, ResolveSpkgError> {
-    let ambient_choices: &[AmbientMask] = if matches!(orig.scene_pass, 12 | 13) {
-        &[AmbientMask::On, AmbientMask::Off]
-    } else {
-        &[AmbientMask::Off]
-    };
-    let alpha_choices: &[AlphaTest] = match orig.alpha_test {
-        AlphaTest::Compare(func) => &[AlphaTest::Compare(func), AlphaTest::Coverage],
-        other => &[other],
-    };
-    for instancing in [Instancing::Off, Instancing::On] {
-        for &alpha_test in alpha_choices {
-            for color in [ColorSpace::Srgb, ColorSpace::Linear] {
-                for fog in [Fog::Default, Fog::Uber] {
-                    for &ambient_mask in ambient_choices {
-                        if (fog, ambient_mask, color, alpha_test, instancing)
-                            == (
-                                orig.fog,
-                                orig.ambient_mask,
-                                orig.color,
-                                orig.alpha_test,
-                                orig.instancing,
-                            )
-                        {
-                            continue;
-                        }
-                        draw_state.fog = fog;
-                        draw_state.ambient_mask = ambient_mask;
-                        draw_state.color = color;
-                        draw_state.alpha_test = alpha_test;
-                        draw_state.instancing = instancing;
-                        if let Some(res) =
-                            probe_env_grid(ctx, draw_state, last_not_found, last_other_err)?
-                        {
-                            return Ok(Some(res));
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Ok(None)
-}
-
-fn probe_env_grid(
-    ctx: &ProbeContext<'_>,
-    ds: &mut DrawState,
-    last_not_found: &mut Option<ResolveSpkgError>,
-    last_other_err: &mut Option<ResolveSpkgError>,
-) -> Result<Option<ResolvedSpkgBinding>, ResolveSpkgError> {
-    for &lighting in ctx.lighting_attempts {
-        ds.lighting = lighting;
-        for &encode_targets in &ENCODE_TARGETS_ORDER {
-            ds.encode_targets = encode_targets;
-            for &dissolve in &DISSOLVE_ORDER {
-                ds.dissolve = dissolve;
-                for &(layout, lambert) in ctx.layout_lambert_attempts {
-                    ds.inputlayout = layout;
-                    ds.lambert = lambert;
-                    match resolve_spkg_binding_with_textures(
-                        ctx.effect,
-                        ctx.package,
-                        TechniqueSelector::Name(ctx.tech_name),
-                        ctx.named,
-                        ds,
-                        ctx.texture_formats,
-                    ) {
-                        Ok(mut res) => {
-                            if matches!(ds.lighting, Lighting::Deferred(_))
-                                && res.forward_compatible
-                            {
-                                let gbuffer_pass_num =
-                                    u8::try_from(ds.technique_pass()).unwrap_or(1);
-                                let mut gb_state = *ds;
-                                gb_state.encode_targets = 0x0;
-                                if let Ok(gb) = resolve_gbuffer_pass_binding(
-                                    ctx.effect,
-                                    ctx.package,
-                                    TechniqueSelector::Name(ctx.tech_name),
-                                    ctx.named,
-                                    &gb_state,
-                                    ctx.texture_formats,
-                                    gbuffer_pass_num,
-                                ) && gb.binding.forward_compatible
-                                    && !gb.binding.vs_wgsl.is_empty()
-                                    && !gb.binding.ps_wgsl.is_empty()
-                                {
-                                    res.pass_kind = SpkgPassKind::LightPrePass {
-                                        gbuffer_pass: gbuffer_pass_num,
-                                        mrt: gb.ps_writes_mrt,
-                                    };
-                                    res.gbuffer_pass = Some(Box::new(gb.binding));
-                                }
-                            }
-                            return Ok(Some(res));
-                        }
-                        Err(
-                            err @ (ResolveSpkgError::UnknownTechnique(_)
-                            | ResolveSpkgError::NoPasses(_)
-                            | ResolveSpkgError::UnsupportedPackageVersion),
-                        ) => return Err(err),
-                        Err(err @ ResolveSpkgError::ShaderNotFound { .. }) => {
-                            if last_not_found.is_none() {
-                                *last_not_found = Some(err);
-                            }
-                        }
-                        Err(err) => {
-                            if last_other_err.is_none() {
-                                *last_other_err = Some(err);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    Ok(None)
+        texture_formats,
+        ProbeHints::default(),
+    )
 }
 
 /// Traverses the default scene of `gltf_json` in draw order and returns metadata for each

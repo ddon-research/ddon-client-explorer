@@ -23,13 +23,13 @@
         <mxCell id="f3" value="a drawing change runs a local check on a GPU; a software adapter CI can draw with" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
           <mxGeometry x="640" y="80" width="260" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="r4" value="R4 the client's shader programs are not drawn with" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
+        <mxCell id="r4" value="R4 incomplete static shader parity in the viewport" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">
           <mxGeometry x="0" y="160" width="240" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="c4" value="the window and render show a model in their own shading, not the game's" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
+        <mxCell id="c4" value="unresolved or refused shaders fall back; live frame parity is not automated" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#f1f5f9, #1e293b);strokeColor=light-dark(#64748b, #94a3b8);fontColor=light-dark(#0f172a, #f1f5f9);" vertex="1" parent="1">
           <mxGeometry x="300" y="160" width="280" height="50" as="geometry"/>
         </mxCell>
-        <mxCell id="f4" value="a material drawn through its translated programs, compared with the game's frames" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
+        <mxCell id="f4" value="runtime-captured --solved keys, full translator coverage, and frame comparison" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#dcfce7, #052e16);strokeColor=light-dark(#15803d, #4ade80);fontColor=light-dark(#052e16, #dcfce7);" vertex="1" parent="1">
           <mxGeometry x="640" y="160" width="260" height="50" as="geometry"/>
         </mxCell>
         <mxCell id="r5" value="R5 checks outside the gate" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fontSize=11;fillColor=light-dark(#fee2e2, #450a0a);strokeColor=light-dark(#b91c1c, #f87171);fontColor=light-dark(#450a0a, #fee2e2);" vertex="1" parent="1">

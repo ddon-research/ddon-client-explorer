@@ -41,8 +41,8 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 
 ## Phase 5: User Story 4 — `NativeSpkg` Coverage Sweep, Runtime Fallback Doc & Documentation Sync (Wave 4)
 
-- [ ] T009 [US4] Propagate Wave 1 `DrawState` rules into `crates/ddon-export/src/shader_bind/{attach.rs,constants.rs,playout.rs,uniforms.rs}`, measure before/after `NativeSpkg` hit rate over representative client models/NPCs/enemies/stages, close top ROI fallback buckets with unit tests.
-- [ ] T010 [US4] Write `specs/050-complete-shader-mapping/research/runtime-capture-fallback.md` (DDON hook library design for `sShader2::request` / `calcShaderID` → `solved.json`), update stale Risk R4 in `docs/developers/architecture/risks.md` and manual pages `docs/manual/{features/shaders.md,how-to/inspect-and-translate-shaders.md,reference/commands.md}`, polish via `ddon-editor`, verify `cargo xtask site --data-docs D:\ddon-data-s2\docs` + `zensical build --strict --clean`, and review/commit.
+- [x] T009 [US4] Propagate Wave 1 `DrawState` rules into `crates/ddon-export/src/shader_bind/{attach.rs,constants.rs,playout.rs,uniforms.rs}`, measure before/after `NativeSpkg` hit rate over representative client models/NPCs/enemies/stages, close top ROI fallback buckets with unit tests.
+- [x] T010 [US4] Write `specs/050-complete-shader-mapping/research/runtime-capture-fallback.md` (DDON hook library design for `sShader2::request` / `calcShaderID` → `solved.json`), update stale Risk R4 in `docs/developers/architecture/risks.md` and manual pages `docs/manual/{features/shaders.md,how-to/inspect-and-translate-shaders.md,reference/commands.md}`, polish via `ddon-editor`, verify `cargo xtask site --data-docs D:\ddon-data-s2\docs` + `zensical build --strict --clean`, and review/commit.
 
 ---
 
@@ -63,8 +63,8 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 - [x] B2990 [high] BRIDGE-LIVE-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T006): full-corpus DX9 bridge sweep & fixes + `IF`/`IFC`/`REP` operand liveness fix.
 - [x] B2991 [medium] LAUNCHER-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T007): `launcher.spkg` audit & conformance row.
 - [x] B2992 [high] PS4-MFX-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T008): PS4 `DDOORBIS.elf.i64` `rShader2::load` layout audit & 64-bit typed `.mfx` read/write.
-- [ ] B2993 [medium] NATIVESPKG-050 (`specs/050-complete-shader-mapping/tasks.md#phase-5`, T009): `shader_bind` Wave 1 `DrawState` propagation & real-client hit-rate sweep.
-- [ ] B2994 [medium] DOCS-050 (`specs/050-complete-shader-mapping/tasks.md#phase-5`, T010): runtime capture fallback doc, Risk R4 fix, manual docs sync & `ddon-editor` polish.
+- [x] B2993 [medium] NATIVESPKG-050 (`specs/050-complete-shader-mapping/tasks.md#phase-5`, T009): `shader_bind` Wave 1 `DrawState` propagation & real-client hit-rate sweep.
+- [x] B2994 [medium] DOCS-050 (`specs/050-complete-shader-mapping/tasks.md#phase-5`, T010): runtime capture fallback doc, Risk R4 fix, manual docs sync & `ddon-editor` polish.
 - [ ] B2995 [medium] CLEANUP-050 (`specs/050-complete-shader-mapping/tasks.md#phase-6`, T011): GPU test auto-serialization, Q5 edit-ledger guard, `stage::combine_scenes` streaming.
 - [ ] B2996 [medium] RELEASE-050 (`specs/050-complete-shader-mapping/tasks.md#phase-6`, T012 / `B2161`): `0.2.0` workspace bump, `public-api` refresh, `release-check` dry-run pass.
 - [ ] B2997 [medium] RETRO-050 (`specs/050-complete-shader-mapping/tasks.md#phase-6`, T013): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.

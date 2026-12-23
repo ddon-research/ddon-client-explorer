@@ -4,6 +4,7 @@
 mod attach;
 mod constants;
 mod playout;
+mod probe;
 mod uniforms;
 
 pub use attach::{
@@ -272,46 +273,6 @@ pub(super) struct ResolvedGbufferPass {
     pub(super) ps_writes_mrt: bool,
 }
 
-/// Resolves a paired G-buffer pass binding (`pass=1` for 1-RT, `pass=2` for 2-RT MRT),
-/// allowing `oC0` + `oC1` multi-render-target pixel outputs.
-pub(super) fn resolve_gbuffer_pass_binding(
-    effect: &Effect,
-    package: &ShaderPackage,
-    technique: TechniqueSelector<'_>,
-    material: &NamedMaterial,
-    draw_state: &DrawState,
-    texture_formats: &BTreeMap<String, SpkgTextureFormat>,
-    gbuffer_pass: u8,
-) -> Result<ResolvedGbufferPass, ResolveSpkgError> {
-    let pkg = package
-        .package()
-        .ok_or(ResolveSpkgError::UnsupportedPackageVersion)?;
-    let (technique_name, passes) = find_technique(effect, technique)?;
-    if passes.is_empty() {
-        return Err(ResolveSpkgError::NoPasses(technique_name));
-    }
-    let pass_idx = usize::from(gbuffer_pass)
-        .saturating_sub(1)
-        .min(passes.len() - 1);
-    let pass = &passes[pass_idx];
-    let states = build_states(effect, material, draw_state, texture_formats)?;
-    let (id, shader) = lookup_shader(effect, pkg, pass, &states, draw_state, &technique_name)?;
-    let draw_pass = u8::try_from(draw_state.scene_pass).unwrap_or(0);
-    let mut resolved = resolve_program_pair_with_mode(
-        effect,
-        pkg,
-        id,
-        shader,
-        material,
-        &technique_name,
-        draw_pass,
-        true,
-    )?;
-    resolved.binding.output_encode =
-        SpkgOutputEncode::from_encode_targets(draw_state.encode_targets);
-    Ok(resolved)
-}
-
 /// Resolves and translates an already-located `(shader_id, PackageShader)` pair against `effect`,
 /// `package`, and `material`.
 pub fn resolve_program_pair(
@@ -353,7 +314,7 @@ fn lookup_program<'p, T>(
     clippy::too_many_arguments,
     reason = "internal program pair resolver shares G-buffer MRT toggle with public wrapper"
 )]
-fn resolve_program_pair_with_mode(
+pub(super) fn resolve_program_pair_with_mode(
     effect: &Effect,
     package: &Package,
     id: u64,
@@ -431,7 +392,7 @@ fn resolve_program_pair_with_mode(
     })
 }
 
-fn find_technique(
+pub(super) fn find_technique(
     effect: &Effect,
     selector: TechniqueSelector<'_>,
 ) -> Result<(String, Vec<Pass>), ResolveSpkgError> {
@@ -776,6 +737,6 @@ const fn sampler_dim(tex_type: u32) -> Option<SpkgTextureDimension> {
     }
 }
 
-fn text_of(text: &Text) -> String {
+pub(super) fn text_of(text: &Text) -> String {
     String::from_utf8_lossy(text.as_bytes()).into_owned()
 }
