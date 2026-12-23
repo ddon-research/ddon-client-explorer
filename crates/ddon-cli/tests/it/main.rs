@@ -62,6 +62,7 @@ mod shader_proven_fxc;
 mod shader_reach;
 mod shader_replace;
 mod shader_reverse;
+mod shader_solve;
 mod shader_source;
 mod shader_specialize;
 mod sounds;

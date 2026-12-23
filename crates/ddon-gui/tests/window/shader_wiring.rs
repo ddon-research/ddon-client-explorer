@@ -39,7 +39,7 @@ fn select_spkg_inspector(harness: &mut egui_kittest::Harness<'static, ddon_gui::
         .click();
     harness.step();
     harness.state_mut().handlers.shader.reverse.join_worker();
-    harness.run();
+    harness.run_steps(16);
 }
 
 #[test]
@@ -191,7 +191,7 @@ fn native_spkg_resolves_texture_crc_weights_half_pixel_and_jumps_from_inspectors
     harness.get_by_label("PS #1").click();
     harness.step();
     harness.state_mut().handlers.shader.reverse.join_worker();
-    harness.run();
+    harness.run_steps(16);
     assert_eq!(
         harness
             .state()
@@ -215,7 +215,7 @@ fn native_spkg_resolves_texture_crc_weights_half_pixel_and_jumps_from_inspectors
     harness.get_by_label("VS #1").click();
     harness.step();
     harness.state_mut().handlers.shader.reverse.join_worker();
-    harness.run();
+    harness.run_steps(16);
     assert_eq!(
         harness
             .state()
@@ -339,7 +339,7 @@ fn pending_program_is_scoped_to_target_spkg_and_records_generation_invalidates_c
         .click();
     harness.step();
     harness.state_mut().handlers.shader.reverse.join_worker();
-    harness.run();
+    harness.run_steps(16);
     assert_eq!(harness.state().handlers.shader.selected_program, 0);
 }
 

@@ -8,7 +8,7 @@ use anyhow::{Context as _, Result, bail};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
-use xtask::check::{Gpu, test_run};
+use xtask::check::{Gpu, coverage_commands, test_run};
 
 /// The share of lines each crate and the workspace must cover, in percent.
 const FLOOR: f64 = 80.0;
@@ -47,34 +47,10 @@ pub(crate) fn run(root: &Path, gpu: Gpu, packages: &[String]) -> Result<()> {
     if let Some(line) = &run.line {
         eprintln!("xtask: {line}");
     }
-    let mut args: Vec<String> = vec!["llvm-cov".to_owned()];
-    if packages.is_empty() {
-        args.extend([
-            "--workspace".to_owned(),
-            "--exclude".to_owned(),
-            "xtask".to_owned(),
-            "--doctests".to_owned(),
-        ]);
-    } else {
-        for pkg in packages {
-            args.push("-p".to_owned());
-            args.push(pkg.clone());
-        }
+    for cmd in coverage_commands(gpu, packages, SUMMARY) {
+        let arg_refs: Vec<&str> = cmd.iter().map(String::as_str).collect();
+        crate::tool(root, "cargo", &arg_refs, crate::ClientEnv::Remove)?;
     }
-    args.extend([
-        "--locked".to_owned(),
-        "--json".to_owned(),
-        "--summary-only".to_owned(),
-        "--output-path".to_owned(),
-        SUMMARY.to_owned(),
-        "--".to_owned(),
-        "--quiet".to_owned(),
-    ]);
-    if !run.args.is_empty() {
-        args.extend(run.args);
-    }
-    let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    crate::tool(root, "cargo", &arg_refs, crate::ClientEnv::Remove)?;
     let text = std::fs::read_to_string(root.join(SUMMARY)).context("reading the summary")?;
     let summary: Value = serde_json::from_str(&text).context("parsing the summary")?;
     let mut crates = per_crate(&summary)?;

@@ -389,7 +389,7 @@
     },
     "FunctionObject": {
       "additionalProperties": false,
-      "description": "A function (`nDraw::FUNCTION`) read field by field in the PC layout.",
+      "description": "A function (`nDraw::FUNCTION`) read field by field.",
       "properties": {
         "annotations": {
           "description": "The object's annotations.",

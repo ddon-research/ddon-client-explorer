@@ -20,7 +20,7 @@ use ddon_client_fs::verify::Files;
 use std::path::Path;
 use tempfile::TempDir;
 
-fn run_args(args: &[&str]) -> (Result<(), ddon_cli::Failure>, String) {
+pub(super) fn run_args(args: &[&str]) -> (Result<(), ddon_cli::Failure>, String) {
     let context = Context {
         renderer: ddon_render::Renderer::new,
         client_from_env: ClientFolder::Unavailable(Unavailable::NotNamed),
@@ -96,7 +96,7 @@ fn minimal_program(version: u32) -> Program {
     }
 }
 
-fn build_cli_effect() -> (Effect, Pass, u16) {
+pub(super) fn build_cli_effect() -> (Effect, Pass, u16) {
     let mut packed = dummy_var();
     packed.name = Some(ddon_client::Text::from("fScale"));
     packed.attr = 0x8000;
@@ -171,7 +171,7 @@ fn build_cli_effect() -> (Effect, Pass, u16) {
     (effect, pass, cb_idx)
 }
 
-fn build_cli_package(effect: &Effect, pass: &Pass, cb_idx: u16) -> ShaderPackage {
+pub(super) fn build_cli_package(effect: &Effect, pass: &Pass, cb_idx: u16) -> ShaderPackage {
     let states = States::defaults(effect);
     let req_id = shader_id(
         &request_words(

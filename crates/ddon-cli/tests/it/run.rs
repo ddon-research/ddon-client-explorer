@@ -253,6 +253,41 @@ fn fields_edits_prints_each_byte_field_and_the_count(#[case] args: &[&str], #[ca
 }
 
 #[test]
+fn fields_edits_non_regression_guard_has_zero_opaque_and_meets_floor() {
+    let out = output(&["fields", "--edits", "--format", "json"], &context());
+    let (json_part, summary) = out
+        .rsplit_once("\nclasses editable ")
+        .expect("trailing classes editable summary line");
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_str(json_part).expect("valid ledger json");
+    let opaque_classes = entries
+        .iter()
+        .filter(|entry| {
+            entry
+                .get("fields")
+                .and_then(serde_json::Value::as_array)
+                .is_some_and(|fields| {
+                    fields.iter().any(|field| {
+                        field.get("kind").and_then(serde_json::Value::as_str) == Some("opaque")
+                    })
+                })
+        })
+        .count();
+    let editable = entries
+        .iter()
+        .filter(|entry| entry.get("editable").and_then(serde_json::Value::as_bool) == Some(true))
+        .count();
+    assert_eq!(
+        opaque_classes, 0,
+        "unexpected opaque classes: classes editable {summary}"
+    );
+    assert!(
+        editable >= 276,
+        "editable class count regressed: {editable} < 276 (classes editable {summary})"
+    );
+}
+
+#[test]
 fn fields_refuses_a_class_the_schema_does_not_read() {
     let (result, out) = outcome(&["fields", "rMsgSet", "rNone"], &context());
     assert!(

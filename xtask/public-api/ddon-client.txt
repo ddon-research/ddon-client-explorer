@@ -1538,6 +1538,60 @@ pub ddon_client::shader_reverse::ShaderReverseEntry::resources: alloc::vec::Vec<
 pub ddon_client::shader_reverse::ShaderReverseEntry::shader_index: usize
 pub fn ddon_client::shader_reverse::reverse_map(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, usize) -> ddon_client::shader_reverse::ReverseReport
 pub fn ddon_client::shader_reverse::reverse_map_validated(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, usize, &[(usize, alloc::string::String, usize)]) -> ddon_client::shader_reverse::ReverseReport
+pub mod ddon_client::shader_solve
+pub struct ddon_client::shader_solve::ShaderSolveOutcome
+pub ddon_client::shader_solve::ShaderSolveOutcome::candidates_tested: u64
+pub ddon_client::shader_solve::ShaderSolveOutcome::hits: alloc::vec::Vec<ddon_client::shader_solve::SolvedHit>
+pub ddon_client::shader_solve::ShaderSolveOutcome::residual: core::option::Option<ddon_client::shader_solve::UnsolvedShader>
+pub struct ddon_client::shader_solve::SolveConfig
+pub ddon_client::shader_solve::SolveConfig::max_candidates_per_shader: u64
+pub ddon_client::shader_solve::SolveConfig::max_texture_slots: usize
+pub ddon_client::shader_solve::SolveConfig::pre_solved_ids: alloc::collections::btree::set::BTreeSet<u64>
+pub ddon_client::shader_solve::SolveConfig::top_k_passes: usize
+impl core::default::Default for ddon_client::shader_solve::SolveConfig
+pub fn ddon_client::shader_solve::SolveConfig::default() -> Self
+pub struct ddon_client::shader_solve::SolveReport
+pub ddon_client::shader_solve::SolveReport::by_technique: alloc::collections::btree::map::BTreeMap<alloc::string::String, usize>
+pub ddon_client::shader_solve::SolveReport::hits: alloc::vec::Vec<ddon_client::shader_solve::SolvedHit>
+pub ddon_client::shader_solve::SolveReport::residuals: alloc::vec::Vec<ddon_client::shader_solve::UnsolvedShader>
+pub ddon_client::shader_solve::SolveReport::summary: ddon_client::shader_solve::SolveSummary
+pub struct ddon_client::shader_solve::SolveSummary
+pub ddon_client::shader_solve::SolveSummary::candidates_tested: u64
+pub ddon_client::shader_solve::SolveSummary::fully_proven_shaders: usize
+pub ddon_client::shader_solve::SolveSummary::partially_proven_shaders: usize
+pub ddon_client::shader_solve::SolveSummary::proven_pixel: usize
+pub ddon_client::shader_solve::SolveSummary::proven_requests: usize
+pub ddon_client::shader_solve::SolveSummary::proven_vertex: usize
+pub ddon_client::shader_solve::SolveSummary::total_pixel: usize
+pub ddon_client::shader_solve::SolveSummary::total_requests: usize
+pub ddon_client::shader_solve::SolveSummary::total_shaders: usize
+pub ddon_client::shader_solve::SolveSummary::total_vertex: usize
+pub struct ddon_client::shader_solve::SolvedHit
+pub ddon_client::shader_solve::SolvedHit::encode_targets: u32
+pub ddon_client::shader_solve::SolvedHit::fn_choices: alloc::vec::Vec<(usize, u32)>
+pub ddon_client::shader_solve::SolvedHit::layouts: [u32; 4]
+pub ddon_client::shader_solve::SolvedHit::pass: usize
+pub ddon_client::shader_solve::SolvedHit::request_id: u64
+pub ddon_client::shader_solve::SolvedHit::shader_index: usize
+pub ddon_client::shader_solve::SolvedHit::source: alloc::string::String
+pub ddon_client::shader_solve::SolvedHit::technique: alloc::string::String
+pub ddon_client::shader_solve::SolvedHit::tex_choices: alloc::vec::Vec<(usize, u32)>
+pub struct ddon_client::shader_solve::Solver<'a>
+impl<'a> ddon_client::shader_solve::Solver<'a>
+pub fn ddon_client::shader_solve::Solver<'a>::build(&'a ddon_schema::shader::Effect, &'a ddon_schema::shader_package::Package, ddon_client::shader_solve::SolveConfig) -> Self
+pub fn ddon_client::shader_solve::Solver<'a>::finish(self, alloc::vec::Vec<ddon_client::shader_solve::ShaderSolveOutcome>) -> ddon_client::shader_solve::SolveReport
+pub fn ddon_client::shader_solve::Solver<'a>::new_scratch(&self) -> ddon_client::shader_solve::SolverScratch
+pub fn ddon_client::shader_solve::Solver<'a>::shader_count(&self) -> usize
+pub fn ddon_client::shader_solve::Solver<'a>::solve_shader(&self, usize, &mut ddon_client::shader_solve::SolverScratch) -> ddon_client::shader_solve::ShaderSolveOutcome
+pub struct ddon_client::shader_solve::SolverScratch
+pub struct ddon_client::shader_solve::UnsolvedShader
+pub ddon_client::shader_solve::UnsolvedShader::blocking_reason: alloc::string::String
+pub ddon_client::shader_solve::UnsolvedShader::bound_textures: usize
+pub ddon_client::shader_solve::UnsolvedShader::candidates_tested: u64
+pub ddon_client::shader_solve::UnsolvedShader::remaining_requests: alloc::vec::Vec<u64>
+pub ddon_client::shader_solve::UnsolvedShader::shader_index: usize
+pub ddon_client::shader_solve::UnsolvedShader::top_candidate: core::option::Option<alloc::string::String>
+pub fn ddon_client::shader_solve::solve_package(&ddon_schema::shader::Effect, &ddon_schema::shader_package::Package, &ddon_client::shader_solve::SolveConfig) -> ddon_client::shader_solve::SolveReport
 pub mod ddon_client::source
 pub struct ddon_client::source::MemorySource
 impl ddon_client::source::MemorySource

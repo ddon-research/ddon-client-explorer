@@ -233,12 +233,13 @@ fn run(task: Task) -> Result<()> {
             let scoped = scope.resolve(&root)?;
             lint(&root, scoped.as_ref())
         }
-        Task::Test => tool(
-            &root,
-            "cargo",
-            &["test", "--workspace", "--locked"],
-            ClientEnv::Remove,
-        ),
+        Task::Test => {
+            for cmd in xtask::check::test_commands() {
+                let arg_refs: Vec<&str> = cmd.iter().map(String::as_str).collect();
+                tool(&root, "cargo", &arg_refs, ClientEnv::Remove)?;
+            }
+            Ok(())
+        }
         Task::Doc => doc(&root).and_then(|()| public_api(&root, Mode::Check)),
         Task::PublicApi { check } => public_api(&root, mode(check)),
         Task::Deny => cargo(&root, &["deny", "--locked", "check"]),

@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use xtask::check::{
     ConformanceStep, DRAWING_TESTS, Gpu, Selection, Step, Suite, TestRun, check_plan,
     conformance_packages, conformance_packages_for, conformance_step, conformance_steps,
-    release_plan, test_run,
+    coverage_commands, release_plan, test_commands, test_run,
 };
 use xtask::scope::ScopedPlan;
 
@@ -346,4 +346,72 @@ fn scoped_plan_maps_changed_files_and_explicit_crates() {
     assert!(
         manifest.manifests && manifest.xtask_tests && manifest.clippy() && !manifest.coverage()
     );
+}
+
+#[test]
+fn test_commands_isolate_gpu_serialized_crates() {
+    let cmds = test_commands();
+    let joined: Vec<String> = cmds.iter().map(|c| c.join(" ")).collect();
+    assert_eq!(
+        joined,
+        vec![
+            "test --workspace --exclude ddon-render --locked -- --quiet",
+            "test -p ddon-render --locked -- --quiet --test-threads=1",
+        ]
+    );
+}
+
+#[rstest]
+#[case::full_workspace_gpu(
+    Gpu::Present,
+    &[],
+    vec![
+        "llvm-cov --workspace --exclude xtask --exclude ddon-render --doctests --locked --no-report -- --quiet",
+        "llvm-cov --no-clean -p ddon-render --doctests --locked --json --summary-only --output-path target/coverage/summary.json -- --quiet --test-threads=1",
+        "llvm-cov report --doctests --json --summary-only --output-path target/coverage/summary.json",
+    ]
+)]
+#[case::full_workspace_no_gpu(
+    Gpu::Absent,
+    &[],
+    vec![
+        "llvm-cov --workspace --exclude xtask --exclude ddon-render --doctests --locked --no-report -- --quiet --skip a_gltf_document_is_drawn --skip a_model_file_is_exported_in_memory_and_drawn",
+        "llvm-cov --no-clean -p ddon-render --doctests --locked --json --summary-only --output-path target/coverage/summary.json -- --quiet --test-threads=1 --skip a_gltf_document_is_drawn --skip a_model_file_is_exported_in_memory_and_drawn",
+        "llvm-cov report --doctests --json --summary-only --output-path target/coverage/summary.json",
+    ]
+)]
+#[case::scoped_non_gpu_only(
+    Gpu::Present,
+    &["ddon-export"],
+    vec![
+        "llvm-cov -p ddon-export --locked --json --summary-only --output-path target/coverage/summary.json -- --quiet",
+    ]
+)]
+#[case::scoped_gpu_only(
+    Gpu::Present,
+    &["ddon-render"],
+    vec![
+        "llvm-cov -p ddon-render --locked --json --summary-only --output-path target/coverage/summary.json -- --quiet --test-threads=1",
+    ]
+)]
+#[case::scoped_mixed(
+    Gpu::Present,
+    &["ddon-export", "ddon-render"],
+    vec![
+        "llvm-cov -p ddon-export --locked --no-report -- --quiet",
+        "llvm-cov --no-clean -p ddon-render --locked --json --summary-only --output-path target/coverage/summary.json -- --quiet --test-threads=1",
+        "llvm-cov report --json --summary-only --output-path target/coverage/summary.json",
+    ]
+)]
+fn coverage_commands_serialize_gpu_crates(
+    #[case] gpu: Gpu,
+    #[case] pkgs: &[&str],
+    #[case] expected: Vec<&str>,
+) {
+    let packages: Vec<String> = pkgs.iter().map(|&s| s.to_owned()).collect();
+    let got: Vec<String> = coverage_commands(gpu, &packages, "target/coverage/summary.json")
+        .into_iter()
+        .map(|c| c.join(" "))
+        .collect();
+    assert_eq!(got, expected);
 }

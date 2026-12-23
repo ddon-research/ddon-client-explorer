@@ -759,7 +759,7 @@ fn inspector_ui_renders_dual_pass_gbuffer_and_shading_jump_rows_for_lpp() {
     harness.run();
     assert_dual_pass_rows(&harness, shading_id, gbuffer_id);
     harness.get_by_role_and_label(Role::Button, "VS #1").click();
-    harness.run();
+    harness.run_steps(8);
     let selected = harness
         .state()
         .state

@@ -19,7 +19,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 authors = ["DDON Research Team"]
 license = "MIT"
@@ -35,16 +35,16 @@ rust-version = "1.89"
 # and the renderer depends on it, so each build unifies the features of the dependencies it names. A published package depends
 # on crates.io's empty `workspace-hack` 0.1.0 (CC0-1.0) in its place.
 workspace-hack = { version = "0.1.0", path = "crates/workspace-hack" }
-ddon-client = { version = "0.1.0", path = "crates/ddon-client" }
-ddon-deflate = { version = "0.1.0", path = "crates/ddon-deflate" }
-ddon-schema-derive = { version = "0.1.0", path = "crates/ddon-schema-derive" }
-ddon-schema-api = { version = "0.1.0", path = "crates/ddon-schema-api" }
-ddon-schema = { version = "0.1.0", path = "crates/ddon-schema" }
-ddon-client-api = { version = "0.1.0", path = "crates/ddon-client-api" }
-ddon-client-fs = { version = "0.1.0", path = "crates/ddon-client-fs" }
-ddon-export = { version = "0.1.0", path = "crates/ddon-export" }
+ddon-client = { version = "0.2.0", path = "crates/ddon-client" }
+ddon-deflate = { version = "0.2.0", path = "crates/ddon-deflate" }
+ddon-schema-derive = { version = "0.2.0", path = "crates/ddon-schema-derive" }
+ddon-schema-api = { version = "0.2.0", path = "crates/ddon-schema-api" }
+ddon-schema = { version = "0.2.0", path = "crates/ddon-schema" }
+ddon-client-api = { version = "0.2.0", path = "crates/ddon-client-api" }
+ddon-client-fs = { version = "0.2.0", path = "crates/ddon-client-fs" }
+ddon-export = { version = "0.2.0", path = "crates/ddon-export" }
 ddon-client-test = { path = "crates/ddon-client-test" }
-ddon-render-api = { version = "0.1.0", path = "crates/ddon-render-api" }
+ddon-render-api = { version = "0.2.0", path = "crates/ddon-render-api" }
 ddon-render = { path = "crates/ddon-render" }
 
 # The archive formats: binrw's schema (MIT), modular-bitfield's packed words (MIT OR

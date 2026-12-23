@@ -124,12 +124,12 @@ pub fn assemble(parts: &[Part<'_>], pose: Pose<'_>) -> Result<Vec<u8>, SceneErro
     assemble_in(parts, pose, None)
 }
 
-/// As [`assemble`], each layer's root node in `frame`.
-pub fn assemble_in(
+/// Builds the assembled [`Scene`] for `parts`, posed with `pose` inside optional `frame`.
+fn build_scene(
     parts: &[Part<'_>],
     pose: Pose<'_>,
     frame: Option<Frame>,
-) -> Result<Vec<u8>, SceneError> {
+) -> Result<Scene, SceneError> {
     let mut scene = Scene {
         frame,
         ..Scene::default()
@@ -138,7 +138,48 @@ pub fn assemble_in(
         scene.add(part)?;
     }
     scene.pose(pose);
-    scene.document()
+    Ok(scene)
+}
+
+/// As [`assemble`], each layer's root node in `frame`.
+pub fn assemble_in(
+    parts: &[Part<'_>],
+    pose: Pose<'_>,
+    frame: Option<Frame>,
+) -> Result<Vec<u8>, SceneError> {
+    build_scene(parts, pose, frame)?.document()
+}
+
+/// Assembles `parts` inside `frame` and merges every generated glTF scene into one scene named
+/// `frame.name` in memory, avoiding a double JSON serialize/deserialize pass.
+pub(crate) fn assemble_combined(
+    parts: &[Part<'_>],
+    pose: Pose<'_>,
+    frame: Frame,
+) -> Result<Vec<u8>, SceneError> {
+    let scene_name = frame.name.clone();
+    let mut root = build_scene(parts, pose, Some(frame))?.into_root();
+    if let Some(Value::Array(scenes)) = root.get("scenes")
+        && !scenes.is_empty()
+    {
+        let mut nodes = Vec::new();
+        for scene in scenes {
+            if let Some(scene_nodes) = scene.get("nodes").and_then(Value::as_array) {
+                for node in scene_nodes {
+                    if !nodes.contains(node) {
+                        nodes.push(node.clone());
+                    }
+                }
+            }
+        }
+        root.insert("scene".to_owned(), json!(0));
+        root.insert(
+            "scenes".to_owned(),
+            json!([{ "name": scene_name, "nodes": nodes }]),
+        );
+    }
+    serde_json::to_vec_pretty(&Value::Object(root))
+        .map_err(|error| SceneError(format!("the stage scene does not write: {error}")))
 }
 
 /// `value`'s field `key` as an index.
@@ -689,8 +730,8 @@ impl Scene {
         }
     }
 
-    /// The scene's document.
-    fn document(mut self) -> Result<Vec<u8>, SceneError> {
+    /// The scene's root JSON object map.
+    fn into_root(mut self) -> Map<String, Value> {
         let mut root = Map::new();
         root.insert(
             "asset".to_owned(),
@@ -721,7 +762,12 @@ impl Scene {
             root.insert("scenes".to_owned(), Value::Array(scenes));
         }
         root.insert("extras".to_owned(), json!({ "parts": self.parts }));
-        serde_json::to_vec_pretty(&Value::Object(root))
+        root
+    }
+
+    /// The scene's document.
+    fn document(self) -> Result<Vec<u8>, SceneError> {
+        serde_json::to_vec_pretty(&Value::Object(self.into_root()))
             .map_err(|error| SceneError(format!("the scene does not write: {error}")))
     }
 }

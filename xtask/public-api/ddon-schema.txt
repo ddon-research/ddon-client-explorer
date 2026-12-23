@@ -11592,32 +11592,77 @@ pub ddon_schema::shader_package::key::AlphaTest::Off
 pub enum ddon_schema::shader_package::key::AmbientMask
 pub ddon_schema::shader_package::key::AmbientMask::Off
 pub ddon_schema::shader_package::key::AmbientMask::On
+pub enum ddon_schema::shader_package::key::BruteForceLight
+pub ddon_schema::shader_package::key::BruteForceLight::Approximate
+pub ddon_schema::shader_package::key::BruteForceLight::Full
+pub ddon_schema::shader_package::key::BruteForceLight::Off
+impl ddon_schema::shader_package::key::BruteForceLight
+pub const fn ddon_schema::shader_package::key::BruteForceLight::slot_choice(self) -> core::option::Option<ddon_schema::shader_package::key::SlotChoice>
 pub enum ddon_schema::shader_package::key::ColorSpace
 pub ddon_schema::shader_package::key::ColorSpace::Linear
 pub ddon_schema::shader_package::key::ColorSpace::Srgb
+pub enum ddon_schema::shader_package::key::CoverageMode
+pub ddon_schema::shader_package::key::CoverageMode::Rop
+pub ddon_schema::shader_package::key::CoverageMode::Standard
 pub enum ddon_schema::shader_package::key::DeferredLight
 pub ddon_schema::shader_package::key::DeferredLight::ApproximateSpecular
 pub ddon_schema::shader_package::key::DeferredLight::Monochrome
 pub ddon_schema::shader_package::key::DeferredLight::SeparateSpecular
+pub enum ddon_schema::shader_package::key::DeferredSampling
+pub ddon_schema::shader_package::key::DeferredSampling::ComformanceFiltering
+pub ddon_schema::shader_package::key::DeferredSampling::Default
+pub ddon_schema::shader_package::key::DeferredSampling::DiscontinuityFiltering
+pub ddon_schema::shader_package::key::DeferredSampling::DiscontinuityFilteringLayer1
+impl ddon_schema::shader_package::key::DeferredSampling
+pub const ddon_schema::shader_package::key::DeferredSampling::ALL: [Self; 4]
+pub const fn ddon_schema::shader_package::key::DeferredSampling::slot_choice(self) -> ddon_schema::shader_package::key::SlotChoice
 pub enum ddon_schema::shader_package::key::Dissolve
 pub ddon_schema::shader_package::key::Dissolve::Own
 pub ddon_schema::shader_package::key::Dissolve::Texture
 pub enum ddon_schema::shader_package::key::Fog
 pub ddon_schema::shader_package::key::Fog::Default
 pub ddon_schema::shader_package::key::Fog::Uber
+pub enum ddon_schema::shader_package::key::FrontFaceNormal
+pub ddon_schema::shader_package::key::FrontFaceNormal::Default
+pub ddon_schema::shader_package::key::FrontFaceNormal::TwoSidedLh
+impl ddon_schema::shader_package::key::FrontFaceNormal
+pub const fn ddon_schema::shader_package::key::FrontFaceNormal::slot_choice(self) -> core::option::Option<ddon_schema::shader_package::key::SlotChoice>
 pub enum ddon_schema::shader_package::key::Instancing
 pub ddon_schema::shader_package::key::Instancing::Off
 pub ddon_schema::shader_package::key::Instancing::On
 pub enum ddon_schema::shader_package::key::Lambert
 pub ddon_schema::shader_package::key::Lambert::Full
 pub ddon_schema::shader_package::key::Lambert::Half
+pub enum ddon_schema::shader_package::key::LightMask
+pub ddon_schema::shader_package::key::LightMask::Default
+pub ddon_schema::shader_package::key::LightMask::Enable
+pub ddon_schema::shader_package::key::LightMask::RtSolid0
+pub ddon_schema::shader_package::key::LightMask::RtSolid1
+pub ddon_schema::shader_package::key::LightMask::RtTransparent0
+pub ddon_schema::shader_package::key::LightMask::RtTransparent1
+pub ddon_schema::shader_package::key::LightMask::ShadowMultiRt0
+pub ddon_schema::shader_package::key::LightMask::ShadowMultiRt01
+pub ddon_schema::shader_package::key::LightMask::ShadowMultiRt1
+impl ddon_schema::shader_package::key::LightMask
+pub const ddon_schema::shader_package::key::LightMask::ALL: [Self; 9]
+pub const fn ddon_schema::shader_package::key::LightMask::slot_choice(self) -> core::option::Option<ddon_schema::shader_package::key::SlotChoice>
 pub enum ddon_schema::shader_package::key::Lighting
 pub ddon_schema::shader_package::key::Lighting::Deferred(ddon_schema::shader_package::key::DeferredLight)
 pub ddon_schema::shader_package::key::Lighting::Forward
 pub ddon_schema::shader_package::key::Lighting::Tangent
+pub enum ddon_schema::shader_package::key::MorphMode
+pub ddon_schema::shader_package::key::MorphMode::FromLayout
+pub ddon_schema::shader_package::key::MorphMode::Unchanged
 pub enum ddon_schema::shader_package::key::Placement
 pub ddon_schema::shader_package::key::Placement::Fixed
 pub ddon_schema::shader_package::key::Placement::World
+pub struct ddon_schema::shader_package::key::DrawExtras
+pub ddon_schema::shader_package::key::DrawExtras::brute_force: ddon_schema::shader_package::key::BruteForceLight
+pub ddon_schema::shader_package::key::DrawExtras::coverage_mode: ddon_schema::shader_package::key::CoverageMode
+pub ddon_schema::shader_package::key::DrawExtras::deferred_sampling: ddon_schema::shader_package::key::DeferredSampling
+pub ddon_schema::shader_package::key::DrawExtras::front_face: ddon_schema::shader_package::key::FrontFaceNormal
+pub ddon_schema::shader_package::key::DrawExtras::light_mask: ddon_schema::shader_package::key::LightMask
+pub ddon_schema::shader_package::key::DrawExtras::morph_mode: ddon_schema::shader_package::key::MorphMode
 pub struct ddon_schema::shader_package::key::DrawState
 pub ddon_schema::shader_package::key::DrawState::alpha_test: ddon_schema::shader_package::key::AlphaTest
 pub ddon_schema::shader_package::key::DrawState::ambient_mask: ddon_schema::shader_package::key::AmbientMask
@@ -11634,8 +11679,11 @@ pub ddon_schema::shader_package::key::DrawState::scene_pass: u32
 pub ddon_schema::shader_package::key::DrawState::weights: u8
 impl ddon_schema::shader_package::key::DrawState
 pub fn ddon_schema::shader_package::key::DrawState::apply(&self, &ddon_schema::shader::Effect, &mut ddon_schema::shader_package::key::States) -> core::result::Result<(), ddon_schema_api::Error>
+pub fn ddon_schema::shader_package::key::DrawState::apply_with_extras(&self, &ddon_schema::shader::Effect, &mut ddon_schema::shader_package::key::States, ddon_schema::shader_package::key::DrawExtras) -> core::result::Result<(), ddon_schema_api::Error>
 pub fn ddon_schema::shader_package::key::DrawState::choices(&self) -> alloc::vec::Vec<ddon_schema::shader_package::key::SlotChoice>
+pub fn ddon_schema::shader_package::key::DrawState::choices_with_extras(&self, ddon_schema::shader_package::key::DrawExtras) -> alloc::vec::Vec<ddon_schema::shader_package::key::SlotChoice>
 pub fn ddon_schema::shader_package::key::DrawState::deferred_choices(&self) -> alloc::vec::Vec<ddon_schema::shader_package::key::SlotChoice>
+pub fn ddon_schema::shader_package::key::DrawState::deferred_choices_with_extras(&self, ddon_schema::shader_package::key::DrawExtras) -> alloc::vec::Vec<ddon_schema::shader_package::key::SlotChoice>
 pub const fn ddon_schema::shader_package::key::DrawState::head(&self) -> ddon_schema::shader_package::key::RequestHead
 pub const fn ddon_schema::shader_package::key::DrawState::technique_pass(&self) -> usize
 pub struct ddon_schema::shader_package::key::RequestHead
@@ -11658,6 +11706,7 @@ pub const ddon_schema::shader_package::key::TextureUsage::DEFAULT: Self
 pub const ddon_schema::shader_package::key::TextureUsage::RENDER_TARGET: Self
 pub const ddon_schema::shader_package::key::BRIDGE_LAYOUT: u32
 pub const ddon_schema::shader_package::key::DEPENDENCY_CYCLE: ddon_schema_api::Error
+pub const ddon_schema::shader_package::key::NONSKIN_MORPH_LAYOUT: u32
 pub const ddon_schema::shader_package::key::PASS_OVERLAP: u32
 pub const ddon_schema::shader_package::key::PASS_TRANSPARENT: u32
 pub const ddon_schema::shader_package::key::PC_DECODE_MODES: [(u8, u32); 13]

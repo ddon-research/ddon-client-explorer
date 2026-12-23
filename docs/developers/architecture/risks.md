@@ -32,12 +32,11 @@ In the **Native SPKG** shading tier, the window and `render` translate the clien
 
 ## R5: checks outside the gate { #r5 }
 
-`cargo xtask check` runs `schemas --check`, `lint`, `deny`, `xtask-tests` and `coverage`, and CI runs `cargo xtask check --no-gpu`. Three checks this site relies on sit outside `check` and CI:
+`cargo xtask check` runs `schemas --check`, `hakari`, `lint`, `deny`, `xtask-tests` and `coverage` (including the [edit ledger](../../reference/glossary.md#edit-ledger) non-regression check, [Q5](quality.md#q5)), and CI runs `cargo xtask check --no-gpu`. Two checks this site relies on sit outside `check` and CI:
 
 - `cargo xtask docs-check`, which compares the field tables with the [client data site](https://ddon-research.github.io/ddon-data-s2/) ([Q6](quality.md#q6)), needs a checkout of that site's repository and runs on its own;
-- `cargo xtask doc` (the API documentation at `-D warnings` and `public-api --check`, [Q8](quality.md#q8)) runs in `release-check` and the milestone run rather than in `check`;
-- nothing compares the [edit ledger's](../../reference/glossary.md#edit-ledger) count with the commit before ([Q5](quality.md#q5)).
+- `cargo xtask doc` (the API documentation at `-D warnings` and `public-api --check`, [Q8](quality.md#q8)) runs in `release-check` and the milestone run rather than in `check`.
 
-**Consequence:** a change can pass `check` and CI and still drift from the data site's layouts, alter a public API item until `release-check` runs, or make a class less editable.
+**Consequence:** a change can pass `check` and CI and still drift from the data site's layouts or alter a public API item until `release-check` runs.
 
-**What settles it:** those checks added to `check` and CI where they do not need an external checkout, so the gate a change passes holds every check these pages name.
+**What settles it:** `doc` added to `check` and CI, so the gate a change passes holds every check that needs no external checkout.

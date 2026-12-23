@@ -173,6 +173,200 @@ pub struct TestRun {
     pub line: Option<String>,
 }
 
+/// Crates whose test binaries open real graphics devices and must run with `--test-threads=1`
+/// so adapters do not race on concurrent creation/teardown.
+pub const GPU_SERIALIZED_CRATES: [&str; 1] = ["ddon-render"];
+
+fn is_gpu_serialized(package: &str) -> bool {
+    GPU_SERIALIZED_CRATES.contains(&package)
+}
+
+/// The `cargo test` commands for `xtask test`, isolating [`GPU_SERIALIZED_CRATES`] onto a
+/// dedicated single-threaded invocation.
+#[must_use]
+pub fn test_commands() -> Vec<Vec<String>> {
+    let mut main_cmd = vec!["test".to_owned(), "--workspace".to_owned()];
+    for krate in GPU_SERIALIZED_CRATES {
+        main_cmd.push("--exclude".to_owned());
+        main_cmd.push(krate.to_owned());
+    }
+    main_cmd.extend(["--locked", "--", "--quiet"].map(str::to_owned));
+    let mut cmds = vec![main_cmd];
+    for krate in GPU_SERIALIZED_CRATES {
+        cmds.push(
+            [
+                "test",
+                "-p",
+                krate,
+                "--locked",
+                "--",
+                "--quiet",
+                "--test-threads=1",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        );
+    }
+    cmds
+}
+
+fn full_coverage_commands(skip_args: &[String], summary_path: &str) -> Vec<Vec<String>> {
+    let mut first = vec![
+        "llvm-cov".to_owned(),
+        "--workspace".to_owned(),
+        "--exclude".to_owned(),
+        "xtask".to_owned(),
+    ];
+    for krate in GPU_SERIALIZED_CRATES {
+        first.push("--exclude".to_owned());
+        first.push(krate.to_owned());
+    }
+    first.extend(["--doctests", "--locked", "--no-report", "--", "--quiet"].map(str::to_owned));
+    first.extend(skip_args.iter().cloned());
+
+    let mut second = vec!["llvm-cov".to_owned(), "--no-clean".to_owned()];
+    for krate in GPU_SERIALIZED_CRATES {
+        second.push("-p".to_owned());
+        second.push(krate.to_owned());
+    }
+    second.extend(
+        [
+            "--doctests",
+            "--locked",
+            "--json",
+            "--summary-only",
+            "--output-path",
+            summary_path,
+            "--",
+            "--quiet",
+            "--test-threads=1",
+        ]
+        .map(str::to_owned),
+    );
+    second.extend(skip_args.iter().cloned());
+
+    // `-p <krate>` on the second run filters its own summary JSON to `<krate>` alone; a final
+    // workspace-wide `report` merges every crate's profraw accumulated in the target dir.
+    let report = [
+        "llvm-cov",
+        "report",
+        "--doctests",
+        "--json",
+        "--summary-only",
+        "--output-path",
+        summary_path,
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    vec![first, second, report]
+}
+
+fn scoped_single_coverage(
+    pkgs: &[&String],
+    skip_args: &[String],
+    summary_path: &str,
+    serialize: bool,
+) -> Vec<String> {
+    let mut cmd = vec!["llvm-cov".to_owned()];
+    for pkg in pkgs {
+        cmd.push("-p".to_owned());
+        cmd.push((*pkg).clone());
+    }
+    cmd.extend(
+        [
+            "--locked",
+            "--json",
+            "--summary-only",
+            "--output-path",
+            summary_path,
+            "--",
+            "--quiet",
+        ]
+        .map(str::to_owned),
+    );
+    if serialize {
+        cmd.push("--test-threads=1".to_owned());
+    }
+    cmd.extend(skip_args.iter().cloned());
+    cmd
+}
+
+fn scoped_split_coverage(
+    other_pkgs: &[&String],
+    gpu_pkgs: &[&String],
+    skip_args: &[String],
+    summary_path: &str,
+) -> Vec<Vec<String>> {
+    let mut first = vec!["llvm-cov".to_owned()];
+    for pkg in other_pkgs {
+        first.push("-p".to_owned());
+        first.push((*pkg).clone());
+    }
+    first.extend(["--locked", "--no-report", "--", "--quiet"].map(str::to_owned));
+    first.extend(skip_args.iter().cloned());
+
+    let mut second = vec!["llvm-cov".to_owned(), "--no-clean".to_owned()];
+    for pkg in gpu_pkgs {
+        second.push("-p".to_owned());
+        second.push((*pkg).clone());
+    }
+    second.extend(
+        [
+            "--locked",
+            "--json",
+            "--summary-only",
+            "--output-path",
+            summary_path,
+            "--",
+            "--quiet",
+            "--test-threads=1",
+        ]
+        .map(str::to_owned),
+    );
+    second.extend(skip_args.iter().cloned());
+
+    let report = [
+        "llvm-cov",
+        "report",
+        "--json",
+        "--summary-only",
+        "--output-path",
+        summary_path,
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    vec![first, second, report]
+}
+
+/// The `cargo llvm-cov` commands for `xtask coverage`, isolating [`GPU_SERIALIZED_CRATES`] onto
+/// a second `--no-clean -- --quiet --test-threads=1` pass and merging every crate via `report`.
+#[must_use]
+pub fn coverage_commands(gpu: Gpu, packages: &[String], summary_path: &str) -> Vec<Vec<String>> {
+    let skip_args = test_run(gpu).args;
+    if packages.is_empty() {
+        return full_coverage_commands(&skip_args, summary_path);
+    }
+    let (gpu_pkgs, other_pkgs): (Vec<&String>, Vec<&String>) =
+        packages.iter().partition(|p| is_gpu_serialized(p.as_str()));
+    if other_pkgs.is_empty() {
+        return vec![scoped_single_coverage(
+            &gpu_pkgs,
+            &skip_args,
+            summary_path,
+            true,
+        )];
+    }
+    if gpu_pkgs.is_empty() {
+        return vec![scoped_single_coverage(
+            &other_pkgs,
+            &skip_args,
+            summary_path,
+            false,
+        )];
+    }
+    scoped_split_coverage(&other_pkgs, &gpu_pkgs, &skip_args, summary_path)
+}
+
 /// The test run on a machine with or without a `gpu`.
 pub fn test_run(gpu: Gpu) -> TestRun {
     match gpu {

@@ -370,3 +370,61 @@ fn plan_separates_auxiliary_non_geometry_from_not_applied() {
         "auxiliary entries must not pollute node.not_applied"
     );
 }
+
+#[test]
+fn stage_assemble_combines_multi_layer_parts_into_one_named_scene() {
+    let doc = placed_part_gltf();
+    let inst_a = [Instance {
+        name: "terrain_0".to_owned(),
+        matrix: identity(),
+        extras: None,
+    }];
+    let inst_b = [Instance {
+        name: "prop_0".to_owned(),
+        matrix: translated(2.0),
+        extras: None,
+    }];
+    let parts = [
+        Part {
+            name: "terrain",
+            folder: "terrain",
+            document: &doc,
+            placement: Placement::Placed {
+                layer: "terrain",
+                instances: &inst_a,
+            },
+            drawn: None,
+        },
+        Part {
+            name: "props",
+            folder: "props",
+            document: &doc,
+            placement: Placement::Placed {
+                layer: "objects",
+                instances: &inst_b,
+            },
+            drawn: None,
+        },
+    ];
+    let frame = Frame {
+        name: "st0001".to_owned(),
+        matrix: identity(),
+    };
+    let bytes = ddon_export::stage::assemble(
+        &parts,
+        &|joints| joints.iter().map(|j| j.local).collect(),
+        frame,
+    )
+    .expect("stage::assemble succeeds");
+    let gltf: Value = serde_json::from_slice(&bytes).expect("valid gltf json");
+    assert_eq!(gltf["scene"], 0);
+    let scenes = gltf["scenes"].as_array().expect("scenes array");
+    assert_eq!(scenes.len(), 1);
+    assert_eq!(scenes[0]["name"], "st0001");
+    let roots = scenes[0]["nodes"].as_array().expect("root nodes");
+    let mut unique = roots.clone();
+    unique.sort_by_key(Value::as_u64);
+    unique.dedup();
+    assert_eq!(roots.len(), unique.len());
+    assert_eq!(roots.len(), 2);
+}

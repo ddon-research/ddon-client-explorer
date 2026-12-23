@@ -244,3 +244,96 @@ fn launcher_spkg_round_trips_and_resolves_default_requests() {
         assert_eq!(idx, Some(expected_shader), "{tech_name}:{pass_idx}");
     }
 }
+
+fn verify_solved_hit(
+    effect: &Effect,
+    core: &ddon_client::shader_package::Package,
+    hit: &serde_json::Value,
+) {
+    let req_id = hit["request_id"].as_u64().expect("request_id");
+    let tech_name = hit["technique"].as_str().expect("technique");
+    let pass_idx = usize::try_from(hit["pass"].as_u64().expect("pass")).expect("pass usize");
+    let encode_targets =
+        u32::try_from(hit["encode_targets"].as_u64().expect("encode_targets")).expect("et u32");
+    let layout_arr = hit["layouts"].as_array().expect("layouts");
+    assert_eq!(layout_arr.len(), 4, "layouts must hold 4 streams");
+    let mut layouts = [0u32; 4];
+    for (dst, val) in layouts.iter_mut().zip(layout_arr) {
+        *dst = u32::try_from(val.as_u64().expect("layout")).expect("layout u32");
+    }
+    let expected_shader_index =
+        usize::try_from(hit["shader_index"].as_u64().expect("shader_index")).expect("usize");
+    let mut states = ddon_client::shader_package::key::States::defaults(effect);
+    for key in ["fn_choices", "tex_choices"] {
+        for pair in hit[key].as_array().expect(key) {
+            let slot = usize::try_from(pair[0].as_u64().expect("slot")).expect("slot usize");
+            let crc = u32::try_from(pair[1].as_u64().expect("crc")).expect("crc u32");
+            states.set(slot, crc).expect("set state");
+        }
+    }
+    let tech = effect
+        .object_by_handle(ddon_client::shader::object_id(tech_name.as_bytes()) << 12)
+        .expect("technique in effect");
+    let passes = tech.passes().expect("passes");
+    let head = ddon_client::shader_package::key::RequestHead {
+        layouts,
+        encode_targets,
+    };
+    let words =
+        ddon_client::shader_package::key::request_words(effect, &passes[pass_idx], &states, &head)
+            .expect("request_words");
+    assert_eq!(ddon_client::shader_package::key::shader_id(&words), req_id);
+    let shader = core
+        .shader(req_id)
+        .expect("solved request_id exists in launcher.spkg");
+    let resolved_index = core
+        .shaders
+        .iter()
+        .position(|candidate| std::ptr::eq(candidate, shader));
+    assert_eq!(resolved_index, Some(expected_shader_index));
+}
+
+#[test]
+fn shader_solve_launcher_spkg_cryptographically_verifies_hit() {
+    let Some(inputs) = super::pc_shader_inputs() else {
+        return;
+    };
+    let native = inputs
+        .rom
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf);
+    let file = archive_package(&native.join("sa/DX9/launcher.arc"), "launcher", Layout::Pc);
+    let dir = tempfile::TempDir::new().expect("tempdir");
+    let spkg_path = dir.path().join("launcher.spkg");
+    let out_dir = dir.path().join("solve");
+    std::fs::write(&spkg_path, &file.bytes).expect("write launcher.spkg");
+    let spkg_arg = spkg_path.display().to_string();
+    let effect_arg = native.join(EFFECT).display().to_string();
+    let out_arg = out_dir.display().to_string();
+    let (res, printed) = run_cli(&[
+        "shader",
+        "solve",
+        &spkg_arg,
+        "--effect",
+        &effect_arg,
+        "--tier",
+        "small",
+        "--budget",
+        "5000",
+        "-o",
+        &out_arg,
+    ]);
+    assert!(res.is_ok(), "shader solve failed: {res:?}\n{printed}");
+    let solved_bytes = std::fs::read(out_dir.join("solved.json")).expect("solved.json exists");
+    let solved: serde_json::Value = serde_json::from_slice(&solved_bytes).expect("valid json");
+    let proven = solved["summary"]["proven_requests"]
+        .as_u64()
+        .expect("proven_requests count");
+    assert!(proven > 0, "expected proven requests on launcher.spkg");
+    let hit = solved["hits"]
+        .as_array()
+        .and_then(|arr| arr.first())
+        .expect("at least one solved hit");
+    let core = file.package.package().expect("version 36");
+    verify_solved_hit(&inputs.effect, core, hit);
+}
