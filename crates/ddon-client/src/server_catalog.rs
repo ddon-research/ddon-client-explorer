@@ -13,7 +13,8 @@
 //! its records by key. A class whose reader keeps one record per file holds it under the key
 //! `0`.
 //!
-//! The catalogue reads the build [`BUILD`] only: another build's tables are not the server's.
+//! The catalogue reads season 2 builds ([`BUILDS`], `02030004..=02030010`) only: another build's
+//! tables are not this catalogue's.
 
 mod tables;
 
@@ -24,14 +25,18 @@ use crate::index::{ArchiveIndex, Holder};
 use ddon_client_api::ByteSource;
 use ddon_schema::catalog::{Kind, by_extension};
 use ddon_schema::dti::extension_of;
-use ddon_schema::{ClientBuild, Layout};
+use ddon_schema::{BuildRange, ClientBuild, Layout, SEASON2};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-/// The build whose tables the catalogue reads, as `dlinfo/versionlist` records it: `02030004`.
+/// The default season 2 build whose tables the catalogue reads, as `dlinfo/versionlist` records
+/// it: `02030004`.
 pub const BUILD: u32 = 2_030_004;
+
+/// The season 2 builds whose tables the catalogue reads: `02030004..=02030010`.
+pub const BUILDS: BuildRange = SEASON2;
 
 /// One table of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,8 +80,10 @@ pub enum Key {
 /// Why a table or the catalogue was not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CatalogError {
-    /// The client is of another build than [`BUILD`], or records none.
-    #[error("the client is build {found}; the catalogue reads build {BUILD:08} only")]
+    /// The client is outside [`BUILDS`], or records no build number.
+    #[error(
+        "the client is build {found}; the catalogue reads season 2 builds 02030004..=02030010 only"
+    )]
     Build {
         /// The build the client folder records, or `none recorded`.
         found: String,
@@ -157,14 +164,14 @@ pub struct File {
     pub bytes: Vec<u8>,
 }
 
-/// The build `build`, refused where it is not [`BUILD`].
+/// The build `build`, refused where it is outside [`BUILDS`].
 ///
 /// # Errors
 ///
 /// [`CatalogError::Build`], naming the build found.
 pub fn require_build(build: ClientBuild) -> Result<(), CatalogError> {
     match build.number {
-        Some(number) if number.get() == BUILD => Ok(()),
+        Some(number) if BUILDS.contains(number) => Ok(()),
         Some(number) => Err(CatalogError::Build {
             found: number.to_string(),
         }),

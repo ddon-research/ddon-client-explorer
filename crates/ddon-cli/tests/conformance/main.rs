@@ -23,6 +23,7 @@ macro_rules! families {
 }
 
 families!(
+    client_02030010,
     index,
     enrich,
     event,

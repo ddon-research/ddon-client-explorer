@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 pub(crate) enum CatalogCommand {
     /// Write each table of the catalogue as `<table>.json` under `--out`, its records keyed by
     /// the table's id, and `manifest.json`: the client's build and each table's files with
-    /// their SHA-256. Refused for a build other than 02030004.
+    /// their SHA-256. Refused for a build outside season 2 (02030004..=02030010).
     Export(ExportArgs),
 }
 

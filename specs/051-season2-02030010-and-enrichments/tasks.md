@@ -24,10 +24,10 @@ description: "Task list for Spec 051 — Season 2 (02030010) End-to-End Support 
 
 ## Phase 3: User Story 2 — `catalog export`, `names export`, Export/Import & GUI Parity on `02030010` (Wave 2)
 
-- [ ] T004 [US2] Update `BUILD` / `require_build` in `crates/ddon-client/src/server_catalog.rs` and help/behavior in `crates/ddon-cli/src/catalog.rs` to accept Season 2 builds `02030004` and `02030010` (recording the detected build in `manifest.json`, still refusing non-Season-2 builds); update unit tests in `crates/ddon-client/tests/it/` and `crates/ddon-cli/tests/it/`.
-- [ ] T005 [US2] Run `catalog export --check`, `names export --check`, and representative `export`/`import` round-trips on `D:\DDON_02030010\nativePC` (models, materials, textures, motions, stages, collisions, GUIs, effects, sounds, fonts, texts, tables) and fix any `02030010`-specific regressions found.
-- [ ] T006 [US2] Replace the silent `"02030004"` fallback when no `versionlist` is recorded in `crates/ddon-gui/src/edit.rs` and add unit/window test coverage in `crates/ddon-gui/tests/window/`.
-- [ ] T007 [US2] Add fast named `02030010` conformance rows in `crates/ddon-cli/tests/conformance/` (and `crates/ddon-schema/tests/conformance/` if new version variants were added), gated on `DDON_CLIENT_02030010_DIR` and reporting `unavailable` when unset.
+- [x] T004 [US2] Update `BUILD` / `require_build` in `crates/ddon-client/src/server_catalog.rs` and help/behavior in `crates/ddon-cli/src/catalog.rs` to accept Season 2 builds `02030004` and `02030010` (recording the detected build in `manifest.json`, still refusing non-Season-2 builds); update unit tests in `crates/ddon-client/tests/it/` and `crates/ddon-cli/tests/it/`.
+- [x] T005 [US2] Run `catalog export --check`, `names export --check`, and representative `export`/`import` round-trips on `D:\DDON_02030010\nativePC` (models, materials, textures, motions, stages, collisions, GUIs, effects, sounds, fonts, texts, tables) and fix any `02030010`-specific regressions found.
+- [x] T006 [US2] Replace the silent `"02030004"` fallback when no `versionlist` is recorded in `crates/ddon-gui/src/edit.rs` and add unit/window test coverage in `crates/ddon-gui/tests/window/`.
+- [x] T007 [US2] Add fast named `02030010` conformance rows in `crates/ddon-cli/tests/conformance/` (and `crates/ddon-schema/tests/conformance/` if new version variants were added), gated on `DDON_CLIENT_02030010_DIR` and reporting `unavailable` when unset.
 
 ---
 
@@ -49,10 +49,10 @@ description: "Task list for Spec 051 — Season 2 (02030010) End-to-End Support 
 
 - [x] B3001 [high] VERIFY-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-2`, T002): `02030010` `verify` run and resource/shader diff audit vs `02030004`.
 - [x] B3002 [high] SCHEMA-DELTA-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-2`, T003): evidence-backed `ddon-schema` fixes and synthetic tests for any `02030010` deltas *(no deltas needed — 0 failures)*.
-- [ ] B3003 [high] CATALOG-BUILD-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T004): lift `02030004`-only lock in `server_catalog` / `catalog export` to support `02030004` and `02030010`.
-- [ ] B3004 [high] EXPORT-SWEEP-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T005): `catalog export --check`, `names export --check`, and representative `export`/`import` round-trips on `02030010`.
-- [ ] B3005 [medium] GUI-BUILD-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T006): remove silent `"02030004"` fallback in `ddon-gui/src/edit.rs`.
-- [ ] B3006 [medium] CONF-02030010-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T007): fast named `DDON_CLIENT_02030010_DIR`-gated conformance rows.
+- [x] B3003 [high] CATALOG-BUILD-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T004): lift `02030004`-only lock in `server_catalog` / `catalog export` to support `02030004` and `02030010`.
+- [x] B3004 [high] EXPORT-SWEEP-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T005): `catalog export --check`, `names export --check`, and representative `export`/`import` round-trips on `02030010`.
+- [x] B3005 [medium] GUI-BUILD-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T006): remove silent `"02030004"` fallback in `ddon-gui/src/edit.rs`.
+- [x] B3006 [medium] CONF-02030010-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T007): fast named `DDON_CLIENT_02030010_DIR`-gated conformance rows.
 - [ ] B3007 [medium] ENRICH-AUDIT-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-4`, T008): audit and rank remaining `120` unenriched / `116` partially enriched Season 2 classes.
 - [ ] B3008 [medium] ENRICH-IMPL-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-4`, T009): implement high-ROI enrichers with `rstest` unit tables and Q5 guard check.
 - [ ] B3009 [medium] DOCS-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-5`, T010): sync manual and `runtime-catalogue.md`, polish via `ddon-editor`, verify `xtask site` + `zensical`.

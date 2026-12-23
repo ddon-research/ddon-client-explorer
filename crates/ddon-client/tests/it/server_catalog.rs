@@ -1,6 +1,6 @@
 //! The server's catalogue: a table's records keyed by their id, by a pair of fields or by their
 //! place, one file's records bare and many files' by path, a shared key and a file of another
-//! class refused; only build 02030004 read; two catalogues compared by value.
+//! class refused; season 2 builds 02030004..=02030010 read; two catalogues compared by value.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
@@ -151,20 +151,33 @@ fn build(number: Option<u32>) -> ClientBuild {
 }
 
 #[rstest]
-#[case::season_2_s_last(Some(2_030_004), None)]
+#[case::before_season_2(
+    Some(2_030_003),
+    Some(
+        "the client is build 02030003; the catalogue reads season 2 builds 02030004..=02030010 only"
+    )
+)]
+#[case::season_2_02030004(Some(2_030_004), None)]
+#[case::season_2_02030010(Some(2_030_010), None)]
 #[case::a_later_build(
-    Some(2_030_010),
-    Some("the client is build 02030010; the catalogue reads build 02030004 only")
+    Some(2_030_011),
+    Some(
+        "the client is build 02030011; the catalogue reads season 2 builds 02030004..=02030010 only"
+    )
 )]
 #[case::an_earlier_season(
     Some(1_000_000),
-    Some("the client is build 01000000; the catalogue reads build 02030004 only")
+    Some(
+        "the client is build 01000000; the catalogue reads season 2 builds 02030004..=02030010 only"
+    )
 )]
 #[case::none_recorded(
     None,
-    Some("the client is build none recorded; the catalogue reads build 02030004 only")
+    Some(
+        "the client is build none recorded; the catalogue reads season 2 builds 02030004..=02030010 only"
+    )
 )]
-fn only_build_02030004_is_read(#[case] number: Option<u32>, #[case] refusal: Option<&str>) {
+fn only_season_2_builds_are_read(#[case] number: Option<u32>, #[case] refusal: Option<&str>) {
     let found = require_build(build(number))
         .err()
         .map(|error| error.to_string());

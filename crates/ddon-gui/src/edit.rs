@@ -591,7 +591,8 @@ impl State {
     ///
     /// # Errors
     ///
-    /// No dirty archive edits exist, an edit has validation errors, or document export fails.
+    /// No dirty archive edits exist, no client build is recorded, an edit has validation errors,
+    /// or document export fails.
     pub fn prepare_save_mod(&self) -> Result<ModFolderBundle, Vec<String>> {
         let dirty: Vec<_> = self
             .edits
@@ -599,7 +600,7 @@ impl State {
             .values()
             .filter(|e| e.dirty && e.key.archive != LOOSE)
             .collect();
-        let ver = self.manifest_client_version();
+        let ver = self.manifest_client_version().map_err(|e| vec![e])?;
         build_mod_folder_bundle(&ver, &dirty, self.client_build().layout(), Some(LOOSE))
             .map_err(|err| err.messages())
     }
@@ -708,13 +709,15 @@ impl State {
         self.edits.pending_replace = None;
     }
 
-    fn manifest_client_version(&self) -> String {
+    fn manifest_client_version(&self) -> Result<String, String> {
         if let Some(number) = self.client_build().number {
-            return number.to_string();
+            return Ok(number.to_string());
         }
         match &self.build {
-            BuildShown::Absent(name) if !name.trim().is_empty() => name.trim().to_owned(),
-            _ => "02030004".to_owned(),
+            BuildShown::Absent(name) if !name.trim().is_empty() => Ok(name.trim().to_owned()),
+            _ => Err(
+                "no client build is recorded (missing or malformed dlinfo/versionlist)".to_owned(),
+            ),
         }
     }
 

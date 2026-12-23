@@ -1,5 +1,5 @@
 //! `catalog export` over a fake client folder of one warp location table and one start position
-//! file: the tables and the manifest written, the client's build refused by name where it is not 02030004, and
+//! file: the tables and the manifest written, the client's build refused by name outside season 2 (02030004..=02030010), and
 //! `--check` passing on the catalogue it wrote and failing on a changed value.
 #![expect(
     clippy::expect_used,
@@ -195,8 +195,23 @@ fn the_check_compares_the_catalogue_by_value(
     }
 }
 
+#[test]
+fn build_02030010_exports_and_checks() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let native = client(root.path(), "02030010");
+    let out = root.path().join("catalog");
+    let ran = export(&native, &out, false);
+    assert!(ran.result.is_ok(), "{:?}", ran.lines);
+    let manifest = json(&out.join("manifest.json"));
+    assert_eq!(manifest["build"], "02030010");
+    let checked = export(&native, &out, true);
+    assert!(checked.result.is_ok(), "{:?}", checked.lines);
+    assert!(checked.lines.contains(&"check\t0 differences".to_owned()));
+}
+
 #[rstest]
-#[case::a_later_build("02030010")]
+#[case::before_season_2("02030003")]
+#[case::after_season_2("02030011")]
 #[case::season_1("01000000")]
 fn another_build_is_refused_by_name(#[case] build: &str) {
     let root = tempfile::tempdir().expect("a temporary folder");

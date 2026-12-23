@@ -53,9 +53,13 @@ fn adjust_json(param: f32) -> String {
 }
 
 fn editable_client() -> SyntheticClient {
+    editable_client_for(BuildNumber::new(BUILD))
+}
+
+fn editable_client_for(build: Option<BuildNumber>) -> SyntheticClient {
     let tex_id = texture_id();
     let textures = [(tex_id, "obj\\m01\\m01_BM")];
-    SyntheticClient::pc(BuildNumber::new(BUILD)).archive(
+    SyntheticClient::pc(build).archive(
         ARCHIVE,
         &[
             ArchiveEntry {
@@ -78,15 +82,96 @@ fn editable_client() -> SyntheticClient {
 }
 
 fn open_state(cache: Option<&MemoryCache>) -> State {
-    let mut state = State::new(at_once(), no_repaint()).expect("state builds");
-    let source = counted(&editable_client());
-    state.open(client_of(
-        source,
+    open_state_with_client(
+        &editable_client(),
+        BuildNumber::new(BUILD),
         VersionList::Recorded(BuildNumber::new(BUILD).expect("build")),
         cache,
-    ));
+    )
+}
+
+fn open_state_with_client(
+    synthetic: &SyntheticClient,
+    build_number: Option<BuildNumber>,
+    version: VersionList,
+    cache: Option<&MemoryCache>,
+) -> State {
+    let mut state = State::new(at_once(), no_repaint()).expect("state builds");
+    let source = counted(synthetic);
+    let mut client = client_of(source, version, cache);
+    client.build.number = build_number;
+    state.open(client);
     state.receive();
     state
+}
+
+#[test]
+fn prepare_save_mod_uses_02030010_and_refuses_missing_build() {
+    let key = EditKey::new(
+        ARCHIVE,
+        ADJUST_ENTRY,
+        type_id_of_class("rAdjustParam").expect("id"),
+    );
+
+    let b10 = BuildNumber::new(2_030_010).expect("build");
+    let mut s10 = open_state_with_client(
+        &editable_client_for(Some(b10)),
+        Some(b10),
+        VersionList::Recorded(b10),
+        None,
+    );
+    s10.stage_document_edit(
+        key.clone(),
+        "rAdjustParam",
+        &adjust_json(9.25),
+        TextForm::Json,
+    )
+    .expect("document edit stages");
+    let bundle = s10
+        .prepare_save_mod()
+        .expect("02030010 mod bundle prepares");
+    assert_eq!(bundle.manifest.client, "02030010");
+
+    let mut absent =
+        open_state_with_client(&editable_client_for(None), None, VersionList::Absent, None);
+    absent
+        .stage_document_edit(key, "rAdjustParam", &adjust_json(9.25), TextForm::Json)
+        .expect("document edit stages");
+    let err = absent
+        .prepare_save_mod()
+        .expect_err("missing versionlist must be refused");
+    assert!(
+        err.iter()
+            .any(|m| m.contains("no client build is recorded")),
+        "{err:?}"
+    );
+
+    let mut malformed = open_state_with_client(
+        &editable_client_for(None),
+        None,
+        VersionList::Malformed("bad".to_owned()),
+        None,
+    );
+    malformed
+        .stage_document_edit(
+            EditKey::new(
+                ARCHIVE,
+                ADJUST_ENTRY,
+                type_id_of_class("rAdjustParam").expect("id"),
+            ),
+            "rAdjustParam",
+            &adjust_json(9.25),
+            TextForm::Json,
+        )
+        .expect("document edit stages");
+    let err = malformed
+        .prepare_save_mod()
+        .expect_err("malformed versionlist must be refused");
+    assert!(
+        err.iter()
+            .any(|m| m.contains("no client build is recorded")),
+        "{err:?}"
+    );
 }
 
 fn find_entry_index(state: &State, slashed: &str) -> usize {
