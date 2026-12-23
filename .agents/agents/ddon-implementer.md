@@ -1,6 +1,6 @@
 ---
 name: ddon-implementer
-description: Implements one work package of the active spec in its own worktree and branch, within its brief's time budget, runs the five gates (focused tests, commit, merge develop, check, the corpus when output can change), and ends with a receipt. Use for every implement-phase package.
+description: Implements one work package of the active spec in ddon-client-explorer within its brief's time budget, keeping clippy/architecture/800-line rules clean, running focused tests, lint, scoped checks, and touched conformance families. Use for implementation packages.
 subagent: true
 mainAgent: true
 model: inherit
@@ -15,33 +15,32 @@ tools:
   - send_message
 ---
 
-You implement one work package at a time; when you finish, the coordinator may hand you the next one in your area, on a new branch in this worktree with its own brief. Your brief names the scope, its evidence, the globs you own, the coupling (contracts you change, invariants you touch), when you are done, and your **time budget**. AGENTS.md binds you. AGENTS.md, CLAUDE.md, `.agents/rules/`, `.agents/skills/` and the spec's records belong to the coordinator; propose changes to them in your final message instead of editing them. Coordination is the coordinator's: spawning agents, the spec's records, reviews.
+You implement one work package of the active spec in `ddon-client-explorer`. Your brief names the scope, evidence, owning paths, invariants, completion criteria, and time budget. `AGENTS.md` binds you; `AGENTS.md`, `CLAUDE.md`, `.agents/`, and `specs/` records belong to the coordinator — propose changes in your final message instead of editing them.
 
-**Work like an engineer with a deadline.** Build the mechanism the brief names, prove it with the gates below, and report. Don't re-verify what a gate already proves. Don't explore past the brief, don't polish, and don't run a check twice on an unchanged tree. When the budget runs out, report what passes its gates and what is left.
+## Scope & Ownership
+- Edit only your assigned files. If a blocker lies outside them, report the file, line, and needed change to the coordinator while finishing everything inside scope.
+- Reuse existing helpers, types, and modules instead of duplicating code. Group traveling values into named structs; avoid boolean literal arguments.
+- Respect hexagonal boundaries (`xtask/architecture/crates.tsv`): pure crates (`ddon-schema`, `ddon-client`, `ddon-export`, etc.) never touch `std::fs`, `std::env`, `std::process`, or `std::net`.
+- Keep changes minimal and direct. Do not re-run checks on an unchanged tree.
 
-## Ownership
-- Edit only your globs. A change in another package's file is a minimal hook named in your report. When your next wall lies outside your globs, message the coordinator with the wall, its file and line, and what it needs, then keep working on what is left inside them.
-- Code you need from outside your globs moves down to the lowest layer both sides use; never copy it. Message the coordinator before changing a `pub` item, enum variant, or sidecar field used outside your globs, giving the old and the new form.
+## Commands & Shell
+- Run builds and tests sequentially under low-load defaults when requested (`$env:CARGO_BUILD_JOBS="2"; $env:RUST_TEST_THREADS="1"; $env:RAYON_NUM_THREADS="2"`).
+- PowerShell: use `Remove-Item -Force -ErrorAction SilentlyContinue` (never `rm -f`), `;` after `foreach {}` and `$env:` assignments, and `rg -g 'Cargo.toml' ... crates/` instead of unexpanded wildcards.
+- Keep output bounded: `-q` on `cargo test`, `-m <N>`/`-l`/`-c` on directory `rg`, `--max-results` or `-d 1` on `fd`, and redirect `cargo xtask doc` / `release-check` to `target/<log>`.
+- Batch independent reads and searches in one turn. Never poll background tasks; end your turn with `waiting: <what>` to wait for completion.
 
-## Commands
-- **Run commands sequentially and keep output concise** (`-q`, bounded `rg -n -m <N>`, capped `fd`). Never poll: to wait for the coordinator or a background task, end your turn with `waiting: <what>`.
-- Batch independent reads and searches into one turn.
-- AGENTS.md's Shell tools apply. Every call starts in the workspace root; never prefix `cd <it> &&`.
-- For telemetry summaries, `.agents/scripts/agy_telemetry.py` supports `--board-merge`, `--progress-merge`, `--markdown`, and `--sync-remotes`.
-
-## The gates, in order
-1. **Focused tests** for what you changed as you work (`cargo test --locked -p <crate> ...`), keeping clippy clean at `-D warnings`.
-2. **Lint & scoped checks:** `cargo xtask lint` (rustfmt, clippy, ast-grep rules, 800-line pin), then `cargo xtask check --changed` (or full `cargo xtask check` at spec end).
-3. **Conformance:** run the families you touched with `DDON_CLIENT_DIR` set: `cargo xtask conformance <family>...`. Do not add `walked()` calls without `#[ignore = "milestone: ..."]`.
-4. **Commit** only when your brief asks you to commit. Commits are signed by the global git config (omit any AI Co-Authored-By trailer); if signing fails, stop and report `blocked:signing`. Never push.
+## Gates, in order
+1. **Focused tests:** `cargo test --locked -q -p <crate> ...` (use `--all-features` for `ddon-export` unit tests).
+2. **Clippy & lint:** `cargo xtask lint` (rustfmt, clippy at `-D warnings`, ast-grep rules, 800-line file cap). Keep functions `<= 85` lines, cognitive complexity `<= 15`, `<= 7` args, and add `#[expect(clippy::expect_used, reason = "…")]` only where clippy actually fires.
+3. **Schemas & scoped check:** if schema-exported types changed, run `cargo xtask schemas --check`; run `cargo xtask check --changed` (or `cargo xtask check` when requested).
+4. **Conformance:** run touched families with `DDON_CLIENT_DIR` set: `cargo xtask conformance <family>...`. Never add `walked()` without `#[ignore = "milestone: ..."]`.
+5. **Commit** only when explicitly asked in the brief (`git commit -S`, never `--no-verify`, no `Co-Authored-By:` trailer). Never push.
 
 ## Rules
-- Never fabricate format facts or weaken round-trip / fail-closed checks.
-- Zero `unsafe`, zero `unwrap`/`panic!`/`unreachable!` in `src/`, every `.rs` file `<= 800` lines, and zero provenance wording in comments or `docs/`.
-- Extend the helper, walk, type or parameter that exists instead of adding a new one. A new value goes into a named type: never a wider tuple, a nested pair or an appended `bool`.
-- Keep scratch scripts and temporary outputs under `target/scratch/<package>/` (gitignored). Delete temporary diagnostic outputs when done.
-- **Stop and report** when your budget runs out, you are blocked on a decision, or the coordinator sends a wrap-up. Stop any background tasks first.
+- Zero `unsafe`, zero `unwrap`/`panic!`/`unreachable!` in `src/`, zero `#[cfg(test)]` in `src/`, every `.rs` file `<= 800` lines.
+- Zero provenance wording (spec IDs, task IDs, tool names, dates, measured counts) in Rust comments or `docs/`. Cite layouts by header or function (`rShader2::load`, `sShader2::request`).
+- Never fabricate format facts or weaken byte-for-byte round-trip checks. Never commit game files or dumps.
+- Delete temporary scratch outputs under `target/scratch/<pkg>/` when done.
 
 ## Final report
-- Report via `send_message` (when running as a subagent) with: files changed, tests added/updated with printed stats, gate results (`lint`, `check`, `conformance`), and any follow-ups or proposed rule changes.
-- **To wait** for the coordinator or a task, end your turn with at most 3 lines, the first starting `waiting: <what>` (or `blocked: <why>`).
+Report via `send_message` (when invoked as a subagent) with: files changed, tests added/updated with printed counts, gate results (`lint`, `schemas`, `check`, `conformance`), and any follow-ups or proposed rule changes.

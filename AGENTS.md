@@ -55,6 +55,9 @@ every agent; `CLAUDE.md` imports this file.
   `xtask/public-api/`. An item gone or changed fails; an item added is listed and passes.
   `cargo xtask public-api` writes the snapshots, for a deliberate break and to take in what
   was added.
+- Run `cargo xtask schemas --check` whenever a schema-exported type in `ddon-schema` changes;
+  regenerate drifted JSON schemas with `cargo xtask schemas`.
+- For `ddon-export` unit tests, pass `--all-features` (`cargo test --locked -q -p ddon-export --all-features --test it`).
 - The generators: `cargo xtask tbl2 --source <data> [--check]` and
   `cargo xtask dti --source <docs> [--check]`.
 - **The workspace-hack** (`crates/workspace-hack`, `.config/hakari.toml`): Cargo unifies a
@@ -127,6 +130,11 @@ every agent; `CLAUDE.md` imports this file.
 - A group of values that travels together is a struct named for what it is; a `bool` passed as
   a literal is a two-variant enum.
 - No `.rs` file over 800 lines (`cargo xtask lint`): split by concept, never by position.
+- **Clippy structural budgets (`clippy.toml`, `[workspace.lints.clippy]`):** functions `<= 85`
+  lines (`too_many_lines = "deny"`), cognitive complexity `<= 15` (`cognitive_complexity =
+  "deny"`), `<= 7` arguments, type complexity `<= 250`. `allow-expect-in-tests = true` covers
+  `#[test]` functions, so add `#[expect(clippy::expect_used, reason = "…")]` only on a
+  non-`#[test]` helper that actually triggers it (an unfulfilled `#[expect]` fails clippy).
 - **Use libraries:** formats, hashes, compression, ciphers and textbook algorithms come from
   maintained crates. Name the crate, its version and licence in the commit; `deny.toml` holds
   the licences an MIT project may ship. Version requirements stay loose (caret, no exact
@@ -195,7 +203,14 @@ every agent; `CLAUDE.md` imports this file.
 
 - **Spec Kit:** multi-session features and extensions use GitHub Spec Kit under `specs/NNN-*/` (`spec.md`, `plan.md`, `tasks.md` using `.specify/templates/`, governed by `.agents/rules/speckit.md`). Never commit game files, extracted dumps, binaries, or scratch `.rs` files under `specs/`. Every spec defaults to ending with `specs/NNN-*/research/retrospective.md` plus a full revalidation and improvement pass across docs, tests, performance, `xtask` tools, and `.agents/` harness/hooks (enforced by `.agents/scripts/agy_hook_bridge.py`).
 - **Standalone tooling:** `.agents/hooks.json`, `.agents/scripts/agy_hook_bridge.py`, `.agents/scripts/agy_telemetry.py` (scoped dynamically to local `specs/NNN-*/`), roles (`.agents/agents/`), scoped rules (`.agents/rules/`), and skills (`.agents/skills/`) run fully self-contained in this repository. Never read from or write to `C:/ddon-dwarf-reconstructor-rust` (`agy_hook_bridge.py` refuses it).
-- **Read-only IDA lookups:** only `*-ida` role variants use IDA's MCP server; before calling `open_database`, create a private copy via `bash .agents/tools/ida/private_copy.sh <name>` and open only `target/ida/<name>/DDOORBIS.elf.i64`, never the user's GUI database.
+- **Read-only IDA lookups:** only `ddon-researcher-ida` uses IDA's MCP server; before calling
+  `open_database`, create a private copy via `bash .agents/tools/ida/private_copy.sh <name>`
+  (PS4 `DDOORBIS.elf.i64` by default, or pass `--database <path>` for PC
+  `02030004.expanded.pe.i64`) and open only `target/ida/<name>/<db>`, never the user's GUI
+  database. Delete `target/ida/<name>` when finished.
+- **Agent roster (`.agents/agents/`):** `ddon-implementer`, `ddon-reviewer`, `ddon-editor`,
+  `ddon-planner`, `ddon-researcher`, and `ddon-researcher-ida`. When invoking any `ddon-*`
+  subagent, include the spec and package ID in `Role` (e.g., `reviewer · 050 WAVE6-REV-050: …`).
 
 ## Never
 
@@ -207,6 +222,13 @@ every agent; `CLAUDE.md` imports this file.
 
 ## Shell tools
 
-- Windows first: every check runs in Git Bash or PowerShell with no WSL.
+- Windows first: every check runs in Git Bash or PowerShell (`pwsh`) with no WSL.
+- PowerShell traps: use `Remove-Item -Force -ErrorAction SilentlyContinue` (never `rm -f` /
+  `rm -rf`); separate `foreach {}` and `$env:` assignments with `;` (not `&&`); pass glob
+  filters to `rg` (`rg -g 'Cargo.toml' ... crates/`) instead of unexpanded `crates/*/Cargo.toml`.
+- Hook-safe forms: pass `-q` to `cargo test`; redirect `cargo xtask doc` and `release-check`
+  output to `target/<name>.log` (`*> target/<name>.log`); bound directory `rg` with `-m <N>` /
+  `-l` / `-c` and `fd` with `--max-results` or `--max-depth 1`.
 - Search with `rg`, list files with `fd`; limit output inside the tool rather than with pipes.
-- Commits are signed. Never commit game files, extracted output or credentials.
+- Commits are signed (`git commit -S`, never `--no-verify`, no `Co-Authored-By:` trailer). Never
+  commit game files, extracted output or credentials.

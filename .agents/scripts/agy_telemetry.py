@@ -57,7 +57,7 @@ SPEC_CODE_RE = re.compile(
     r"(?:specs[/\\]|plan-|worktrees[/\\]|\bspec\s+)(\d{3})(?:[-_/\s\"'.,;:)\]]|$)"
 )
 BARE_SPEC_RE = re.compile(
-    r"(?<![:\da-fA-Fx.])(0(?:2[4-9]|3[0-9]|4[0-9]))(?=[-_\s/\\\"'.,;:)\]]|$)"
+    r"(?<![:\da-fA-FxX.])(0(?:2[4-9]|[3-9][0-9]))(?=[-_\s/\\\"'.,;:)\]]|$)"
 )
 
 PKG_ID_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)+)\b")

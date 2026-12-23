@@ -50,7 +50,15 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 
 - [x] T011 [US5] Auto-serialize `ddon-render` GPU drawing test binaries in `xtask/src/check.rs` (+ test in `xtask/tests/it/check.rs`), add Q5 edit-ledger non-regression guard (`0` opaque classes, `classes editable >= 276`), and stream `stage::combine_scenes` in `crates/ddon-export/src/stage/` to remove the 67 MB intermediate JSON round-trip.
 - [x] T012 [US5] Bump workspace crates from `0.1.0` to `0.2.0` (loose caret requirements, no exact pins), refresh `hakari` and `xtask/public-api/*.txt`, add fast `shader_solve` conformance row, and verify `cargo xtask release-check` passes (dry-run only; no live publish).
-- [ ] T013 [US5] Run full unfiltered low-load gates (`cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance shader`, `cargo xtask site --data-docs D:\ddon-data-s2\docs`, `zensical build --strict --clean`, `cargo xtask release-check`), delete `target/{llvm-cov-target,doc,release-check}` and logs, write `specs/050-complete-shader-mapping/research/retrospective.md` with full 5-pillar revalidation across **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)**, close `spec.md`, clear `.specify/active-specs.json` to `[]`, and sign-commit (`RETRO-050`).
+- [x] T013 [US5] Run full unfiltered low-load gates (`cargo xtask check`, `cargo xtask doc`, `cargo xtask conformance shader`, `cargo xtask site --data-docs D:\ddon-data-s2\docs`, `zensical build --strict --clean`, `cargo xtask release-check`), delete `target/{llvm-cov-target,doc,release-check}` and logs, write `specs/050-complete-shader-mapping/research/retrospective.md` with full 5-pillar revalidation across **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)**, close `spec.md`, clear `.specify/active-specs.json` to `[]`, and sign-commit (`RETRO-050`).
+
+---
+
+## Phase 7: User Story 6 — Aggressive Harness, Agent, Hook & Skill Revamp (Wave 6)
+
+- [x] T014 [US6] Update `AGENTS.md` (clippy `85`-line fn / `15` complexity / `800`-line file limits, `schemas --check`, hook-safe shell forms, PowerShell syntax traps, `<spec> <PKG-ID>` role naming, streamlined 6-agent roster), delete the 4 unused `-ida` agent duplicates, and rewrite the 6 remaining `.agents/agents/*.md` files exclusively for `ddon-client-explorer`.
+- [x] T015 [US6] Fix `BARE_SPEC_RE` in `.agents/scripts/agy_telemetry.py`, tighten/relax `.agents/scripts/agy_hook_bridge.py` (`VALID_ROLES`, dynamic latest-spec fallback, single-file `rg`, `fd -d 1`, `<= 8_192`-byte logs, deny `rm -f`/`rm -rf`), add `.agents/scripts/test_agy_hook_bridge.py`, remove obsolete `.agents/skills/ddon-backlog-revalidate/`, rewrite `.agents/skills/{ddon-coordinate,ddon-docs-review,ddon-progress}/SKILL.md`, and add `.agents/skills/{ddon-wave-close,ddon-ida-audit,ddon-docs-sync,ddon-enrich-format}/SKILL.md`.
+- [x] T016 [US6] Verify Wave 6 (`test_agy_hook_bridge.py`, `agy_telemetry.py --markdown`, `cargo xtask lint`, `cargo xtask site --data-docs D:\ddon-data-s2\docs`), run revamped `ddon-reviewer` (`WAVE6-REV-050`), fix any reproduced findings, and complete Spec `050` closure (`T013`).
 
 ---
 
@@ -67,4 +75,7 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 - [x] B2994 [medium] DOCS-050 (`specs/050-complete-shader-mapping/tasks.md#phase-5`, T010): runtime capture fallback doc, Risk R4 fix, manual docs sync & `ddon-editor` polish.
 - [x] B2995 [medium] CLEANUP-050 (`specs/050-complete-shader-mapping/tasks.md#phase-6`, T011): GPU test auto-serialization, Q5 edit-ledger guard, `stage::combine_scenes` streaming.
 - [x] B2996 [medium] RELEASE-050 (`specs/050-complete-shader-mapping/tasks.md#phase-6`, T012 / `B2161`): `0.2.0` workspace bump, `public-api` refresh, `release-check` dry-run pass.
-- [ ] B2997 [medium] RETRO-050 (`specs/050-complete-shader-mapping/tasks.md#phase-6`, T013): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.
+- [x] B2997 [medium] RETRO-050 (`specs/050-complete-shader-mapping/tasks.md#phase-6`, T013): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.
+- [x] B2998 [high] HARNESS-AGENTS-050 (`specs/050-complete-shader-mapping/tasks.md#phase-7`, T014): update `AGENTS.md`, remove 4 unused `-ida` agent duplicates, rewrite 6 kept `.agents/agents/*.md` for `ddon-client-explorer`.
+- [x] B2999 [high] HARNESS-HOOKS-SKILLS-050 (`specs/050-complete-shader-mapping/tasks.md#phase-7`, T015): fix `agy_telemetry.py` + `agy_hook_bridge.py`, add `test_agy_hook_bridge.py`, revamp `.agents/skills/` (delete obsolete, rewrite 3, add 4).
+- [x] B3000 [medium] HARNESS-VERIFY-050 (`specs/050-complete-shader-mapping/tasks.md#phase-7`, T016): verify Wave 6 unit tests/telemetry/`lint`/`site`, run `WAVE6-REV-050` review, fix findings.

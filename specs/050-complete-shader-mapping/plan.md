@@ -6,7 +6,7 @@
 
 ## Summary
 
-Close the remaining cryptographic `.mfx` → `root.spkg` shader-mapping gap (~92% currently unhashed) via (1) a read-only `DDO.exe` draw-state audit and `playout`-indexed `shader_reach` expansion, (2) a memory-bounded per-shader inverse constraint solver (`ddon-client::shader_solve` + `shader solve` CLI), (3) full-corpus DX9 bridge verification (`--solved`), `hlsl` `IF`/`IFC`/`REP` liveness fix, `launcher.spkg` audit, and PS4 `.mfx` 64-bit typed parsing, (4) `NativeSpkg` client coverage sweep, runtime-hook fallback design doc, stale Risk R4 & manual docs sync, and (5) Wave 5 cleanups (`xtask` GPU test serialization, Q5 edit-ledger guard, `stage::combine_scenes` streaming), `0.2.0` workspace version bump + `release-check` readiness (`B2161`), and full 5-pillar retrospective closure.
+Close the remaining cryptographic `.mfx` → `root.spkg` shader-mapping gap (~92% currently unhashed) via (1) a read-only `DDO.exe` draw-state audit and `playout`-indexed `shader_reach` expansion, (2) a memory-bounded per-shader inverse constraint solver (`ddon-client::shader_solve` + `shader solve` CLI), (3) full-corpus DX9 bridge verification (`--solved`), `hlsl` `IF`/`IFC`/`REP` liveness fix, `launcher.spkg` audit, and PS4 `.mfx` 64-bit typed parsing, (4) `NativeSpkg` client coverage sweep, runtime-hook fallback design doc, stale Risk R4 & manual docs sync, (5) Wave 5 cleanups (`xtask` GPU test serialization, Q5 edit-ledger guard, `stage::combine_scenes` streaming) and `0.2.0` workspace version bump + `release-check` readiness (`B2161`), and (6) Wave 6 aggressive harness, agent, hook, and skill revamp tailored to `ddon-client-explorer`, followed by full 5-pillar retrospective closure.
 
 ## Technical Context
 
@@ -69,6 +69,10 @@ xtask/src/check.rs                      # GPU test auto-serialization (Wave 5)
 docs/developers/architecture/risks.md   # Risk R4 update (Wave 4)
 docs/manual/                            # Shaders manual sync (Wave 4)
 Cargo.toml + crates/*/Cargo.toml        # 0.2.0 bump (Wave 5)
+AGENTS.md                               # Clippy/PowerShell/hook-safe rules & 6-agent roster (Wave 6)
+.agents/agents/                         # Remove 4 unused -ida duplicates, rewrite 6 kept roles (Wave 6)
+.agents/scripts/                        # Fix telemetry regex & hook false positives + unittest (Wave 6)
+.agents/skills/                         # Remove obsolete skill, rewrite 3, add 4 repo-native skills (Wave 6)
 ```
 
 ## Wave Dependencies
@@ -77,7 +81,8 @@ Cargo.toml + crates/*/Cargo.toml        # 0.2.0 bump (Wave 5)
 2. **Wave 2** (`shader_solve` + `shader solve` CLI + `--solved`) — consumes Wave 1 `DrawState` and `shader_reach`.
 3. **Wave 3** (DX9 bridge sweep, `hlsl` liveness fix, `launcher.spkg` audit, PS4 `.mfx` typed parsing) — bridge sweep consumes Wave 2 `solved.json`; liveness/launcher/PS4 are independent.
 4. **Wave 4** (`NativeSpkg` coverage sweep, runtime-hook fallback doc, Risk R4 & manual docs + `ddon-editor`) — consumes Waves 1–3.
-5. **Wave 5** (GPU test serialization, Q5 guard, `combine_scenes` streaming, `0.2.0` `release-check`, conformance rows, full gates, retrospective & closure) — consumes Waves 1–4.
+5. **Wave 5** (GPU test serialization, Q5 guard, `combine_scenes` streaming, `0.2.0` `release-check`, conformance rows, full gates) — consumes Waves 1–4.
+6. **Wave 6** (aggressive `AGENTS.md`, `.agents/agents/`, `.agents/scripts/`, and `.agents/skills/` revamp, unit tests, review, retrospective & Spec `050` closure) — consumes Wave 5.
 
 ## Complexity Tracking
 

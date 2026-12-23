@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Active
+**Status**: Closed
 
 **Input**: Complete PC `root.spkg` cryptographic mapping back to `DDOShaderPackage.mfx` (IDA draw-state audit, `shader_reach` expansion, per-shader inverse constraint solver `shader_solve`), full-corpus DX9 bridge parity + `hlsl` `IF`/`IFC`/`REP` liveness fix + `launcher.spkg` audit, PS4 `.mfx` full typed parsing, `NativeSpkg` client coverage sweep, runtime capture fallback design doc, stale Risk R4 & manual docs sync, Wave 5 cleanups (`xtask` GPU test auto-serialization, Q5 edit-ledger non-regression guard, `stage::combine_scenes` streaming), and crates.io `0.2.0` `release-check` readiness (`B2161`).
 
@@ -91,6 +91,21 @@ As a maintainer, I want `cargo xtask check` to auto-serialize `ddon-render` GPU 
 
 ---
 
+### User Story 6 - Aggressive Harness, Agent, Hook & Skill Revamp for `ddon-client-explorer` (Priority: P2)
+
+As the repository owner, I want `AGENTS.md`, `.agents/agents/`, `.agents/scripts/`, and `.agents/skills/` aggressively refactored and tailored specifically to `ddon-client-explorer` — stripping obsolete `ddon-dwarf-reconstructor-rust` residue, trimming unused `-ida` role duplicates, fixing telemetry/hook bugs identified in the 8-day audit, adding focused unit tests for `agy_hook_bridge.py`, and adding repo-native reusable skills — so future specs run faster with fewer retries, lower context bloat, and higher accuracy.
+
+**Why this priority**: The 8-day audit (`161` conversations, `12,467` turns) surfaced `427` pre-tool hook denials (many false positives on single-file `rg`, `fd -d 1`, and `<8 KB` logs), `97×` `clippy::too_many_lines` retries, `71×` PowerShell `ParserError`s, `BARE_SPEC_RE` dropping `050+`, stale reconstructor instructions across agents and skills, and 4 unused `-ida` agent duplicates.
+
+**Independent Test**: `python -X utf8 -I -m unittest .agents/scripts/test_agy_hook_bridge.py`, `python -X utf8 -I .agents/scripts/agy_telemetry.py --markdown`, `cargo xtask lint`, `cargo xtask site --data-docs D:\ddon-data-s2\docs`, and an adversarial `ddon-reviewer` pass on the Wave 6 diff.
+
+**Acceptance Scenarios**:
+
+1. **Given** `AGENTS.md` and `.agents/agents/`, **When** Wave 6 completes, **Then** the 4 unused `-ida` duplicate definitions are deleted, the 6 remaining `ddon-*` agent definitions describe `ddon-client-explorer` cleanly with zero reconstructor residue, and `AGENTS.md` documents the `85`-line fn / `15` complexity clippy limits, `schemas --check`, hook-safe shell forms, PowerShell syntax traps, and `<spec> <PKG-ID>` role naming.
+2. **Given** `.agents/scripts/{agy_hook_bridge.py,agy_telemetry.py}` and `.agents/skills/`, **When** Wave 6 completes, **Then** `BARE_SPEC_RE` covers `050+`, `VALID_ROLES` matches the streamlined roster, single-file `rg`, `fd -d 1`, and `<= 8_192`-byte logs are allowed, PowerShell-breaking `rm -f`/`rm -rf` is denied with `Remove-Item -Force` guidance, `test_agy_hook_bridge.py` covers all changed rules and critical guards, obsolete `ddon-backlog-revalidate` is removed, `ddon-coordinate`/`ddon-docs-review`/`ddon-progress` are tailored cleanly, and 4 new repo-native skills (`ddon-wave-close`, `ddon-ida-audit`, `ddon-docs-sync`, `ddon-enrich-format`) are added.
+
+---
+
 ### Edge Cases
 
 - **CPU/RAM budget constraint:** All builds/tests run sequentially with `CARGO_BUILD_JOBS=2`, `RUST_TEST_THREADS=1`, and `RAYON_NUM_THREADS=2`; `shader_solve` keeps per-shader memory bounded (no 512 MiB unfiltered bitset by default).
@@ -110,6 +125,7 @@ As a maintainer, I want `cargo xtask check` to auto-serialize `ddon-render` GPU 
 - **FR-006**: `ddon-export::shader_bind` MUST propagate Wave 1's recovered `DrawState` rules; `docs/developers/architecture/risks.md` Risk R4 and `docs/manual/**` MUST reflect current `NativeSpkg`, `shader solve`, and PS4 `.mfx` capabilities.
 - **FR-007**: `specs/050-complete-shader-mapping/research/runtime-capture-fallback.md` MUST document hooking `sShader2::request` (`0x12e59a0`) / `calcShaderID` (`0x12e2330`) via the DDON hook library into `solved.json`.
 - **FR-008**: `xtask/src/check.rs` MUST auto-serialize `ddon-render` GPU test binaries, edit-ledger tests MUST guard `0` opaque classes (Q5), `ddon-export::stage::combine_scenes` MUST avoid the intermediate JSON round-trip, and workspace crates MUST bump to `0.2.0` passing `cargo xtask release-check`.
+- **FR-009**: `AGENTS.md`, `.agents/agents/`, `.agents/scripts/`, and `.agents/skills/` MUST be refactored exclusively for `ddon-client-explorer` (zero `ddon-dwarf-reconstructor-rust` residue), with unit tests covering `agy_hook_bridge.py` and `agy_telemetry.py` while keeping all Spec Kit, IDA private-copy, signing, and anti-cross-repo guards intact.
 
 ### Key Entities
 
@@ -126,6 +142,7 @@ As a maintainer, I want `cargo xtask check` to auto-serialize `ddon-render` GPU 
 - **SC-003**: PS4 `.mfx` synthetic 64-bit round-trip tests pass for every newly typed object kind with zero PC `.mfx` regressions.
 - **SC-004**: `NativeSpkg` real-client sweep demonstrates improved hit rate (or explicitly documents residual buckets); Risk R4 and manual docs pass `ddon-editor`, `xtask site`, and `zensical build --strict --clean`.
 - **SC-005**: `cargo xtask check` (default test threads), `cargo xtask doc`, `cargo xtask conformance shader`, `cargo xtask release-check` (`0.2.0`), and `research/retrospective.md` all pass cleanly with every `.rs` file `<= 800` lines.
+- **SC-006**: `test_agy_hook_bridge.py`, `agy_telemetry.py --markdown`, `cargo xtask lint`, and `cargo xtask site --data-docs D:\ddon-data-s2\docs` all pass cleanly after the Wave 6 revamp, with `ddon-reviewer` sign-off and zero reconstructor residue in `.agents/`.
 
 ## Assumptions
 

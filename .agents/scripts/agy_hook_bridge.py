@@ -22,7 +22,9 @@ GENERIC_AUTONOMOUS_STATE_PATH = ORCH_STATE_DIR / "autonomous.json"
 
 PKG_ID_RE = re.compile(r"\b([A-Z][A-Z0-9]{1,}(?:-[A-Z0-9]+)+)\b")
 SPEC_DIR_RE = re.compile(r"^(\d{3})-(.+)$")
-SPEC_CLOSED_STATUS_RE = re.compile(r"(?im)^\s*\*{0,2}status\*{0,2}\s*:\s*closed\b")
+SPEC_CLOSED_STATUS_RE = re.compile(
+    r"(?im)^\s*(?:>\s*)?(?:\*{2}status(?::\*{2}|\*{2}:)|status:)\s*\*{0,2}closed\b"
+)
 SPEC_RETRO_KEYWORDS = ("retrospective", "docs", "tests", "performance", "tools", "harness")
 
 PROTECTED_COORDINATOR_FILES = (
@@ -56,15 +58,11 @@ SPEC_ROOT_MD_RE = re.compile(r"/specs/\d{3}-[^/]+/([^/]+\.md)$")
 VALID_ROLES = frozenset(
     {
         "ddon-implementer",
-        "ddon-implementer-ida",
         "ddon-researcher",
         "ddon-researcher-ida",
         "ddon-planner",
-        "ddon-planner-ida",
         "ddon-reviewer",
-        "ddon-reviewer-ida",
         "ddon-editor",
-        "ddon-editor-ida",
         "browser",
         "image-generator",
     }
@@ -191,7 +189,15 @@ def _local_spec_codes() -> set[str]:
                 m = SPEC_DIR_RE.match(entry.name)
                 if m:
                     codes.add(m.group(1))
-    return codes or {"037"}
+    return codes
+
+
+def _default_spec_code() -> str:
+    active = _active_spec_codes()
+    if active:
+        return active[0]
+    codes = _local_spec_codes()
+    return max(codes) if codes else "000"
 
 
 def _active_spec_codes() -> list[str]:
@@ -207,6 +213,9 @@ def _active_spec_codes() -> list[str]:
     out: list[str] = []
     for item in raw:
         name = str(item or "").strip().rstrip("/").split("/")[-1]
+        if re.fullmatch(r"\d{3}", name):
+            out.append(name)
+            continue
         m = SPEC_DIR_RE.match(name)
         if m:
             out.append(m.group(1))
@@ -217,7 +226,7 @@ def _infer_spec_and_pkg(data: dict, role: str = "", prompt: str = "") -> tuple[s
     hay = f"{role}\n{prompt[:600]}\n{data.get('cwd', '')}"
     codes = sorted(_local_spec_codes())
     active = [c for c in _active_spec_codes() if c in codes]
-    spec = active[0] if active else codes[-1]
+    spec = active[0] if active else (codes[-1] if codes else "000")
     m_path = re.search(r"specs[/\\](\d{3})-", hay)
     if m_path and m_path.group(1) in codes:
         spec = m_path.group(1)
@@ -351,7 +360,7 @@ def record_session_event(event_kind: str, data: dict) -> None:
                 "conversationId": conv_id,
                 "host": "local",
                 "started_at": now_iso,
-                "spec": spec or "037",
+                "spec": spec or _default_spec_code(),
             }
             sessions[conv_id] = entry
 
@@ -401,7 +410,7 @@ def record_session_event(event_kind: str, data: dict) -> None:
                 "cwd": norm_path(str(data.get("cwd") or "")),
                 "role": type_name,
                 "title": role or type_name,
-                "spec": spec or entry.get("spec") or "037",
+                "spec": spec or entry.get("spec") or _default_spec_code(),
                 "pkg_id": pkg_id,
                 "prompt_probe": " ".join(prompt.split())[:120],
                 "model": args.get("Model") or "inherit",
@@ -797,6 +806,12 @@ def handle_pre_read(data: dict) -> None:
     path = str(args.get("Path") or "")
     cwd = str(data.get("cwd") or "")
     norm = norm_path(path).lower()
+    if _targets_reconstructor(norm):
+        deny(
+            "Blocked read of C:/ddon-dwarf-reconstructor-rust: "
+            "ddon-client-explorer is isolated and must not access the reconstructor repository."
+        )
+        return
     if is_worktree(cwd) and norm.endswith("/tasks.md"):
         start_line = args.get("StartLine")
         end_line = args.get("EndLine")
@@ -818,7 +833,7 @@ def handle_pre_invoke_subagent(data: dict) -> None:
         return
     if type_name.startswith("ddon-") and not PKG_ID_RE.search(role):
         deny(
-            f"Subagent Role '{role}' must name a package/task ID (e.g. 'implementer · 037 MY-PKG-1: ...')."
+            f"Subagent Role '{role}' must name a package/task ID (e.g. 'implementer · {_default_spec_code()} MY-PKG-1: ...')."
         )
         return
     c_free = _disk_free_gb("C:\\")
@@ -935,10 +950,144 @@ def handle_stop(data: dict) -> None:
     emit({})
 
 
+_RG_VALUE_FLAGS = frozenset(
+    {
+        "-e",
+        "--regexp",
+        "-f",
+        "--file",
+        "-g",
+        "--glob",
+        "--iglob",
+        "-t",
+        "--type",
+        "-T",
+        "--type-not",
+        "-A",
+        "--after-context",
+        "-B",
+        "--before-context",
+        "-C",
+        "--context",
+        "-m",
+        "--max-count",
+        "-d",
+        "--max-depth",
+        "-j",
+        "--threads",
+        "-M",
+        "--max-columns",
+        "-r",
+        "--replace",
+        "--encoding",
+        "--color",
+        "--colors",
+        "--max-filesize",
+        "--sort",
+        "--sortr",
+        "--path-separator",
+        "--context-separator",
+        "--field-context-separator",
+        "--field-match-separator",
+        "--pre",
+        "--pre-glob",
+    }
+)
+
+
+def _is_rm_rf_segment(seg: str) -> bool:
+    s = seg.strip()
+    if not s:
+        return False
+    try:
+        tokens = shlex.split(s, posix=False)
+    except ValueError:
+        return False
+    if not tokens:
+        return False
+    cmd = tokens[0].strip("\"'").lower()
+    if cmd in ("pwsh", "pwsh.exe", "powershell", "powershell.exe"):
+        for idx, tok in enumerate(tokens[1:], start=1):
+            low = tok.strip("\"'").lower()
+            if low in ("-c", "-command") and idx + 1 < len(tokens):
+                inner = tokens[idx + 1].strip("\"'")
+                return any(_is_rm_rf_segment(part) for part in _split_shell_segments(inner))
+        return False
+    if cmd in ("cmd", "cmd.exe"):
+        for idx, tok in enumerate(tokens[1:], start=1):
+            if tok.strip("\"'").lower() == "/c" and idx + 1 < len(tokens):
+                inner = tokens[idx + 1].strip("\"'")
+                return any(_is_rm_rf_segment(part) for part in _split_shell_segments(inner))
+        return False
+    if cmd not in ("rm", "rm.exe"):
+        return False
+    for tok in tokens[1:]:
+        clean = tok.strip("\"'")
+        if clean == "--":
+            break
+        if clean in ("--force", "--recursive"):
+            return True
+        if clean.startswith("-") and not clean.startswith("--") and re.search(r"[rRf]", clean[1:]):
+            return True
+    return False
+
+
+def _rg_targets_single_file(seg: str, cwd: str | None) -> bool:
+    try:
+        tokens = shlex.split(seg.strip(), posix=False)
+    except ValueError:
+        return False
+    positionals: list[str] = []
+    has_pattern_flag = False
+    after_ddash = False
+    i = 1
+    while i < len(tokens):
+        tok = tokens[i].strip("\"'")
+        if not after_ddash and tok == "--":
+            after_ddash = True
+            i += 1
+            continue
+        if not after_ddash and tok.startswith("-") and tok != "-":
+            if tok in ("-e", "--regexp", "-f", "--file"):
+                has_pattern_flag = True
+                i += 2
+                continue
+            if tok.startswith(("--regexp=", "--file=", "-e", "-f")) and len(tok) > 2:
+                has_pattern_flag = True
+                i += 1
+                continue
+            if tok in _RG_VALUE_FLAGS:
+                i += 2
+                continue
+            i += 1
+            continue
+        positionals.append(tok)
+        i += 1
+    paths = positionals if has_pattern_flag else positionals[1:]
+    if len(paths) != 1:
+        return False
+    target = Path(paths[0])
+    if not target.is_absolute():
+        base = Path(cwd) if cwd else EXPLORER_ROOT
+        target = base / target
+    try:
+        return target.is_file()
+    except OSError:
+        return False
+
+
 def handle_pre_efficiency_command(data: dict) -> None:
     args = (data.get("toolCall") or {}).get("args") or {}
     cmd = str(args.get("CommandLine") or "")
     surface = _strip_embedded_scripts(cmd)
+    segments = _split_shell_segments(surface)
+
+    for seg in segments:
+        if _is_rm_rf_segment(seg):
+            deny(
+                "Blocked Unix `rm -f`/`rm -rf` in PowerShell. Use `Remove-Item -Force -ErrorAction SilentlyContinue` (add `-Recurse` for directories)."
+            )
+            return
 
     if _BUILD_OR_WT_RE.search(surface) and not _CLEANUP_CMD_RE.search(surface):
         c_free = _disk_free_gb("C:\\")
@@ -957,30 +1106,38 @@ def handle_pre_efficiency_command(data: dict) -> None:
 
     has_cap = bool(_PIPE_BOUND_RE.search(surface))
     if not has_cap:
-        if re.search(r"(?:^|[;&|\s\(])rg(?:\.exe)?\b", surface):
-            rg_bounded = bool(
-                re.search(
-                    r"(?:\s-(?:[mlcq]|-[a-z]*max-count|files(?:-with-matches)?|count|quiet)\b|\s-[A-Za-z]*[mlcq][A-Za-z]*\b|--help|--version)",
-                    surface,
-                )
-            )
-            if not rg_bounded:
-                deny(
-                    "Blocked unbounded `rg` (wastes quota/context). Add `-m <N>` / `-l` / `-c` or pipe to `Select-Object -First <N>` / `head` / redirect to a log."
-                )
-                return
+        cwd_opt = str(data.get("cwd") or "") or None
+        for seg in segments:
+            seg_s = seg.strip()
+            if re.match(r"^rg(?:\.exe)?(?:\s|$)", seg_s):
+                rg_bounded = bool(
+                    re.search(
+                        r"(?:\s-(?:[mlcq]|-[a-z]*max-count|files(?:-with-matches)?|count|quiet)\b|\s-[A-Za-z]*[mlcq][A-Za-z]*\b|--help|--version)",
+                        seg_s,
+                    )
+                ) or _rg_targets_single_file(seg_s, cwd_opt)
+                if not rg_bounded:
+                    deny(
+                        "Blocked unbounded `rg` (wastes quota/context). Add `-m <N>` / `-l` / `-c`, target a single existing file, or pipe to `Select-Object -First <N>` / `head` / redirect to a log."
+                    )
+                    return
 
-        if re.search(r"\b(?:Get-ChildItem|gci)\b[^\n;|&]*(?:-Recurse|-Depth\s+[2-9])", surface, re.IGNORECASE) or re.search(
-            r"(?:^|[;&|\s\(])fd(?:\.exe)?\b", surface
-        ):
-            list_bounded = bool(
-                re.search(r"(?:--max-results\b|-Directory\b|-Depth\s+[01]\b|--help|--version)", surface, re.IGNORECASE)
-            )
-            if not list_bounded:
-                deny(
-                    "Blocked unbounded recursive listing. Cap output with `-Depth 1`, `--max-results <N>`, or `Select-Object -First <N>`."
+            if re.match(r"^(?:Get-ChildItem|gci)\b[^\n;|&]*(?:-Recurse|-Depth\s+[2-9])", seg_s, re.IGNORECASE):
+                if not re.search(r"(?:-Directory\b|-Depth\s+[01]\b|--help)", seg_s, re.IGNORECASE):
+                    deny(
+                        "Blocked unbounded recursive listing. Cap output with `-Depth 1`, `-d 1`/`--max-depth 1`, `--max-results <N>`, or `Select-Object -First <N>`."
+                    )
+                    return
+
+            if re.match(r"^fd(?:\.exe)?(?:\s|$)", seg_s):
+                fd_bounded = bool(
+                    re.search(r"(?:--max-results\b|--max-depth(?:\s+|=)[01]\b|\s-d\s+[01]\b|--help|--version)", seg_s)
                 )
-                return
+                if not fd_bounded:
+                    deny(
+                        "Blocked unbounded recursive listing. Cap output with `-Depth 1`, `-d 1`/`--max-depth 1`, `--max-results <N>`, or `Select-Object -First <N>`."
+                    )
+                    return
 
         if re.search(r"\bgit(?:\.exe)?\b[^\n;|&]*\blog\b", surface):
             log_bounded = bool(
@@ -1020,16 +1177,20 @@ def handle_pre_efficiency_read(data: dict) -> None:
         or ("/.system_generated/tasks/" in norm and norm.endswith(".log"))
     )
     is_large_log = False
+    is_tiny_log = False
+    is_existing_file = False
     size = 0
     try:
         p = Path(path_str)
         if p.is_file() and (norm.endswith(".log") or norm.endswith(".jsonl") or is_step_or_task_log):
+            is_existing_file = True
             size = p.stat().st_size
+            is_tiny_log = size <= 8_192
             is_large_log = size > 20_480
     except OSError:
         size = 0
 
-    if is_step_or_task_log or is_large_log:
+    if is_existing_file and ((is_step_or_task_log and not is_tiny_log) or is_large_log):
         start_line = args.get("StartLine")
         end_line = args.get("EndLine")
         if not isinstance(start_line, int) or not isinstance(end_line, int) or (end_line - start_line + 1) > 250:
