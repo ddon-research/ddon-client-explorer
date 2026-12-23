@@ -497,6 +497,7 @@ pub(super) fn build_material_hit(
     pass_idx: usize,
     draw: DrawState,
     applied_refs: &[RefOverride],
+    extra_writes: &[(usize, u32)],
     writes: &BTreeMap<MaterialDrawInfo, Vec<DrawWrites>>,
     brdf: usize,
     brdf_ok: &BTreeSet<usize>,
@@ -520,6 +521,7 @@ pub(super) fn build_material_hit(
                 brdf,
                 brdf_ok,
                 applied_refs,
+                extra_writes,
             )
         });
     MaterialHit {
@@ -548,6 +550,7 @@ fn rebuild_hit_states(
     brdf: usize,
     brdf_ok: &BTreeSet<usize>,
     applied_refs: &[RefOverride],
+    extra_writes: &[(usize, u32)],
 ) -> (BTreeMap<String, String>, Vec<(usize, u32)>) {
     let mut states = defaults.clone();
     for (i, crc) in set.crcs.iter().enumerate() {
@@ -563,11 +566,24 @@ fn rebuild_hit_states(
             let _ = states.set(i, c);
         }
     }
-    for entry in applied_refs {
-        let _ = states.set(entry.slot, entry.crc);
-    }
+    super::extras::apply_extra_writes(&mut states, applied_refs, extra_writes);
     let tex_choices = pass_tex_choices(effect, pass, &states);
-    let function_slots = non_default_functions(effect, defaults, &set.crcs, applied_refs);
+    let mut function_slots = non_default_functions(effect, defaults, &set.crcs, applied_refs);
+    for &(slot, crc) in extra_writes {
+        if let Ok(default_crc) = defaults.crc(slot)
+            && default_crc != 0
+        {
+            let slot_name = effect.name_of(slot);
+            if crc == default_crc {
+                function_slots.remove(&slot_name);
+            } else {
+                let target = usize::try_from(crc & 0xfff).unwrap_or(usize::MAX);
+                if target < effect.objects.len() {
+                    function_slots.insert(slot_name, effect.name_of(target));
+                }
+            }
+        }
+    }
     (function_slots, tex_choices)
 }
 

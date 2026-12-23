@@ -8,7 +8,7 @@
 //! [`ddon_schema::shader_package::key::request_words`] and
 //! [`ddon_schema::shader_package::key::shader_id`].
 
-mod crc_gf2;
+pub(crate) mod crc_gf2;
 mod eval;
 mod matcher;
 mod model;

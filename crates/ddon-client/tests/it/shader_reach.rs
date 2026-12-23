@@ -715,3 +715,84 @@ fn reference_function_fallback_scopes_to_reachable_slot_and_distinguishes_same_s
         assert!(!report.hits[0].function_slots.contains_key("FUnusedSlot"));
     }
 }
+
+#[test]
+fn draw_extras_and_morph_layouts_emit_expected_slot_choices() {
+    use ddon_client::shader_package::key::{
+        BRIDGE_LAYOUT, BruteForceLight, CoverageMode, DeferredLight, DeferredSampling, DrawExtras,
+        FrontFaceNormal, LightMask, MorphMode, NONSKIN_MORPH_LAYOUT, PASS_TRANSPARENT,
+    };
+
+    let base = DrawState {
+        weights: 0,
+        inputlayout: NONSKIN_MORPH_LAYOUT,
+        placement: Placement::World,
+        scene_pass: PASS_TRANSPARENT,
+        lambert: Lambert::Full,
+        color: ColorSpace::Srgb,
+        lighting: Lighting::Forward,
+        alpha_test: AlphaTest::Coverage,
+        fog: Fog::Default,
+        ambient_mask: AmbientMask::Off,
+        instancing: Instancing::Off,
+        dissolve: Dissolve::Own,
+        encode_targets: 0,
+    };
+    let extras = DrawExtras {
+        light_mask: LightMask::ShadowMultiRt01,
+        deferred_sampling: DeferredSampling::ComformanceFiltering,
+        front_face: FrontFaceNormal::TwoSidedLh,
+        brute_force: BruteForceLight::Approximate,
+        coverage_mode: CoverageMode::Rop,
+        morph_mode: MorphMode::FromLayout,
+    };
+    let choices = base.choices_with_extras(extras);
+    assert!(
+        choices
+            .iter()
+            .any(|c| c.slot == "FLightMask" && c.function == "FLightMaskShadowMultiRT01")
+    );
+    assert!(
+        choices
+            .iter()
+            .any(|c| c.slot == "FMorph" && c.function == "FMorphPosition")
+    );
+    assert!(
+        choices
+            .iter()
+            .any(|c| c.slot == "FFrontFaceNormal" && c.function == "FFrontFaceNormalTwoSidedLH")
+    );
+    assert!(
+        choices
+            .iter()
+            .any(|c| c.slot == "FLighting" && c.function == "FBruteForceApproximateLighting")
+    );
+    assert!(
+        choices
+            .iter()
+            .any(|c| c.slot == "FAlphaTest" && c.function == "FAlphaToCoverageROP")
+    );
+
+    let bridge_choices = DrawState {
+        inputlayout: BRIDGE_LAYOUT,
+        lighting: Lighting::Deferred(DeferredLight::ApproximateSpecular),
+        ..base
+    };
+    let def = bridge_choices.deferred_choices_with_extras(extras);
+    assert!(
+        def.iter()
+            .any(|c| c.slot == "FDeferredLightingSamplingLight"
+                && c.function == "FDeferredLightingSamplingLightComformanceFiltering")
+    );
+    let default_choices = bridge_choices.choices_with_extras(DrawExtras::default());
+    assert!(!default_choices.iter().any(|c| c.slot == "FMorph"));
+    let morph_choices = bridge_choices.choices_with_extras(DrawExtras {
+        morph_mode: MorphMode::FromLayout,
+        ..DrawExtras::default()
+    });
+    assert!(
+        morph_choices
+            .iter()
+            .any(|c| c.slot == "FMorph" && c.function == "FMorphPosition")
+    );
+}

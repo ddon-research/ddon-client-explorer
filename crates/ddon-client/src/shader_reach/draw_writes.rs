@@ -4,6 +4,8 @@ use super::ID_BITS;
 use super::collect::{DrawWrites, MaterialDrawInfo, MaterialSet, RefOverride, enumerate_draws};
 use crate::index::parallel;
 use crate::shader::{Effect, HANDLE_ID_SHIFT, object_id};
+use crate::shader_enum::crc_gf2::{CrcGf2, FNV_BASIS, fnv1_continue};
+use crate::shader_package::Package;
 use crate::shader_package::key::{
     AmbientMask, DeferredLight, Dissolve, DrawState, Lighting, PASS_TRANSPARENT, RequestHead,
     States, request_words, shader_id,
@@ -13,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Sentinel value placed in every state slot when measuring which slots a [`DrawState`] writes.
 const SENTINEL: u32 = 0xffff_ffff;
+/// Number of `encode_targets` values covered (all 6 low bits, matching `shader_enum`).
+const ENCODE_TARGETS_COUNT: u32 = 64;
 
 pub(super) type SlotWrites = Vec<(usize, u32)>;
 
@@ -22,6 +26,7 @@ pub(super) struct SuffixSource {
     pub(super) pass: usize,
     pub(super) draw: DrawState,
     pub(super) applied_refs: Vec<RefOverride>,
+    pub(super) extra_writes: Vec<(usize, u32)>,
 }
 
 pub(super) struct RequestMatch {
@@ -218,6 +223,7 @@ pub(super) fn build_distinct_suffixes(
                         pass: pi,
                         draw: entry.draw,
                         applied_refs: Vec::new(),
+                        extra_writes: Vec::new(),
                     });
                 }
             }
@@ -233,49 +239,167 @@ pub(super) fn build_distinct_suffixes(
     distinct
 }
 
-pub(super) fn match_requests(
-    distinct: &[(Vec<u32>, SuffixSource)],
-    heads: &[[u32; 4]],
-    valid_ids: &FxHashMap<u64, usize>,
-) -> Vec<RequestMatch> {
-    let indexed: Vec<(usize, &Vec<u32>)> = distinct
-        .iter()
-        .enumerate()
-        .map(|(di, (stage, _))| (di, stage))
-        .collect();
-    let chunks = parallel(&indexed, |&(di, stage)| {
-        let mut hits = Vec::new();
-        let mut words = Vec::with_capacity(5 + stage.len());
-        for &layouts in heads {
-            words.clear();
+#[derive(Clone, Copy)]
+struct HeadEntry {
+    id: u64,
+    head_idx: usize,
+    encode_targets: u32,
+    fnv_head: u32,
+}
+
+/// Precomputed `playout`-indexed GF(2) CRC-32 lookup table mapping `(suffix_len, crc0(suffix))`
+/// to matching `(request_id, head, encode_targets)` entries in O(1).
+pub(super) struct PlayoutMatcher {
+    crc: CrcGf2,
+    heads: Vec<[u32; 4]>,
+    entries: Vec<HeadEntry>,
+    by_len: FxHashMap<usize, FxHashMap<u32, Vec<usize>>>,
+}
+
+impl PlayoutMatcher {
+    pub(super) fn build(
+        package: &Package,
+        valid_ids: &FxHashMap<u64, usize>,
+        distinct_lengths: &BTreeSet<usize>,
+    ) -> Self {
+        let crc = CrcGf2::new();
+        let mut head_to_idx: FxHashMap<[u32; 4], usize> = FxHashMap::default();
+        let mut heads: Vec<[u32; 4]> = Vec::new();
+        let mut head_crcs: Vec<u32> = Vec::new();
+        let mut entries: Vec<HeadEntry> =
+            Vec::with_capacity(valid_ids.len() * (ENCODE_TARGETS_COUNT as usize));
+
+        let mut sorted_ids: Vec<(u64, usize)> = valid_ids.iter().map(|(&k, &v)| (k, v)).collect();
+        sorted_ids.sort_unstable();
+
+        for (id, shader_index) in sorted_ids {
+            let Some(shader) = package.shaders.get(shader_index) else {
+                continue;
+            };
+            let Some(layouts) = usize::try_from(shader.playout.0)
+                .ok()
+                .and_then(|idx| package.inputs.get(idx))
+                .map(|input| input.layouts)
+            else {
+                continue;
+            };
+            let head_idx = *head_to_idx.entry(layouts).or_insert_with(|| {
+                let idx = heads.len();
+                heads.push(layouts);
+                idx
+            });
+            let mut prefix = [0u32; 5];
+            let mut plen = 0usize;
             for (slot, &handle) in layouts.iter().enumerate() {
                 if handle != 0 {
-                    let slot_bits = u32::try_from(slot).unwrap_or(0);
-                    words.push((handle & ID_BITS) | slot_bits);
+                    prefix[plen] = (handle & ID_BITS) | u32::try_from(slot).unwrap_or(0);
+                    plen += 1;
                 }
             }
-            let et_pos = words.len();
-            words.push(0);
-            words.extend_from_slice(stage);
-            for et in 0..64u32 {
-                words[et_pos] = et;
+            for et in 0..ENCODE_TARGETS_COUNT {
+                prefix[plen] = et;
+                let words = &prefix[..=plen];
+                let h_crc = crc.run(u32::MAX, words);
+                let h_fnv = fnv1_continue(FNV_BASIS, words);
+                entries.push(HeadEntry {
+                    id,
+                    head_idx,
+                    encode_targets: et,
+                    fnv_head: h_fnv,
+                });
+                head_crcs.push(h_crc);
+            }
+        }
+
+        let mut by_len: FxHashMap<usize, FxHashMap<u32, Vec<usize>>> =
+            FxHashMap::with_capacity_and_hasher(distinct_lengths.len(), FxBuildHasher);
+        for &len in distinct_lengths {
+            let mut map: FxHashMap<u32, Vec<usize>> =
+                FxHashMap::with_capacity_and_hasher(entries.len(), FxBuildHasher);
+            for (idx, (&entry, &h_crc)) in entries.iter().zip(&head_crcs).enumerate() {
+                let Ok(high) = u32::try_from(entry.id >> 32) else {
+                    continue;
+                };
+                let target_crc0 = crc.carry_zeros(h_crc, len) ^ high;
+                map.entry(target_crc0).or_default().push(idx);
+            }
+            by_len.insert(len, map);
+        }
+        Self {
+            crc,
+            heads,
+            entries,
+            by_len,
+        }
+    }
+
+    pub(super) fn match_suffixes(
+        &self,
+        distinct: &[(Vec<u32>, SuffixSource)],
+        valid_ids: &FxHashMap<u64, usize>,
+    ) -> Vec<RequestMatch> {
+        let indexed: Vec<(usize, &Vec<u32>)> = distinct
+            .iter()
+            .enumerate()
+            .map(|(di, (stage, _))| (di, stage))
+            .collect();
+        let chunks = parallel(&indexed, |&(di, stage)| {
+            let mut hits = Vec::new();
+            let Some(map) = self.by_len.get(&stage.len()) else {
+                return hits;
+            };
+            let crc0 = self.crc.run(0, stage);
+            let Some(candidates) = map.get(&crc0) else {
+                return hits;
+            };
+            let mut words = Vec::with_capacity(5 + stage.len());
+            for &entry_idx in candidates {
+                let entry = self.entries[entry_idx];
+                let low = fnv1_continue(entry.fnv_head, stage);
+                if low != u32::try_from(entry.id & 0xffff_ffff).unwrap_or(0) {
+                    continue;
+                }
+                let layouts = self.heads[entry.head_idx];
+                words.clear();
+                for (slot, &handle) in layouts.iter().enumerate() {
+                    if handle != 0 {
+                        words.push((handle & ID_BITS) | u32::try_from(slot).unwrap_or(0));
+                    }
+                }
+                words.push(entry.encode_targets);
+                words.extend_from_slice(stage);
                 let id = shader_id(&words);
-                if let Some(&shader_index) = valid_ids.get(&id) {
+                if id == entry.id
+                    && let Some(&shader_index) = valid_ids.get(&id)
+                {
                     hits.push(RequestMatch {
                         id,
                         shader_index,
                         suffix_index: di,
                         layouts,
-                        encode_targets: et,
+                        encode_targets: entry.encode_targets,
                     });
                 }
             }
+            hits
+        });
+        let mut found = Vec::new();
+        for chunk in chunks {
+            found.extend(chunk);
         }
-        hits
-    });
-    let mut found = Vec::new();
-    for chunk in chunks {
-        found.extend(chunk);
+        found
     }
-    found
+}
+
+pub(super) fn match_requests_by_playout(
+    package: &Package,
+    distinct: &[(Vec<u32>, SuffixSource)],
+    valid_ids: &FxHashMap<u64, usize>,
+) -> Vec<RequestMatch> {
+    if distinct.is_empty() || valid_ids.is_empty() {
+        return Vec::new();
+    }
+    let lengths: BTreeSet<usize> = distinct.iter().map(|(w, _)| w.len()).collect();
+    let matcher = PlayoutMatcher::build(package, valid_ids, &lengths);
+    matcher.match_suffixes(distinct, valid_ids)
 }

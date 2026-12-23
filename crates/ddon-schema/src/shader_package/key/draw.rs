@@ -7,6 +7,8 @@ use crate::shader::{Effect, ObjectHandle, PassType, object_id};
 
 /// The input layout whose primitives skin with four weights at most, whatever their count.
 pub const BRIDGE_LAYOUT: u32 = 0x2f55_c03d;
+/// The non-skinned morph input layout (`IANonSkinTBN_4M`), which also selects `FMorphPosition`.
+pub const NONSKIN_MORPH_LAYOUT: u32 = 0x4325_a03e;
 /// `PASS_OVERLAP`: the scene pass a material draws in the G-buffer's overlap pass.
 pub const PASS_OVERLAP: u32 = 15;
 /// `PASS_TRANSPARENT`: the scene pass a material draws in the G-buffer's transparent pass.
@@ -124,6 +126,188 @@ pub enum Placement {
     /// The flag set (inferred: `mFixPosition`, the flag word's sign bit): `FSkinning`'s own
     /// function.
     Fixed,
+}
+
+/// The `FLightMask` function `uBaseModel::setPrimState` (PC 2.3 `0x12bf980`) selects.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LightMask {
+    /// Leave `FLightMask` at its default / material state.
+    #[default]
+    Default,
+    /// `FLightMaskEnable` (`0x593`, `dword_1E6B2A0[0]`).
+    Enable,
+    /// `FLightMaskShadowMultiRT0` (`0x791`, `dword_1E6B2A0[1]`).
+    ShadowMultiRt0,
+    /// `FLightMaskShadowMultiRT1` (`0x792`, `dword_1E6B2A0[2]`).
+    ShadowMultiRt1,
+    /// `FLightMaskShadowMultiRT01` (`0x793`, `dword_1E6B2A0[3]`).
+    ShadowMultiRt01,
+    /// `FLightMaskRTTransparent0` (`0x6f1`).
+    RtTransparent0,
+    /// `FLightMaskRTTransparent1` (`0x6f2`).
+    RtTransparent1,
+    /// `FLightMaskRTSolid0` (`0x6ef`).
+    RtSolid0,
+    /// `FLightMaskRTSolid1` (`0x6f0`).
+    RtSolid1,
+}
+
+impl LightMask {
+    /// Every PC 2.3 `FLightMask` variant, [`Self::Default`] included.
+    pub const ALL: [Self; 9] = [
+        Self::Default,
+        Self::Enable,
+        Self::ShadowMultiRt0,
+        Self::ShadowMultiRt1,
+        Self::ShadowMultiRt01,
+        Self::RtTransparent0,
+        Self::RtTransparent1,
+        Self::RtSolid0,
+        Self::RtSolid1,
+    ];
+
+    /// The slot choice this variant writes, or `None` for [`Self::Default`].
+    pub const fn slot_choice(self) -> Option<SlotChoice> {
+        match self {
+            Self::Default => None,
+            Self::Enable => Some(choice("FLightMask", "FLightMaskEnable")),
+            Self::ShadowMultiRt0 => Some(choice("FLightMask", "FLightMaskShadowMultiRT0")),
+            Self::ShadowMultiRt1 => Some(choice("FLightMask", "FLightMaskShadowMultiRT1")),
+            Self::ShadowMultiRt01 => Some(choice("FLightMask", "FLightMaskShadowMultiRT01")),
+            Self::RtTransparent0 => Some(choice("FLightMask", "FLightMaskRTTransparent0")),
+            Self::RtTransparent1 => Some(choice("FLightMask", "FLightMaskRTTransparent1")),
+            Self::RtSolid0 => Some(choice("FLightMask", "FLightMaskRTSolid0")),
+            Self::RtSolid1 => Some(choice("FLightMask", "FLightMaskRTSolid1")),
+        }
+    }
+}
+
+/// The `FDeferredLightingSamplingLight` function `nDraw::MaterialStd::setDeferredLightingState`
+/// (PC 2.3 `0x13ef560`) selects on `PASS_TRANSPARENT` (`17`) from `scene[191]`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum DeferredSampling {
+    /// Self-reset (`FDeferredLightingSamplingLight`).
+    #[default]
+    Default,
+    /// `scene[191] == 0`: `FDeferredLightingSamplingLightDiscontinuityFiltering` (`0x55f`).
+    DiscontinuityFiltering,
+    /// `scene[191] == 1`: `FDeferredLightingSamplingLightDiscontinuityFilteringLayer1` (`0x560`).
+    DiscontinuityFilteringLayer1,
+    /// `scene[191] >= 2`: `FDeferredLightingSamplingLightComformanceFiltering` (`0x561`).
+    ComformanceFiltering,
+}
+
+impl DeferredSampling {
+    /// Every PC 2.3 `FDeferredLightingSamplingLight` mode.
+    pub const ALL: [Self; 4] = [
+        Self::Default,
+        Self::DiscontinuityFiltering,
+        Self::DiscontinuityFilteringLayer1,
+        Self::ComformanceFiltering,
+    ];
+
+    /// The slot choice this sampling mode writes.
+    pub const fn slot_choice(self) -> SlotChoice {
+        match self {
+            Self::Default => reset("FDeferredLightingSamplingLight"),
+            Self::DiscontinuityFiltering => choice(
+                "FDeferredLightingSamplingLight",
+                "FDeferredLightingSamplingLightDiscontinuityFiltering",
+            ),
+            Self::DiscontinuityFilteringLayer1 => choice(
+                "FDeferredLightingSamplingLight",
+                "FDeferredLightingSamplingLightDiscontinuityFilteringLayer1",
+            ),
+            Self::ComformanceFiltering => choice(
+                "FDeferredLightingSamplingLight",
+                "FDeferredLightingSamplingLightComformanceFiltering",
+            ),
+        }
+    }
+}
+
+/// The `FFrontFaceNormal` mode `sub_12B3C50` selects for two-sided draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FrontFaceNormal {
+    /// Self-reset (`FFrontFaceNormal`).
+    #[default]
+    Default,
+    /// `FFrontFaceNormalTwoSidedLH` (`0x403`).
+    TwoSidedLh,
+}
+
+impl FrontFaceNormal {
+    /// The slot choice this mode writes, or `None` for [`Self::Default`].
+    pub const fn slot_choice(self) -> Option<SlotChoice> {
+        match self {
+            Self::Default => None,
+            Self::TwoSidedLh => Some(choice("FFrontFaceNormal", "FFrontFaceNormalTwoSidedLH")),
+        }
+    }
+}
+
+/// Brute-force lighting override applied by `nDraw::Material::setDrawState` (PC 2.3 `0x131a730`)
+/// when `FLighting` is still its default function.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum BruteForceLight {
+    /// No brute-force override.
+    #[default]
+    Off,
+    /// `FBruteForceLighting` (`0x896`).
+    Full,
+    /// `FBruteForceApproximateLighting` (`0x898`).
+    Approximate,
+}
+
+impl BruteForceLight {
+    /// The slot choice this override writes, or `None` for [`Self::Off`].
+    pub const fn slot_choice(self) -> Option<SlotChoice> {
+        match self {
+            Self::Off => None,
+            Self::Full => Some(choice("FLighting", "FBruteForceLighting")),
+            Self::Approximate => Some(choice("FLighting", "FBruteForceApproximateLighting")),
+        }
+    }
+}
+
+/// Which alpha-to-coverage function `sub_12B3C50` selects when [`AlphaTest::Coverage`] is set.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum CoverageMode {
+    /// `FAlphaToCoverage` (`0x43d`).
+    #[default]
+    Standard,
+    /// `FAlphaToCoverageROP` (`0x43c`).
+    Rop,
+}
+
+/// Whether `uBaseModel::setPrimState` (PC 2.3 `0x12bf980`) applies `FMorphPosition` on the
+/// 4-morph input layouts ([`BRIDGE_LAYOUT`] and [`NONSKIN_MORPH_LAYOUT`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum MorphMode {
+    /// Leave `FMorph` unchanged (matches [`DrawState::choices`]).
+    #[default]
+    Unchanged,
+    /// Set `FMorph = FMorphPosition` when `inputlayout` is [`BRIDGE_LAYOUT`] or
+    /// [`NONSKIN_MORPH_LAYOUT`].
+    FromLayout,
+}
+
+/// Additional PC 2.3 draw-state dimensions layered on top of [`DrawState`] without altering
+/// its existing struct layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct DrawExtras {
+    /// `FLightMask` variant selected by `uBaseModel::setPrimState`.
+    pub light_mask: LightMask,
+    /// `FDeferredLightingSamplingLight` mode selected on pass 17.
+    pub deferred_sampling: DeferredSampling,
+    /// `FFrontFaceNormal` two-sided override selected by `sub_12B3C50`.
+    pub front_face: FrontFaceNormal,
+    /// Brute-force `FLighting` override selected by `Material::setDrawState`.
+    pub brute_force: BruteForceLight,
+    /// Alpha-to-coverage variant when [`AlphaTest::Coverage`] is active.
+    pub coverage_mode: CoverageMode,
+    /// `FMorph` handling for [`BRIDGE_LAYOUT`] and [`NONSKIN_MORPH_LAYOUT`].
+    pub morph_mode: MorphMode,
 }
 
 /// One function slot a draw sets, and the function it sets it to, by name.
@@ -336,10 +520,39 @@ impl DrawState {
         choices
     }
 
-    /// The slots `nDraw::MaterialStd::setDeferredLightingState` (0x116b650) sets on a solid
-    /// pass, where the material's `FBRDF` lets it: `FDeferredLightingSamplingLight` to its own
-    /// function, then `FLighting` by the scene's light type (0x116bc5a, 0x116beba, 0x116bf4a).
-    pub fn deferred_choices(&self) -> Vec<SlotChoice> {
+    /// The function slots the draw sets with `extras` applied, the deferred lights' aside
+    /// ([`Self::deferred_choices_with_extras`]).
+    pub fn choices_with_extras(&self, extras: DrawExtras) -> Vec<SlotChoice> {
+        let mut choices = self.choices();
+        if self.alpha_test == AlphaTest::Coverage && extras.coverage_mode == CoverageMode::Rop {
+            for entry in &mut choices {
+                if entry.slot == "FAlphaTest" {
+                    *entry = choice("FAlphaTest", "FAlphaToCoverageROP");
+                }
+            }
+        }
+        if let Some(light_mask) = extras.light_mask.slot_choice() {
+            choices.push(light_mask);
+        }
+        if extras.morph_mode == MorphMode::FromLayout
+            && (self.inputlayout == BRIDGE_LAYOUT || self.inputlayout == NONSKIN_MORPH_LAYOUT)
+        {
+            choices.push(choice("FMorph", "FMorphPosition"));
+        }
+        if let Some(front_face) = extras.front_face.slot_choice() {
+            choices.push(front_face);
+        }
+        if self.lighting == Lighting::Forward
+            && let Some(bf) = extras.brute_force.slot_choice()
+        {
+            choices.push(bf);
+        }
+        choices
+    }
+
+    /// The slots `nDraw::MaterialStd::setDeferredLightingState` (0x116b650, PC 2.3 `0x13ef560`)
+    /// sets on a solid or transparent pass, applying `extras.deferred_sampling` on pass 17.
+    pub fn deferred_choices_with_extras(&self, extras: DrawExtras) -> Vec<SlotChoice> {
         let Lighting::Deferred(light) = self.lighting else {
             return Vec::new();
         };
@@ -351,22 +564,35 @@ impl DrawState {
             DeferredLight::ApproximateSpecular => "FLightingDeferredLightingApproximateSpecular",
             DeferredLight::Monochrome => "FLightingDeferredLighting",
         };
-        vec![
-            reset("FDeferredLightingSamplingLight"),
-            choice("FLighting", function),
-        ]
+        let sampling = if self.scene_pass == PASS_TRANSPARENT {
+            extras.deferred_sampling.slot_choice()
+        } else {
+            reset("FDeferredLightingSamplingLight")
+        };
+        vec![sampling, choice("FLighting", function)]
+    }
+
+    /// The slots `nDraw::MaterialStd::setDeferredLightingState` (0x116b650) sets on a solid
+    /// pass, where the material's `FBRDF` lets it: `FDeferredLightingSamplingLight` to its own
+    /// function, then `FLighting` by the scene's light type (0x116bc5a, 0x116beba, 0x116bf4a).
+    pub fn deferred_choices(&self) -> Vec<SlotChoice> {
+        self.deferred_choices_with_extras(DrawExtras::default())
     }
 
     /// The texture slots the draw binds a render target or a global texture to: the noise
     /// texture where the model dissolves through it, the light accumulation on a deferred pass
-    /// (the second only for separate specular), the ambient mask where it is on.
-    fn targets(&self, deferred: bool) -> Vec<&'static str> {
+    /// (the second only for separate specular), the ambient mask where it is on, and the scene
+    /// light mask map when `extras.light_mask` is set.
+    fn targets_with_extras(&self, deferred: bool, extras: DrawExtras) -> Vec<&'static str> {
         let mut targets = Vec::new();
         if self.dissolve == Dissolve::Texture {
             targets.push("tNoise");
         }
         if self.ambient_mask == AmbientMask::On && AMBIENT_MASK_PASSES.contains(&self.scene_pass) {
             targets.push("tAmbientMaskMap");
+        }
+        if extras.light_mask != LightMask::Default {
+            targets.push("tLightMaskMap");
         }
         if deferred {
             targets.push("tLightAccumulationTexture0");
@@ -380,40 +606,54 @@ impl DrawState {
         targets
     }
 
-    /// `states` with each of the draw's slots set to its function, each found by its name's id
-    /// in `effect`. The deferred lights' slots are set only where the `FBRDF` slot then holds
-    /// `FBRDF` or `FBRDFHalfLambert`. A render target's or the noise texture's state is its
-    /// slot's id: a target's `getCRC` is its format's decode mode, which no render-target format
-    /// has, and the noise texture's is taken as 0 too.
-    pub fn apply(&self, effect: &Effect, states: &mut States) -> Result<(), Error> {
+    /// `states` with each of the draw's slots set to its function, including `extras`, each
+    /// found by its name's id in `effect`.
+    pub fn apply_with_extras(
+        &self,
+        effect: &Effect,
+        states: &mut States,
+        extras: DrawExtras,
+    ) -> Result<(), Error> {
         let handle = |name: &str| ObjectHandle::from_id(object_id(name.as_bytes())).raw();
-        for SlotChoice { slot, function } in self.choices() {
+        for SlotChoice { slot, function } in self.choices_with_extras(extras) {
+            if slot == "FMorph" && effect.object_index_by_handle(handle(slot)).is_err() {
+                continue;
+            }
             states.set_function(effect, handle(slot), handle(function))?;
         }
-        let deferred = self.deferred_choices();
-        let deferred = !deferred.is_empty() && {
+        let deferred_list = self.deferred_choices_with_extras(extras);
+        let deferred = !deferred_list.is_empty() && {
             let brdf = effect.object_index_by_handle(handle("FBRDF"))?;
             let function = ObjectHandle(states.crc(brdf)?).index_usize();
             let name = effect.name_of(function);
             name == "FBRDF" || name == "FBRDFHalfLambert"
         };
         if deferred {
-            for SlotChoice { slot, function } in self.deferred_choices() {
+            for SlotChoice { slot, function } in deferred_list {
                 states.set_function(effect, handle(slot), handle(function))?;
             }
         }
-        for target in self.targets(deferred) {
+        for target in self.targets_with_extras(deferred, extras) {
             match effect.object_index_by_handle(handle(target)) {
                 Ok(at) => {
                     // inferred: a render target's format has no decode mode, so its getCRC is 0; the
                     // noise texture's getCRC 0 is what reaches the package's requests (SHADER-SLOTS-5).
                     states.set(at, handle(target))?;
                 }
-                Err(_) if target == "tDSFBuffer" => {}
+                Err(_) if target == "tDSFBuffer" || target == "tLightMaskMap" => {}
                 Err(err) => return Err(err),
             }
         }
         Ok(())
+    }
+
+    /// `states` with each of the draw's slots set to its function, each found by its name's id
+    /// in `effect`. The deferred lights' slots are set only where the `FBRDF` slot then holds
+    /// `FBRDF` or `FBRDFHalfLambert`. A render target's or the noise texture's state is its
+    /// slot's id: a target's `getCRC` is its format's decode mode, which no render-target format
+    /// has, and the noise texture's is taken as 0 too.
+    pub fn apply(&self, effect: &Effect, states: &mut States) -> Result<(), Error> {
+        self.apply_with_extras(effect, states, DrawExtras::default())
     }
 
     /// The request's head: the primitive's input layout in the first stream, and the draw's

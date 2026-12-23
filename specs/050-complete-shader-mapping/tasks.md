@@ -19,8 +19,8 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 
 ## Phase 2: User Story 1 — Engine Draw-State Audit & `shader_reach` Expansion (Wave 1)
 
-- [ ] T002 [US1] Audit `02030004.expanded.pe.i64` (private copy via `bash .agents/tools/ida/private_copy.sh`, deleted after) for all remaining `sShader2::request` (`0x12e59a0`) callers and state writers (`setPrimState`, `setCommonState`, `setDeferredLightingState`, `DDMaterialStd::setDrawState`, `sub_11E4F70`, `sub_12AF6E0`, `sub_12B0270`, `sub_12B3C50`, `sub_8E22E0`, non-material callers) and write `specs/050-complete-shader-mapping/research/ida-draw-states.md`.
-- [ ] T003 [US1] Extend `DrawState` in `crates/ddon-schema/src/shader_package/key.rs` with typed enums for newly proven dimensions; wire recovered rules and `playout`-indexed matching in `crates/ddon-client/src/shader_reach/{collect.rs,draw_writes.rs,report.rs}`; add unit tests in `crates/ddon-schema/tests/it/` and `crates/ddon-client/tests/it/`; measure live `shader_reach` delta on `D:\DDON_02030004\nativePC` and review/verify/commit.
+- [x] T002 [US1] Audit `02030004.expanded.pe.i64` (private copy via `bash .agents/tools/ida/private_copy.sh`, deleted after) for all remaining `sShader2::request` (`0x12e59a0`) callers and state writers (`setPrimState`, `setCommonState`, `setDeferredLightingState`, `DDMaterialStd::setDrawState`, `sub_11E4F70`, `sub_12AF6E0`, `sub_12B0270`, `sub_12B3C50`, `sub_8E22E0`, non-material callers) and write `specs/050-complete-shader-mapping/research/ida-draw-states.md`.
+- [x] T003 [US1] Extend `DrawState` in `crates/ddon-schema/src/shader_package/key.rs` with typed enums for newly proven dimensions; wire recovered rules and `playout`-indexed matching in `crates/ddon-client/src/shader_reach/{collect.rs,draw_writes.rs,report.rs}`; add unit tests in `crates/ddon-schema/tests/it/` and `crates/ddon-client/tests/it/`; measure live `shader_reach` delta on `D:\DDON_02030004\nativePC` and review/verify/commit.
 
 ---
 
@@ -56,8 +56,8 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 
 ## Backlog
 
-- [ ] B2986 [high] DRAWSTATES-050 (`specs/050-complete-shader-mapping/tasks.md#phase-2`, T002): read-only IDA audit of `DDO.exe` draw-state setters & `sShader2::request` callers into `research/ida-draw-states.md`.
-- [ ] B2987 [high] REACH-050 (`specs/050-complete-shader-mapping/tasks.md#phase-2`, T003): extend `DrawState` + `shader_reach` with recovered rules and `playout`-indexed matching.
+- [x] B2986 [high] DRAWSTATES-050 (`specs/050-complete-shader-mapping/tasks.md#phase-2`, T002): read-only IDA audit of `DDO.exe` draw-state setters & `sShader2::request` callers into `research/ida-draw-states.md`.
+- [x] B2987 [high] REACH-050 (`specs/050-complete-shader-mapping/tasks.md#phase-2`, T003): extend `DrawState` + `shader_reach` with recovered rules and `playout`-indexed matching.
 - [ ] B2988 [high] SOLVE-LIB-050 (`specs/050-complete-shader-mapping/tasks.md#phase-3`, T004): pure `ddon-client::shader_solve` SM3 fingerprinting, pruning, and cryptographic GF(2)+FNV-1 solver.
 - [ ] B2989 [high] SOLVE-CLI-050 (`specs/050-complete-shader-mapping/tasks.md#phase-3`, T005): `shader solve` CLI, `--solved` flag on `programs`/`reverse`, unit tests, and live `root.spkg` report.
 - [ ] B2990 [high] BRIDGE-LIVE-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T006): full-corpus DX9 bridge sweep & fixes + `IF`/`IFC`/`REP` operand liveness fix.

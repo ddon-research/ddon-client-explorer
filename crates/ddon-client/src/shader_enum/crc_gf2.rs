@@ -6,21 +6,21 @@ const POLY: u32 = 0xedb8_8320;
 /// FNV-1 prime.
 const FNV_PRIME: u32 = 16_777_619;
 /// FNV-1 offset basis.
-pub(super) const FNV_BASIS: u32 = 0x811c_9dc5;
+pub(crate) const FNV_BASIS: u32 = 0x811c_9dc5;
 /// Per-word XOR mask applied before the low half's FNV-1 bytes.
 const LOW_SALT: u32 = 0x14da_14da;
 /// Number of suffix word distances with precomputed 4x256 byte-lookup carry tables.
 const PRECOMPUTED_DISTANCES: usize = 64;
 
 /// Precomputed CRC-32 register tables for advancing a register across words and zero-word gaps.
-pub(super) struct CrcGf2 {
+pub(crate) struct CrcGf2 {
     byte_table: [u32; 256],
     carry_tables: Vec<[[u32; 256]; 4]>,
 }
 
 impl CrcGf2 {
     /// Builds the reflected CRC-32 byte table and `A_dist` lookup tables for `0..64` zero words.
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let mut byte_table = [0u32; 256];
         for (i, slot) in byte_table.iter_mut().enumerate() {
             let Ok(mut c) = u32::try_from(i) else {
@@ -60,7 +60,7 @@ impl CrcGf2 {
 
     /// Runs the uninverted CRC-32 register from `init` over `words` (each big-endian).
     #[inline]
-    pub(super) fn run(&self, mut reg: u32, words: &[u32]) -> u32 {
+    pub(crate) fn run(&self, mut reg: u32, words: &[u32]) -> u32 {
         for &word in words {
             reg = step_word(&self.byte_table, reg, word);
         }
@@ -69,7 +69,7 @@ impl CrcGf2 {
 
     /// Computes `A_dist(reg)`: the register `reg` carried through `dist` zero words.
     #[inline]
-    pub(super) fn carry_zeros(&self, reg: u32, dist: usize) -> u32 {
+    pub(crate) fn carry_zeros(&self, reg: u32, dist: usize) -> u32 {
         if let Some(table) = self.carry_tables.get(dist) {
             let b0 = usize::from(u8::try_from(reg & 0xff).unwrap_or(0));
             let b1 = usize::from(u8::try_from((reg >> 8) & 0xff).unwrap_or(0));
@@ -96,7 +96,7 @@ fn step_word(table: &[u32; 256], mut reg: u32, word: u32) -> u32 {
 
 /// Continues 32-bit FNV-1 over `words` starting from `hash`.
 #[inline]
-pub(super) fn fnv1_continue(mut hash: u32, words: &[u32]) -> u32 {
+pub(crate) fn fnv1_continue(mut hash: u32, words: &[u32]) -> u32 {
     for &word in words {
         for byte in (word ^ LOW_SALT).to_le_bytes() {
             hash = hash.wrapping_mul(FNV_PRIME) ^ u32::from(byte);

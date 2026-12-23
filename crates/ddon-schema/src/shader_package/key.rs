@@ -275,6 +275,8 @@ pub fn ps4_texture_crc(format: u8) -> u32 {
 mod draw;
 
 pub use draw::{
-    AlphaTest, AmbientMask, BRIDGE_LAYOUT, ColorSpace, DeferredLight, Dissolve, DrawState, Fog,
-    Instancing, Lambert, Lighting, PASS_OVERLAP, PASS_TRANSPARENT, Placement, SlotChoice,
+    AlphaTest, AmbientMask, BRIDGE_LAYOUT, BruteForceLight, ColorSpace, CoverageMode,
+    DeferredLight, DeferredSampling, Dissolve, DrawExtras, DrawState, Fog, FrontFaceNormal,
+    Instancing, Lambert, LightMask, Lighting, MorphMode, NONSKIN_MORPH_LAYOUT, PASS_OVERLAP,
+    PASS_TRANSPARENT, Placement, SlotChoice,
 };

@@ -140,6 +140,7 @@ pub(super) fn assemble_report(
                     source.pass,
                     source.draw,
                     &source.applied_refs,
+                    &source.extra_writes,
                     writes,
                     brdf,
                     brdf_ok,

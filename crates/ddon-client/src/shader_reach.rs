@@ -7,6 +7,7 @@
 
 mod collect;
 mod draw_writes;
+mod extras;
 mod report;
 
 use crate::container::Cipher;
@@ -22,7 +23,10 @@ use collect::{
     MissedSource, build_fallback_suffixes, collect_materials, collect_reference_overrides,
     collect_textures,
 };
-use draw_writes::{SuffixSource, build_distinct_suffixes, match_requests, precompute_draw_writes};
+use draw_writes::{
+    SuffixSource, build_distinct_suffixes, match_requests_by_playout, precompute_draw_writes,
+};
+use extras::build_extra_suffixes;
 use report::{assemble_report, valid_table_ids};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -273,13 +277,7 @@ pub fn reach_package(
     cipher: &Cipher,
 ) -> Result<ReachReport, ReachError> {
     let valid_ids = valid_table_ids(package);
-    let heads: Vec<[u32; 4]> = package
-        .inputs
-        .iter()
-        .map(|input| input.layouts)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
+    let heads: Vec<[u32; 4]> = unique_layout_heads(package);
     let (textures, textures_read, by_inner) = collect_textures(index, source, cipher);
     let (mrl_tally, sets) = collect_materials(effect, index, source, cipher, &by_inner);
     let brdf = effect
@@ -289,11 +287,18 @@ pub fn reach_package(
     let writes = precompute_draw_writes(effect, brdf, &sets);
     let distinct = build_distinct_suffixes(effect, brdf, &brdf_ok, &sets, &writes);
     let mut distinct_vec: Vec<(Vec<u32>, SuffixSource)> = distinct.into_iter().collect();
-    let mut found = match_requests(&distinct_vec, &heads, &valid_ids);
+    let base_len = distinct_vec.len();
+    let extra_vec: Vec<(Vec<u32>, SuffixSource)> =
+        build_extra_suffixes(effect, brdf, &brdf_ok, &sets, &writes, &distinct_vec)
+            .into_iter()
+            .map(|es| (es.words, es.source))
+            .collect();
+    distinct_vec.extend(extra_vec);
+    let mut found = match_requests_by_playout(package, &distinct_vec, &valid_ids);
     let ref_overrides = collect_reference_overrides(effect);
     if !ref_overrides.is_empty() {
         let matched: BTreeSet<usize> = found.iter().map(|m| m.suffix_index).collect();
-        let missed: Vec<MissedSource> = distinct_vec
+        let missed: Vec<MissedSource> = distinct_vec[..base_len]
             .iter()
             .enumerate()
             .filter(|(di, _)| !matched.contains(di))
@@ -321,13 +326,14 @@ pub fn reach_package(
                     pass: fs.pass,
                     draw: fs.draw,
                     applied_refs: fs.applied_refs,
+                    extra_writes: Vec::new(),
                 },
             )
         })
         .collect();
         if !fallback_vec.is_empty() {
             let offset = distinct_vec.len();
-            let mut fallback_found = match_requests(&fallback_vec, &heads, &valid_ids);
+            let mut fallback_found = match_requests_by_playout(package, &fallback_vec, &valid_ids);
             for item in &mut fallback_found {
                 item.suffix_index += offset;
             }
@@ -350,6 +356,16 @@ pub fn reach_package(
         &distinct_vec,
         &found,
     ))
+}
+
+fn unique_layout_heads(package: &Package) -> Vec<[u32; 4]> {
+    package
+        .inputs
+        .iter()
+        .map(|input| input.layouts)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 fn collect_brdf_ok(effect: &Effect) -> BTreeSet<usize> {
