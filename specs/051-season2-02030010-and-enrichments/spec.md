@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Active
+**Status**: Closed
 
 **Input**: Complete end-to-end verification and support for the newer Season 2 PC client (`02030010` at `D:\DDON_02030010`), lifting the `02030004`-only lock in `catalog export` (`server_catalog`), verifying `verify`/`conformance`/`names export`/export/import/GUI/shader parity against `02030010`, and expanding high-ROI resource enrichments across the remaining `120` unenriched and `116` partially enriched Season 2 classes.
 

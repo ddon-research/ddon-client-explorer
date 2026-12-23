@@ -40,8 +40,8 @@ description: "Task list for Spec 051 — Season 2 (02030010) End-to-End Support 
 
 ## Phase 5: User Story 4 — Docs Sync, Full Gates & 5-Pillar Closure (Wave 4)
 
-- [ ] T010 [US4] Update `docs/developers/architecture/runtime-catalogue.md` and affected pages in `docs/manual/` for `02030010` support and expanded enrichments; polish via `ddon-editor` (`ddon-docs-sync`); verify `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml`.
-- [ ] T011 [US4] Run full closing gates (`cargo xtask check`, `cargo xtask schemas --check`, touched conformance families with `DDON_CLIENT_DIR` and `DDON_CLIENT_02030010_DIR`, `cargo xtask doc`), clean temporary build/export/IDA outputs, write `specs/051-season2-02030010-and-enrichments/research/retrospective.md` revalidating **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)**, close `spec.md`, clear `.specify/active-specs.json` to `[]`, and sign-commit (`RETRO-051`).
+- [x] T010 [US4] Update `docs/developers/architecture/runtime-catalogue.md` and affected pages in `docs/manual/` for `02030010` support and expanded enrichments; polish via `ddon-editor` (`ddon-docs-sync`); verify `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml`.
+- [x] T011 [US4] Run full closing gates (`cargo xtask check`, `cargo xtask schemas --check`, touched conformance families with `DDON_CLIENT_DIR` and `DDON_CLIENT_02030010_DIR`, `cargo xtask doc`), clean temporary build/export/IDA outputs, write `specs/051-season2-02030010-and-enrichments/research/retrospective.md` revalidating **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)**, close `spec.md`, clear `.specify/active-specs.json` to `[]`, and sign-commit (`RETRO-051`).
 
 ---
 
@@ -55,5 +55,5 @@ description: "Task list for Spec 051 — Season 2 (02030010) End-to-End Support 
 - [x] B3006 [medium] CONF-02030010-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T007): fast named `DDON_CLIENT_02030010_DIR`-gated conformance rows.
 - [x] B3007 [medium] ENRICH-AUDIT-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-4`, T008): audit and rank remaining `120` unenriched / `116` partially enriched Season 2 classes.
 - [x] B3008 [medium] ENRICH-IMPL-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-4`, T009): implement high-ROI enrichers with `rstest` unit tables and Q5 guard check.
-- [ ] B3009 [medium] DOCS-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-5`, T010): sync manual and `runtime-catalogue.md`, polish via `ddon-editor`, verify `xtask site` + `zensical`.
-- [ ] B3010 [medium] RETRO-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-5`, T011): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.
+- [x] B3009 [medium] DOCS-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-5`, T010): sync manual and `runtime-catalogue.md`, polish via `ddon-editor`, verify `xtask site` + `zensical`.
+- [x] B3010 [medium] RETRO-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-5`, T011): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.
