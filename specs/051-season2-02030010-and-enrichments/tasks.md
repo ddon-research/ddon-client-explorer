@@ -11,7 +11,7 @@ description: "Task list for Spec 051 — Season 2 (02030010) End-to-End Support 
 
 ## Phase 1: Setup
 
-- [ ] T001 Activate Spec `051` in `.specify/active-specs.json` (when ready to execute), verify `D:\DDON_02030010\nativePC` and `D:\ddon-data-s2\docs` are accessible, and confirm baseline `cargo xtask lint` passes.
+- [x] T001 Activate Spec `051` in `.specify/active-specs.json` (when ready to execute), verify `D:\DDON_02030010\nativePC` and `D:\ddon-data-s2\docs` are accessible, and confirm baseline `cargo xtask lint` passes.
 
 ---
 
