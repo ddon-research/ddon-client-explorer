@@ -1,6 +1,6 @@
 //! Pawn AI, sensor, and FSM node parameter enum tables.
 
-pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 24] = [
+pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 25] = [
     (
         "AIPawnAutoMotionType",
         &[
@@ -465,5 +465,15 @@ pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 24] = [
     (
         "ParamSetWaypointType",
         &[(0, "TYPE_DIRECT"), (1, "TYPE_QUEST")],
+    ),
+    (
+        "PrioThkTargetPartyFlag",
+        &[
+            (1, "TARGET_PARTY_MINE"),
+            (2, "TARGET_PARTY_MASTER"),
+            (4, "TARGET_PARTY_OTHER_PARTY"),
+            (8, "TARGET_PARTY_PARTY_NPC"),
+            (16, "TARGET_PARTY_OTHER_NPC"),
+        ],
     ),
 ];

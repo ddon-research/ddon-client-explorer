@@ -30,12 +30,13 @@ pub const DOCS_SOURCE: &str = "docs/reference";
 
 /// The enums the table holds, by qualified name: each one a field of a document is declared as,
 /// or one the code that reads the field converts its value to.
-pub const ENUMS: [&str; 57] = [
+pub const ENUMS: [&str; 63] = [
     "MtProperty::TYPE",
     "SCENARIO_BOOT_ENUM",
     "SCENARIO_PRIO_ENUM",
     "SCENARIO_TASK_ENUM",
     "cEnemyStatusChange::BIT_COMMAND_TYPE",
+    "cEvaluationName::cEvaluationPoint::CATEGORY",
     "cEventParam::EVENT_FLAG",
     "cEventParam::EVENT_TYPE",
     "cEventParam::LIGHT_CTRL_TYPE",
@@ -65,10 +66,15 @@ pub const ENUMS: [&str; 57] = [
     "nObjCondition::OCD_BAD_TYPE",
     "nQuest::QUEST_TEXT_TYPE",
     "nRegionStatus::CORE_POINT_TYPE",
+    "nRegionStatus::P_REGION_CATEGORY",
+    "nRegionStatus::REGION_C_STATUS_TYPE",
+    "nRegionStatus::REGION_REGENERATE_PRIORITY",
     "nStamina::CONTINUATION_TYPE",
     "nStamina::UPDATE_TYPE",
     "nStamina::VALUE_TYPE",
+    "nStatusEnemy::WORKRATE_STATUS_TYPE",
     "nWeapon::WEAPON_CATEGORY",
+    "nZone::ShapeInfoArea::CONCAVE_STATUS",
     "rGrass::GRASSTYPE",
     "rItemList::ITEM_CATEGORY",
     "rItemList::KIND_TYPE",

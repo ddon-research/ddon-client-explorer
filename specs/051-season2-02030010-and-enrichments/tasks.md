@@ -33,8 +33,8 @@ description: "Task list for Spec 051 — Season 2 (02030010) End-to-End Support 
 
 ## Phase 4: User Story 3 — Deep Enrichment Expansion Across Season 2 (Wave 3)
 
-- [ ] T008 [US3] Audit all remaining unenriched (`120`) and partially enriched (`116`) Season 2 resource classes in `crates/ddon-export/src/enrich/` and rank high-ROI targets (quests, enemies, items, stages, NPCs, skills, effects) in `specs/051-season2-02030010-and-enrichments/research/enrichment-audit.md`.
-- [ ] T009 [US3] Implement the highest-ROI enrichers in `crates/ddon-export/src/enrich/` with deterministic `rstest` unit tables in `crates/ddon-export/tests/it/` (present, absent, and out-of-range IDs); verify `cargo test --locked -q -p ddon-export --all-features --test it` and keep `fields_edits_non_regression_guard_has_zero_opaque_and_meets_floor` green (`opaque == 0`, `editable >= 276`).
+- [x] T008 [US3] Audit all remaining unenriched (`120`) and partially enriched (`116`) Season 2 resource classes in `crates/ddon-export/src/enrich/` and rank high-ROI targets (quests, enemies, items, stages, NPCs, skills, effects) in `specs/051-season2-02030010-and-enrichments/research/enrichment-audit.md`. *(Enrichers live in `crates/ddon-client/src/enrich/`; census across `297` `r*` schemas: `123 → 139` enriched, `174 → 158` unenriched, `5` deepened, `0` missing `cResPath`.)*
+- [x] T009 [US3] Implement the highest-ROI enrichers in `crates/ddon-export/src/enrich/` with deterministic `rstest` unit tables in `crates/ddon-export/tests/it/` (present, absent, and out-of-range IDs); verify `cargo test --locked -q -p ddon-export --all-features --test it` and keep `fields_edits_non_regression_guard_has_zero_opaque_and_meets_floor` green (`opaque == 0`, `editable >= 276`). *(Implemented in `crates/ddon-client/src/enrich/` with `xtask enums` `57 → 63`, `PrioThkTargetPartyFlag`, anchored `rZone` paths, `corepoint_type` `-1` sentinel skip, `enrich_season2.rs` unit tables `309/309`, `ddon-export` `595/595`, Q5 guard `1/1`, `lint` PASS, and `conformance enrich` `99/99`.)*
 
 ---
 
@@ -53,7 +53,7 @@ description: "Task list for Spec 051 — Season 2 (02030010) End-to-End Support 
 - [x] B3004 [high] EXPORT-SWEEP-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T005): `catalog export --check`, `names export --check`, and representative `export`/`import` round-trips on `02030010`.
 - [x] B3005 [medium] GUI-BUILD-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T006): remove silent `"02030004"` fallback in `ddon-gui/src/edit.rs`.
 - [x] B3006 [medium] CONF-02030010-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-3`, T007): fast named `DDON_CLIENT_02030010_DIR`-gated conformance rows.
-- [ ] B3007 [medium] ENRICH-AUDIT-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-4`, T008): audit and rank remaining `120` unenriched / `116` partially enriched Season 2 classes.
-- [ ] B3008 [medium] ENRICH-IMPL-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-4`, T009): implement high-ROI enrichers with `rstest` unit tables and Q5 guard check.
+- [x] B3007 [medium] ENRICH-AUDIT-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-4`, T008): audit and rank remaining `120` unenriched / `116` partially enriched Season 2 classes.
+- [x] B3008 [medium] ENRICH-IMPL-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-4`, T009): implement high-ROI enrichers with `rstest` unit tables and Q5 guard check.
 - [ ] B3009 [medium] DOCS-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-5`, T010): sync manual and `runtime-catalogue.md`, polish via `ddon-editor`, verify `xtask site` + `zensical`.
 - [ ] B3010 [medium] RETRO-051 (`specs/051-season2-02030010-and-enrichments/tasks.md#phase-5`, T011): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.

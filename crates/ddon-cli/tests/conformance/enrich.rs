@@ -336,6 +336,51 @@ use tempfile::TempDir;
     "n0214.fsm.json",
     &["mType"]
 )]
+#[case::obj_collision_element(
+    "EM/EM010100/obj/em/em010100/collision/em010100.col",
+    "em010100.col.json",
+    &["element_type2"]
+)]
+#[case::parent_region_status_param(
+    "EM/EM010100/obj/em/em010100/params/em010100.prs",
+    "em010100.prs.json",
+    &["region_category", "regenerate_proprirty"]
+)]
+#[case::child_region_status_param_list(
+    "EM/EM010100/obj/em/em010100/params/em010100.rsl",
+    "em010100.rsl.json",
+    &["status_type", "core_point_type"]
+)]
+#[case::erosion_region(
+    "EM/EM015012/obj/em/em015012/params/em015012.reg_ersion",
+    "em015012.reg_ersion.json",
+    &["region_category"]
+)]
+#[case::erosion_super_info(
+    "EM/EM015017/obj/em/em015017/params/em015017.eroSuper_info",
+    "em015017.eroSuper_info.json",
+    &["region_category", "corepoint_type"]
+)]
+#[case::em_work_rate_table(
+    "EM/EM010211/obj/em/em010211/params/em010211.ewk",
+    "em010211.ewk.json",
+    &["work_rate_status"]
+)]
+#[case::evaluation_table(
+    "em_common/obj/em/emParams/evaluation.evl",
+    "evaluation.evl.json",
+    &["evalution_category"]
+)]
+#[case::pawn_ai_action(
+    "pawn/pw/pwact_tbl.paa",
+    "pwact_tbl.paa.json",
+    &["enable_job_flag", "just_range_job", "element_type"]
+)]
+#[case::priority_think(
+    "pawn/pw/priothk.ptk",
+    "priothk.ptk.json",
+    &["target_party_flag", "do_act_no_job"]
+)]
 fn enum_and_flag_rules_enrich_real_files(
     #[case] relative: &'static str,
     #[case] output_name: &str,
@@ -582,6 +627,26 @@ fn import_refuses_an_enriched_document_and_takes_the_plain_one(
     "job06/obj/pl/pl000000/param/chantcommand/magicword.mcw",
     "magicword.mcw.json",
     &["word_name"]
+)]
+#[case::material_dti(
+    "armor/aa200000_00/obj/aa/aa200000/model/aa200000_00.mrl",
+    "aa200000_00.mrl.json",
+    &["dti_name"]
+)]
+#[case::gui_dti(
+    "event/st0110/st0110ev000/ui/04_event/event_title.gui",
+    "event_title.gui.json",
+    &["dti_name"]
+)]
+#[case::sound_bank_dti(
+    "character_edit_select/sound/se/id/id_com/id_com.sbkr",
+    "id_com.sbkr.json",
+    &["dti_name"]
+)]
+#[case::zone_dti(
+    "om/om502530/obj/om/om502530/etc/tri_om502530.zon",
+    "tri_om502530.zon.json",
+    &["dti_name"]
 )]
 fn derived_cross_table_joins_enrich_real_files(
     #[case] relative: &'static str,

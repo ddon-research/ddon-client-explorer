@@ -1,6 +1,73 @@
 //! Additional Season 2 class enum and bitflag enrichment rules.
 
+use super::NameKind;
 use super::rules::{Bits, Lookup, Rule};
+
+const fn kind(
+    kind: NameKind,
+    class: &'static str,
+    record: &'static str,
+    field: &'static str,
+) -> Rule {
+    Rule {
+        class,
+        record,
+        field,
+        lookup: Lookup::Kind(kind),
+    }
+}
+
+/// Whether `value` is a sentinel or empty-slot value for `rule` that should be skipped rather
+/// than reported as unnamed.
+pub(super) fn is_empty_slot(rule: &Rule, value: i128) -> bool {
+    if value == 0 {
+        return matches!(rule.lookup, Lookup::Resource)
+            || matches!(
+                (rule.class, rule.record, rule.field),
+                ("rItemList", "ItemParam", "is_use_job")
+                    | ("rAIPawnSkillParamTbl", "CAIPawnSkillParamNode", "skill_ocd")
+                    | ("rLayout", "OmWarp", "stage_no" | "quest_no" | "spot_id")
+                    | ("rWeatherInfoTbl", _, "enable_stage_no" | "disable_stage_no")
+                    | (
+                        "rAttackParam" | "rObjCollision",
+                        "CAttackParam",
+                        "bad_ocd_uid_1"
+                            | "bad_ocd_uid_2"
+                            | "bad_ocd_uid_3"
+                            | "bad_ocd_uid_4"
+                            | "bad_ocd_uid_5"
+                    )
+                    | ("rPawnAIAction", "CPawnAIAction", "enable_job_flag")
+                    | ("rPriorityThink", _, "target_party_flag")
+            );
+    }
+    if value < 0 {
+        return matches!(
+            (rule.class, rule.record, rule.field),
+            ("rPawnAIAction", "CPawnAIAction", "just_range_job")
+                | (
+                    "rPriorityThink",
+                    "CPrioThkCmdAddPartyAction",
+                    "do_act_no_job"
+                )
+                | (
+                    "rErosionSuperInfoRes",
+                    "CErosionSuperInfoRes",
+                    "corepoint_type"
+                )
+        );
+    }
+    value == 255
+        && matches!(
+            (rule.class, rule.record, rule.field),
+            ("rPawnAIAction", "CPawnAIAction", "just_range_job")
+                | (
+                    "rPriorityThink",
+                    "CPrioThkCmdAddPartyAction",
+                    "do_act_no_job"
+                )
+        )
+}
 
 const fn enumerated(
     class: &'static str,
@@ -249,4 +316,238 @@ pub(super) const CLASS_RULES: &[Rule] = &[
         "ObjCollisionBlowShrinkLevel",
     ),
     enumerated("rWeaponResTable", "CWeaponResTable", "sex", "WeaponSexType"),
+    // `uDDOModel::makeOcdAttackInfo` converts `mElementType2` to `nDDOGame::ELEMENT_TYPE`; `nOcdMsg.h` defines `bad_ocd_uid_*` (`0` = empty slot).
+    enumerated(
+        "rObjCollision",
+        "CAttackParam",
+        "element_type2",
+        "nDDOGame::ELEMENT_TYPE",
+    ),
+    enumerated(
+        "rObjCollision",
+        "CAttackParam",
+        "bad_ocd_uid_1",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rObjCollision",
+        "CAttackParam",
+        "bad_ocd_uid_2",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rObjCollision",
+        "CAttackParam",
+        "bad_ocd_uid_3",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rObjCollision",
+        "CAttackParam",
+        "bad_ocd_uid_4",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rObjCollision",
+        "CAttackParam",
+        "bad_ocd_uid_5",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rAttackParam",
+        "CAttackParam",
+        "bad_ocd_uid_1",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rAttackParam",
+        "CAttackParam",
+        "bad_ocd_uid_2",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rAttackParam",
+        "CAttackParam",
+        "bad_ocd_uid_3",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rAttackParam",
+        "CAttackParam",
+        "bad_ocd_uid_4",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    enumerated(
+        "rAttackParam",
+        "CAttackParam",
+        "bad_ocd_uid_5",
+        "nObjCondition::OCD_BAD_TYPE",
+    ),
+    // `cParentRegionStatus::setParamFromRes` casts `mRegionCategory` and `mRegenerateProprirty`.
+    enumerated(
+        "rParentRegionStatusParam",
+        "CParentRegionStatusParam",
+        "region_category",
+        "nRegionStatus::P_REGION_CATEGORY",
+    ),
+    enumerated(
+        "rParentRegionStatusParam",
+        "CParentRegionStatusParam",
+        "regenerate_proprirty",
+        "nRegionStatus::REGION_REGENERATE_PRIORITY",
+    ),
+    // `cpRegionStatusCtrl::getStatusType` reads `mStatusType`; `cChildRegionStatus::setParamFromRes` casts `mCorePointType`.
+    enumerated(
+        "rChildRegionStatusParamList",
+        "CChildRegionStatusParamList",
+        "status_type",
+        "nRegionStatus::REGION_C_STATUS_TYPE",
+    ),
+    enumerated(
+        "rChildRegionStatusParamList",
+        "CChildRegionStatusParam",
+        "core_point_type",
+        "nRegionStatus::CORE_POINT_TYPE",
+    ),
+    // `cErosionRegion::getRegionCategory` and `cpErosionEnemy::callbackBreakErosionRegion` cast `mRegionCategory`.
+    enumerated(
+        "rErosionRegion",
+        "CErosionRegionRes",
+        "region_category",
+        "nRegionStatus::P_REGION_CATEGORY",
+    ),
+    enumerated(
+        "rErosionSuperInfoRes",
+        "CErosionSuperInfoRes",
+        "region_category",
+        "nRegionStatus::P_REGION_CATEGORY",
+    ),
+    // `cErosionSuperInfoRes::mCorepointType` holds `nRegionStatus::CORE_POINT_TYPE`.
+    enumerated(
+        "rErosionSuperInfoRes",
+        "CErosionSuperInfoRes",
+        "corepoint_type",
+        "nRegionStatus::CORE_POINT_TYPE",
+    ),
+    // `cEmWorkRateCtrl::changeWorkRate` casts `mWorkRateStatus` to `nStatusEnemy::WORKRATE_STATUS_TYPE`.
+    enumerated(
+        "rEmWorkRateTable",
+        "CEmWorkRateTable",
+        "work_rate_status",
+        "nStatusEnemy::WORKRATE_STATUS_TYPE",
+    ),
+    // `cEvaluation::getCategoryData` matches `mEvalutionCategory` against `cEvaluationName::cEvaluationPoint::CATEGORY`.
+    enumerated(
+        "rEvaluationTable",
+        "CEvaluationTable",
+        "evalution_category",
+        "cEvaluationName::cEvaluationPoint::CATEGORY",
+    ),
+    // `rPawnAI.h` and `cPawnActInterface.h`: job bitmask, job sentinel (`255`/`< 0`), and element types.
+    flags(
+        "rPawnAIAction",
+        "CPawnAIAction",
+        "enable_job_flag",
+        "nHuman::JOB_ENUM",
+        Bits::Position,
+    ),
+    kind(
+        NameKind::Job,
+        "rPawnAIAction",
+        "CPawnAIAction",
+        "just_range_job",
+    ),
+    enumerated(
+        "rPawnAIAction",
+        "CPawnActInterActElementChange",
+        "element_type",
+        "nDDOGame::ELEMENT_TYPE",
+    ),
+    enumerated(
+        "rPawnAIAction",
+        "CPawnActInterActEnchant",
+        "element_type",
+        "nDDOGame::ELEMENT_TYPE",
+    ),
+    // `cPrioThkCmdAddParty` (`rPriorityThink.h`): `mTargetPartyFlag` masks and `mDoActNoJob` (`255`/`< 0` = any/none).
+    flags(
+        "rPriorityThink",
+        "CPrioThkCmdAddParty",
+        "target_party_flag",
+        "PrioThkTargetPartyFlag",
+        Bits::Mask,
+    ),
+    flags(
+        "rPriorityThink",
+        "CPrioThkCmdAddPartyAction",
+        "target_party_flag",
+        "PrioThkTargetPartyFlag",
+        Bits::Mask,
+    ),
+    flags(
+        "rPriorityThink",
+        "CPrioThkCmdAddPartyHp",
+        "target_party_flag",
+        "PrioThkTargetPartyFlag",
+        Bits::Mask,
+    ),
+    flags(
+        "rPriorityThink",
+        "CPrioThkCmdAddPartyHpForShift",
+        "target_party_flag",
+        "PrioThkTargetPartyFlag",
+        Bits::Mask,
+    ),
+    flags(
+        "rPriorityThink",
+        "CPrioThkCmdAddPartyOcd",
+        "target_party_flag",
+        "PrioThkTargetPartyFlag",
+        Bits::Mask,
+    ),
+    flags(
+        "rPriorityThink",
+        "CPrioThkCmdAddPartyStamina",
+        "target_party_flag",
+        "PrioThkTargetPartyFlag",
+        Bits::Mask,
+    ),
+    flags(
+        "rPriorityThink",
+        "CPrioThkCmdAddPartyStatus",
+        "target_party_flag",
+        "PrioThkTargetPartyFlag",
+        Bits::Mask,
+    ),
+    kind(
+        NameKind::Job,
+        "rPriorityThink",
+        "CPrioThkCmdAddPartyAction",
+        "do_act_no_job",
+    ),
+    // `nZone::ShapeInfoArea` (`nZone.h`): `mConcaveStatus`.
+    enumerated(
+        "rZone",
+        "Area",
+        "concave_status",
+        "nZone::ShapeInfoArea::CONCAVE_STATUS",
+    ),
+    enumerated(
+        "rGUIMapSetting",
+        "Area",
+        "concave_status",
+        "nZone::ShapeInfoArea::CONCAVE_STATUS",
+    ),
+    enumerated(
+        "rLayoutGroupParamList",
+        "Area",
+        "concave_status",
+        "nZone::ShapeInfoArea::CONCAVE_STATUS",
+    ),
+    enumerated(
+        "rStageCustomPartsEx",
+        "Area",
+        "concave_status",
+        "nZone::ShapeInfoArea::CONCAVE_STATUS",
+    ),
 ];

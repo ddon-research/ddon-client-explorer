@@ -265,6 +265,20 @@ const SKILL_NAMES: [(&str, &str, &str); 2] = [
 /// path (`stage/st0353/lot/…/st0353_00m00n_p23.lot`).
 const STAGE_FILES: [&str; 2] = ["rLayout", "rLayoutGroupParamList"];
 
+/// Whether `path` is `{root}.class.zone.V2016020100.layout_elements[<idx>].shape.kind.Area.concave_status`.
+fn is_zone_concave_path(root: &str, path: &str) -> bool {
+    let prefix = format!("{root}.class.zone.V2016020100.layout_elements[");
+    let Some(rest) = path.strip_prefix(&prefix) else {
+        return false;
+    };
+    let Some((index, suffix)) = rest.split_once(']') else {
+        return false;
+    };
+    !index.is_empty()
+        && index.bytes().all(|b| b.is_ascii_digit())
+        && suffix == ".shape.kind.Area.concave_status"
+}
+
 /// The stage number of the first part of `file`'s path that begins `st` and a digit.
 fn stage_of_path(file: &str) -> Option<u32> {
     file.split(['/', '\\']).find_map(|part| {
@@ -410,23 +424,20 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
         }
         let walked = walk::walk(data, root);
         for leaf in &walked.leaves {
-            let Some(holder) = leaf.holder else { continue };
+            let holder = match leaf.holder {
+                Some(holder) => holder,
+                None if class == "rZone" && is_zone_concave_path(root, &leaf.path) => {
+                    walk::Holder {
+                        record: "Area",
+                        field: "concave_status",
+                    }
+                }
+                None => continue,
+            };
             let Some(rule) = rules.and_then(|map| map.get(holder.record, holder.field)) else {
                 continue;
             };
-            // A `cResPath` of 0 names no resource; 0 in `is_use_job` means any job, and 0 in
-            // `skill_ocd`, a warp's destination lists, or a weather script's stage arrays marks
-            // an empty slot.
-            if leaf.value == 0
-                && (matches!(rule.lookup, Lookup::Resource)
-                    || matches!(
-                        (rule.class, rule.record, rule.field),
-                        ("rItemList", "ItemParam", "is_use_job")
-                            | ("rAIPawnSkillParamTbl", "CAIPawnSkillParamNode", "skill_ocd")
-                            | ("rLayout", "OmWarp", "stage_no" | "quest_no" | "spot_id")
-                            | ("rWeatherInfoTbl", _, "enable_stage_no" | "disable_stage_no")
-                    ))
-            {
+            if class_rules::is_empty_slot(rule, leaf.value) {
                 continue;
             }
             match self.name(
@@ -472,7 +483,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
             self.enrich_cross_fields(class, file, &walked, &mut enrichment);
         }
         if has_derived {
-            self.enrich_derived(class, &walked, &mut enrichment);
+            self.enrich_derived(class, root, &walked, &mut enrichment);
         }
         if class == "rGUIMessage" {
             self.translate_message_lists(file, &walked.message_lists, &mut enrichment);

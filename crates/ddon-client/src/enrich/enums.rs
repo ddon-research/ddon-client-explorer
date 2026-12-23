@@ -4,7 +4,7 @@
 //! proves it current.
 
 /// `(enum, [(value, enumerator)])`, the enumerators in their declaration's order.
-pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 57] = [
+pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 63] = [
     ("MtProperty::TYPE", &[
         (0, "TYPE_UNDEFINED"), (1, "TYPE_CLASS"), (2, "TYPE_CLASSREF"), (3, "TYPE_BOOL"),
         (4, "TYPE_U8"), (5, "TYPE_U16"), (6, "TYPE_U32"), (7, "TYPE_U64"), (8, "TYPE_S8"),
@@ -46,6 +46,14 @@ pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 57] = [
     ("cEnemyStatusChange::BIT_COMMAND_TYPE", &[
         (0, "COMMAND_SET"), (1, "COMMAND_OR"), (2, "COMMAND_CUT"), (3, "COMMAND_AND"),
         (4, "COMMAND_NOT"), (5, "COMMAND_NUM"), (-1, "COMMAND_INVALID"),
+    ]),
+    ("cEvaluationName::cEvaluationPoint::CATEGORY", &[
+        (0, "CAT_UNKNOWN"), (1, "CAT_DAMAGE"), (2, "CAT_DAMAGEREACT"), (3, "CAT_DAMAGE_EX"),
+        (4, "CAT_DISTANCE"), (5, "CAT_PROVO"), (6, "CAT_MAGIC_HEAL"), (7, "CAT_ITEM"),
+        (8, "CAT_NPC"), (9, "CAT_OBJ"), (10, "CAT_ENEMY_1"), (11, "CAT_MAGIC_DMG"),
+        (12, "CAT_DAMAGE2"), (13, "CAT_SPECIAL"), (14, "CAT_YOJINOBORI_DMG"),
+        (15, "CAT_ENEMY_TARGET"), (16, "CAT_ENEMY_SENSER"), (17, "CAT_SPECIAL_DELETE"),
+        (18, "CAT_MAX"),
     ]),
     ("cEventParam::EVENT_FLAG", &[
         (0, "FLAG_NONE"), (1, "FLAG_LIGHT1"), (2, "FLAG_DUMMY"), (4, "FLAG_NO_FSM_SDL"),
@@ -248,6 +256,28 @@ pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 57] = [
         (10, "CORE_POINT_TYPE_NUM"), (11, "CORE_POINT_TYPE_ALL"),
         (12, "CORE_POINT_TYPE_EROSION_ALL"), (13, "CORE_POINT_TYPE_EROSION_TENTACLE_ALL"),
     ]),
+    ("nRegionStatus::P_REGION_CATEGORY", &[
+        (0, "P_REGION_CATEGORY_NORMAL"), (1, "P_REGION_CATEGORY_EROSION_INIT"),
+        (1, "P_REGION_CATEGORY_EROSION_1"), (2, "P_REGION_CATEGORY_EROSION_2"),
+        (3, "P_REGION_CATEGORY_EROSION_3"), (4, "P_REGION_CATEGORY_EROSION_4"),
+        (4, "P_REGION_CATEGORY_EROSION_END"), (5, "P_REGION_CATEGORY_NUM"),
+        (4, "P_REGION_CATEGORY_EROSION_NUM"),
+    ]),
+    ("nRegionStatus::REGION_C_STATUS_TYPE", &[
+        (0, "REGION_C_STATUS_NONE"), (1, "REGION_C_STATUS_SETUP"),
+        (2, "REGION_C_STATUS_SCRIPT"), (3, "REGION_C_STATUS_PROG_INIT"),
+        (3, "REGION_C_STATUS_NORMAL"), (4, "REGION_C_STATUS_RAGE"),
+        (5, "REGION_C_STATUS_SHAKED"), (6, "REGION_C_STATUS_CHANCE_DOWN"),
+        (7, "REGION_C_STATUS_EM_ORIGINAL_01"), (8, "REGION_C_STATUS_EM_ORIGINAL_02"),
+        (9, "REGION_C_STATUS_END"), (9, "REGION_C_STATUS_TYPE_NUM"),
+        (10, "REGION_C_STATUS_INVALID"),
+    ]),
+    ("nRegionStatus::REGION_REGENERATE_PRIORITY", &[
+        (100, "REGION_REGENERATE_PRIORITY_HIGH_HIGH"), (75, "REGION_REGENERATE_PRIORITY_HIGH"),
+        (50, "REGION_REGENERATE_PRIORITY_MIDLE"), (25, "REGION_REGENERATE_PRIORITY_LOW"),
+        (10, "REGION_REGENERATE_PRIORITY_LOW_LOW"), (100, "REGION_REGENERATE_PRIORITY_MAX"),
+        (10, "REGION_REGENERATE_PRIORITY_MIN"),
+    ]),
     ("nStamina::CONTINUATION_TYPE", &[
         (0, "TYPE_ALWAYS"), (1, "TYPE_ONE_TIME"),
     ]),
@@ -257,11 +287,21 @@ pub(crate) const ENUMS: [(&str, &[(i64, &str)]); 57] = [
     ("nStamina::VALUE_TYPE", &[
         (0, "TYPE_REAL"), (1, "TYPE_RATE"),
     ]),
+    ("nStatusEnemy::WORKRATE_STATUS_TYPE", &[
+        (0, "WORKRATE_STATUS_NONE"), (1, "WORKRATE_STATUS_SETUP"),
+        (2, "WORKRATE_STATUS_SCRIPT"), (3, "WORKRATE_STATUS_PROG_INIT"),
+        (3, "WORKRATE_STATUS_NORMAL"), (4, "WORKRATE_STATUS_RAGE"), (5, "WORKRATE_STATUS_END"),
+        (5, "WORKRATE_STATUS_TYPE_NUM"), (6, "WORKRATE_STATUS_INVALID"),
+    ]),
     ("nWeapon::WEAPON_CATEGORY", &[
         (0, "HAND"), (1, "WEPON_CATEGORY_TOP"), (1, "SWORD"), (2, "SHIELD"), (3, "GSWORD"),
         (4, "SHIELD_L"), (5, "MACE"), (6, "DAGGER"), (7, "BOW"), (8, "GUN"), (9, "BOW_MG"),
         (10, "QUIVER"), (11, "WAND"), (12, "WAND_DX"), (13, "LANCE"), (14, "WIRE"),
         (15, "WEAPON_CATEGORY_NUM"),
+    ]),
+    ("nZone::ShapeInfoArea::CONCAVE_STATUS", &[
+        (0, "CONCAVE_DEFAULT"), (1, "CONCAVE_VERTEX_ROLL_INVERSE"), (2, "CONCAVE_CROSS_0312"),
+        (3, "CONCAVE_CROSS_0123"),
     ]),
     ("rGrass::GRASSTYPE", &[
         (0, "GT_QUAD"), (1, "GT_CHAIN"), (2, "GT_MAX"),

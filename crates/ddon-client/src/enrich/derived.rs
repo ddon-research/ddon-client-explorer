@@ -39,6 +39,14 @@ pub(super) fn has_rules(class: &str) -> bool {
             | "rReplaceWardGmdList"
             | "rArchiveListArray"
             | "rMagicCommandWord"
+            | "rMaterial"
+            | "rGUI"
+            | "rSoundBank"
+            | "rSoundStreamRequest"
+            | "rZone"
+            | "rGrass"
+            | "rGrassWind"
+            | "rLanguageResIDConverter"
     )
 }
 
@@ -47,6 +55,7 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
     pub(super) fn enrich_derived(
         &self,
         class: &str,
+        root: &str,
         walked: &walk::Walked,
         enrichment: &mut Enrichment,
     ) {
@@ -104,7 +113,13 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Enricher<R> {
                 enrich_res_path_parts(walked, "ArchiveListNode", "res_id", false, enrichment);
             }
             "rMagicCommandWord" => enrich_magic_command_word(walked, enrichment),
-            _ => {}
+            "rZone" => enrich_zone_dti(root, walked, enrichment),
+            other => {
+                let targets = dti_targets(other);
+                if !targets.is_empty() {
+                    enrich_dti_fields(walked, targets, "dti_name", enrichment);
+                }
+            }
         }
     }
 
@@ -273,10 +288,33 @@ fn enrich_item_list(walked: &walk::Walked, enrichment: &mut Enrichment) {
     }
 }
 
-fn enrich_om_param(walked: &walk::Walked, enrichment: &mut Enrichment) {
+fn dti_targets(class: &str) -> &'static [(&'static str, &'static str)] {
+    match class {
+        "rMaterial" => &[("MaterialInfo", "dti"), ("TextureInfo", "dti")],
+        "rGUI" => &[
+            ("GeneralResource", "dti_id"),
+            ("Instance", "dti_id"),
+            ("Object", "dti_id"),
+            ("TextureRef", "dti_id"),
+            ("Variable", "dti_id"),
+        ],
+        "rSoundBank" => &[("Element", "dti_id")],
+        "rSoundStreamRequest" => &[("StreamFormat", "dti_id")],
+        "rGrass" => &[("TextureName", "dti")],
+        "rGrassWind" => &[("Wind", "dti")],
+        "rLanguageResIDConverter" => &[("ResList", "dti_id")],
+        _ => &[],
+    }
+}
+
+fn enrich_zone_dti(root: &str, walked: &walk::Walked, enrichment: &mut Enrichment) {
+    let exact = format!("{root}.class.zone.V2016020100.category_dti_id");
     for leaf in &walked.leaves {
-        let Some(holder) = leaf.holder else { continue };
-        if (holder.record, holder.field) != ("OmParam", "unit_dti_id") || leaf.value <= 0 {
+        let matched = match leaf.holder {
+            Some(holder) => (holder.record, holder.field) == ("ZoneData", "category_dti_id"),
+            None => leaf.path == exact,
+        };
+        if !matched || leaf.value <= 0 {
             continue;
         }
         let Some(id) = u32::try_from(leaf.value).ok() else {
@@ -286,11 +324,45 @@ fn enrich_om_param(walked: &walk::Walked, enrichment: &mut Enrichment) {
             insert_derived(
                 enrichment,
                 &leaf.path,
-                "unit_type_name",
+                "dti_name",
                 DerivedValue::Text(name.to_owned()),
             );
         }
     }
+}
+
+fn enrich_dti_fields(
+    walked: &walk::Walked,
+    targets: &[(&str, &str)],
+    derived_field: &str,
+    enrichment: &mut Enrichment,
+) {
+    for leaf in &walked.leaves {
+        let Some(holder) = leaf.holder else { continue };
+        if !targets.contains(&(holder.record, holder.field)) || leaf.value <= 0 {
+            continue;
+        }
+        let Some(id) = u32::try_from(leaf.value).ok() else {
+            continue;
+        };
+        if let Some(name) = name_of(id) {
+            insert_derived(
+                enrichment,
+                &leaf.path,
+                derived_field,
+                DerivedValue::Text(name.to_owned()),
+            );
+        }
+    }
+}
+
+fn enrich_om_param(walked: &walk::Walked, enrichment: &mut Enrichment) {
+    enrich_dti_fields(
+        walked,
+        &[("OmParam", "unit_dti_id")],
+        "unit_type_name",
+        enrichment,
+    );
 }
 
 #[derive(Default)]

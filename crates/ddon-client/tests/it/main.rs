@@ -47,6 +47,7 @@ mod enrich_enums;
 mod enrich_lookups;
 mod enrich_messages;
 mod enrich_resources;
+mod enrich_season2;
 mod enrich_stage;
 mod event_fixture;
 mod event_list;
