@@ -26,8 +26,8 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 
 ## Phase 3: User Story 2 — Per-Shader Inverse Constraint Solver (Wave 2)
 
-- [ ] T004 [US2] Implement `crates/ddon-client/src/shader_solve/{mod.rs,sm3_fingerprint.rs,constraints.rs,search.rs}` (SM3 fingerprinting, resource/CTAB/SM3 branch pruning, memory-bounded GF(2) CRC-32 + FNV-1 verification, `request_words` + `shader_id` proof, residual diagnostics) and export `pub mod shader_solve;` from `crates/ddon-client/src/lib.rs`.
-- [ ] T005 [US2] Expose `shader solve <spkg> --effect <mfx> [--client [<dir>]] [--tier <tier>] [--budget <n>] -o <dir>` in `crates/ddon-cli/src/shader/` writing `solved.json`, add `--solved <solved.json>` to `shader programs --proven` and `shader reverse`, add unit tests in `crates/ddon-client/tests/it/shader_solve.rs` (including 1-bit-flip negative tests), run live `root.spkg` sweep into `specs/050-complete-shader-mapping/research/shader-solve-report.md`, and review/verify/commit.
+- [x] T004 [US2] Implement `crates/ddon-client/src/shader_solve/{mod.rs,sm3_fingerprint.rs,constraints.rs,search.rs}` (SM3 fingerprinting, resource/CTAB/SM3 branch pruning, memory-bounded GF(2) CRC-32 + FNV-1 verification, `request_words` + `shader_id` proof, residual diagnostics) and export `pub mod shader_solve;` from `crates/ddon-client/src/lib.rs`.
+- [x] T005 [US2] Expose `shader solve <spkg> --effect <mfx> [--client [<dir>]] [--tier <tier>] [--budget <n>] -o <dir>` in `crates/ddon-cli/src/shader/` writing `solved.json`, add `--solved <solved.json>` to `shader programs --proven` and `shader reverse`, add unit tests in `crates/ddon-client/tests/it/shader_solve.rs` (including 1-bit-flip negative tests), run live `root.spkg` sweep into `specs/050-complete-shader-mapping/research/shader-solve-report.md`, and review/verify/commit.
 
 ---
 
@@ -58,8 +58,8 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 
 - [x] B2986 [high] DRAWSTATES-050 (`specs/050-complete-shader-mapping/tasks.md#phase-2`, T002): read-only IDA audit of `DDO.exe` draw-state setters & `sShader2::request` callers into `research/ida-draw-states.md`.
 - [x] B2987 [high] REACH-050 (`specs/050-complete-shader-mapping/tasks.md#phase-2`, T003): extend `DrawState` + `shader_reach` with recovered rules and `playout`-indexed matching.
-- [ ] B2988 [high] SOLVE-LIB-050 (`specs/050-complete-shader-mapping/tasks.md#phase-3`, T004): pure `ddon-client::shader_solve` SM3 fingerprinting, pruning, and cryptographic GF(2)+FNV-1 solver.
-- [ ] B2989 [high] SOLVE-CLI-050 (`specs/050-complete-shader-mapping/tasks.md#phase-3`, T005): `shader solve` CLI, `--solved` flag on `programs`/`reverse`, unit tests, and live `root.spkg` report.
+- [x] B2988 [high] SOLVE-LIB-050 (`specs/050-complete-shader-mapping/tasks.md#phase-3`, T004): pure `ddon-client::shader_solve` SM3 fingerprinting, pruning, and cryptographic GF(2)+FNV-1 solver.
+- [x] B2989 [high] SOLVE-CLI-050 (`specs/050-complete-shader-mapping/tasks.md#phase-3`, T005): `shader solve` CLI, `--solved` flag on `programs`/`reverse`, unit tests, and live `root.spkg` report.
 - [ ] B2990 [high] BRIDGE-LIVE-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T006): full-corpus DX9 bridge sweep & fixes + `IF`/`IFC`/`REP` operand liveness fix.
 - [ ] B2991 [medium] LAUNCHER-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T007): `launcher.spkg` audit & conformance row.
 - [ ] B2992 [high] PS4-MFX-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T008): PS4 `DDOORBIS.elf.i64` `rShader2::load` layout audit & 64-bit typed `.mfx` read/write.

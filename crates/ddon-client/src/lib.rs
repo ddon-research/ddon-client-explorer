@@ -53,6 +53,7 @@ pub mod server_catalog;
 pub mod shader_enum;
 pub mod shader_reach;
 pub mod shader_reverse;
+pub mod shader_solve;
 pub mod source;
 pub mod stage_events;
 

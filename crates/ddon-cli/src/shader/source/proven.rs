@@ -1,5 +1,6 @@
 //! Table-proven `.mfx` to `.spkg` differential verification for `shader programs --proven`.
 
+mod hits;
 mod report;
 
 use super::super::disasm::{Compiled, Disassembler, prepare_log_dir};
@@ -9,9 +10,7 @@ use super::ProgramsArgs;
 use crate::inputs;
 use crate::{Context, Failure};
 use ddon_client::core::Resource;
-use ddon_client::shader::{
-    BridgeRequest, Effect, FUNCTION, HANDLE_ID_SHIFT, PassStage, Shader, Stage, object_id,
-};
+use ddon_client::shader::{BridgeRequest, Effect, PassStage, Shader, Stage};
 use ddon_client::shader_enum::{EnumConfig, FilterMode, Tier, enumerate_package};
 use ddon_client::shader_package::Package;
 use ddon_client::shader_package::key::{RequestHead, States};
@@ -40,6 +39,8 @@ struct HlslCacheKey {
 }
 type HlslResultMap = BTreeMap<HlslCacheKey, Result<GeneratedHlsl, String>>;
 type PassEntryMap = BTreeMap<(String, usize), (Option<usize>, Option<usize>)>;
+
+use hits::{HitMeta, push_hit_stages};
 
 struct StageHit {
     stage: Stage,
@@ -230,38 +231,22 @@ pub(super) fn run(
     let shader_package = read_package(package_path, args.layout)?;
     let package = programs_of(&shader_package)?;
 
-    let (tier_label, enum_config) = build_enum_config(args);
-    let enum_report = enumerate_package(effect, package, &enum_config)
-        .map_err(|error| Failure::Refused(error.to_string()))?;
-    let reach_report = run_reach_if_asked(args, context, effect, package)?;
-
     let pass_entries = build_pass_entry_map(effect).map_err(|error| refused(error.to_string()))?;
     let mut refusals = BTreeSet::new();
     let mut invalid_program_refs = 0usize;
-    let mut stage_hits = collect_enumerated_stage_hits(
+    let gathered = gather_stage_hits(
+        args,
+        context,
+        effect,
         package,
-        &enum_report.hits,
-        reach_report.as_ref().map(|r| &r.reached_requests),
         &pass_entries,
         &mut refusals,
         &mut invalid_program_refs,
-    );
-    if let Some(reach) = &reach_report {
-        collect_material_stage_hits(
-            effect,
-            package,
-            &reach.hits,
-            &enum_report.reached_requests,
-            &pass_entries,
-            &mut stage_hits,
-            &mut refusals,
-            &mut invalid_program_refs,
-        );
-    }
+    )?;
 
     let (generated_map, unique_hlsl_generated, hlsl_refused) =
-        generate_hlsl_map(effect, &stage_hits);
-    let targets = group_targets(effect, &stage_hits, &generated_map, &mut refusals)?;
+        generate_hlsl_map(effect, &gathered.stage_hits);
+    let targets = group_targets(effect, &gathered.stage_hits, &generated_map, &mut refusals)?;
     write_hlsl_files(&args.out, &targets)?;
 
     let fxc = Disassembler::find(args.fxc.as_deref());
@@ -270,12 +255,12 @@ pub(super) fn run(
     let targets = evaluated.into_iter().map(|(entry, _)| entry).collect();
 
     let report = ProvenReport {
-        tier: tier_label,
+        tier: gathered.tier_label,
         binding_mode: args.ctab_align.then_some("ctab_name"),
-        total_requests: enum_report.total_requests,
-        enumerated_requests: enum_report.reached_requests.len(),
-        enumerated_hits: enum_report.hits.len(),
-        material_reached_requests: reach_report.as_ref().map(|r| r.reached_requests.len()),
+        total_requests: gathered.total_requests,
+        enumerated_requests: gathered.enumerated_requests,
+        enumerated_hits: gathered.enumerated_hits,
+        material_reached_requests: gathered.material_reached_requests,
         unique_hlsl_generated,
         hlsl_refused,
         invalid_program_refs,
@@ -291,6 +276,108 @@ pub(super) fn run(
     let json_path = args.out.join("proven.json");
     inputs::write(&json_path, &json).map_err(Failure::Output)?;
     write_summary(out, &report, &slices, &fxc, &json_path)
+}
+
+struct GatheredHits {
+    tier_label: String,
+    total_requests: usize,
+    enumerated_requests: usize,
+    enumerated_hits: usize,
+    material_reached_requests: Option<usize>,
+    stage_hits: Vec<StageHit>,
+}
+
+fn gather_stage_hits(
+    args: &ProgramsArgs,
+    context: &Context,
+    effect: &Effect,
+    package: &Package,
+    pass_entries: &PassEntryMap,
+    refusals: &mut BTreeSet<ProvenRefusal>,
+    invalid_program_refs: &mut usize,
+) -> Result<GatheredHits, Failure> {
+    let mut stage_hits = Vec::new();
+    let mut total_requests = 0usize;
+    let mut enumerated_requests = 0usize;
+    let mut enumerated_hits = 0usize;
+    let mut tier_label = "solved".to_owned();
+    let mut seen_enum_ids = BTreeSet::new();
+    let mut reach_report = None;
+
+    if let Some(solved_path) = &args.solved {
+        let solved = super::super::solve::read_solved(solved_path)?;
+        total_requests = solved.summary.total_requests;
+        enumerated_requests = solved.summary.proven_requests;
+        enumerated_hits = solved.hits.len();
+        seen_enum_ids.extend(solved.hits.iter().map(|h| h.request_id));
+        hits::collect_solved_stage_hits(
+            package,
+            &solved.hits,
+            pass_entries,
+            &mut stage_hits,
+            refusals,
+            invalid_program_refs,
+        );
+    }
+    if args.solved.is_none() || args.tier.is_some() || !args.techniques.is_empty() {
+        let (label, enum_config) = build_enum_config(args);
+        let enum_report = enumerate_package(effect, package, &enum_config)
+            .map_err(|error| Failure::Refused(error.to_string()))?;
+        let new_hits: Vec<_> = if args.solved.is_some() {
+            enum_report
+                .hits
+                .into_iter()
+                .filter(|h| !seen_enum_ids.contains(&h.request_id))
+                .collect()
+        } else {
+            enum_report.hits
+        };
+        if args.solved.is_none() {
+            tier_label = label;
+            total_requests = enum_report.total_requests;
+            enumerated_requests = enum_report.reached_requests.len();
+            enumerated_hits = new_hits.len();
+        } else {
+            tier_label = format!("solved+{label}");
+            total_requests = total_requests.max(enum_report.total_requests);
+            enumerated_hits += new_hits.len();
+        }
+        seen_enum_ids.extend(new_hits.iter().map(|h| h.request_id));
+        stage_hits.extend(collect_enumerated_stage_hits(
+            package,
+            &new_hits,
+            None,
+            pass_entries,
+            refusals,
+            invalid_program_refs,
+        ));
+        if args.solved.is_some() {
+            enumerated_requests = seen_enum_ids.len();
+        }
+    }
+    if args.client.is_some() {
+        reach_report = run_reach_if_asked(args, context, effect, package)?;
+    }
+    if let Some(reach) = &reach_report {
+        collect_material_stage_hits(
+            effect,
+            package,
+            &reach.hits,
+            &seen_enum_ids,
+            pass_entries,
+            &mut stage_hits,
+            refusals,
+            invalid_program_refs,
+        );
+    }
+    Ok(GatheredHits {
+        tier_label,
+        total_requests,
+        enumerated_requests,
+        enumerated_hits,
+        material_reached_requests: reach_report.as_ref().map(|r| r.reached_requests.len()),
+        stage_hits,
+    })
 }
 
 fn build_enum_config(args: &ProgramsArgs) -> (String, EnumConfig) {
@@ -549,55 +636,23 @@ fn collect_material_stage_hits(
     refusals: &mut BTreeSet<ProvenRefusal>,
     invalid_program_refs: &mut usize,
 ) {
-    let defaults = States::defaults(effect);
-    let fn_slots: Vec<usize> = effect
-        .objects
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, obj)| {
-            obj.as_ref()
-                .is_some_and(|o| o.kind == FUNCTION)
-                .then_some(idx)
-        })
-        .collect();
-
     for hit in hits {
         if enumerated_requests.contains(&hit.request_id) {
             continue;
         }
         let tp = format!("{}:{}", hit.technique, hit.pass);
-        let mut states = defaults.clone();
-        let mut state_err = None;
-        for (slot_name, fn_name) in &hit.function_slots {
-            let slot_h = object_id(slot_name.as_bytes()) << HANDLE_ID_SHIFT;
-            let fn_h = object_id(fn_name.as_bytes()) << HANDLE_ID_SHIFT;
-            if let Err(err) = states.set_function(effect, slot_h, fn_h) {
-                state_err = Some(err.to_string());
-                break;
+        let fn_choices = match super::super::solve::resolve_reach_fn_choices(effect, hit) {
+            Ok(choices) => choices,
+            Err(detail) => {
+                refusals.insert(ProvenRefusal {
+                    kind: "material_state_error",
+                    stage: "all",
+                    technique_pass: tp,
+                    detail,
+                });
+                continue;
             }
-        }
-        if state_err.is_none()
-            && let Err(err) = hit.draw.apply(effect, &mut states)
-        {
-            state_err = Some(err.to_string());
-        }
-        if let Some(detail) = state_err {
-            refusals.insert(ProvenRefusal {
-                kind: "material_state_error",
-                stage: "all",
-                technique_pass: tp,
-                detail,
-            });
-            continue;
-        }
-        let mut fn_choices = Vec::new();
-        for &slot in &fn_slots {
-            if let (Ok(crc), Ok(def)) = (states.crc(slot), defaults.crc(slot))
-                && crc != def
-            {
-                fn_choices.push((slot, crc));
-            }
-        }
+        };
         let meta = HitMeta {
             technique: &hit.technique,
             pass: hit.pass,
@@ -617,147 +672,5 @@ fn collect_material_stage_hits(
             refusals,
             invalid_program_refs,
         );
-    }
-}
-
-struct HitMeta<'a> {
-    technique: &'a str,
-    pass: usize,
-    shader_index: usize,
-    request_id: u64,
-    encode_targets: u32,
-    layouts: [u32; 4],
-    reached_by_materials: Option<bool>,
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "maps hit metadata, function choices, and texture modes to stage targets"
-)]
-fn push_hit_stages(
-    package: &Package,
-    meta: &HitMeta<'_>,
-    fn_choices: Vec<(usize, u32)>,
-    tex_choices: Vec<(usize, u32)>,
-    pass_entries: &PassEntryMap,
-    out: &mut Vec<StageHit>,
-    refusals: &mut BTreeSet<ProvenRefusal>,
-    invalid_program_refs: &mut usize,
-) {
-    let tp = format!("{}:{}", meta.technique, meta.pass);
-    let Some(&(vs_entry, ps_entry)) = pass_entries.get(&(meta.technique.to_owned(), meta.pass))
-    else {
-        *invalid_program_refs += 1;
-        refusals.insert(ProvenRefusal {
-            kind: "missing_pass_stage",
-            stage: "all",
-            technique_pass: tp,
-            detail: "pass not found in effect".to_owned(),
-        });
-        return;
-    };
-    let Some(shader) = package.shaders.get(meta.shader_index) else {
-        *invalid_program_refs += 1;
-        refusals.insert(ProvenRefusal {
-            kind: "invalid_shader_index",
-            stage: "all",
-            technique_pass: tp,
-            detail: format!(
-                "shader_index {} >= {}",
-                meta.shader_index,
-                package.shaders.len()
-            ),
-        });
-        return;
-    };
-    if let Some(entry_idx) = vs_entry {
-        push_stage_target(
-            Stage::Vertex,
-            entry_idx,
-            ps_entry,
-            shader.pvs.0,
-            package.vertex.len(),
-            0,
-            shader.playout.0,
-            meta,
-            &tp,
-            fn_choices.clone(),
-            tex_choices.clone(),
-            out,
-            refusals,
-            invalid_program_refs,
-        );
-    }
-    if let Some(entry_idx) = ps_entry {
-        push_stage_target(
-            Stage::Pixel,
-            entry_idx,
-            vs_entry,
-            shader.pps.0,
-            package.pixel.len(),
-            package.vertex.len(),
-            shader.playout.0,
-            meta,
-            &tp,
-            fn_choices,
-            tex_choices,
-            out,
-            refusals,
-            invalid_program_refs,
-        );
-    }
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "records one validated stage target or its out-of-bounds refusal"
-)]
-fn push_stage_target(
-    stage: Stage,
-    entry_idx: usize,
-    paired_entry: Option<usize>,
-    raw_idx: u64,
-    stage_len: usize,
-    base_offset: usize,
-    playout: u64,
-    meta: &HitMeta<'_>,
-    tp: &str,
-    fn_choices: Vec<(usize, u32)>,
-    tex_choices: Vec<(usize, u32)>,
-    out: &mut Vec<StageHit>,
-    refusals: &mut BTreeSet<ProvenRefusal>,
-    invalid_program_refs: &mut usize,
-) {
-    match usize::try_from(raw_idx) {
-        Ok(idx) if idx < stage_len => {
-            out.push(StageHit {
-                stage,
-                entry_idx,
-                paired_entry,
-                program_index: base_offset + idx,
-                fn_choices,
-                tex_choices,
-                request_id: meta.request_id,
-                shader_index: meta.shader_index,
-                playout,
-                technique_pass: tp.to_owned(),
-                encode_targets: meta.encode_targets,
-                layouts: meta.layouts,
-                reached_by_materials: meta.reached_by_materials,
-            });
-        }
-        _ => {
-            *invalid_program_refs += 1;
-            refusals.insert(ProvenRefusal {
-                kind: "invalid_program_index",
-                stage: stage.short(),
-                technique_pass: tp.to_owned(),
-                detail: format!(
-                    "shader {} {} {raw_idx:#x} out of bounds ({stage_len})",
-                    meta.shader_index,
-                    stage.short(),
-                ),
-            });
-        }
     }
 }

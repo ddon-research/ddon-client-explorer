@@ -53,9 +53,13 @@ impl SlotIds {
     }
 }
 
+/// DX9 decode mode for 24-bit depth render-target textures (`PC_DECODE_MODES` `(15, 0x0a)`).
+const DEPTH24_CRC: u32 = 0x0a;
+
 struct ResolvedExtras {
     light_mask_tex: Option<(usize, u32)>,
     depth_tex: Option<(usize, u32)>,
+    depth_tex_d24: Option<(usize, u32)>,
     morph_write: Option<(usize, u32)>,
     two_sided_write: Option<(usize, u32)>,
     a2c_rop_write: Option<(usize, u32)>,
@@ -68,9 +72,12 @@ struct ResolvedExtras {
 impl ResolvedExtras {
     fn build(effect: &Effect) -> Self {
         let ids = SlotIds::build(effect);
+        let depth_tex = ids.tex_write("tDepthMap");
+        let depth_tex_d24 = depth_tex.map(|(slot, h)| (slot, h | DEPTH24_CRC));
         Self {
             light_mask_tex: ids.tex_write("tLightMaskMap"),
-            depth_tex: ids.tex_write("tDepthMap"),
+            depth_tex,
+            depth_tex_d24,
             morph_write: ids.fn_write("FMorph", "FMorphPosition"),
             two_sided_write: ids.fn_write("FFrontFaceNormal", "FFrontFaceNormalTwoSidedLH"),
             a2c_rop_write: ids.fn_write("FAlphaTest", "FAlphaToCoverageROP"),
@@ -134,8 +141,7 @@ impl ResolvedExtras {
         set
     }
 
-    fn variants_for(&self, draw: DrawState, brdf_allowed: bool) -> Vec<Vec<(usize, u32)>> {
-        let mut out = Vec::new();
+    fn push_light_mask_variants(&self, draw: DrawState, out: &mut Vec<Vec<(usize, u32)>>) {
         let lm_list = if draw.scene_pass == PASS_TRANSPARENT {
             &self.trans_lm
         } else {
@@ -145,16 +151,30 @@ impl ResolvedExtras {
             out.push(vec![lm]);
             if let Some(tex) = self.light_mask_tex {
                 out.push(vec![lm, tex]);
+                if let Some(d_tex) = self.depth_tex {
+                    out.push(vec![lm, tex, d_tex]);
+                }
+                if let Some(d_tex_24) = self.depth_tex_d24 {
+                    out.push(vec![lm, tex, d_tex_24]);
+                }
             }
         }
         if let Some(tex) = self.depth_tex {
             out.push(vec![tex]);
         }
-        if let Some(morph) = self.morph_write {
-            out.push(vec![morph]);
+        if let Some(tex) = self.depth_tex_d24 {
+            out.push(vec![tex]);
         }
-        if let Some(ts) = self.two_sided_write {
-            out.push(vec![ts]);
+    }
+
+    fn variants_for(&self, draw: DrawState, brdf_allowed: bool) -> Vec<Vec<(usize, u32)>> {
+        let mut out = Vec::new();
+        self.push_light_mask_variants(draw, &mut out);
+        for single in [self.morph_write, self.two_sided_write]
+            .into_iter()
+            .flatten()
+        {
+            out.push(vec![single]);
         }
         if draw.alpha_test == AlphaTest::Coverage
             && let Some(rop) = self.a2c_rop_write

@@ -16,6 +16,7 @@ mod mfx;
 mod naga;
 mod replace;
 mod reverse;
+mod solve;
 mod source;
 
 use crate::inputs;
@@ -85,6 +86,9 @@ enum ShaderCommand {
     /// `(technique, pass)` candidates using `SHADER::resources`, `CTAB`, `playout`, and
     /// `SHADER::desc`.
     Reverse(reverse::ReverseArgs),
+    /// Solve `.spkg` `SHADER` request IDs back to exact `.mfx` `(technique, pass, fn_choices,
+    /// tex_choices, encode_targets)` inputs via SM3 fingerprinting and GF(2) CRC-32 + FNV-1 proof.
+    Solve(solve::SolveArgs),
 }
 
 /// The arguments of `shader extract`.
@@ -362,6 +366,7 @@ pub(crate) fn run(
         ShaderCommand::Source(args) => source::run(args, out),
         ShaderCommand::Programs(args) => source::run_programs(args, context, out),
         ShaderCommand::Reverse(args) => reverse::run(args, context, out),
+        ShaderCommand::Solve(args) => solve::run(args, context, out),
     }
 }
 

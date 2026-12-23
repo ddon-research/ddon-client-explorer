@@ -117,6 +117,7 @@ mod shader_pick;
 mod shader_reach;
 mod shader_reverse;
 mod shader_reverse_phase2;
+mod shader_solve;
 mod shader_states;
 mod sky;
 mod sound;

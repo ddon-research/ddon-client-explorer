@@ -153,6 +153,10 @@ pub(super) struct ProgramsArgs {
     /// semantic evaluation under `--proven`.
     #[arg(long)]
     pub(super) ctab_align: bool,
+    /// Load pre-verified hits from a `solved.json` report written by `shader solve` under
+    /// `--proven` (skips `enumerate_package` when `--tier` and `--techniques` are omitted).
+    #[arg(long)]
+    pub(super) solved: Option<PathBuf>,
 }
 
 /// A program written to its file, to compile.

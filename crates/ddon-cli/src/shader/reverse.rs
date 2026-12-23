@@ -48,6 +48,9 @@ pub(super) struct ReverseArgs {
     /// Filter output entries to a single global program index (`0..vertex.len() + pixel.len()`).
     #[arg(long)]
     program: Option<usize>,
+    /// Load additional ground-truth hits from a `solved.json` report written by `shader solve`.
+    #[arg(long)]
+    solved: Option<PathBuf>,
 }
 
 pub(super) fn run(
@@ -93,10 +96,16 @@ fn collect_known_hits(
     effect: &Effect,
     package: &Package,
 ) -> Result<Option<Vec<KnownHit>>, Failure> {
-    if args.validate_tier.is_none() && args.client.is_none() {
+    if args.validate_tier.is_none() && args.client.is_none() && args.solved.is_none() {
         return Ok(None);
     }
     let mut hits = Vec::new();
+    if let Some(solved_path) = &args.solved {
+        let solved = super::solve::read_solved(solved_path)?;
+        for hit in solved.hits {
+            hits.push((hit.shader_index, hit.technique, hit.pass));
+        }
+    }
     if let Some(tier) = args.validate_tier {
         let config = EnumConfig {
             mode: FilterMode::PlayoutBloom,

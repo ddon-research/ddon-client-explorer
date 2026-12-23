@@ -9,6 +9,7 @@ mod collect;
 mod draw_writes;
 mod extras;
 mod report;
+mod shadow_cast;
 
 use crate::container::Cipher;
 use crate::core::Resource;
@@ -28,6 +29,7 @@ use draw_writes::{
 };
 use extras::build_extra_suffixes;
 use report::{assemble_report, valid_table_ids};
+use shadow_cast::build_shadow_cast_suffixes;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use report::package_shader_refs;
@@ -279,7 +281,7 @@ pub fn reach_package(
     let valid_ids = valid_table_ids(package);
     let heads: Vec<[u32; 4]> = unique_layout_heads(package);
     let (textures, textures_read, by_inner) = collect_textures(index, source, cipher);
-    let (mrl_tally, sets) = collect_materials(effect, index, source, cipher, &by_inner);
+    let (mrl_tally, mut sets) = collect_materials(effect, index, source, cipher, &by_inner);
     let brdf = effect
         .object_index_by_handle(object_id(b"FBRDF") << HANDLE_ID_SHIFT)
         .map_err(|_| ReachError::MissingObject { name: "FBRDF" })?;
@@ -294,6 +296,9 @@ pub fn reach_package(
             .map(|es| (es.words, es.source))
             .collect();
     distinct_vec.extend(extra_vec);
+    let shadow_proj = build_shadow_cast_suffixes(effect, &sets, sets.len());
+    sets.extend(shadow_proj.sets);
+    distinct_vec.extend(shadow_proj.suffixes);
     let mut found = match_requests_by_playout(package, &distinct_vec, &valid_ids);
     let ref_overrides = collect_reference_overrides(effect);
     if !ref_overrides.is_empty() {
