@@ -11,14 +11,14 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 
 ## Phase 1: Setup
 
-- [ ] T001 Activate Spec `052` in `.specify/active-specs.json` (when ready to execute), extract `D:\DDON_01010004.7z` outside the repository (e.g. `D:\DDON_01010004`), and confirm `D:\ddon-data-s1` assets are readable.
+- [x] T001 Activate Spec `052` in `.specify/active-specs.json` (when ready to execute), extract `D:\DDON_01010004.7z` outside the repository (e.g. `D:\DDON_01010004`), and confirm `D:\ddon-data-s1` assets are readable.
 
 ---
 
 ## Phase 2: User Story 1 — Extraction, Container/Key Audit & Resource Census (Wave 1)
 
-- [ ] T002 [US1] Verify `.arc` `DATA_VERSION` and Blowfish key in `crates/ddon-client/src/container/{archive.rs,cipher.rs,cipher_key.rs}` against `D:\DDON_01010004` and `D:\ddon-data-s1\binaries\PC_01010004`; add build-selected container handling and synthetic unit tests in `crates/ddon-client/tests/it/` only if Season 1 differs.
-- [ ] T003 [US1] Run a full read/round-trip census over extracted `01010004` cross-checked with `D:\ddon-data-s1\client\01010004*.csv`, classifying every resource class into unchanged layout, older version word (`VersionStatus::Uncited`), or same version word with differing layout in `specs/052-season1-client-support/research/season1-census.md`.
+- [x] T002 [US1] Verify `.arc` `DATA_VERSION` and Blowfish key in `crates/ddon-client/src/container/{archive.rs,cipher.rs,cipher_key.rs}` against `D:\DDON_01010004` and `D:\ddon-data-s1\binaries\PC_01010004`; add build-selected container handling and synthetic unit tests in `crates/ddon-client/tests/it/` only if Season 1 differs.
+- [x] T003 [US1] Run a full read/round-trip census over extracted `01010004` cross-checked with `D:\ddon-data-s1\client\01010004*.csv`, classifying every resource class into unchanged layout, older version word (`VersionStatus::Uncited`), or same version word with differing layout in `specs/052-season1-client-support/research/season1-census.md`.
 
 ---
 
@@ -54,8 +54,8 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 
 ## Backlog
 
-- [ ] B3011 [high] S1-CONTAINER-052 (`specs/052-season1-client-support/tasks.md#phase-2`, T002): verify `.arc` `DATA_VERSION` and Blowfish key on `01010004` vs `PC_01010004`.
-- [ ] B3012 [high] S1-CENSUS-052 (`specs/052-season1-client-support/tasks.md#phase-2`, T003): full read/round-trip census cross-checked with `ddon-data-s1` into `research/season1-census.md`.
+- [x] B3011 [high] S1-CONTAINER-052 (`specs/052-season1-client-support/tasks.md#phase-2`, T002): verify `.arc` `DATA_VERSION` and Blowfish key on `01010004` vs `PC_01010004`.
+- [x] B3012 [high] S1-CENSUS-052 (`specs/052-season1-client-support/tasks.md#phase-2`, T003): full read/round-trip census cross-checked with `ddon-data-s1` into `research/season1-census.md`.
 - [ ] B3013 [high] S1-RANGE-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T004): add `SEASON1` `BuildRange` and widen `#[builds(...)]` on unchanged classes.
 - [ ] B3014 [medium] S1-DTI-TBL2-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T005): align `dti_names.rs` and `rTbl2` schemas against `ddon-data-s1`.
 - [ ] B3015 [high] S1-SCHEMA-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T006): evidence-backed Season 1 version variants with synthetic byte-for-byte round-trip tests.

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Draft
+**Status**: Active
 
 **Input**: Add build-aware support for the Dragon's Dogma Online Season 1 client (`D:\DDON_01010004.7z` plus existing research assets in `D:\ddon-data-s1`: `PC_01010004`, `PC_Benchmark`, `PS4_00020004`, `PS4_01000006`, `PS4_01020003`, `client/01010004*.csv`, and `research/01020003/r<Type>-pattern.cpp`), covering container/key verification, `SEASON1` `BuildRange`, DTI/`rTbl2` alignment, evidence-backed schema version variants, export/import & shader adapters, optional multi-season `server_catalog`/`names`, and gated conformance tests.
 
