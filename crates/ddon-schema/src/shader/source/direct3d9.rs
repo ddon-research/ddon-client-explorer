@@ -10,22 +10,26 @@ use std::fmt::Write as _;
 /// `nDraw::VARIABLE_ATTRIBUTE`'s bit of a variable packed into its buffer's vectors.
 const PACKED: u32 = 0x8000;
 
-/// Returns `"int4"` or `"uint4"` when every variable residing in `buffer`'s 4-word slot `reg`
+/// Whether `var` is a packed scalar or vector occupying components inside a 4-word slot.
+pub(super) const fn is_packed_member(var: &Variable) -> bool {
+    var.attr & PACKED != 0 && matches!(var.ctype, 2 | 3) && (var.type_info >> 20) <= 1
+}
+
+/// Whether `members` describes a semantic-free parameter struct whose packed fields lower
+/// into `__packed<reg>` vectors in Direct3D 9 output.
+pub(super) fn is_packed_struct(members: &[Variable]) -> bool {
+    members.iter().all(|m| m.sname.is_none())
+}
+
+/// Returns `"int4"` or `"uint4"` when every variable residing in `variables`'s 4-word slot `reg`
 /// is a packed scalar/vector of that single integer scalar type, and `"float4"` otherwise.
-pub(super) fn packed_slot_vector_type(effect: &Effect, buffer: u16, reg: u16) -> &'static str {
-    let Some(cb) = effect
-        .object(usize::from(buffer))
-        .and_then(|obj| obj.constant_buffer())
-    else {
-        return "float4";
-    };
+pub(super) fn packed_slot_vector_type_in(variables: &[Variable], reg: u16) -> &'static str {
     let mut slot_dtype: Option<u32> = None;
-    for var in &cb.variables {
+    for var in variables {
         if var.offset / 4 != reg {
             continue;
         }
-        let elements = var.type_info >> 20;
-        if var.attr & PACKED == 0 || !matches!(var.ctype, 2 | 3) || elements > 1 {
+        if !is_packed_member(var) {
             return "float4";
         }
         let dtype = var.type_info & 0xf;
@@ -43,6 +47,31 @@ pub(super) fn packed_slot_vector_type(effect: &Effect, buffer: u16, reg: u16) ->
         Some(5) => "uint4",
         _ => "float4",
     }
+}
+
+/// Returns `"int4"` or `"uint4"` when every variable residing in `buffer`'s 4-word slot `reg`
+/// is a packed scalar/vector of that single integer scalar type, and `"float4"` otherwise.
+pub(super) fn packed_slot_vector_type(effect: &Effect, buffer: u16, reg: u16) -> &'static str {
+    let Some(cb) = effect
+        .object(usize::from(buffer))
+        .and_then(|obj| obj.constant_buffer())
+    else {
+        return "float4";
+    };
+    packed_slot_vector_type_in(&cb.variables, reg)
+}
+
+/// Returns the swizzled packed member access (`__packed<reg>.<comps>`) for a packed variable.
+pub(super) fn packed_field_access(var: &Variable) -> (u16, String) {
+    let first = usize::from(var.offset % 4);
+    let count = if var.ctype == 2 {
+        1
+    } else {
+        usize::try_from((var.type_info >> 4) & 0xf).unwrap_or(1)
+    };
+    let reg = var.offset / 4;
+    let components = "xyzw".get(first..(first + count).min(4)).unwrap_or("x");
+    (reg, components.to_owned())
 }
 
 /// The system-value semantics and their shader model 3 names (`SV_Target` is `COLOR`,
@@ -405,7 +434,17 @@ pub(super) fn write_struct(
 ) -> String {
     let name = u16::try_from(slot).map_or_else(|_| String::new(), |slot| effect.object_name(slot));
     let mut text = format!("struct {name}\n{{\n");
+    let mut emitted_packed = BTreeSet::new();
+    let pack = dialect == Dialect::Direct3D9 && is_packed_struct(members);
     for member in members {
+        if pack && is_packed_member(member) {
+            let reg = member.offset / 4;
+            if emitted_packed.insert(reg) {
+                let slot_ty = packed_slot_vector_type_in(members, reg);
+                let _ = writeln!(text, "    {slot_ty} __packed{reg};");
+            }
+            continue;
+        }
         let sem = match (dialect, pool.as_deref_mut()) {
             (Dialect::Direct3D9, Some(pool)) => semantic_with_pool(member, pool, structs),
             _ => format_semantic(member, dialect),
@@ -667,19 +706,12 @@ impl Names<'_> {
     /// name without the `$` of `$Globals`); any other variable by its own name. Either is
     /// declared.
     pub(super) fn buffer_variable(&self, buffer: u16, variable: &Variable, name: String) -> String {
-        let elements = variable.type_info >> 20;
-        if variable.attr & PACKED == 0 || !matches!(variable.ctype, 2 | 3) || elements > 1 {
+        if !is_packed_member(variable) {
             let declaration = format!("{};", self.effect.declaration(variable));
             self.declare(Owner::ConstantBuffer, buffer, variable.offset, declaration);
             return name;
         }
-        let first = usize::from(variable.offset % 4);
-        let count = if variable.ctype == 2 {
-            1
-        } else {
-            usize::try_from((variable.type_info >> 4) & 0xf).unwrap_or(1)
-        };
-        let reg = variable.offset / 4;
+        let (reg, components) = packed_field_access(variable);
         let packed = format!(
             "{}__packed{reg}",
             self.effect.object_name(buffer).trim_start_matches('$')
@@ -691,7 +723,6 @@ impl Names<'_> {
             reg * 4,
             format!("{slot_ty} {packed};"),
         );
-        let components = "xyzw".get(first..(first + count).min(4)).unwrap_or("x");
         format!("{packed}.{components}")
     }
 

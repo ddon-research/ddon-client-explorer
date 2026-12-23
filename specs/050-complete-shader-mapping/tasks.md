@@ -33,9 +33,9 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 
 ## Phase 4: User Story 3 — Full-Corpus DX9 Bridge Parity, `hlsl` Liveness Fix, `launcher.spkg` Audit & PS4 `.mfx` Typed Parsing (Wave 3)
 
-- [ ] T006 [US3] Run `shader programs --proven --solved solved.json --ctab-align --fxc` on `DDOShaderPackage.mfx` + `root.spkg`, fix newly uncovered DX9 bridge gaps in `crates/ddon-schema/src/shader/source/` (including any newly observed `PC_DECODE_MODES`), and fix `IF`/`IFC`/`REP` operand liveness in `crates/ddon-schema/src/shader_package/hlsl/{schedule.rs,dag_live.rs}` with regression unit tests.
-- [ ] T007 [US3] Audit `launcher.spkg` (`25` shaders, `36` programs, `9` `ia_list`) against `DDOShaderPackage.mfx`, document findings in `specs/050-complete-shader-mapping/research/launcher-spkg-audit.md`, and add a fast conformance row in `crates/ddon-cli/tests/conformance/shader/`.
-- [ ] T008 [US3] Audit PS4 `DDOORBIS.elf.i64` (private copy, deleted after) for 64-bit `rShader2::load` layouts of `Texture`, `Sampler`, `SamplerCmp`, `Rasterizer`, `Structure`, `Technique`, and `Function` into `specs/050-complete-shader-mapping/research/ps4-mfx-layout.md`, implement typed PS4 read/write in `crates/ddon-schema/src/shader/{flat,structure,technique,function,object}.rs`, add synthetic 64-bit round-trip unit tests in `crates/ddon-schema/tests/it/`, and review/verify/commit.
+- [x] T006 [US3] Run `shader programs --proven --solved solved.json --ctab-align --fxc` on `DDOShaderPackage.mfx` + `root.spkg`, fix newly uncovered DX9 bridge gaps in `crates/ddon-schema/src/shader/source/` (including any newly observed `PC_DECODE_MODES`), and fix `IF`/`IFC`/`REP` operand liveness in `crates/ddon-schema/src/shader_package/hlsl/{schedule.rs,dag_live.rs}` with regression unit tests.
+- [x] T007 [US3] Audit `launcher.spkg` (`25` shaders, `36` programs, `9` `ia_list`) against `DDOShaderPackage.mfx`, document findings in `specs/050-complete-shader-mapping/research/launcher-spkg-audit.md`, and add a fast conformance row in `crates/ddon-cli/tests/conformance/shader/`.
+- [x] T008 [US3] Audit PS4 `DDOORBIS.elf.i64` (private copy, deleted after) for 64-bit `rShader2::load` layouts of `Texture`, `Sampler`, `SamplerCmp`, `Rasterizer`, `Structure`, `Technique`, and `Function` into `specs/050-complete-shader-mapping/research/ps4-mfx-layout.md`, implement typed PS4 read/write in `crates/ddon-schema/src/shader/{flat,structure,technique,function,object}.rs`, add synthetic 64-bit round-trip unit tests in `crates/ddon-schema/tests/it/`, and review/verify/commit.
 
 ---
 
@@ -60,9 +60,9 @@ description: "Task list for Spec 050 — Complete Shader Mapping, PS4 .mfx Typed
 - [x] B2987 [high] REACH-050 (`specs/050-complete-shader-mapping/tasks.md#phase-2`, T003): extend `DrawState` + `shader_reach` with recovered rules and `playout`-indexed matching.
 - [x] B2988 [high] SOLVE-LIB-050 (`specs/050-complete-shader-mapping/tasks.md#phase-3`, T004): pure `ddon-client::shader_solve` SM3 fingerprinting, pruning, and cryptographic GF(2)+FNV-1 solver.
 - [x] B2989 [high] SOLVE-CLI-050 (`specs/050-complete-shader-mapping/tasks.md#phase-3`, T005): `shader solve` CLI, `--solved` flag on `programs`/`reverse`, unit tests, and live `root.spkg` report.
-- [ ] B2990 [high] BRIDGE-LIVE-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T006): full-corpus DX9 bridge sweep & fixes + `IF`/`IFC`/`REP` operand liveness fix.
-- [ ] B2991 [medium] LAUNCHER-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T007): `launcher.spkg` audit & conformance row.
-- [ ] B2992 [high] PS4-MFX-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T008): PS4 `DDOORBIS.elf.i64` `rShader2::load` layout audit & 64-bit typed `.mfx` read/write.
+- [x] B2990 [high] BRIDGE-LIVE-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T006): full-corpus DX9 bridge sweep & fixes + `IF`/`IFC`/`REP` operand liveness fix.
+- [x] B2991 [medium] LAUNCHER-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T007): `launcher.spkg` audit & conformance row.
+- [x] B2992 [high] PS4-MFX-050 (`specs/050-complete-shader-mapping/tasks.md#phase-4`, T008): PS4 `DDOORBIS.elf.i64` `rShader2::load` layout audit & 64-bit typed `.mfx` read/write.
 - [ ] B2993 [medium] NATIVESPKG-050 (`specs/050-complete-shader-mapping/tasks.md#phase-5`, T009): `shader_bind` Wave 1 `DrawState` propagation & real-client hit-rate sweep.
 - [ ] B2994 [medium] DOCS-050 (`specs/050-complete-shader-mapping/tasks.md#phase-5`, T010): runtime capture fallback doc, Risk R4 fix, manual docs sync & `ddon-editor` polish.
 - [ ] B2995 [medium] CLEANUP-050 (`specs/050-complete-shader-mapping/tasks.md#phase-6`, T011): GPU test auto-serialization, Q5 edit-ledger guard, `stage::combine_scenes` streaming.

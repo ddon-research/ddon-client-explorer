@@ -1,20 +1,14 @@
 //! A function's statements (`nDraw::ST_*`, `nDrawShader.h`) and expressions (`nDraw::SQ_*`)
-//! read and written sequentially in the PC layout (`rShader2::mapStatement`).
+//! read and written sequentially in the PC and PS4 layouts (`rShader2::mapStatement`).
 
 use super::statement::{
     Attribute, Expression, MAX_DEPTH, Sequence, Statement, ValueType, sequence,
 };
 use super::{count_at, expect_at, position, seek};
 use crate::Error;
-use crate::core::{Bits, bit_field, pack_bits, refused};
+use crate::core::{Bits, Ps4Zeros, ReadContext, Word, bit_field, pack_bits, refused};
 use binrw::{BinRead, BinResult, BinWrite};
 use std::io::{Read, Seek, Write};
-
-/// The refusal of a file offset past 32 bits in the PC layout.
-const FAR: Error = Error::Invalid {
-    what: "a file offset",
-    why: "it does not fit the PC layout's 32 bits",
-};
 
 /// The refusal of a `Statement::Empty` where the format stores an absent pointer.
 const EMPTY_UNWRAPPED: Error = Error::Invalid {
@@ -46,8 +40,12 @@ fn check_zero(at: u64, what: &'static str, found: u32) -> BinResult<()> {
     }
 }
 
-/// Reads a statement sequentially from the PC layout at the reader's position.
-pub(super) fn read_statement<R: Read + Seek>(reader: &mut R, depth: usize) -> BinResult<Statement> {
+/// Reads a statement sequentially from the PC or PS4 layout at the reader's position.
+pub(super) fn read_statement<R: Read + Seek>(
+    reader: &mut R,
+    ctx: ReadContext,
+    depth: usize,
+) -> BinResult<Statement> {
     let here = position(reader)?;
     if depth > MAX_DEPTH {
         return Err(refused(
@@ -59,26 +57,30 @@ pub(super) fn read_statement<R: Read + Seek>(reader: &mut R, depth: usize) -> Bi
         ));
     }
     let word = u32::read_le(reader)?;
+    let kind = word & 0xf;
+    if !matches!(kind, 9 | 10 | 12 | 13) {
+        Ps4Zeros::<4>::read_le_args(reader, ctx)?;
+    }
     let attr = Attribute {
         kind: bit_field(word, 4, 4),
         count: bit_field(word, 8, 8),
     };
-    match word & 0xf {
-        1 => read_block(reader, attr, word, depth),
+    match kind {
+        1 => read_block(reader, ctx, attr, word, depth),
         2 => {
             check_zero(here, "ST_DECLARATION unused bits", word >> 18)?;
-            let (slot, pointer) = read_slot(reader)?;
+            let (slot, pointer) = read_slot(reader, ctx)?;
             Ok(Statement::Declaration {
                 variable: bit_field(word, 4, 14),
-                initializer: read_optional_expression(reader, slot, pointer)?,
+                initializer: read_optional_expression(reader, ctx, slot, pointer)?,
             })
         }
         3 => Ok(Statement::Expression(read_expression_body(
             reader, here, word,
         )?)),
-        4 => read_if(reader, here, attr, word, depth),
-        kind @ (5 | 7 | 8) => read_expr_and_body(reader, here, kind, attr, word, depth),
-        6 => read_for(reader, attr, word, depth),
+        4 => read_if(reader, ctx, here, attr, word, depth),
+        kind @ (5 | 7 | 8) => read_expr_and_body(reader, ctx, here, kind, attr, word, depth),
+        6 => read_for(reader, ctx, attr, word, depth),
         9 => read_case(reader, here, word),
         kind @ (10 | 12 | 13) => {
             check_zero(here, "a jump statement's unused bits", word >> 4)?;
@@ -90,9 +92,9 @@ pub(super) fn read_statement<R: Read + Seek>(reader: &mut R, depth: usize) -> Bi
         }
         11 => {
             check_zero(here, "ST_RETURN unused bits", word >> 4)?;
-            let (slot, pointer) = read_slot(reader)?;
+            let (slot, pointer) = read_slot(reader, ctx)?;
             Ok(Statement::Return(read_optional_expression(
-                reader, slot, pointer,
+                reader, ctx, slot, pointer,
             )?))
         }
         kind => Err(refused(
@@ -108,36 +110,39 @@ pub(super) fn read_statement<R: Read + Seek>(reader: &mut R, depth: usize) -> Bi
 
 fn read_block<R: Read + Seek>(
     reader: &mut R,
+    ctx: ReadContext,
     attribute: Attribute,
     word: u32,
     depth: usize,
 ) -> BinResult<Statement> {
     let count = usize::from(bit_field::<u16>(word, 16, 16));
-    let slots = read_slots(reader, count)?;
+    let slots = read_slots(reader, ctx, count)?;
     Ok(Statement::Block {
         attribute,
-        statements: read_children(reader, &slots, depth)?,
+        statements: read_children(reader, ctx, &slots, depth)?,
     })
 }
 
 fn read_if<R: Read + Seek>(
     reader: &mut R,
+    ctx: ReadContext,
     here: u64,
     attribute: Attribute,
     word: u32,
     depth: usize,
 ) -> BinResult<Statement> {
     check_zero(here, "ST_IF unused bits", word >> 16)?;
-    let cond = read_slot(reader)?;
-    let then = read_slot(reader)?;
-    let otherwise = read_slot(reader)?;
-    let condition = read_required_expression(reader, cond.0, cond.1, "ST_IF condition")?;
-    let then = Box::new(read_child(reader, then.0, then.1, depth)?);
+    let cond = read_slot(reader, ctx)?;
+    let then = read_slot(reader, ctx)?;
+    let otherwise = read_slot(reader, ctx)?;
+    let condition = read_required_expression(reader, ctx, cond.0, cond.1, "ST_IF condition")?;
+    let then = Box::new(read_child(reader, ctx, then.0, then.1, depth)?);
     let otherwise = if otherwise.1 == 0 {
         None
     } else {
         Some(Box::new(read_child(
             reader,
+            ctx,
             otherwise.0,
             otherwise.1,
             depth,
@@ -153,6 +158,7 @@ fn read_if<R: Read + Seek>(
 
 fn read_expr_and_body<R: Read + Seek>(
     reader: &mut R,
+    ctx: ReadContext,
     here: u64,
     kind: u32,
     attribute: Attribute,
@@ -160,11 +166,11 @@ fn read_expr_and_body<R: Read + Seek>(
     depth: usize,
 ) -> BinResult<Statement> {
     check_zero(here, "a control statement's unused bits", word >> 16)?;
-    let expr = read_slot(reader)?;
-    let body = read_slot(reader)?;
+    let expr = read_slot(reader, ctx)?;
+    let body = read_slot(reader, ctx)?;
     let expression =
-        read_required_expression(reader, expr.0, expr.1, "a loop or switch condition")?;
-    let body = Box::new(read_child(reader, body.0, body.1, depth)?);
+        read_required_expression(reader, ctx, expr.0, expr.1, "a loop or switch condition")?;
+    let body = Box::new(read_child(reader, ctx, body.0, body.1, depth)?);
     Ok(match kind {
         5 => Statement::While {
             attribute,
@@ -186,20 +192,21 @@ fn read_expr_and_body<R: Read + Seek>(
 
 fn read_for<R: Read + Seek>(
     reader: &mut R,
+    ctx: ReadContext,
     attribute: Attribute,
     word: u32,
     depth: usize,
 ) -> BinResult<Statement> {
     let init_num = usize::from(bit_field::<u8>(word, 16, 8));
     let iter_num = usize::from(bit_field::<u8>(word, 24, 8));
-    let cond = read_slot(reader)?;
-    let body = read_slot(reader)?;
-    let init_slots = read_slots(reader, init_num)?;
-    let iter_slots = read_slots(reader, iter_num)?;
-    let condition = read_optional_expression(reader, cond.0, cond.1)?;
-    let body = Box::new(read_child(reader, body.0, body.1, depth)?);
-    let initializers = read_children(reader, &init_slots, depth)?;
-    let iterators = read_children(reader, &iter_slots, depth)?;
+    let cond = read_slot(reader, ctx)?;
+    let body = read_slot(reader, ctx)?;
+    let init_slots = read_slots(reader, ctx, init_num)?;
+    let iter_slots = read_slots(reader, ctx, iter_num)?;
+    let condition = read_optional_expression(reader, ctx, cond.0, cond.1)?;
+    let body = Box::new(read_child(reader, ctx, body.0, body.1, depth)?);
+    let initializers = read_children(reader, ctx, &init_slots, depth)?;
+    let iterators = read_children(reader, ctx, &iter_slots, depth)?;
     Ok(Statement::For {
         attribute,
         initializers,
@@ -219,22 +226,26 @@ fn read_case<R: Read + Seek>(reader: &mut R, here: u64, word: u32) -> BinResult<
     Ok(Statement::Case((!is_default).then_some(value)))
 }
 
-fn read_slot<R: Read + Seek>(reader: &mut R) -> BinResult<(u64, u64)> {
+fn read_slot<R: Read + Seek>(reader: &mut R, ctx: ReadContext) -> BinResult<(u64, u64)> {
     let slot = position(reader)?;
-    let pointer = u64::from(u32::read_le(reader)?);
-    Ok((slot, pointer))
+    Ok((slot, Word::read_le_args(reader, ctx)?.0))
 }
 
-fn read_slots<R: Read + Seek>(reader: &mut R, count: usize) -> BinResult<Vec<(u64, u64)>> {
+fn read_slots<R: Read + Seek>(
+    reader: &mut R,
+    ctx: ReadContext,
+    count: usize,
+) -> BinResult<Vec<(u64, u64)>> {
     let mut slots = Vec::with_capacity(count);
     for _ in 0..count {
-        slots.push(read_slot(reader)?);
+        slots.push(read_slot(reader, ctx)?);
     }
     Ok(slots)
 }
 
 fn read_child<R: Read + Seek>(
     reader: &mut R,
+    ctx: ReadContext,
     slot: u64,
     pointer: u64,
     depth: usize,
@@ -243,23 +254,25 @@ fn read_child<R: Read + Seek>(
         return Ok(Statement::Empty);
     }
     expect_at("a child statement", slot, pointer, position(reader)?)?;
-    read_statement(reader, depth + 1)
+    read_statement(reader, ctx, depth + 1)
 }
 
 fn read_children<R: Read + Seek>(
     reader: &mut R,
+    ctx: ReadContext,
     slots: &[(u64, u64)],
     depth: usize,
 ) -> BinResult<Vec<Statement>> {
     let mut children = Vec::with_capacity(slots.len());
     for &(slot, pointer) in slots {
-        children.push(read_child(reader, slot, pointer, depth)?);
+        children.push(read_child(reader, ctx, slot, pointer, depth)?);
     }
     Ok(children)
 }
 
 fn read_optional_expression<R: Read + Seek>(
     reader: &mut R,
+    ctx: ReadContext,
     slot: u64,
     pointer: u64,
 ) -> BinResult<Option<Expression>> {
@@ -267,11 +280,12 @@ fn read_optional_expression<R: Read + Seek>(
         return Ok(None);
     }
     expect_at("an expression", slot, pointer, position(reader)?)?;
-    read_expression(reader).map(Some)
+    read_expression(reader, ctx).map(Some)
 }
 
 fn read_required_expression<R: Read + Seek>(
     reader: &mut R,
+    ctx: ReadContext,
     slot: u64,
     pointer: u64,
     what: &'static str,
@@ -286,10 +300,10 @@ fn read_required_expression<R: Read + Seek>(
         ));
     }
     expect_at(what, slot, pointer, position(reader)?)?;
-    read_expression(reader)
+    read_expression(reader, ctx)
 }
 
-fn read_expression<R: Read + Seek>(reader: &mut R) -> BinResult<Expression> {
+fn read_expression<R: Read + Seek>(reader: &mut R, ctx: ReadContext) -> BinResult<Expression> {
     let here = position(reader)?;
     let word = u32::read_le(reader)?;
     if word & 0xf != 3 {
@@ -302,6 +316,7 @@ fn read_expression<R: Read + Seek>(reader: &mut R) -> BinResult<Expression> {
             },
         ));
     }
+    Ps4Zeros::<4>::read_le_args(reader, ctx)?;
     read_expression_body(reader, here, word)
 }
 
@@ -336,9 +351,10 @@ fn read_expression_body<R: Read + Seek>(
     Ok(Expression { sequences })
 }
 
-/// Writes a statement sequentially in the PC layout, patching all child pointers.
+/// Writes a statement sequentially in the PC or PS4 layout, patching all child pointers.
 pub(super) fn write_statement<W: Write + Seek>(
     writer: &mut W,
+    ctx: ReadContext,
     statement: &Statement,
 ) -> BinResult<()> {
     let here = position(writer)?;
@@ -346,24 +362,12 @@ pub(super) fn write_statement<W: Write + Seek>(
         Statement::Block {
             attribute,
             statements,
-        } => write_block(writer, here, *attribute, statements),
+        } => write_block(writer, ctx, here, *attribute, statements),
         Statement::Declaration {
             variable,
             initializer,
-        } => {
-            let word = pack_bits(&[
-                bits("a statement's type", 2, 4),
-                bits("ST_DECLARATION variable", (*variable).into(), 14),
-            ])
-            .map_err(|error| refused(here, error))?;
-            word.write_le(writer)?;
-            let slot = write_zero_slot(writer)?;
-            if let Some(expr) = initializer {
-                write_child_expression(writer, slot, expr)?;
-            }
-            Ok(())
-        }
-        Statement::Expression(expr) => write_expression(writer, expr),
+        } => write_declaration(writer, ctx, here, *variable, initializer.as_ref()),
+        Statement::Expression(expr) => write_expression(writer, ctx, expr),
         Statement::If {
             attribute,
             condition,
@@ -371,6 +375,7 @@ pub(super) fn write_statement<W: Write + Seek>(
             otherwise,
         } => write_if(
             writer,
+            ctx,
             here,
             *attribute,
             condition,
@@ -381,17 +386,17 @@ pub(super) fn write_statement<W: Write + Seek>(
             attribute,
             condition,
             body,
-        } => write_expr_and_body(writer, here, 5, *attribute, condition, body),
+        } => write_expr_and_body(writer, ctx, here, 5, *attribute, condition, body),
         Statement::Do {
             attribute,
             condition,
             body,
-        } => write_expr_and_body(writer, here, 7, *attribute, condition, body),
+        } => write_expr_and_body(writer, ctx, here, 7, *attribute, condition, body),
         Statement::Switch {
             attribute,
             selector,
             body,
-        } => write_expr_and_body(writer, here, 8, *attribute, selector, body),
+        } => write_expr_and_body(writer, ctx, here, 8, *attribute, selector, body),
         Statement::For {
             attribute,
             initializers,
@@ -400,6 +405,7 @@ pub(super) fn write_statement<W: Write + Seek>(
             body,
         } => write_for(
             writer,
+            ctx,
             here,
             *attribute,
             initializers,
@@ -415,9 +421,10 @@ pub(super) fn write_statement<W: Write + Seek>(
         Statement::Break => 10u32.write_le(writer),
         Statement::Return(expr) => {
             11u32.write_le(writer)?;
-            let slot = write_zero_slot(writer)?;
+            Ps4Zeros::<4>.write_le_args(writer, ctx)?;
+            let slot = write_zero_slot(writer, ctx)?;
             if let Some(expr) = expr {
-                write_child_expression(writer, slot, expr)?;
+                write_child_expression(writer, ctx, slot, expr)?;
             }
             Ok(())
         }
@@ -425,6 +432,27 @@ pub(super) fn write_statement<W: Write + Seek>(
         Statement::Discard => 13u32.write_le(writer),
         Statement::Empty => Err(refused(here, EMPTY_UNWRAPPED)),
     }
+}
+
+fn write_declaration<W: Write + Seek>(
+    writer: &mut W,
+    ctx: ReadContext,
+    here: u64,
+    variable: u16,
+    initializer: Option<&Expression>,
+) -> BinResult<()> {
+    let word = pack_bits(&[
+        bits("a statement's type", 2, 4),
+        bits("ST_DECLARATION variable", variable.into(), 14),
+    ])
+    .map_err(|error| refused(here, error))?;
+    word.write_le(writer)?;
+    Ps4Zeros::<4>.write_le_args(writer, ctx)?;
+    let slot = write_zero_slot(writer, ctx)?;
+    if let Some(expr) = initializer {
+        write_child_expression(writer, ctx, slot, expr)?;
+    }
+    Ok(())
 }
 
 fn attr_header(kind: u32, attr: Attribute, extra: Bits) -> Result<u32, Error> {
@@ -438,6 +466,7 @@ fn attr_header(kind: u32, attr: Attribute, extra: Bits) -> Result<u32, Error> {
 
 fn write_block<W: Write + Seek>(
     writer: &mut W,
+    ctx: ReadContext,
     here: u64,
     attribute: Attribute,
     statements: &[Statement],
@@ -450,15 +479,17 @@ fn write_block<W: Write + Seek>(
     )
     .map_err(|error| refused(here, error))?;
     word.write_le(writer)?;
-    let slots = write_zero_slots(writer, statements.len())?;
+    Ps4Zeros::<4>.write_le_args(writer, ctx)?;
+    let slots = write_zero_slots(writer, ctx, statements.len())?;
     for (slot, child) in slots.into_iter().zip(statements) {
-        write_child_statement(writer, slot, child)?;
+        write_child_statement(writer, ctx, slot, child)?;
     }
     Ok(())
 }
 
 fn write_if<W: Write + Seek>(
     writer: &mut W,
+    ctx: ReadContext,
     here: u64,
     attribute: Attribute,
     condition: &Expression,
@@ -468,22 +499,28 @@ fn write_if<W: Write + Seek>(
     let word = attr_header(4, attribute, bits("ST_IF reserved", 0, 16))
         .map_err(|error| refused(here, error))?;
     word.write_le(writer)?;
-    let cond_slot = write_zero_slot(writer)?;
-    let then_slot = write_zero_slot(writer)?;
-    let else_slot = write_zero_slot(writer)?;
-    write_child_expression(writer, cond_slot, condition)?;
-    write_child_statement(writer, then_slot, then)?;
+    Ps4Zeros::<4>.write_le_args(writer, ctx)?;
+    let cond_slot = write_zero_slot(writer, ctx)?;
+    let then_slot = write_zero_slot(writer, ctx)?;
+    let else_slot = write_zero_slot(writer, ctx)?;
+    write_child_expression(writer, ctx, cond_slot, condition)?;
+    write_child_statement(writer, ctx, then_slot, then)?;
     if let Some(other) = otherwise {
         if matches!(other, Statement::Empty) {
             return Err(refused(here, EMPTY_UNWRAPPED));
         }
-        write_child_statement(writer, else_slot, other)?;
+        write_child_statement(writer, ctx, else_slot, other)?;
     }
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "ST_FOR has init, cond, iter, body fields"
+)]
 fn write_for<W: Write + Seek>(
     writer: &mut W,
+    ctx: ReadContext,
     here: u64,
     attribute: Attribute,
     initializers: &[Statement],
@@ -502,25 +539,27 @@ fn write_for<W: Write + Seek>(
     ])
     .map_err(|error| refused(here, error))?;
     word.write_le(writer)?;
-    let cond_slot = write_zero_slot(writer)?;
-    let body_slot = write_zero_slot(writer)?;
-    let init_slots = write_zero_slots(writer, initializers.len())?;
-    let iter_slots = write_zero_slots(writer, iterators.len())?;
+    Ps4Zeros::<4>.write_le_args(writer, ctx)?;
+    let cond_slot = write_zero_slot(writer, ctx)?;
+    let body_slot = write_zero_slot(writer, ctx)?;
+    let init_slots = write_zero_slots(writer, ctx, initializers.len())?;
+    let iter_slots = write_zero_slots(writer, ctx, iterators.len())?;
     if let Some(expr) = condition {
-        write_child_expression(writer, cond_slot, expr)?;
+        write_child_expression(writer, ctx, cond_slot, expr)?;
     }
-    write_child_statement(writer, body_slot, body)?;
+    write_child_statement(writer, ctx, body_slot, body)?;
     for (slot, init) in init_slots.into_iter().zip(initializers) {
-        write_child_statement(writer, slot, init)?;
+        write_child_statement(writer, ctx, slot, init)?;
     }
     for (slot, iter) in iter_slots.into_iter().zip(iterators) {
-        write_child_statement(writer, slot, iter)?;
+        write_child_statement(writer, ctx, slot, iter)?;
     }
     Ok(())
 }
 
 fn write_expr_and_body<W: Write + Seek>(
     writer: &mut W,
+    ctx: ReadContext,
     here: u64,
     kind: u32,
     attribute: Attribute,
@@ -530,36 +569,46 @@ fn write_expr_and_body<W: Write + Seek>(
     let word = attr_header(kind, attribute, bits("reserved", 0, 16))
         .map_err(|error| refused(here, error))?;
     word.write_le(writer)?;
-    let expr_slot = write_zero_slot(writer)?;
-    let body_slot = write_zero_slot(writer)?;
-    write_child_expression(writer, expr_slot, expr)?;
-    write_child_statement(writer, body_slot, body)
+    Ps4Zeros::<4>.write_le_args(writer, ctx)?;
+    let expr_slot = write_zero_slot(writer, ctx)?;
+    let body_slot = write_zero_slot(writer, ctx)?;
+    write_child_expression(writer, ctx, expr_slot, expr)?;
+    write_child_statement(writer, ctx, body_slot, body)
 }
 
-fn write_zero_slot<W: Write + Seek>(writer: &mut W) -> BinResult<u64> {
+fn write_zero_slot<W: Write + Seek>(writer: &mut W, ctx: ReadContext) -> BinResult<u64> {
     let slot = position(writer)?;
-    0u32.write_le(writer)?;
+    Word(0).write_le_args(writer, ctx)?;
     Ok(slot)
 }
 
-fn write_zero_slots<W: Write + Seek>(writer: &mut W, count: usize) -> BinResult<Vec<u64>> {
+fn write_zero_slots<W: Write + Seek>(
+    writer: &mut W,
+    ctx: ReadContext,
+    count: usize,
+) -> BinResult<Vec<u64>> {
     let mut slots = Vec::with_capacity(count);
     for _ in 0..count {
-        slots.push(write_zero_slot(writer)?);
+        slots.push(write_zero_slot(writer, ctx)?);
     }
     Ok(slots)
 }
 
-fn patch_slot<W: Write + Seek>(writer: &mut W, slot: u64, target: u64) -> BinResult<()> {
+fn patch_slot<W: Write + Seek>(
+    writer: &mut W,
+    ctx: ReadContext,
+    slot: u64,
+    target: u64,
+) -> BinResult<()> {
     let end = position(writer)?;
-    let target = u32::try_from(target).map_err(|_| refused(slot, FAR))?;
     seek(writer, slot)?;
-    target.write_le(writer)?;
+    Word(target).write_le_args(writer, ctx)?;
     seek(writer, end)
 }
 
 fn write_child_statement<W: Write + Seek>(
     writer: &mut W,
+    ctx: ReadContext,
     slot: u64,
     child: &Statement,
 ) -> BinResult<()> {
@@ -567,21 +616,26 @@ fn write_child_statement<W: Write + Seek>(
         return Ok(());
     }
     let at = position(writer)?;
-    write_statement(writer, child)?;
-    patch_slot(writer, slot, at)
+    write_statement(writer, ctx, child)?;
+    patch_slot(writer, ctx, slot, at)
 }
 
 fn write_child_expression<W: Write + Seek>(
     writer: &mut W,
+    ctx: ReadContext,
     slot: u64,
     expr: &Expression,
 ) -> BinResult<()> {
     let at = position(writer)?;
-    write_expression(writer, expr)?;
-    patch_slot(writer, slot, at)
+    write_expression(writer, ctx, expr)?;
+    patch_slot(writer, ctx, slot, at)
 }
 
-fn write_expression<W: Write + Seek>(writer: &mut W, expr: &Expression) -> BinResult<()> {
+fn write_expression<W: Write + Seek>(
+    writer: &mut W,
+    ctx: ReadContext,
+    expr: &Expression,
+) -> BinResult<()> {
     let here = position(writer)?;
     let count: u32 = count_at(writer, expr.sequences.len(), "ST_EXPRESSION sequence_num")?;
     let word = pack_bits(&[
@@ -590,6 +644,7 @@ fn write_expression<W: Write + Seek>(writer: &mut W, expr: &Expression) -> BinRe
     ])
     .map_err(|error| refused(here, error))?;
     word.write_le(writer)?;
+    Ps4Zeros::<4>.write_le_args(writer, ctx)?;
     for seq in &expr.sequences {
         let seq_at = position(writer)?;
         let raw = pack_sequence(*seq).map_err(|error| refused(seq_at, error))?;

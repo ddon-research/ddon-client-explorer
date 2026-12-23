@@ -211,14 +211,22 @@ impl Names<'_> {
     }
 
     fn member(&self, hstruct: u16, member: u16) -> Result<String, Error> {
-        self.structs
-            .get(&usize::from(hstruct))
-            .and_then(|members| members.get(usize::from(member)))
-            .and_then(|member| member.name.as_ref())
-            .map(text_of)
-            .ok_or_else(|| {
-                self.refused(format!("member {member} of structure {hstruct} is absent"))
-            })
+        let members = self.structs.get(&usize::from(hstruct)).ok_or_else(|| {
+            self.refused(format!("member {member} of structure {hstruct} is absent"))
+        })?;
+        let var = members.get(usize::from(member)).ok_or_else(|| {
+            self.refused(format!("member {member} of structure {hstruct} is absent"))
+        })?;
+        if self.dialect == Dialect::Direct3D9
+            && direct3d9::is_packed_struct(members)
+            && direct3d9::is_packed_member(var)
+        {
+            let (reg, components) = direct3d9::packed_field_access(var);
+            return Ok(format!("__packed{reg}.{components}"));
+        }
+        var.name.as_ref().map(text_of).ok_or_else(|| {
+            self.refused(format!("member {member} of structure {hstruct} is absent"))
+        })
     }
 
     /// A system sequence (`nDraw::SYSTEM_SEQUENCE_TYPE`): `SST_FLOAT_ONE` and `SST_FLOAT_ZERO`

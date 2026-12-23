@@ -195,3 +195,52 @@ fn resolved_in(effect: &Effect, bytes: &[u8]) -> (usize, usize) {
     });
     (resolved.count(), model.primitives.len())
 }
+
+#[test]
+fn launcher_spkg_round_trips_and_resolves_default_requests() {
+    let Some(inputs) = super::pc_shader_inputs() else {
+        return;
+    };
+    let native = inputs
+        .rom
+        .parent()
+        .map_or_else(PathBuf::new, Path::to_path_buf);
+    let file = archive_package(&native.join("sa/DX9/launcher.arc"), "launcher", Layout::Pc);
+    let core = file.package.package().expect("version 36");
+    assert_eq!(core.shaders.len(), 25, "launcher shader count");
+    assert_eq!(core.vertex.len(), 12, "launcher VS count");
+    assert_eq!(core.pixel.len(), 24, "launcher PS count");
+    assert_eq!(core.inputs.len(), 9, "launcher ia_list count");
+    assert_eq!(core.tables.len(), 27, "launcher request table count");
+
+    let states = ddon_client::shader_package::key::States::defaults(&inputs.effect);
+    for (tech_name, pass_idx, layout, encode_targets, expected_shader) in [
+        ("TSystem", 24usize, 2_884_521_984u32, 0u32, 3usize),
+        ("TDummy", 0usize, 3_435_610_112u32, 5u32, 10usize),
+        ("TSystem", 14usize, 2_141_671_424u32, 0u32, 15usize),
+    ] {
+        let tech = inputs
+            .effect
+            .object_by_handle(ddon_client::shader::object_id(tech_name.as_bytes()) << 12)
+            .expect("technique in DDOShaderPackage.mfx");
+        let passes = tech.passes().expect("technique passes");
+        let head = ddon_client::shader_package::key::RequestHead {
+            layouts: [layout, 0, 0, 0],
+            encode_targets,
+        };
+        let words = ddon_client::shader_package::key::request_words(
+            &inputs.effect,
+            &passes[pass_idx],
+            &states,
+            &head,
+        )
+        .expect("request words");
+        let id = ddon_client::shader_package::key::shader_id(&words);
+        let shader = core.shader(id).expect("request resolves in launcher.spkg");
+        let idx = core
+            .shaders
+            .iter()
+            .position(|candidate| std::ptr::eq(candidate, shader));
+        assert_eq!(idx, Some(expected_shader), "{tech_name}:{pass_idx}");
+    }
+}

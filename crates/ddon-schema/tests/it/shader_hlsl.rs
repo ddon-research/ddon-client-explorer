@@ -627,3 +627,34 @@ fn break_inside_rep_prevents_unsafe_temp_elimination() {
         "must not fold r0.w across break: {stmts:?}"
     );
 }
+
+#[test]
+fn ifc_operand_keeps_temp_live_across_control_flow() {
+    // ifc_gt (41 | (1 << 16)) reads r0.x after r0.x is computed and before it dies.
+    let ifc_gt = 0x29 | (1 << 16);
+    let code = pixel(&[
+        op(48, &[dst(CONSTINT, 0, 0xf), 2, 0, 0, 0]),
+        op(38, &[scalar_src(CONSTINT, 0, 0, 0)]), // rep i0
+        op(6, &[dst(TEMP, 0, 0x1), scalar_src(INPUT, 0, 0, 0)]), // r0.x = 1 / v0.x
+        op(
+            ifc_gt,
+            &[scalar_src(TEMP, 0, 0, 0), scalar_src(INPUT, 0, 1, 0)],
+        ),
+        op(1, &[dst(TEMP, 0, 0x1), scalar_src(INPUT, 0, 2, 0)]),
+        op(1, &[dst(COLOROUT, 0, 0xf), src(INPUT, 0, XYZW, 0)]),
+        op(42, &[]), // else
+        op(1, &[dst(TEMP, 0, 0x1), scalar_src(INPUT, 0, 3, 0)]),
+        op(1, &[dst(COLOROUT, 0, 0xf), src(INPUT, 1, XYZW, 0)]),
+        op(43, &[]), // endif
+        op(39, &[]), // endrep
+    ]);
+    let stmts = statements(&code);
+    assert!(
+        stmts.iter().any(|line| line == "r0.x = 1.0 / v0.x;"),
+        "must keep r0.x live for ifc condition: {stmts:?}"
+    );
+    assert!(
+        stmts.iter().any(|line| line.contains("if (r0.x")),
+        "must emit ifc referencing r0.x: {stmts:?}"
+    );
+}

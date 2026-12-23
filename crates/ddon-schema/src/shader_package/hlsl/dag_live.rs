@@ -145,8 +145,15 @@ pub(super) fn live_temp_masks_after(
             return bail_live(live, &remaining, &outer_escaped);
         }
         match inst.opcode {
-            opcode::IF | opcode::IFC => scopes.push(MaskScope::new(MaskScopeKind::If)),
-            opcode::REP => scopes.push(MaskScope::new(MaskScopeKind::Rep)),
+            opcode::IF | opcode::IFC | opcode::REP => {
+                let killed = active_killed_mask(&scopes);
+                mark_temp_reads(inst, &mut remaining, &killed, &mut live);
+                scopes.push(MaskScope::new(if inst.opcode == opcode::REP {
+                    MaskScopeKind::Rep
+                } else {
+                    MaskScopeKind::If
+                }));
+            }
             opcode::ELSE => match scopes.last_mut() {
                 Some(top) if top.kind == MaskScopeKind::If => top.killed = [0; 32],
                 Some(_) => return bail_live(live, &remaining, &outer_escaped),

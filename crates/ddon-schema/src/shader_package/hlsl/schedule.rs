@@ -200,29 +200,17 @@ struct ScopeBits {
     escaped: u128,
 }
 
-impl ScopeBits {
-    const fn new(kind: ScopeKind) -> Self {
-        Self {
-            kind,
-            killed: 0,
-            escaped: 0,
-        }
-    }
-}
-
 struct ScopeSet {
     kind: ScopeKind,
     killed: BTreeSet<(Register, usize)>,
     escaped: BTreeSet<(Register, usize)>,
 }
 
-impl ScopeSet {
-    const fn new(kind: ScopeKind) -> Self {
-        Self {
-            kind,
-            killed: BTreeSet::new(),
-            escaped: BTreeSet::new(),
-        }
+fn scope_kind(op: u16) -> ScopeKind {
+    if op == opcode::REP {
+        ScopeKind::Rep
+    } else {
+        ScopeKind::If
     }
 }
 
@@ -260,8 +248,18 @@ fn step_flow_bits(
 ) -> FlowStep {
     let inst = &instructions[idx];
     match inst.opcode {
-        opcode::IF | opcode::IFC => scopes.push(ScopeBits::new(ScopeKind::If)),
-        opcode::REP => scopes.push(ScopeBits::new(ScopeKind::Rep)),
+        opcode::IF | opcode::IFC | opcode::REP => {
+            let active =
+                (!scopes.is_empty()).then(|| scopes.iter().fold(0u128, |a, s| a | s.killed));
+            if step_liveness_bits(inst, keys, remaining, active) == StepOutcome::Read {
+                return FlowStep::Bail;
+            }
+            scopes.push(ScopeBits {
+                kind: scope_kind(inst.opcode),
+                killed: 0,
+                escaped: 0,
+            });
+        }
         opcode::ELSE => {
             let Some(top) = scopes.last_mut() else {
                 return matching_endif(instructions, idx + 1)
@@ -490,6 +488,10 @@ fn prefix_overwrites_all_bits(
         }
         match inst.opcode {
             opcode::IF | opcode::IFC | opcode::REP => {
+                let scope = (depth > 0).then_some(0u128);
+                if step_liveness_bits(inst, keys, &mut remaining, scope) == StepOutcome::Read {
+                    return false;
+                }
                 depth += 1;
                 continue;
             }
@@ -533,8 +535,17 @@ fn step_flow_set(
 ) -> FlowStep {
     let inst = &instructions[idx];
     match inst.opcode {
-        opcode::IF | opcode::IFC => scopes.push(ScopeSet::new(ScopeKind::If)),
-        opcode::REP => scopes.push(ScopeSet::new(ScopeKind::Rep)),
+        opcode::IF | opcode::IFC | opcode::REP => {
+            let active_killed = active_killed_set(scopes);
+            if step_liveness(inst, remaining, active_killed.as_ref()) == StepOutcome::Read {
+                return FlowStep::Bail;
+            }
+            scopes.push(ScopeSet {
+                kind: scope_kind(inst.opcode),
+                killed: BTreeSet::new(),
+                escaped: BTreeSet::new(),
+            });
+        }
         opcode::ELSE => {
             let Some(top) = scopes.last_mut() else {
                 return matching_endif(instructions, idx + 1)
@@ -744,6 +755,11 @@ fn prefix_overwrites_all(prefix: &[Instruction], watched: &BTreeSet<(Register, u
         }
         match inst.opcode {
             opcode::IF | opcode::IFC | opcode::REP => {
+                let empty = BTreeSet::new();
+                let scope = (depth > 0).then_some(&empty);
+                if step_liveness(inst, &mut remaining, scope) == StepOutcome::Read {
+                    return false;
+                }
                 depth += 1;
                 continue;
             }

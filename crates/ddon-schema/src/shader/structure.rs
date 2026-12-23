@@ -1,18 +1,19 @@
-//! A structure (`nDraw::STRUCT`, `nDrawShader.h`), read field by field in the PC layout.
+//! A structure (`nDraw::STRUCT`, `nDrawShader.h`), read field by field in the PC and PS4
+//! layouts.
 //!
-//! In the PC layout a structure holds, after its `nDraw::OBJECT`, a word of `size:10`,
-//! `member_num:12` and `rcount:10`, then `members`, the file offset of its `member_num`
-//! `nDraw::VARIABLE`s (`rShader2::load`), which follow, each followed in turn by its own
-//! annotations and initial values (`rShader2::mapVariables`); then the object's annotations.
+//! After its `nDraw::OBJECT`, a structure holds a word of `size:10`, `member_num:12` and
+//! `rcount:10`, a word of padding in the PS4 layout, then `members`, the file offset of its
+//! `member_num` `nDraw::VARIABLE`s (`rShader2::load`), which follow, each followed in turn by its
+//! own annotations and initial values (`rShader2::mapVariables`); then the object's annotations.
 //!
-//! A structure in the PS4 layout, or one whose bytes do not read this way, is kept as bytes.
+//! A structure whose bytes do not read this way (including non-zero PS4 padding) is kept as
+//! bytes.
 
 use super::flat::Annotations;
 use super::pool::Builder;
 use super::records::{Out, Place, Variable};
 use super::{count_at, expect_at, position};
-use crate::Error;
-use crate::core::{Bits, bit_field, model, pack_bits, refused};
+use crate::core::{Bits, Ps4Zeros, Word, bit_field, model, pack_bits, refused};
 use binrw::{BinRead, BinResult, BinWrite};
 use std::io::{Read, Seek, Write};
 
@@ -30,24 +31,20 @@ pub struct Structure {
 }
 
 impl Structure {
-    /// The structure from the reader's position, in the PC layout.
+    /// The structure from the reader's position, in the PC or PS4 layout.
     pub(super) fn read<R: Read + Seek>(
         reader: &mut R,
         annotations: Annotations,
         place: Place<'_, '_>,
     ) -> BinResult<Self> {
         let word = u32::read_le(reader)?;
+        Ps4Zeros::<4>::read_le_args(reader, place.ctx)?;
         let pointer_at = position(reader)?;
-        let members = u32::read_le(reader)?;
+        let members = Word::read_le_args(reader, place.ctx)?.0;
         let count: usize = bit_field(word, 10, 12);
         let here = position(reader)?;
         let expected = if count == 0 { 0 } else { here };
-        expect_at(
-            "a structure's members",
-            pointer_at,
-            members.into(),
-            expected,
-        )?;
+        expect_at("a structure's members", pointer_at, members, expected)?;
         let members = Variable::read_list(reader, place, count)?;
         Ok(Self {
             size: bit_field(word, 0, 10),
@@ -85,12 +82,10 @@ impl Structure {
         ])
         .map_err(|error| refused(here, error))?;
         word.write_le(writer)?;
-        let members = if self.members.is_empty() {
-            0
-        } else {
-            u32::try_from(here + 8).map_err(|_| refused(here, FAR))?
-        };
-        members.write_le(writer)?;
+        Ps4Zeros::<4>.write_le_args(writer, out.ctx)?;
+        let ptr_end = position(writer)? + crate::wide(out.ctx.pointer_width());
+        let members = if self.members.is_empty() { 0 } else { ptr_end };
+        Word(members).write_le_args(writer, out.ctx)?;
         Variable::write_list(&self.members, writer, out, pool)?;
         let at = if self.annotations.is_empty() {
             0
@@ -101,9 +96,3 @@ impl Structure {
         Ok(at)
     }
 }
-
-/// The refusal of a file offset past 32 bits in the PC layout.
-const FAR: Error = Error::Invalid {
-    what: "a file offset",
-    why: "it does not fit the PC layout's 32 bits",
-};

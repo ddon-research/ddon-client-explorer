@@ -1,13 +1,12 @@
 //! rShader2's textures, samplers, rasterizer states, structures and techniques read field by
-//! field in the PC layout with their annotations, members and passes, and write back byte for
-//! byte; the PS4 layout refuses them; a field past its width is refused; a write mask keeps
-//! its channels; and the string pool reads as its texts.
+//! field in the PC and PS4 layouts with their annotations, members and passes, and write back
+//! byte for byte; a field past its width is refused; a write mask keeps its channels; and the
+//! string pool reads as its texts.
 
 use ddon_client::core::Resource;
 use ddon_client::shader::{
-    self, Effect, Object, ObjectBody, PC_ALONE_IN_PS4, POOL_UNENDED, Pass, Rasterizer,
-    RasterizerSwitches, Sampler, Shader, Structure, Technique, TechniquePass, Texture, Variable,
-    WriteMask,
+    self, Effect, Object, ObjectBody, POOL_UNENDED, Pass, Rasterizer, RasterizerSwitches, Sampler,
+    Shader, Structure, Technique, TechniquePass, Texture, Variable, WriteMask,
 };
 use ddon_client::{Layout, Text};
 use rstest::rstest;
@@ -171,11 +170,19 @@ fn a_kind_read_field_by_field_writes_back_byte_for_byte(#[case] body: ObjectBody
 }
 
 #[rstest]
-#[case::a_texture(texture(0))]
-#[case::a_structure(structure(1, 0))]
-#[case::a_technique(technique(1, 0))]
-fn the_ps4_layout_refuses_a_kind_read_in_the_pc_layout_alone(#[case] body: ObjectBody) {
-    assert_eq!(effect(body).write(Layout::Ps4), Err(PC_ALONE_IN_PS4));
+#[case::a_texture(texture(2))]
+#[case::a_sampler(ObjectBody::Sampler(sampler(1)))]
+#[case::a_sampler_cmp(ObjectBody::SamplerCmp(sampler(1)))]
+#[case::a_rasterizer(rasterizer(1))]
+#[case::a_structure(structure(2, 1))]
+#[case::a_technique(technique(2, 1))]
+fn the_ps4_layout_round_trips_a_kind_read_field_by_field(#[case] body: ObjectBody) {
+    let model = effect(body);
+    let bytes = model.write(Layout::Ps4).expect("writes PS4");
+    let read = Shader::read(&bytes, Layout::Ps4).expect("reads PS4");
+    let objects = |shader: &Shader| shader.effect().map(|effect| effect.objects.clone());
+    assert_eq!(objects(&read), objects(&model));
+    assert_eq!(read.write(Layout::Ps4), Ok(bytes));
 }
 
 #[rstest]

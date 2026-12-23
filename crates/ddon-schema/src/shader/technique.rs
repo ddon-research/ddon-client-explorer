@@ -1,23 +1,23 @@
 //! A technique (`nDraw::TECHNIQUE` and `nDraw::PASS`, `nDrawShader.h`), read field by field in
-//! the PC layout.
+//! the PC and PS4 layouts.
 //!
-//! In the PC layout a technique holds, after its `nDraw::OBJECT`, a word of `pass_num:16`,
-//! `segmentation:1` and `reserved2:15`, then `pass_num` 40-byte PASS records: the stage
-//! functions' handles `vs_handle`, `ps_handle`, `gs_handle`, `hs_handle`, `ds_handle` and
-//! `cs_handle` (0 for a stage the pass lacks), a word of `blend:10`, `rasterizer:10` and
-//! `depthstencil:12`, a word of `technique:16` and `annotation_num:16`, then `name`, a string
-//! pool offset, and `annotations`, a file offset (`rShader2::load`). Each pass's annotations
-//! follow the passes, in the passes' order, then the object's own.
+//! After its `nDraw::OBJECT`, a technique holds a word of `pass_num:16`, `segmentation:1` and
+//! `reserved2:15`, a word of padding in the PS4 layout, then `pass_num` PASS records (`40` bytes
+//! PC, `48` bytes PS4): the stage functions' handles `vs_handle`, `ps_handle`, `gs_handle`,
+//! `hs_handle`, `ds_handle` and `cs_handle` (0 for a stage the pass lacks), a word of `blend:10`,
+//! `rasterizer:10` and `depthstencil:12`, a word of `technique:16` and `annotation_num:16`, then
+//! `name`, a string pool offset, and `annotations`, a file offset (`rShader2::load`). Each pass's
+//! annotations follow the passes, in the passes' order, then the object's own.
 //!
-//! A technique in the PS4 layout, or one whose bytes do not read this way, is kept as bytes; its
-//! passes are read from and written back into those bytes in the PC layout.
+//! A technique whose bytes do not read this way (including non-zero PS4 padding) is kept as
+//! bytes; its passes are read from and written back into those bytes in the PC layout.
 
 use super::flat::Annotations;
 use super::pool::Builder;
 use super::records::{Out, Place, Variable};
 use super::{Kept, Object, ObjectBody, TECHNIQUE, expect_at, position, seek};
-use crate::core::{Bits, Word, bit_field, model, pack_bits, refused};
-use crate::{Error, Layout, Text};
+use crate::core::{Bits, Ps4Zeros, ReadContext, Word, bit_field, model, pack_bits, refused};
+use crate::{Error, Layout, Text, wide};
 use binrw::{BinRead, BinResult, BinWrite, binrw};
 use std::io::{Cursor, Read, Seek, Write};
 
@@ -129,18 +129,20 @@ pub struct TechniquePass {
     pub annotations: Vec<Variable>,
 }
 
-/// `nDraw::PASS` as the PC layout holds it.
+/// `nDraw::PASS` as the file holds it (`0x28` bytes PC, `0x30` bytes PS4).
 #[binrw]
-#[brw(little)]
+#[brw(little, import_raw(ctx: ReadContext))]
 struct PassRecord {
     pass: Pass,
     annotation_num: u16,
-    name: u32,
-    annotations: u32,
+    #[brw(args_raw = ctx)]
+    name: Word,
+    #[brw(args_raw = ctx)]
+    annotations: Word,
 }
 
 impl Technique {
-    /// The technique from the reader's position, in the PC layout; `annotations` is the
+    /// The technique from the reader's position, in the PC or PS4 layout; `annotations` is the
     /// object's `annotation_num` and its offset.
     pub(super) fn read<R: Read + Seek>(
         reader: &mut R,
@@ -148,10 +150,12 @@ impl Technique {
         place: Place<'_, '_>,
     ) -> BinResult<Self> {
         let word = u32::read_le(reader)?;
+        Ps4Zeros::<4>::read_le_args(reader, place.ctx)?;
+        let width = wide(place.ctx.pointer_width());
         let mut records = Vec::new();
         for _ in 0..bit_field::<u16>(word, 0, 16) {
             let at = position(reader)?;
-            records.push((at, PassRecord::read(reader)?));
+            records.push((at, PassRecord::read_le_args(reader, place.ctx)?));
         }
         let mut passes = Vec::with_capacity(records.len());
         for (at, record) in records {
@@ -160,11 +164,11 @@ impl Technique {
             let expected = if count == 0 { 0 } else { here };
             expect_at(
                 "a pass's annotations",
-                at + 36,
-                record.annotations.into(),
+                at + 32 + width,
+                record.annotations.0,
                 expected,
             )?;
-            let name = place.name(record.name.into(), at + 32, "a pass's name")?;
+            let name = place.name(record.name.0, at + 32, "a pass's name")?;
             passes.push(TechniquePass {
                 pass: record.pass,
                 name,
@@ -207,6 +211,8 @@ impl Technique {
         ])
         .map_err(|error| refused(here, error))?;
         word.write_le(writer)?;
+        Ps4Zeros::<4>.write_le_args(writer, out.ctx)?;
+        let width = wide(out.ctx.pointer_width());
         let mut slots = Vec::with_capacity(self.passes.len());
         for pass in &self.passes {
             let at = position(writer)?;
@@ -220,19 +226,11 @@ impl Technique {
                     pass.annotations.len(),
                     "a pass's annotation_num",
                 )?,
-                name: u32::try_from(name).map_err(|_| {
-                    refused(
-                        at,
-                        Error::Invalid {
-                            what: "a pass's name",
-                            why: "its offset does not fit 32 bits",
-                        },
-                    )
-                })?,
-                annotations: 0,
+                name: Word(name),
+                annotations: Word(0),
             }
-            .write(writer)?;
-            slots.push(at + 36);
+            .write_le_args(writer, out.ctx)?;
+            slots.push(at + 32 + width);
         }
         for (pass, slot) in self.passes.iter().zip(slots) {
             let annotations = if pass.annotations.is_empty() {

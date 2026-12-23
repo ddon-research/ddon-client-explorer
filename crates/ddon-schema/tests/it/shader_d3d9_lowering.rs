@@ -634,3 +634,133 @@ fn non_finite_immediate_writes_asfloat_in_program(#[case] value: f32) {
         .expect("writes");
     assert!(prog.text.contains("asfloat(0x"), "{}", prog.text);
 }
+
+fn packed_var(name: &str, cols: u8, sem: Option<&str>, offset: u16) -> Variable {
+    let mut v = if cols == 1 {
+        scalar_var(name, 1, sem, 0)
+    } else {
+        vec_var(name, cols, sem, 0)
+    };
+    v.attr = 0x8000;
+    v.offset = offset;
+    v
+}
+
+fn packed_struct_object() -> Object {
+    let mut mat_row = vec_var("range", 4, None, 0);
+    mat_row.offset = 4;
+    struct_obj(
+        "PackedParam",
+        vec![
+            packed_var("pos", 3, None, 0),
+            packed_var("inv", 1, None, 3),
+            mat_row,
+        ],
+    )
+}
+
+fn packed_effect(st: Object, sequences: Vec<Sequence>) -> (Effect, FunctionBody) {
+    let mut param_local = scalar_var("p", 1, None, 0);
+    param_local.ctype = 5;
+    param_local.type_info = 1;
+    let body = FunctionBody {
+        arguments: 1,
+        ret: vec_var("ret", 4, Some("SV_Target"), 0),
+        locals: vec![param_local],
+        immediates: Vec::new(),
+        statement: Some(block(vec![Statement::Return(Some(Expression {
+            sequences,
+        }))])),
+    };
+    let effect = Effect {
+        shader_version: 0,
+        objects: vec![None, Some(st), Some(fn_obj("PS", body.clone()))],
+        string_pool: Vec::new(),
+        fill: 0,
+    };
+    (effect, body)
+}
+
+#[test]
+fn packed_struct_members_emit_packed_vectors_in_d3d9_only() {
+    let seqs = vec![
+        Sequence::Variable {
+            cbuffer: 0,
+            variable: 0,
+        },
+        Sequence::Member {
+            member: 0,
+            hstruct: 1,
+        },
+        Sequence::Variable {
+            cbuffer: 0,
+            variable: 0,
+        },
+        Sequence::Member {
+            member: 1,
+            hstruct: 1,
+        },
+        Sequence::ImmediateConstruct {
+            value: ValueType {
+                class: 3,
+                data: 1,
+                cols: 4,
+                rows: 1,
+            },
+            array: 0,
+            arguments: 2,
+        },
+    ];
+    let (effect, fn_body) = packed_effect(packed_struct_object(), seqs);
+    let tree = effect
+        .function_source(2, &fn_body, Dialect::Tree)
+        .expect("tree writes");
+    assert!(tree.text.contains("p.pos"), "{}", tree.text);
+    assert!(tree.text.contains("p.inv"), "{}", tree.text);
+
+    let d3d9 = effect
+        .program_writer()
+        .program_for_stage(2, Stage::Pixel, &States::defaults(&effect))
+        .expect("d3d9 writes");
+    assert!(d3d9.text.contains("float4 __packed0;"), "{}", d3d9.text);
+    assert!(
+        !d3d9.text.contains("float3 pos;") && !d3d9.text.contains("float inv;"),
+        "{}",
+        d3d9.text
+    );
+    assert!(d3d9.text.contains("float4 range;"), "{}", d3d9.text);
+    assert!(
+        d3d9.text.contains("p.__packed0.xyz") && d3d9.text.contains("p.__packed0.w"),
+        "{}",
+        d3d9.text
+    );
+}
+
+#[test]
+fn semantic_struct_with_packed_attr_stays_unpacked() {
+    let st = struct_obj(
+        "SemIn",
+        vec![
+            packed_var("vpos", 3, Some("SV_Position"), 0),
+            packed_var("inv", 1, None, 3),
+        ],
+    );
+    let seqs = vec![
+        Sequence::Variable {
+            cbuffer: 0,
+            variable: 0,
+        },
+        Sequence::Member {
+            member: 1,
+            hstruct: 1,
+        },
+    ];
+    let (effect, _) = packed_effect(st, seqs);
+    let d3d9 = effect
+        .program_writer()
+        .program_for_stage(2, Stage::Pixel, &States::defaults(&effect))
+        .expect("d3d9 writes");
+    assert!(!d3d9.text.contains("__packed0"), "{}", d3d9.text);
+    assert!(d3d9.text.contains("float inv;"), "{}", d3d9.text);
+    assert!(d3d9.text.contains("p.inv"), "{}", d3d9.text);
+}

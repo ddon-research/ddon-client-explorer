@@ -4,8 +4,8 @@
 use super::records::{self, Variable};
 use super::{
     BLEND, CBUFFER, ConstantBuffer, DEPTHSTENCIL, FUNCTION, INPUTLAYOUT, InputLayout, KEPT_MOVED,
-    Kept, Object, ObjectBody, PC_ALONE_IN_PS4, RASTERIZER, SAMPLER, SAMPLERCMP, STRUCT, TECHNIQUE,
-    TEXTURE, expect_at, flat, pool, read_bytes, seek, states,
+    Kept, Object, ObjectBody, RASTERIZER, SAMPLER, SAMPLERCMP, STRUCT, TECHNIQUE, TEXTURE,
+    expect_at, flat, pool, read_bytes, seek, states,
 };
 use crate::core::{Bits, ReadContext, Word, at, bit_field, count, pack_bits, position, refused};
 use crate::{Error, Layout, wide};
@@ -234,8 +234,7 @@ struct Head {
     kind: Option<u8>,
 }
 
-/// The head of `body` at `at_object`; refused for a kept object moved or in another layout, and
-/// for a body read field by field in the PC layout alone written in the PS4 layout.
+/// The head of `body` at `at_object`; refused for a kept object moved or in another layout.
 fn object_head(at_object: u64, body: &ObjectBody, layout: Layout) -> BinResult<Head> {
     let plain = |kind| Head {
         annotation_num: 0,
@@ -243,9 +242,6 @@ fn object_head(at_object: u64, body: &ObjectBody, layout: Layout) -> BinResult<H
         kind: Some(kind),
     };
     let annotated = |kind, list: &[Variable]| -> BinResult<Head> {
-        if layout != Layout::Pc {
-            return Err(refused(at_object, PC_ALONE_IN_PS4));
-        }
         Ok(Head {
             annotation_num: count(list.len(), "an object's annotation_num")
                 .map_err(|error| refused(at_object, error))?,

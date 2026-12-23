@@ -1,5 +1,5 @@
 //! The objects `rShader2::load` maps no pointer of past `nDraw::OBJECT`: a texture, a sampler,
-//! a comparison sampler and a rasterizer state, read field by field in the PC layout.
+//! a comparison sampler and a rasterizer state, read field by field in the PC and PS4 layouts.
 //!
 //! Each holds, after its `nDraw::OBJECT`, its desc, then the object's annotations: an array of
 //! `nDraw::VARIABLE`s, each followed in turn by its own annotations and initial values
@@ -17,8 +17,8 @@
 //! - A **texture** (`OT_TEXTURE`) holds a word whose low 4 bits are its `nDraw::TEXTURE_TYPE`
 //!   (`nDrawTexture.h`), then four 32-bit floats, 20 bytes.
 //!
-//! An object of these kinds in the PS4 layout, or one whose bytes do not read this way, is kept
-//! as bytes.
+//! An object of these kinds whose bytes do not read this way (including non-zero PS4 padding) is
+//! kept as bytes.
 
 use super::function::FunctionObject;
 use super::pool::Builder;
@@ -215,6 +215,21 @@ struct SamplerRecord {
     border_color: [f32; 4],
 }
 
+/// `nDraw::SAMPLER_DESC` as the PS4 layout holds it (`0x38` bytes).
+#[binrw]
+#[brw(little)]
+struct SamplerPs4Record {
+    bits: u32,
+    lod_bias: f32,
+    pad1: u32,
+    lod_min: f32,
+    lod_max: f32,
+    align_pad: u32,
+    pad2: u64,
+    pad3: u64,
+    border_color: [f32; 4],
+}
+
 /// `nDraw::RASTERIZER_DESC` as the file holds it.
 #[binrw]
 #[brw(little)]
@@ -231,6 +246,15 @@ struct RasterizerRecord {
 struct TextureRecord {
     bits: u32,
     values: [f32; 4],
+}
+
+/// A texture's desc as the PS4 layout holds it (`0x18` bytes, 4-byte trailing pad).
+#[binrw]
+#[brw(little)]
+struct TexturePs4Record {
+    bits: u32,
+    values: [f32; 4],
+    tail_pad: u32,
 }
 
 /// The flat body of an object, its annotations not yet read.
@@ -264,7 +288,7 @@ impl Annotations {
 }
 
 /// The body of a `kind` object read field by field from the reader's position to `end`, or
-/// `None` where its kind is not flat, the layout is not the PC's, or its bytes do not read so;
+/// `None` where its kind is not flat or its bytes do not read so (including non-zero PS4 padding);
 /// the reader is then where it was.
 pub(super) fn read_flat<R: Read + Seek>(
     reader: &mut R,
@@ -273,12 +297,10 @@ pub(super) fn read_flat<R: Read + Seek>(
     end: u64,
     place: Place<'_, '_>,
 ) -> BinResult<Option<super::ObjectBody>> {
-    if place.ctx.layout() != Layout::Pc
-        || !matches!(
-            kind,
-            FUNCTION | TEXTURE | SAMPLER | SAMPLERCMP | RASTERIZER | STRUCT | TECHNIQUE
-        )
-    {
+    if !matches!(
+        kind,
+        FUNCTION | TEXTURE | SAMPLER | SAMPLERCMP | RASTERIZER | STRUCT | TECHNIQUE
+    ) {
         return Ok(None);
     }
     let start = position(reader)?;
@@ -322,7 +344,7 @@ fn read_body<R: Read + Seek>(
         }
         _ => {}
     }
-    let desc = read_desc(reader, kind)?;
+    let desc = read_desc(reader, kind, place.ctx.layout())?;
     let list = annotations.read(reader, place)?;
     Ok(match desc {
         Desc::Texture(mut texture) => {
@@ -345,10 +367,28 @@ fn read_body<R: Read + Seek>(
 }
 
 /// The desc of a `kind` object at the reader's position.
-fn read_desc<R: Read + Seek>(reader: &mut R, kind: u8) -> BinResult<Desc> {
+fn read_desc<R: Read + Seek>(reader: &mut R, kind: u8, layout: Layout) -> BinResult<Desc> {
+    let check_pad = |at: u64, what: &'static str, found: u64| -> BinResult<()> {
+        super::expect_at(what, at, found, 0)
+    };
     Ok(match kind {
         TEXTURE => {
-            let record = TextureRecord::read(reader)?;
+            let here = position(reader)?;
+            let record = match layout {
+                Layout::Pc => TextureRecord::read(reader)?,
+                Layout::Ps4 => {
+                    let ps4 = TexturePs4Record::read(reader)?;
+                    check_pad(
+                        here + 20,
+                        "a PS4 texture's tail padding",
+                        ps4.tail_pad.into(),
+                    )?;
+                    TextureRecord {
+                        bits: ps4.bits,
+                        values: ps4.values,
+                    }
+                }
+            };
             Desc::Texture(Texture {
                 ttype: bit_field(record.bits, 0, 4),
                 bits: bit_field(record.bits, 4, 28),
@@ -377,7 +417,24 @@ fn read_desc<R: Read + Seek>(reader: &mut R, kind: u8) -> BinResult<Desc> {
             })
         }
         _ => {
-            let record = SamplerRecord::read(reader)?;
+            let here = position(reader)?;
+            let record = match layout {
+                Layout::Pc => SamplerRecord::read(reader)?,
+                Layout::Ps4 => {
+                    let ps4 = SamplerPs4Record::read(reader)?;
+                    check_pad(here + 8, "a PS4 sampler's padding1", ps4.pad1.into())?;
+                    check_pad(here + 20, "a PS4 sampler's align pad", ps4.align_pad.into())?;
+                    check_pad(here + 24, "a PS4 sampler's padding2", ps4.pad2)?;
+                    check_pad(here + 32, "a PS4 sampler's padding3", ps4.pad3)?;
+                    SamplerRecord {
+                        bits: ps4.bits,
+                        lod_bias: ps4.lod_bias,
+                        lod_min: ps4.lod_min,
+                        lod_max: ps4.lod_max,
+                        border_color: ps4.border_color,
+                    }
+                }
+            };
             Desc::Sampler(Sampler {
                 filter: bit_field(record.bits, 0, 8),
                 address_u: bit_field(record.bits, 8, 3),
@@ -425,11 +482,19 @@ pub(super) fn write_flat<W: Write + Seek>(
                 field("a texture's bits", texture.bits, 28),
             ])
             .map_err(|error| refused(here, error))?;
-            TextureRecord {
-                bits,
-                values: texture.values,
+            match out.ctx.layout() {
+                Layout::Pc => TextureRecord {
+                    bits,
+                    values: texture.values,
+                }
+                .write(writer)?,
+                Layout::Ps4 => TexturePs4Record {
+                    bits,
+                    values: texture.values,
+                    tail_pad: 0,
+                }
+                .write(writer)?,
             }
-            .write(writer)?;
         }
         super::ObjectBody::Rasterizer(state) => {
             let switch = |name, set: bool| field(name, set.into(), 1);
@@ -454,24 +519,7 @@ pub(super) fn write_flat<W: Write + Seek>(
             .write(writer)?;
         }
         super::ObjectBody::Sampler(sampler) | super::ObjectBody::SamplerCmp(sampler) => {
-            let bits = pack_bits(&[
-                field("filter", sampler.filter.into(), 8),
-                field("address_u", sampler.address_u.into(), 3),
-                field("address_v", sampler.address_v.into(), 3),
-                field("address_w", sampler.address_w.into(), 3),
-                field("max_aniso", sampler.max_aniso.into(), 5),
-                field("cmp_func", sampler.cmp_func.into(), 4),
-                field("a sampler's reserved bits", sampler.reserved.into(), 6),
-            ])
-            .map_err(|error| refused(here, error))?;
-            SamplerRecord {
-                bits,
-                lod_bias: sampler.lod_bias,
-                lod_min: sampler.lod_min,
-                lod_max: sampler.lod_max,
-                border_color: sampler.border_color,
-            }
-            .write(writer)?;
+            write_sampler_desc(writer, here, sampler, out.ctx.layout())?;
         }
         _ => return Ok(0),
     }
@@ -483,4 +531,45 @@ pub(super) fn write_flat<W: Write + Seek>(
     };
     Variable::write_list(list, writer, out, pool)?;
     Ok(at)
+}
+
+fn write_sampler_desc<W: Write + Seek>(
+    writer: &mut W,
+    here: u64,
+    sampler: &Sampler,
+    layout: Layout,
+) -> BinResult<()> {
+    let field = |name: &'static str, value: u32, width: u32| Bits { name, value, width };
+    let bits = pack_bits(&[
+        field("filter", sampler.filter.into(), 8),
+        field("address_u", sampler.address_u.into(), 3),
+        field("address_v", sampler.address_v.into(), 3),
+        field("address_w", sampler.address_w.into(), 3),
+        field("max_aniso", sampler.max_aniso.into(), 5),
+        field("cmp_func", sampler.cmp_func.into(), 4),
+        field("a sampler's reserved bits", sampler.reserved.into(), 6),
+    ])
+    .map_err(|error| refused(here, error))?;
+    match layout {
+        Layout::Pc => SamplerRecord {
+            bits,
+            lod_bias: sampler.lod_bias,
+            lod_min: sampler.lod_min,
+            lod_max: sampler.lod_max,
+            border_color: sampler.border_color,
+        }
+        .write(writer),
+        Layout::Ps4 => SamplerPs4Record {
+            bits,
+            lod_bias: sampler.lod_bias,
+            pad1: 0,
+            lod_min: sampler.lod_min,
+            lod_max: sampler.lod_max,
+            align_pad: 0,
+            pad2: 0,
+            pad3: 0,
+            border_color: sampler.border_color,
+        }
+        .write(writer),
+    }
 }

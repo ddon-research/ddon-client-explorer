@@ -17,6 +17,7 @@ mod shader_hlsl_annot;
 mod shader_hlsl_dag;
 mod shader_hlsl_matrix;
 mod shader_package_synth;
+mod shader_ps4;
 mod shader_replace;
 mod shader_source;
 mod shader_source_expr;

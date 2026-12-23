@@ -6,8 +6,8 @@
 use ddon_client::core::Resource;
 use ddon_client::shader::{
     self, Attribute, Dialect, Effect, Expression, FUNCTION, FUNCTION_LIST_LENGTH, Function,
-    FunctionBody, FunctionObject, Object, ObjectBody, PC_ALONE_IN_PS4, Pass, Sequence, Shader,
-    Statement, Technique, TechniquePass, ValueType, Variable,
+    FunctionBody, FunctionObject, Object, ObjectBody, Pass, Sequence, Shader, Statement, Technique,
+    TechniquePass, ValueType, Variable,
 };
 use ddon_client::{Layout, Text};
 use rstest::rstest;
@@ -331,11 +331,15 @@ fn editing_a_function_relays_out_following_objects_without_length_limits() {
 }
 
 #[test]
-fn the_ps4_layout_refuses_a_typed_function() {
+fn the_ps4_layout_round_trips_a_typed_function() {
+    let model = effect(full_statements_function());
+    let bytes = model.write(Layout::Ps4).expect("writes PS4");
+    let read = Shader::read(&bytes, Layout::Ps4).expect("reads PS4");
     assert_eq!(
-        effect(empty_function()).write(Layout::Ps4),
-        Err(PC_ALONE_IN_PS4)
+        read.effect().map(|e| &e.objects),
+        model.effect().map(|e| &e.objects)
     );
+    assert_eq!(read.write(Layout::Ps4), Ok(bytes));
 }
 
 #[rstest]

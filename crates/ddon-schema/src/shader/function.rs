@@ -1,6 +1,6 @@
-//! A function (`nDraw::FUNCTION`, `nDrawShader.h`), read field by field in the PC layout, and
-//! its object and dependency lists read from and written back into the bytes a kept function
-//! holds.
+//! A function (`nDraw::FUNCTION`, `nDrawShader.h`), read field by field in the PC and PS4
+//! layouts, and its object and dependency lists read from and written back into the bytes a kept
+//! function holds.
 //!
 //! After the `nDraw::OBJECT`, a function holds three words of bit fields: `argument_num:8`,
 //! `local_num:12` and `immediate_num:12`; `object_num:10`, `depend_num:9`, `direct_call:1`,
@@ -26,7 +26,7 @@ use super::{
     Effect, FUNCTION, Kept, Object, ObjectBody, STRUCT, Variable, count_at, expect_at, position,
     seek,
 };
-use crate::core::{Align, Bits, ReadContext, bit_field, model, pack_bits, refused};
+use crate::core::{Align, Bits, Ps4Zeros, ReadContext, Word, bit_field, model, pack_bits, refused};
 use crate::{Error, Layout, wide};
 use binrw::{BinRead, BinResult, BinWrite};
 use std::collections::BTreeMap;
@@ -180,7 +180,7 @@ impl Object {
     }
 }
 
-/// A function (`nDraw::FUNCTION`) read field by field in the PC layout.
+/// A function (`nDraw::FUNCTION`) read field by field.
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub struct FunctionObject {
@@ -199,12 +199,6 @@ pub struct FunctionObject {
     pub annotations: Vec<Variable>,
 }
 
-/// The refusal of a file offset past 32 bits in the PC layout.
-const FAR: Error = Error::Invalid {
-    what: "a file offset",
-    why: "it does not fit the PC layout's 32 bits",
-};
-
 fn read_u16_list<R: Read + Seek>(reader: &mut R, count: usize) -> BinResult<Vec<u16>> {
     let mut list = Vec::with_capacity(count);
     for _ in 0..count {
@@ -214,22 +208,25 @@ fn read_u16_list<R: Read + Seek>(reader: &mut R, count: usize) -> BinResult<Vec<
 }
 
 impl FunctionObject {
-    /// The function from the reader's position, in the PC layout; `annotations` is the object's
-    /// `annotation_num` and its offset.
+    /// The function from the reader's position, in the PC or PS4 layout; `annotations` is the
+    /// object's `annotation_num` and its offset.
     pub(super) fn read<R: Read + Seek>(
         reader: &mut R,
         annotations: Annotations,
         place: Place<'_, '_>,
     ) -> BinResult<Self> {
+        let ctx = place.ctx;
+        let width = wide(ctx.pointer_width());
         let word0 = u32::read_le(reader)?;
         let word1 = u32::read_le(reader)?;
         let tessellation = u32::read_le(reader)?;
+        Ps4Zeros::<4>::read_le_args(reader, ctx)?;
         let ptr_base = position(reader)?;
-        let locals_ptr = u64::from(u32::read_le(reader)?);
-        let immediates_ptr = u64::from(u32::read_le(reader)?);
-        let statement_ptr = u64::from(u32::read_le(reader)?);
-        let objects_ptr = u64::from(u32::read_le(reader)?);
-        let depends_ptr = u64::from(u32::read_le(reader)?);
+        let locals_ptr = Word::read_le_args(reader, ctx)?.0;
+        let immediates_ptr = Word::read_le_args(reader, ctx)?.0;
+        let statement_ptr = Word::read_le_args(reader, ctx)?.0;
+        let objects_ptr = Word::read_le_args(reader, ctx)?.0;
+        let depends_ptr = Word::read_le_args(reader, ctx)?.0;
         let ret = Variable::read_list(reader, place, 1)?
             .pop()
             .ok_or_else(|| refused(ptr_base, FUNCTION_LIST_OUTSIDE))?;
@@ -246,7 +243,7 @@ impl FunctionObject {
         let locals = Variable::read_list(reader, place, local_num)?;
         expect_at(
             "a function's immediates",
-            ptr_base + 4,
+            ptr_base + width,
             immediates_ptr,
             position(reader)?,
         )?;
@@ -256,7 +253,7 @@ impl FunctionObject {
         }
         expect_at(
             "a function's objects",
-            ptr_base + 12,
+            ptr_base + 3 * width,
             objects_ptr,
             position(reader)?,
         )?;
@@ -264,7 +261,7 @@ impl FunctionObject {
         Align::<4>::read_le(reader)?;
         expect_at(
             "a function's depends",
-            ptr_base + 16,
+            ptr_base + 4 * width,
             depends_ptr,
             position(reader)?,
         )?;
@@ -275,11 +272,11 @@ impl FunctionObject {
         } else {
             expect_at(
                 "a function's statement",
-                ptr_base + 8,
+                ptr_base + 2 * width,
                 statement_ptr,
                 position(reader)?,
             )?;
-            Some(statement_codec::read_statement(reader, 0)?)
+            Some(statement_codec::read_statement(reader, ctx, 0)?)
         };
         Ok(Self {
             direct_call: bit_field::<u8>(word1, 19, 1) != 0,
@@ -312,9 +309,10 @@ impl FunctionObject {
         word0.write_le(writer)?;
         word1.write_le(writer)?;
         self.tessellation.write_le(writer)?;
+        Ps4Zeros::<4>.write_le_args(writer, out.ctx)?;
         let ptr_base = position(writer)?;
         for _ in 0..5 {
-            0u32.write_le(writer)?;
+            Word(0).write_le_args(writer, out.ctx)?;
         }
         Variable::write_list(std::slice::from_ref(&self.body.ret), writer, out, pool)?;
         let locals_at = position(writer)?;
@@ -329,7 +327,7 @@ impl FunctionObject {
             None => 0,
             Some(statement) => {
                 let at = position(writer)?;
-                statement_codec::write_statement(writer, statement)?;
+                statement_codec::write_statement(writer, out.ctx, statement)?;
                 at
             }
         };
@@ -341,6 +339,7 @@ impl FunctionObject {
         Variable::write_list(&self.annotations, writer, out, pool)?;
         patch_pointers(
             writer,
+            out.ctx,
             ptr_base,
             [
                 locals_at,
@@ -424,15 +423,14 @@ fn write_aligned_u16_list<W: Write + Seek>(writer: &mut W, list: &[u16]) -> BinR
 
 fn patch_pointers<W: Write + Seek>(
     writer: &mut W,
+    ctx: ReadContext,
     ptr_base: u64,
     pointers: [u64; 5],
 ) -> BinResult<()> {
     let end = position(writer)?;
     seek(writer, ptr_base)?;
-    for (slot, pointer) in pointers.into_iter().enumerate() {
-        let at = ptr_base + wide(4 * slot);
-        let word = u32::try_from(pointer).map_err(|_| refused(at, FAR))?;
-        word.write_le(writer)?;
+    for pointer in pointers {
+        Word(pointer).write_le_args(writer, ctx)?;
     }
     seek(writer, end)
 }
