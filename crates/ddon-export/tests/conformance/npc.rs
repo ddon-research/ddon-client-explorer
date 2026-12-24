@@ -137,7 +137,7 @@ fn enemy_backed_npcs_and_motion_discovery_resolve_cleanly() {
     let ledger_key = ResourceKey::of_class("rNpcLedgerList", "etc\\npc\\npc").expect("key");
     let ledger_bytes = resolver.lookup(&ledger_key).bytes.expect("npc.nll");
     let ledger = match NpcLedgerList::read(&ledger_bytes, Layout::Pc).expect("npc.nll reads") {
-        NpcLedgerList::V6(ledger) => Some(ledger),
+        NpcLedgerList::V6(ledger) | NpcLedgerList::V4(ledger) => Some(ledger),
         NpcLedgerList::Unknown { .. } => None,
     }
     .expect("version 6 npc.nll");

@@ -26,6 +26,7 @@ use binrw::binrw;
 #[field_table(record = "rLanguageResIDConverter::stHeader")]
 pub enum LanguageResIdConverter {
     /// The version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Box<Converter>),
     /// A version with no layout here, kept as bytes.

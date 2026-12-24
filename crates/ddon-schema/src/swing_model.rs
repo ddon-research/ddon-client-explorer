@@ -41,6 +41,7 @@ pub const QUANT_INFO_WIDTH: u32 = 0x40;
 #[field_table(record = "rSwingModel")]
 pub enum SwingModel {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3805u16)]
     V3805(Swing),
     /// A version with no layout here, kept as bytes.

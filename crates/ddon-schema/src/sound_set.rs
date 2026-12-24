@@ -66,6 +66,7 @@ const CURVE: u64 = 0x10;
 )]
 pub enum SoundDirectionalSet {
     /// `NativeFileVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(#[brw(args_raw = ctx)] DirectionalSet),
     /// A version with no layout here, kept as bytes.
@@ -278,6 +279,7 @@ fn element_bounds(ctx: ReadContext, lists: u64, curves: u64, elements: Option<us
 )]
 pub enum SoundCurveSet {
     /// `NativeFileVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(#[brw(args_raw = ctx)] CurveSet),
     /// A version with no layout here, kept as bytes.

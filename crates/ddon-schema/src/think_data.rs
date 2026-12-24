@@ -52,6 +52,7 @@ const BINARY_SIZE: &str = "nSizeBinary";
 #[field_table(record = "rkThinkData", magic = "Magic", version = "DATA_VERSION")]
 pub enum ThinkData {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 20u32)]
     V20(ThinkTables),
     /// A version with no layout here, kept as bytes.

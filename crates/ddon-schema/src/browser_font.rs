@@ -62,6 +62,7 @@ pub const RANGES: [(u16, u16); 9] = [
 #[field_table(record = "rBrowserFont", version = "DATA_VERSION")]
 pub enum BrowserFont {
     /// `rBrowserFont::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x2014_0000_u32)]
     V20140000(BrowserFontData),
     /// A version with no layout here, kept as bytes.

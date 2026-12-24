@@ -460,6 +460,24 @@ fn a_class_without_its_methods_is_refused() {
     assert_eq!(rows[0].extension, None);
 }
 
+#[test]
+fn season1_tables_are_sorted_unique_and_disjoint() {
+    use super::season1::{SAME_LAYOUT, VERSION_ONLY};
+
+    for pair in SAME_LAYOUT.windows(2) {
+        assert!(pair[0] < pair[1], "SAME_LAYOUT out of order: {pair:?}");
+    }
+    for pair in VERSION_ONLY.windows(2) {
+        assert!(pair[0].0 < pair[1].0, "VERSION_ONLY out of order: {pair:?}");
+    }
+    for &(class, _) in VERSION_ONLY {
+        assert!(
+            SAME_LAYOUT.binary_search(&class).is_err(),
+            "{class} appears in both SAME_LAYOUT and VERSION_ONLY"
+        );
+    }
+}
+
 /// The committed table is what the generator writes from ddon-data-s2's sources; without them
 /// the check is unavailable, never passed.
 #[test]

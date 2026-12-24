@@ -45,7 +45,7 @@
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "`getDataVersion()`, the version the season 2 build loads.",
+          "description": "`getDataVersion()`, the version the season 1 and season 2 builds load.",
           "properties": {
             "V1": {
               "$ref": "#/$defs/Tbl2Body_CCalcDamageAtdmAdj"

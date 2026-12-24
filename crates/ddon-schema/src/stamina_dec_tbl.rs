@@ -36,6 +36,7 @@ const PARAM_COUNT: &str = "mStaminaDecList's length";
 #[field_table(record = "rStaminaDecTbl", magic = "Magic", version = "Version")]
 pub enum StaminaDecTbl {
     /// The version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u32)]
     V5(StaminaDecLists),
     /// A version with no layout here, kept as bytes.

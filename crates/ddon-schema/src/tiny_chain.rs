@@ -32,6 +32,7 @@ use binrw::binrw;
 #[field_table(record = "rCnsTinyChain::Header", magic = "magic", version = "version")]
 pub enum TinyChain {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 22u32)]
     V22(Chain),
     /// A version with no layout here, kept as bytes.

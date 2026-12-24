@@ -15,6 +15,7 @@
 mod emit;
 pub(crate) mod framed;
 mod interpret;
+mod season1;
 mod source;
 mod table;
 

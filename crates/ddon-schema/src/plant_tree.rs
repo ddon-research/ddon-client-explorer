@@ -46,6 +46,7 @@ const POINT_SIZE: usize = 64;
 #[field_table(record = "rPlantTree")]
 pub enum PlantTree {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Trees),
     /// A version with no layout here, kept as bytes.

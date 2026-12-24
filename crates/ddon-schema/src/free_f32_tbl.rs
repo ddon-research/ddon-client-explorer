@@ -42,6 +42,7 @@ pub const PS4_REFUSED: Error = Error::Invalid {
 #[field_table(record = "rFreeF32Tbl::stHeader", version = "Version")]
 pub enum FreeF32Tbl {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Table),
     /// A version with no layout here, kept as bytes.

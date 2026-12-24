@@ -47,6 +47,7 @@ const PARAM_BUFF_SIZE_BACK: u64 = 0x28;
 #[field_table(record = "EFL_HEADER", magic = "Magic", version = "Version")]
 pub enum EffectList {
     /// `EFL_HEADER::Version`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x2012_0306_u32)]
     V20120306(Header),
     /// A version with no layout here, kept as bytes.

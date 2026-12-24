@@ -40,6 +40,7 @@ use std::io::{Read, Seek};
 #[field_table(record = "HEADER", layout = "pc", magic = "Magic", version = "Version")]
 pub enum RigidBody {
     /// The version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x77de_39d8_u32)]
     V77de39d8(#[brw(args_raw = ctx)] RigidBodies),
     /// A version with no layout here, kept as bytes.

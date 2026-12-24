@@ -56,6 +56,7 @@ pub use records::{
 #[field_table(record = "E2D_HEADER", magic = "Magic", version = "Version")]
 pub enum Effect2D {
     /// `E2D_HEADER::Version`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x2012_0306_u32)]
     V20120306(Header),
     /// A version with no layout here, kept as bytes.

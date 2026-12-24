@@ -41,6 +41,7 @@ pub const NAME_BUFFER: Error = Error::Invalid {
 #[field_table(record = "rGUIIconInfo", magic = "Magic", version = "mVersion")]
 pub enum GuiIconInfo {
     /// `VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x0001_0000_u32)]
     V10000(IconInfos),
     /// A version with no layout here, kept as bytes.

@@ -55,6 +55,7 @@ const MOT_FOV: usize = 0x98;
 #[field_table(record = "CAMERA_LIST_HDR", layout = "pc")]
 pub enum CameraList {
     /// `rCameraList::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u16)]
     V5(#[brw(args_raw = ctx)] Cameras),
     /// A version with no layout here, kept as bytes.

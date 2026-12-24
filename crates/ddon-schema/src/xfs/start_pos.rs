@@ -14,7 +14,7 @@ use crate::core::{
     Family, FieldTable, KNOWN_VERSION, Parsed, Ps4Route, ReadContext, Resource, Rest,
     VersionStatus, emit_binrw, parse_binrw,
 };
-use crate::{Error, FieldRow, Layout, SEASON2, VersionInfo};
+use crate::{Error, FieldRow, Layout, SEASON1_TO_2, VersionInfo};
 
 /// rStartPos (`.stp`), its graph's values typed.
 #[model]
@@ -32,7 +32,7 @@ impl Resource for StartPos {
     const PS4: Ps4Route = Ps4Route::Direct;
     const VERSIONS: &'static [VersionInfo] = &[VersionInfo {
         word: 2,
-        builds: SEASON2,
+        builds: SEASON1_TO_2,
         source: module_path!(),
     }];
     const FAMILY: Family = Family::Class;
@@ -62,7 +62,7 @@ impl Resource for StartPos {
 
     fn version_status(&self, ctx: &ReadContext) -> VersionStatus {
         match self {
-            Self::V15(_) => VersionStatus::of_cited(SEASON2, ctx),
+            Self::V15(_) => VersionStatus::of_cited(SEASON1_TO_2, ctx),
             Self::Unknown { version, .. } => VersionStatus::Uncited((*version).into()),
         }
     }

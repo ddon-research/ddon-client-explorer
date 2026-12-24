@@ -28,6 +28,7 @@ pub const VERSION: u16 = 0x9e;
 #[field_table(record = "HEADER", version_kind = "u32 : 16")]
 pub enum RenderTarget {
     /// [`VERSION`]: the header's bit fields after the version.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x9eu16)]
     V9e(Header),
     /// A version with no layout here, kept as bytes.

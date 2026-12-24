@@ -31,6 +31,7 @@ use std::io::{Read, Seek, Write};
 #[field_table(record = "rMsgSet", magic = "MAGIC", version = "DATA_VERSION")]
 pub enum MsgSet {
     /// `rMsgSet::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u16)]
     V3(Groups),
     /// A version with no layout here, kept as bytes.

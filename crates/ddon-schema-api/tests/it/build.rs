@@ -7,7 +7,8 @@
 
 use ddon_schema_api::core::{Ps4Route, ReadContext, Resource, Rest, VersionStatus, resource};
 use ddon_schema_api::{
-    BuildNumber, BuildRange, ClientBuild, Error, Layout, MalformedBuild, Platform, SEASON1, SEASON2,
+    BuildNumber, BuildRange, ClientBuild, Error, Layout, MalformedBuild, Platform, SEASON1,
+    SEASON1_TO_2, SEASON2,
 };
 use rstest::rstest;
 
@@ -62,6 +63,12 @@ fn a_build_number_is_exactly_eight_digits(#[case] text: &str, #[case] expected: 
 #[case::season1_first(SEASON1, "01010004", true)]
 #[case::season1_last(SEASON1, "01020003", true)]
 #[case::season1_after(SEASON1, "01020004", false)]
+#[case::season1_to_2_before(SEASON1_TO_2, "01010003", false)]
+#[case::season1_to_2_s1_first(SEASON1_TO_2, "01010004", true)]
+#[case::season1_to_2_s1_last(SEASON1_TO_2, "01020003", true)]
+#[case::season1_to_2_s2_first(SEASON1_TO_2, "02030004", true)]
+#[case::season1_to_2_s2_last(SEASON1_TO_2, "02030010", true)]
+#[case::season1_to_2_after(SEASON1_TO_2, "02030011", false)]
 #[case::open_both(range(None, None), "00000000", true)]
 fn a_range_holds_the_builds_between_its_ends(
     #[case] builds: BuildRange,
@@ -76,6 +83,8 @@ fn a_range_holds_the_builds_between_its_ends(
 #[case::touching(range(None, Some("02000000")), range(Some("02000000"), None), true)]
 #[case::nested(SEASON2, range(Some("02030005"), Some("02030006")), true)]
 #[case::season1_and_season2(SEASON1, SEASON2, false)]
+#[case::season1_to_2_and_season1(SEASON1_TO_2, SEASON1, true)]
+#[case::season1_to_2_and_season2(SEASON1_TO_2, SEASON2, true)]
 #[case::both_open(range(None, None), range(Some("03040008"), None), true)]
 fn two_ranges_overlap_where_they_share_a_build(
     #[case] first: BuildRange,

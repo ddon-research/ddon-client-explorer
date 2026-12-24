@@ -693,7 +693,8 @@ fn append_enemy_params(
     if let Some(HumanEnemyParam::V10(h)) = read_res(records, &format!("{name}/{hme}.hmeparam")) {
         details.push(format!("human_enemy_param: {} records", h.records.len()));
     }
-    if let Some(EmBaseInfoSv::V8(ebi)) = read_res(records, &format!("em_common/{ebi_path}.ebi_sv"))
+    if let Some(EmBaseInfoSv::V8(ebi) | EmBaseInfoSv::V3(ebi)) =
+        read_res(records, &format!("em_common/{ebi_path}.ebi_sv"))
         && let Some(r) = ebi.records.iter().find(|r| r.enemy_id == number)
     {
         details.push(format!("em_base_info_sv: category {}", r.em_category));

@@ -34,6 +34,7 @@ pub const LIST_TBL_NUM: usize = 8;
 #[field_table(record = "rEditStageParam")]
 pub enum EditStageParam {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 12u32)]
     V12(Params),
     /// A version with no layout here, kept as bytes.

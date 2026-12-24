@@ -41,6 +41,7 @@ const PAT_SIZE: usize = 0x18;
 #[field_table(record = "EAN_HEADER", magic = "Magic", version = "Version")]
 pub enum EffectAnim {
     /// `EAN_HEADER::Version`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x2012_0224_u32)]
     V20120224(Anim),
     /// A version with no layout here, kept as bytes.

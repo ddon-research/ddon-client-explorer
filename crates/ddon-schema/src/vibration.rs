@@ -45,6 +45,7 @@ const TYPE_SINGLE: u32 = 1;
 #[field_table(record = "VIB_HEADER", magic = "Magic", version = "Version")]
 pub enum Vibration {
     /// `VIB_HEADER::Version`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x2011_0824_u32)]
     V20110824(Vibrations),
     /// A version with no layout here, kept as bytes.

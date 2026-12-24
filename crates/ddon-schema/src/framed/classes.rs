@@ -102,7 +102,8 @@ pub struct AISensorV1 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rAISensor")]
 pub enum AISensor {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Box<AISensorV1>),
     /// A version with no layout here, kept as bytes.
@@ -142,7 +143,8 @@ pub struct AreaInfoJointAreaV2 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rAreaInfoJointArea")]
 pub enum AreaInfoJointArea {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Box<AreaInfoJointAreaV2>),
     /// A version with no layout here, kept as bytes.
@@ -182,7 +184,8 @@ pub struct AreaInfoStageV2 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rAreaInfoStage")]
 pub enum AreaInfoStage {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Box<AreaInfoStageV2>),
     /// A version with no layout here, kept as bytes.
@@ -254,7 +257,8 @@ pub struct CycleQuestInfoV2 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rCycleQuestInfo")]
 pub enum CycleQuestInfo {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Box<CycleQuestInfoV2>),
     /// A version with no layout here, kept as bytes.
@@ -410,7 +414,8 @@ pub struct JobTutorialQuestListV1 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rJobTutorialQuestList")]
 pub enum JobTutorialQuestList {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u16)]
     V1(Box<JobTutorialQuestListV1>),
     /// A version with no layout here, kept as bytes.
@@ -550,7 +555,8 @@ pub struct QuestMarkerInfoV1 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rQuestMarkerInfo")]
 pub enum QuestMarkerInfo {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Box<QuestMarkerInfoV1>),
     /// A version with no layout here, kept as bytes.
@@ -596,7 +602,8 @@ pub struct SituationMsgCtrlV2 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rSituationMsgCtrl")]
 pub enum SituationMsgCtrl {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Box<SituationMsgCtrlV2>),
     /// A version with no layout here, kept as bytes.
@@ -834,7 +841,8 @@ pub struct TutorialDialogMessageV2 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rTutorialDialogMessage")]
 pub enum TutorialDialogMessage {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Box<TutorialDialogMessageV2>),
     /// A version with no layout here, kept as bytes.
@@ -883,6 +891,11 @@ pub enum TutorialList {
     /// The version `load` compares, the one the season 2 build loads.
     #[brw(magic = 5u32)]
     V5(Box<TutorialListV5>),
+    /// The version `load` compares, the one the season 1 build loads.
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 3u32)]
+    V3(Box<TutorialListV5>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -932,7 +945,8 @@ pub struct TutorialQuestGroupV1 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rTutorialQuestGroup")]
 pub enum TutorialQuestGroup {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u16)]
     V1(Box<TutorialQuestGroupV1>),
     /// A version with no layout here, kept as bytes.
@@ -1044,7 +1058,8 @@ pub struct WaypointV2 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rWaypoint")]
 pub enum Waypoint {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Box<WaypointV2>),
     /// A version with no layout here, kept as bytes.
@@ -1112,7 +1127,8 @@ pub struct WeatherEffectParamV3 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rWeatherEffectParam")]
 pub enum WeatherEffectParam {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Box<WeatherEffectParamV3>),
     /// A version with no layout here, kept as bytes.
@@ -1158,7 +1174,8 @@ pub struct WeatherStageInfoV7 {
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rWeatherStageInfo")]
 pub enum WeatherStageInfo {
-    /// The version `load` compares, the one the season 2 build loads.
+    /// The version `load` compares, the one the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 7u32)]
     V7(Box<WeatherStageInfoV7>),
     /// A version with no layout here, kept as bytes.

@@ -30,7 +30,8 @@ pub fn load_stage_zones(
         let Ok(bytes) = resolver.lookup(&placed.node.key).bytes else {
             continue;
         };
-        let Ok(Zone::V2016020100(data)) = Zone::read(&bytes, Layout::Pc) else {
+        let Ok(Zone::V2016020100(data) | Zone::V2012031200(data)) = Zone::read(&bytes, Layout::Pc)
+        else {
             continue;
         };
         let label = match index {

@@ -27,6 +27,7 @@ pub const EQUIP_SLOTS: usize = 16;
 #[field_table(record = "rNpcEditData")]
 pub enum NpcEditData {
     /// The version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(NpcEdit),
     /// A version with no layout here, kept as bytes.

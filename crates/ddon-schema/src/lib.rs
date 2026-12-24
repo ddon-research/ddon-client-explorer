@@ -146,7 +146,7 @@
 pub use ddon_schema_api::core;
 pub use ddon_schema_api::{
     BuildNumber, BuildRange, ClientBuild, Error, FieldRow, Layout, MalformedBuild, Platform,
-    SEASON1, SEASON2, Text, UnknownLayout, VersionInfo,
+    SEASON1, SEASON1_TO_2, SEASON2, Text, UnknownLayout, VersionInfo,
 };
 use ddon_schema_api::{bytes, float, wide};
 

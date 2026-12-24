@@ -176,9 +176,23 @@ fn class(module: &mut Module, row: &FramedRow, framed: &Framed, name: &str) {
     text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq, FieldTable)]\n");
     let _ = writeln!(text, "#[field_table(record = {:?})]", row.class);
     let _ = writeln!(text, "pub enum {name} {{");
-    text.push_str("    /// The version `load` compares, the one the season 2 build loads.\n");
+    if super::season1::same_layout(&row.class) {
+        text.push_str(
+            "    /// The version `load` compares, the one the season 1 and season 2 builds load.\n",
+        );
+        text.push_str("    #[builds(from = 01010004, to = 02030010)]\n");
+    } else {
+        text.push_str("    /// The version `load` compares, the one the season 2 build loads.\n");
+    }
     let _ = writeln!(text, "    #[brw(magic = {version}{width})]");
     let _ = writeln!(text, "    V{version}(Box<{record}>),");
+    if let Some(s1_ver) = super::season1::version_only(&row.class) {
+        text.push_str("    /// The version `load` compares, the one the season 1 build loads.\n");
+        text.push_str("    #[field(skip)]\n");
+        text.push_str("    #[builds(from = 01010004, to = 01020003)]\n");
+        let _ = writeln!(text, "    #[brw(magic = {s1_ver}{width})]");
+        let _ = writeln!(text, "    V{s1_ver}(Box<{record}>),");
+    }
     text.push_str("    /// A version with no layout here, kept as bytes.\n");
     let _ = writeln!(
         text,

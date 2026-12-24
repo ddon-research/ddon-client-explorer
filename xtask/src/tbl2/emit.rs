@@ -149,17 +149,30 @@ impl Module {
             "/// `{}` (`.{extension}`): {what} of `{}`.",
             row.class, row.element
         );
+        let resource = resource_name(&row.class);
         let _ = writeln!(
             text,
-            "#[resource(class = {:?}, ext = {extension:?}, {magic}ps4 = Ps4Route::Same, \
-             family = Family::Tbl2)]",
-            resource_name(&row.class)
+            "#[resource(class = {resource:?}, ext = {extension:?}, {magic}ps4 = Ps4Route::Same, \
+             family = Family::Tbl2)]"
         );
         text.push_str("#[model]\n#[derive(Clone, Debug, PartialEq)]\n");
         let _ = writeln!(text, "pub enum {name} {{");
-        text.push_str("    /// `getDataVersion()`, the version the season 2 build loads.\n");
+        if super::season1::same_layout(&resource) {
+            text.push_str(
+                "    /// `getDataVersion()`, the version the season 1 and season 2 builds load.\n",
+            );
+            text.push_str("    #[builds(from = 01010004, to = 02030010)]\n");
+        } else {
+            text.push_str("    /// `getDataVersion()`, the version the season 2 build loads.\n");
+        }
         let _ = writeln!(text, "    #[brw(magic = {version}{width})]");
         let _ = writeln!(text, "    V{version}(Tbl2Body<{head}, {record}>),");
+        if let Some(s1_ver) = super::season1::version_only(&resource) {
+            text.push_str("    /// `getDataVersion()`, the version the season 1 build loads.\n");
+            text.push_str("    #[builds(from = 01010004, to = 01020003)]\n");
+            let _ = writeln!(text, "    #[brw(magic = {s1_ver}{width})]");
+            let _ = writeln!(text, "    V{s1_ver}(Tbl2Body<{head}, {record}>),");
+        }
         text.push_str("    /// A version with no layout here, kept as bytes.\n");
         let _ = writeln!(
             text,

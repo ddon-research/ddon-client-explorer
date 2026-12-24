@@ -63,6 +63,7 @@ pub const UNNAMED_PATHS: Error = Error::Invalid {
 #[field_table(record = "ReadHeader", magic = "Magic", version = "Version")]
 pub enum SoundRequest {
     /// `NativeFileVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(#[brw(args_raw = ctx)] Request),
     /// A version with no layout here, kept as bytes.

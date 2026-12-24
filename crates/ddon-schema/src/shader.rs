@@ -70,7 +70,7 @@ use crate::core::{
     FieldTable, KNOWN_VERSION, Parsed, Ps4Route, ReadContext, Resource, Rest, VersionStatus, Word,
     at, count, emit_binrw, parse_binrw, position, refused, stream_end, version16,
 };
-use crate::{Error, FieldRow, Layout, SEASON2, Text, VersionInfo, wide};
+use crate::{Error, FieldRow, Layout, SEASON1_TO_2, Text, VersionInfo, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 pub use edit::EffectEditError;
 pub use flat::{
@@ -189,7 +189,7 @@ impl Resource for Shader {
     const PS4: Ps4Route = Ps4Route::Direct;
     const VERSIONS: &'static [VersionInfo] = &[VersionInfo {
         word: version16(MINOR_VERSION),
-        builds: SEASON2,
+        builds: SEASON1_TO_2,
         source: module_path!(),
     }];
 
@@ -205,7 +205,7 @@ impl Resource for Shader {
     /// [`VersionStatus::Uncited`] by its minor version too.
     fn version_status(&self, ctx: &ReadContext) -> VersionStatus {
         match self {
-            Self::V33(_) => VersionStatus::of_cited(SEASON2, ctx),
+            Self::V33(_) => VersionStatus::of_cited(SEASON1_TO_2, ctx),
             Self::Unknown { minor, .. } => VersionStatus::Uncited((*minor).into()),
         }
     }

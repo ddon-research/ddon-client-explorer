@@ -172,7 +172,7 @@ pub(super) fn look(reader: &Reader<'_>, id: u32, look: u32) -> Result<Look, NpcE
 
 fn ledger_sex(ledger: &Found, id: u32, layout: Layout) -> Result<u8, NpcError> {
     match read::<NpcLedgerList>(ledger, layout)? {
-        NpcLedgerList::V6(list) => list
+        NpcLedgerList::V6(list) | NpcLedgerList::V4(list) => list
             .items
             .0
             .iter()

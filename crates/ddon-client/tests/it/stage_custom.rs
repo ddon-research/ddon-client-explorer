@@ -276,7 +276,7 @@ fn a_malformed_extended_parts_file_is_refused(
 
 #[rstest]
 #[case::stage_custom(with_version(&sca(true, 1), 8).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 8)]
-#[case::parts(with_version(&scp(1, 1), 16).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 16)]
+#[case::parts(with_version(&scp(1, 1), 15).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 15)]
 #[case::parts_ex(with_version(&scpx(1, 1), 4).0.map(|m| m.version_status(&ddon_client::Layout::Pc.into())), 4)]
 fn another_version_is_unknown(#[case] status: Result<VersionStatus, Error>, #[case] version: u32) {
     assert_eq!(status, Ok(VersionStatus::Uncited(version)));
@@ -284,12 +284,12 @@ fn another_version_is_unknown(#[case] status: Result<VersionStatus, Error>, #[ca
 
 #[test]
 fn another_version_is_kept_as_bytes() {
-    let (read, bytes) = with_version(&scp(1, 1), 16);
+    let (read, bytes) = with_version(&scp(1, 1), 15);
     let model = read.expect("reads");
     assert_eq!(
         model,
         StageCustomParts::Unknown {
-            version: 16,
+            version: 15,
             bytes: Rest(bytes[8..].to_vec())
         }
     );

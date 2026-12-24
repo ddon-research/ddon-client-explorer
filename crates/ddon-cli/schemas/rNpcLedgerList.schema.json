@@ -455,6 +455,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "The version the season 1 build loads (`rNpcLedgerList::load`).",
+          "properties": {
+            "V4": {
+              "$ref": "#/$defs/Ledger"
+            }
+          },
+          "required": [
+            "V4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {

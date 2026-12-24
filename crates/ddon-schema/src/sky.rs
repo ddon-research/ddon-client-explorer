@@ -38,6 +38,7 @@ pub type Vector3 = Array<F32, 4>;
 #[field_table(record = "rSky")]
 pub enum Sky {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 6u32)]
     V6(Box<SkyParams>),
     /// A version with no layout here, kept as bytes.
@@ -146,6 +147,7 @@ pub struct SkyParams {
 )]
 pub enum StarCatalog {
     /// `rStarCatalog::mVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0u32)]
     V0(Stars),
     /// A version with no layout here, kept as bytes.

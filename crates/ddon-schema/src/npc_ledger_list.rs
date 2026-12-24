@@ -35,6 +35,11 @@ pub enum NpcLedgerList {
     /// The version the season 2 build loads.
     #[brw(magic = 6u32)]
     V6(Ledger),
+    /// The version the season 1 build loads (`rNpcLedgerList::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 4u32)]
+    V4(Ledger),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }

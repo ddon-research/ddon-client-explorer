@@ -42,7 +42,8 @@ pub struct CAIPawnActNoSwitch {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AIPawnActNoSwitch {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u32)]
     V5(Tbl2Body<AIPawnActNoSwitchHead, CAIPawnActNoSwitch>),
     /// A version with no layout here, kept as bytes.
@@ -262,7 +263,8 @@ pub struct CAIPawnSkillParamNode {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AIPawnSkillParamTbl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 6u32)]
     V6(Tbl2Body<AIPawnSkillParamTblHead, CAIPawnSkillParamNode>),
     /// A version with no layout here, kept as bytes.
@@ -301,7 +303,8 @@ pub struct CAchievementData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Achievement {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CAchievementData>),
     /// A version with no layout here, kept as bytes.
@@ -332,7 +335,8 @@ pub struct CAchievementHeaderData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AchievementHeader {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CAchievementHeaderData>),
     /// A version with no layout here, kept as bytes.
@@ -381,7 +385,8 @@ pub struct RAcquirementCAbilityAddData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AcquirementAbilityAddData {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), RAcquirementCAbilityAddData>),
     /// A version with no layout here, kept as bytes.
@@ -424,7 +429,8 @@ pub struct RAcquirementCAbilityData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AcquirementAbilityData {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), RAcquirementCAbilityData>),
     /// A version with no layout here, kept as bytes.
@@ -477,7 +483,8 @@ pub struct RAcquirementCCustomSkillData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AcquirementCustomSkillData {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), RAcquirementCCustomSkillData>),
     /// A version with no layout here, kept as bytes.
@@ -524,7 +531,8 @@ pub struct RAcquirementCNormalSkillData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AcquirementNormalSkillData {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u32)]
     V5(Tbl2Body<(), RAcquirementCNormalSkillData>),
     /// A version with no layout here, kept as bytes.
@@ -579,7 +587,8 @@ pub struct CActorLight {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ActorLight {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u16)]
     V1(Tbl2Body<ActorLightHead, CActorLight>),
     /// A version with no layout here, kept as bytes.
@@ -654,7 +663,8 @@ pub struct CAdjLimitParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AdjLimitParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u32)]
     V5(Tbl2Body<(), CAdjLimitParam>),
     /// A version with no layout here, kept as bytes.
@@ -685,7 +695,8 @@ pub struct CAdjustParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum AdjustParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 256u32)]
     V256(Tbl2Body<(), CAdjustParam>),
     /// A version with no layout here, kept as bytes.
@@ -756,6 +767,10 @@ pub enum AreaMasterRankData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
     V4(Tbl2Body<(), CAreaMasterRankData>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 2u32)]
+    V2(Tbl2Body<(), CAreaMasterRankData>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -1125,7 +1140,8 @@ pub struct CBakeJoint {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum BakeJoint {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CBakeJoint>),
     /// A version with no layout here, kept as bytes.
@@ -1158,7 +1174,8 @@ pub struct CBitTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum BitTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CBitTable>),
     /// A version with no layout here, kept as bytes.
@@ -1224,7 +1241,8 @@ pub struct CCalcDamageAtdmAdj {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CalcDamageAtdmAdj {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CCalcDamageAtdmAdj>),
     /// A version with no layout here, kept as bytes.
@@ -1257,7 +1275,8 @@ pub struct CCalcDamageAtdmAdjRate {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CalcDamageAtdmAdjRate {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CCalcDamageAtdmAdjRate>),
     /// A version with no layout here, kept as bytes.
@@ -1290,7 +1309,8 @@ pub struct CCalcDamageLvAdj {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CalcDamageLvAdj {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 17u32)]
     V17(Tbl2Body<(), CCalcDamageLvAdj>),
     /// A version with no layout here, kept as bytes.
@@ -1342,6 +1362,10 @@ pub enum CatchInfoParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 18u32)]
     V18(Tbl2Body<(), CCatchInfoParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 17u32)]
+    V17(Tbl2Body<(), CCatchInfoParam>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -1370,7 +1394,8 @@ pub struct CCaughtDamageRateReference {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CaughtDamageRateRefTbl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CCaughtDamageRateReference>),
     /// A version with no layout here, kept as bytes.
@@ -1401,7 +1426,8 @@ pub struct CCaughtDamageRate {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CaughtDamageRateTbl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CCaughtDamageRate>),
     /// A version with no layout here, kept as bytes.
@@ -1441,6 +1467,10 @@ pub enum CaughtInfoParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 15u32)]
     V15(Tbl2Body<(), CCaughtInfoParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 13u32)]
+    V13(Tbl2Body<(), CCaughtInfoParam>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -1503,7 +1533,8 @@ pub struct CCharacterEditCameraParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditCameraParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 4u32)]
     V4(Tbl2Body<(), CCharacterEditCameraParam>),
     /// A version with no layout here, kept as bytes.
@@ -1556,7 +1587,8 @@ pub struct CCharacterEditColorDef {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditColorDef {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 34u32)]
     V34(Tbl2Body<(), CCharacterEditColorDef>),
     /// A version with no layout here, kept as bytes.
@@ -1597,7 +1629,8 @@ pub struct CCharacterEditModelPalette {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditModelPalette {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 34u32)]
     V34(Tbl2Body<(), CCharacterEditModelPalette>),
     /// A version with no layout here, kept as bytes.
@@ -1632,7 +1665,8 @@ pub struct CCharacterEditMuscle {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditMuscle {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 256u32)]
     V256(Tbl2Body<(), CCharacterEditMuscle>),
     /// A version with no layout here, kept as bytes.
@@ -1671,7 +1705,8 @@ pub struct CCharacterEditPresetPalette {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditPresetPalette {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 34u32)]
     V34(Tbl2Body<(), CCharacterEditPresetPalette>),
     /// A version with no layout here, kept as bytes.
@@ -1712,7 +1747,8 @@ pub struct CCharacterEditTexturePalette {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditTexturePalette {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 34u32)]
     V34(Tbl2Body<(), CCharacterEditTexturePalette>),
     /// A version with no layout here, kept as bytes.
@@ -1753,7 +1789,8 @@ pub struct CCharacterEditVoicePalette {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CharacterEditVoicePalette {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 34u32)]
     V34(Tbl2Body<(), CCharacterEditVoicePalette>),
     /// A version with no layout here, kept as bytes.
@@ -1958,6 +1995,10 @@ pub enum CollGeom {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 110u32)]
     V110(Tbl2Body<(), CCollGeom>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 105u32)]
+    V105(Tbl2Body<(), CCollGeom>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -1995,6 +2036,10 @@ pub enum CollIndex {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 110u32)]
     V110(Tbl2Body<(), CCollIndex>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 105u32)]
+    V105(Tbl2Body<(), CCollIndex>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -2033,7 +2078,8 @@ pub struct CCraftCapPassData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CraftCapPass {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CCraftCapPassData>),
     /// A version with no layout here, kept as bytes.
@@ -2066,7 +2112,8 @@ pub struct CCraftElementExpData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CraftElementExp {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CCraftElementExpData>),
     /// A version with no layout here, kept as bytes.
@@ -2103,7 +2150,8 @@ pub struct CCraftQualityData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CraftQuality {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CCraftQualityData>),
     /// A version with no layout here, kept as bytes.
@@ -2142,7 +2190,8 @@ pub struct CCraftSkillCostData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CraftSkillCost {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CCraftSkillCostData>),
     /// A version with no layout here, kept as bytes.
@@ -2175,7 +2224,8 @@ pub struct CCraftSkillSpdData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CraftSkillSpd {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CCraftSkillSpdData>),
     /// A version with no layout here, kept as bytes.
@@ -2206,7 +2256,8 @@ pub struct CCraftUpGradeExpData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CraftUpGradeExp {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CCraftUpGradeExpData>),
     /// A version with no layout here, kept as bytes.
@@ -2243,7 +2294,8 @@ pub struct CCustomShlLimit {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum CustimShlLimit {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CCustomShlLimit>),
     /// A version with no layout here, kept as bytes.
@@ -2409,7 +2461,8 @@ pub struct CDmJobPawnAdjParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum DmJobPawnAdjParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CDmJobPawnAdjParam>),
     /// A version with no layout here, kept as bytes.
@@ -2483,7 +2536,8 @@ pub struct CDmVecWeightParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum DmVecWeightParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CDmVecWeightParam>),
     /// A version with no layout here, kept as bytes.
@@ -2519,6 +2573,10 @@ pub enum EmBaseInfoSv {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 8u32)]
     V8(Tbl2Body<(), CEmBaseInfoSv>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), CEmBaseInfoSv>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -2561,7 +2619,8 @@ pub struct CEmDamageDirInfo {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EmDamageDirInfo {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CEmDamageDirInfo>),
     /// A version with no layout here, kept as bytes.
@@ -2594,7 +2653,8 @@ pub struct CEmDmgTimerTbl {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EmDmgTimerTbl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CEmDmgTimerTbl>),
     /// A version with no layout here, kept as bytes.
@@ -2653,7 +2713,8 @@ pub struct CEmEffectTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EmEffectTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 258u16)]
     V258(Tbl2Body<EmEffectTableHead, CEmEffectTable>),
     /// A version with no layout here, kept as bytes.
@@ -2717,6 +2778,10 @@ pub enum EmLvUpParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 7u32)]
     V7(Tbl2Body<(), CEmLvUpParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 6u32)]
+    V6(Tbl2Body<(), CEmLvUpParam>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -2749,7 +2814,8 @@ pub struct CEmScaleTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EmScaleTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 257u32)]
     V257(Tbl2Body<(), CEmScaleTable>),
     /// A version with no layout here, kept as bytes.
@@ -2786,7 +2852,8 @@ pub struct CEmScrAdjust {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EmScrAdjust {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 4u32)]
     V4(Tbl2Body<(), CEmScrAdjust>),
     /// A version with no layout here, kept as bytes.
@@ -2831,7 +2898,8 @@ pub struct CEmSoundTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EmSoundTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 261u32)]
     V261(Tbl2Body<(), CEmSoundTable>),
     /// A version with no layout here, kept as bytes.
@@ -2870,7 +2938,8 @@ pub struct CEmStatusAdj {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EmStatusAdj {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CEmStatusAdj>),
     /// A version with no layout here, kept as bytes.
@@ -2982,6 +3051,10 @@ pub enum EmWorkRateTable {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 258u32)]
     V258(Tbl2Body<(), CEmWorkRateTable>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 257u32)]
+    V257(Tbl2Body<(), CEmWorkRateTable>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -3016,7 +3089,8 @@ pub struct CEmblemColorTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EmblemColorTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CEmblemColorTable>),
     /// A version with no layout here, kept as bytes.
@@ -3106,7 +3180,8 @@ pub struct CEnemyGroup {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnemyGroup {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CEnemyGroup>),
     /// A version with no layout here, kept as bytes.
@@ -3153,7 +3228,8 @@ pub struct CEnemyLocalEstTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnemyLocalEst {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 259u32)]
     V259(Tbl2Body<(), CEnemyLocalEstTable>),
     /// A version with no layout here, kept as bytes.
@@ -3190,7 +3266,8 @@ pub struct CEnemyLocalShelTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnemyLocalShelTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 260u32)]
     V260(Tbl2Body<(), CEnemyLocalShelTable>),
     /// A version with no layout here, kept as bytes.
@@ -3231,7 +3308,8 @@ pub struct CEnemyMaterialTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnemyMaterialTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 260u32)]
     V260(Tbl2Body<(), CEnemyMaterialTable>),
     /// A version with no layout here, kept as bytes.
@@ -3380,7 +3458,8 @@ pub struct CEnemyReactRes {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnemyReactResEx {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 6u32)]
     V6(Tbl2Body<EnemyReactResExHead, CEnemyReactRes>),
     /// A version with no layout here, kept as bytes.
@@ -3435,7 +3514,8 @@ pub struct CEnemyStatusChange {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EnemyStatusChange {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 9u32)]
     V9(Tbl2Body<(), CEnemyStatusChange>),
     /// A version with no layout here, kept as bytes.
@@ -3466,7 +3546,8 @@ pub struct CEquipPreset {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EquipPreset {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 7u32)]
     V7(Tbl2Body<(), CEquipPreset>),
     /// A version with no layout here, kept as bytes.
@@ -3507,7 +3588,8 @@ pub struct CEquipPresetPalette {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EquipPresetPalette {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 34u32)]
     V34(Tbl2Body<(), CEquipPresetPalette>),
     /// A version with no layout here, kept as bytes.
@@ -3776,7 +3858,8 @@ pub struct CEvaluationTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum EvaluationTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 4u32)]
     V4(Tbl2Body<(), CEvaluationTable>),
     /// A version with no layout here, kept as bytes.
@@ -3888,7 +3971,8 @@ pub struct CFacialEditJointPreset {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum FacialEditJointPreset {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 256u32)]
     V256(Tbl2Body<(), CFacialEditJointPreset>),
     /// A version with no layout here, kept as bytes.
@@ -3923,7 +4007,8 @@ pub struct CFatAdjust {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum FatAdjust {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 4u32)]
     V4(Tbl2Body<(), CFatAdjust>),
     /// A version with no layout here, kept as bytes.
@@ -4110,7 +4195,8 @@ pub struct CGUIDogmaOrbRes {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum GUIDogmaOrb {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CGUIDogmaOrbRes>),
     /// A version with no layout here, kept as bytes.
@@ -4143,7 +4229,8 @@ pub struct CGatheringItem {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum GatheringItem {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CGatheringItem>),
     /// A version with no layout here, kept as bytes.
@@ -4224,7 +4311,8 @@ pub struct CHeadCtrl {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum HeadCtrl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<HeadCtrlHead, CHeadCtrl>),
     /// A version with no layout here, kept as bytes.
@@ -4271,7 +4359,8 @@ pub struct CHumanEnemyCustomSkill {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum HumanEnemyCustomSkill {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CHumanEnemyCustomSkill>),
     /// A version with no layout here, kept as bytes.
@@ -4322,7 +4411,8 @@ pub struct CHumanEnemyEquip {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum HumanEnemyEquip {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CHumanEnemyEquip>),
     /// A version with no layout here, kept as bytes.
@@ -4488,7 +4578,8 @@ pub struct CHumanEnemyPreset {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum HumanEnemyPreset {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 7u32)]
     V7(Tbl2Body<(), CHumanEnemyPreset>),
     /// A version with no layout here, kept as bytes.
@@ -4547,7 +4638,8 @@ pub struct CIKCtrl {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum IKCtrl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<IKCtrlHead, CIKCtrl>),
     /// A version with no layout here, kept as bytes.
@@ -4705,7 +4797,8 @@ pub struct CIncreaseParam2 {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum JobLevelUpTbl2 {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CIncreaseParam2>),
     /// A version with no layout here, kept as bytes.
@@ -4752,7 +4845,8 @@ pub struct CJobMasterCtrl {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum JobMasterCtrl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 256u32)]
     V256(Tbl2Body<(), CJobMasterCtrl>),
     /// A version with no layout here, kept as bytes.
@@ -4799,7 +4893,8 @@ pub struct CJointEx2 {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum JointEx2 {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CJointEx2>),
     /// A version with no layout here, kept as bytes.
@@ -4838,7 +4933,8 @@ pub struct CJointInfo {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum JointInfo {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 259u32)]
     V259(Tbl2Body<(), CJointInfo>),
     /// A version with no layout here, kept as bytes.
@@ -4881,7 +4977,8 @@ pub struct CJointOrder {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum JointOrder {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CJointOrder>),
     /// A version with no layout here, kept as bytes.
@@ -5049,7 +5146,8 @@ pub struct CLargeCameraParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum LargeCameraParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CLargeCameraParam>),
     /// A version with no layout here, kept as bytes.
@@ -5084,7 +5182,8 @@ pub struct CLayoutPreset {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum LayoutPreset {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u32)]
     V5(Tbl2Body<(), CLayoutPreset>),
     /// A version with no layout here, kept as bytes.
@@ -5167,7 +5266,8 @@ pub struct CLegCtrl {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum LegCtrl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 12u32)]
     V12(Tbl2Body<LegCtrlHead, CLegCtrl>),
     /// A version with no layout here, kept as bytes.
@@ -5396,7 +5496,8 @@ pub struct CMagicChantParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum MagicChantParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 17u32)]
     V17(Tbl2Body<(), CMagicChantParam>),
     /// A version with no layout here, kept as bytes.
@@ -5427,7 +5528,8 @@ pub struct CMagicCommandWord {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum MagicCommandWord {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CMagicCommandWord>),
     /// A version with no layout here, kept as bytes.
@@ -5462,7 +5564,8 @@ pub struct CMotionFilter {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum MotionFilter {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CMotionFilter>),
     /// A version with no layout here, kept as bytes.
@@ -5499,7 +5602,8 @@ pub struct CMotionParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum MotionParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 21u32)]
     V21(Tbl2Body<(), CMotionParam>),
     /// A version with no layout here, kept as bytes.
@@ -5645,7 +5749,8 @@ pub struct CNamedParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum NamedParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u32)]
     V5(Tbl2Body<(), CNamedParam>),
     /// A version with no layout here, kept as bytes.
@@ -5678,7 +5783,8 @@ pub struct CNpcConstItem {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum NpcConstItem {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CNpcConstItem>),
     /// A version with no layout here, kept as bytes.
@@ -5727,7 +5833,8 @@ pub struct CNpcCustomSkill {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum NpcCustomSkill {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u32)]
     V5(Tbl2Body<(), CNpcCustomSkill>),
     /// A version with no layout here, kept as bytes.
@@ -5836,7 +5943,8 @@ pub struct CNpcMeetingPlace {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum NpcMeetingPlace {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0u32)]
     V0(Tbl2Body<(), CNpcMeetingPlace>),
     /// A version with no layout here, kept as bytes.
@@ -5867,7 +5975,8 @@ pub struct COcdElectricParam {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum OcdElectricParam {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), COcdElectricParam>),
     /// A version with no layout here, kept as bytes.
@@ -5905,6 +6014,10 @@ pub enum OcdImmuneParamRes {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 23u32)]
     V23(Tbl2Body<(), COcdImmuneParamRes>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 18u32)]
+    V18(Tbl2Body<(), COcdImmuneParamRes>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -5935,7 +6048,8 @@ pub struct COcdIrAdj {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum OcdIrAdj {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), COcdIrAdj>),
     /// A version with no layout here, kept as bytes.
@@ -6069,6 +6183,10 @@ pub enum OcdStatusParamRes {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 23u32)]
     V23(Tbl2Body<(), COcdStatusParamRes>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 18u32)]
+    V18(Tbl2Body<(), COcdStatusParamRes>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -6212,7 +6330,8 @@ pub struct CPartsCtrlTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartsCtrlTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 256u32)]
     V256(Tbl2Body<(), CPartsCtrlTable>),
     /// A version with no layout here, kept as bytes.
@@ -7483,7 +7602,8 @@ pub struct CPlayerExpTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PlayerExpTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CPlayerExpTable>),
     /// A version with no layout here, kept as bytes.
@@ -9003,7 +9123,8 @@ pub struct CPrologueHmStatus {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PrologueHmStatus {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0u32)]
     V0(Tbl2Body<(), CPrologueHmStatus>),
     /// A version with no layout here, kept as bytes.
@@ -9034,7 +9155,8 @@ pub struct CPushRate {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum PushRate {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 256u32)]
     V256(Tbl2Body<(), CPushRate>),
     /// A version with no layout here, kept as bytes.
@@ -9069,7 +9191,8 @@ pub struct CQuestHistoryData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum QuestHistoryData {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CQuestHistoryData>),
     /// A version with no layout here, kept as bytes.
@@ -9102,7 +9225,8 @@ pub struct CQuestSequence {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum QuestSequenceList {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 256u32)]
     V256(Tbl2Body<(), CQuestSequence>),
     /// A version with no layout here, kept as bytes.
@@ -9139,7 +9263,8 @@ pub struct CRage {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum RageTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 257u32)]
     V257(Tbl2Body<(), CRage>),
     /// A version with no layout here, kept as bytes.
@@ -9322,7 +9447,8 @@ pub struct CReplaceWardGmdList {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ReplaceWardGmdList {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CReplaceWardGmdList>),
     /// A version with no layout here, kept as bytes.
@@ -9446,7 +9572,8 @@ pub struct CShakeCtrl {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShakeCtrl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 15u32)]
     V15(Tbl2Body<ShakeCtrlHead, CShakeCtrl>),
     /// A version with no layout here, kept as bytes.
@@ -9481,7 +9608,8 @@ pub struct CShlLimit {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShlLimit {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CShlLimit>),
     /// A version with no layout here, kept as bytes.
@@ -9562,7 +9690,8 @@ pub struct CShopGoods {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShopGoods {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 259u16)]
     V259(Tbl2Body<ShopGoodsHead, CShopGoods>),
     /// A version with no layout here, kept as bytes.
@@ -9607,7 +9736,8 @@ pub struct CShotReqInfo {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShotReqInfo {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 9u32)]
     V9(Tbl2Body<(), CShotReqInfo>),
     /// A version with no layout here, kept as bytes.
@@ -9767,7 +9897,8 @@ pub struct CShrinkBlowValue {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ShrinkBlowValue {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CShrinkBlowValue>),
     /// A version with no layout here, kept as bytes.
@@ -9804,7 +9935,8 @@ pub struct CSndPitchLimitData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum SndPitchLimit {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CSndPitchLimitData>),
     /// A version with no layout here, kept as bytes.
@@ -9839,7 +9971,8 @@ pub struct CSoundOptData {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum SoundOptData {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CSoundOptData>),
     /// A version with no layout here, kept as bytes.
@@ -9898,7 +10031,8 @@ pub struct CSoundParamOfs {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum SoundParamOfs {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CSoundParamOfs>),
     /// A version with no layout here, kept as bytes.
@@ -9955,7 +10089,8 @@ pub struct CStageMap {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum StageMap {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CStageMap>),
     /// A version with no layout here, kept as bytes.
@@ -9990,7 +10125,8 @@ pub struct CStageToSpot {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum StageToSpot {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0u32)]
     V0(Tbl2Body<(), CStageToSpot>),
     /// A version with no layout here, kept as bytes.
@@ -10023,7 +10159,8 @@ pub struct CStartPosArea {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum StartPosArea {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0u32)]
     V0(Tbl2Body<(), CStartPosArea>),
     /// A version with no layout here, kept as bytes.
@@ -10066,7 +10203,8 @@ pub struct CStatusCheck {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum StatusCheck {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 4u32)]
     V4(Tbl2Body<(), CStatusCheck>),
     /// A version with no layout here, kept as bytes.
@@ -10099,7 +10237,8 @@ pub struct CStatusGain {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum StatusGainTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 257u32)]
     V257(Tbl2Body<(), CStatusGain>),
     /// A version with no layout here, kept as bytes.
@@ -10134,7 +10273,8 @@ pub struct CTargetCursorOffset {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum TargetCursorOffset {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 272u32)]
     V272(Tbl2Body<(), CTargetCursorOffset>),
     /// A version with no layout here, kept as bytes.
@@ -10169,7 +10309,8 @@ pub struct CTbl2ChatMacro {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tbl2ChatMacro {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 256u32)]
     V256(Tbl2Body<(), CTbl2ChatMacro>),
     /// A version with no layout here, kept as bytes.
@@ -10214,7 +10355,8 @@ pub struct CVfxLightInfluence {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum VfxLightInfluence {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CVfxLightInfluence>),
     /// A version with no layout here, kept as bytes.
@@ -10324,7 +10466,8 @@ pub struct CWeaponOffset {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeaponOffset {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CWeaponOffset>),
     /// A version with no layout here, kept as bytes.
@@ -10373,7 +10516,8 @@ pub struct CWeaponResTable {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeaponResTable {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 9u32)]
     V9(Tbl2Body<(), CWeaponResTable>),
     /// A version with no layout here, kept as bytes.
@@ -10412,7 +10556,8 @@ pub struct CWeatherFogInfo {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeatherFogInfo {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CWeatherFogInfo>),
     /// A version with no layout here, kept as bytes.
@@ -10615,7 +10760,8 @@ pub struct CWeatherInfo {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeatherInfoTbl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 16u32)]
     V16(Tbl2Body<(), CWeatherInfo>),
     /// A version with no layout here, kept as bytes.
@@ -10648,7 +10794,8 @@ pub struct CWeatherParamEfcInfo {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeatherParamEfcInfo {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CWeatherParamEfcInfo>),
     /// A version with no layout here, kept as bytes.
@@ -10749,7 +10896,8 @@ pub struct CWeatherParamInfo {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum WeatherParamInfoTbl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 12u32)]
     V12(Tbl2Body<(), CWeatherParamInfo>),
     /// A version with no layout here, kept as bytes.
@@ -10786,7 +10934,8 @@ pub struct CWepCateResTbl {
 #[model]
 #[derive(Clone, Debug, PartialEq)]
 pub enum WepCateResTbl {
-    /// `getDataVersion()`, the version the season 2 build loads.
+    /// `getDataVersion()`, the version the season 1 and season 2 builds load.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(Tbl2Body<(), CWepCateResTbl>),
     /// A version with no layout here, kept as bytes.

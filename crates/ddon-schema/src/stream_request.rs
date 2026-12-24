@@ -54,6 +54,7 @@ const ALIGN: usize = 16;
 #[field_table(record = "ReadHeader", magic = "Magic", version = "Version")]
 pub enum SoundStreamRequest {
     /// `NativeFileVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(#[brw(args_raw = ctx)] StreamRequest),
     /// A version with no layout here, kept as bytes.

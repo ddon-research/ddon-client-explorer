@@ -95,6 +95,7 @@ pub const MAP_VERTEX_BASES: Error = Error::Invalid {
 #[field_table(record = "MODEL_HDR")]
 pub enum ModelFile {
     /// `rModel::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 210u16)]
     V210(#[brw(args_raw = ctx)] Model),
     /// A version with no layout here, kept as bytes.

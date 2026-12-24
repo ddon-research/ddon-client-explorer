@@ -32,6 +32,7 @@ const ONE_SIZE: u16 = 56;
 #[field_table(record = "rSoundReverb")]
 pub enum SoundReverb {
     /// `NativeFileVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u8)]
     V1(Reverbs),
     /// A version with no layout here, kept as bytes.

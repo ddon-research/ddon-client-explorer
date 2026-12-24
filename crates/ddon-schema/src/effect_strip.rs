@@ -32,6 +32,7 @@ pub use parts::{IndexParam, PartParam, Parts, PartsArgs, VertexParam};
 #[field_table(record = "EFS_HEADER", magic = "Magic", version = "Version")]
 pub enum EffectStrip {
     /// `EFS_HEADER::Version`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x2008_0912_u32)]
     V20080912(Strip),
     /// A version with no layout here, kept as bytes.

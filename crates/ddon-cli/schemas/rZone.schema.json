@@ -1677,6 +1677,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 1 build loads (`rZone::load`).",
+          "properties": {
+            "V2012031200": {
+              "$ref": "#/$defs/ZoneData"
+            }
+          },
+          "required": [
+            "V2012031200"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {

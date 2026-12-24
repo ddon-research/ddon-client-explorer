@@ -100,6 +100,11 @@ pub enum StageCustomParts {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 17u32)]
     V17(Parts),
+    /// `DATA_VERSION`, the version the season 1 build loads (`rStageCustomParts::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 16u32)]
+    V16(Parts),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }

@@ -47,6 +47,7 @@ pub const SPLIT_MASK: u32 = 127;
 #[field_table(record = "stHeader", layout = "pc", version = "Version")]
 pub enum ArchiveListArray {
     /// `rArchiveListArray::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 11u32)]
     V11(#[brw(args_raw = ctx)] ArchiveList),
     /// A version with no layout here, kept as bytes.

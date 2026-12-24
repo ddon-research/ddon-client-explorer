@@ -420,3 +420,157 @@ fn export_viewed_keeps_build_number_for_area_info() {
         .is_ok()
     );
 }
+
+#[test]
+fn season1_to_2_unchanged_and_s2_only_version_statuses() {
+    use ddon_schema::SEASON1_TO_2;
+    use ddon_schema::SEASON2;
+    use ddon_schema::tbl2::{Achievement, AchievementHeader, MagicChantParam};
+    use ddon_schema::xfs::{AiFsm, Class, OmKey, Xfs, XfsFile};
+
+    let empty_xfs = || {
+        XfsFile::V15(Xfs {
+            minor_version: 1,
+            max_object_id: 0,
+            reserved: 0,
+            objects: vec![],
+            root: Class::Null { inst: false, id: 0 },
+        })
+    };
+    let fsm = AiFsm(empty_xfs());
+    assert_eq!(fsm.version_status(&s1()), VersionStatus::Expected);
+    assert_eq!(fsm.version_status(&s2()), VersionStatus::Expected);
+    assert_eq!(AiFsm::VERSIONS[0].builds, SEASON1_TO_2);
+
+    let om_key = OmKey(empty_xfs());
+    assert_eq!(
+        om_key.version_status(&s1()),
+        VersionStatus::OtherBuild(SEASON2)
+    );
+    assert_eq!(om_key.version_status(&s2()), VersionStatus::Expected);
+    assert_eq!(OmKey::VERSIONS[0].builds, SEASON2);
+
+    assert_eq!(MagicChantParam::VERSIONS[0].builds, SEASON1_TO_2);
+    assert_eq!(Achievement::VERSIONS[0].builds, SEASON1_TO_2);
+    assert_eq!(AchievementHeader::VERSIONS[0].builds, SEASON1_TO_2);
+    assert_eq!(
+        ddon_schema::shader::Shader::VERSIONS[0].builds,
+        SEASON1_TO_2
+    );
+    assert_eq!(
+        ddon_schema::shader_package::ShaderPackage::VERSIONS[0].builds,
+        SEASON1_TO_2
+    );
+    assert_eq!(
+        ddon_schema::collision::Collision::VERSIONS[0].builds,
+        SEASON1_TO_2
+    );
+    assert_eq!(
+        ddon_schema::model::ModelFile::VERSIONS[0].builds,
+        SEASON1_TO_2
+    );
+}
+
+#[test]
+fn ver_only_s1_tables_and_custom_variants_round_trip() {
+    use ddon_schema::framed::{TutorialList, TutorialListV5};
+    use ddon_schema::npc_ledger_list::{Item as NpcItem, Ledger, NpcLedgerList};
+    use ddon_schema::stage_custom::{Param as PartsParam, Parts, StageCustomParts};
+    use ddon_schema::tbl2::{
+        AreaMasterRankData, CAreaMasterRankData, CCaughtInfoParam, CCollIndex, CaughtInfoParam,
+        CollIndex,
+    };
+
+    assert_s1_round_trip(&AreaMasterRankData::V2(Tbl2Body {
+        head: (),
+        records: vec![CAreaMasterRankData {
+            msg_group_serial: 1,
+            point: 20,
+            bonus_type: 2,
+        }],
+    }));
+    assert_s1_round_trip(&CaughtInfoParam::V13(Tbl2Body {
+        head: (),
+        records: vec![CCaughtInfoParam {
+            catch_type: 1,
+            caught_action_tbl_no: 2,
+            const_offset_pos: Array([F32(0.0), F32(1.0), F32(2.0)]),
+            const_offset_angle: Array([F32(3.0), F32(4.0), F32(5.0)]),
+        }],
+    }));
+    assert_s1_round_trip(&CollIndex::V105(Tbl2Body {
+        head: (),
+        records: vec![CCollIndex {
+            node: 1,
+            attack: 2,
+            link_id: 3,
+            link_top: Bool(false),
+        }],
+    }));
+    assert_s1_round_trip(&TutorialList::V3(Box::new(TutorialListV5 {
+        array: List(vec![]),
+    })));
+    assert_s1_round_trip(&NpcLedgerList::V4(Ledger {
+        items: List(vec![NpcItem {
+            npc_id: 7,
+            sex: 1,
+            name_id: 10,
+            class_name_id: 20,
+            job_id: 2,
+            finger: 0,
+            voice_type: 1,
+            unit_type: 0,
+            unit_type_param: 0,
+            institutions: List(vec![]),
+        }]),
+    }));
+    assert_s1_round_trip(&StageCustomParts::V16(Parts {
+        param: PartsParam {
+            delta: F32(0.0),
+            offset_y: F32(10.0),
+        },
+        infos: List(vec![]),
+        filters: List(vec![]),
+    }));
+    assert_s1_round_trip(&ddon_schema::zone::Zone::V2012031200(
+        ddon_schema::zone::ZoneData {
+            broad_phase_mode: 0,
+            category_name: ddon_schema::Text::from("cat"),
+            category_dti_id: 1,
+            category_attribute: 0,
+            contents_list_num: 0,
+            contents_pool: ddon_schema::xfs::Xfs {
+                minor_version: 1,
+                max_object_id: 0,
+                reserved: 0,
+                objects: vec![],
+                root: ddon_schema::xfs::Class::Null { inst: false, id: 0 },
+            },
+            layout_elements: vec![],
+            groups: vec![],
+            grid: None,
+            global_layout_indices: vec![],
+            unique_ids: vec![],
+        },
+    ));
+}
+
+#[test]
+fn ver_only_custom_field_tables_do_not_duplicate_root_rows() {
+    use ddon_schema::framed::TutorialList;
+    use ddon_schema::npc_ledger_list::NpcLedgerList;
+    use ddon_schema::stage_custom::StageCustomParts;
+    use ddon_schema::zone::Zone;
+
+    fn assert_unique<T: FieldTable>(name: &str) {
+        let rows = T::field_table(Layout::Pc);
+        let keys: Vec<_> = rows.iter().map(|r| (r.record, r.name)).collect();
+        let unique: std::collections::BTreeSet<_> = keys.iter().copied().collect();
+        assert_eq!(keys.len(), unique.len(), "{name} has duplicate field rows");
+    }
+
+    assert_unique::<NpcLedgerList>("NpcLedgerList");
+    assert_unique::<StageCustomParts>("StageCustomParts");
+    assert_unique::<Zone>("Zone");
+    assert_unique::<TutorialList>("TutorialList");
+}

@@ -90,10 +90,12 @@ pub const SUBRESOURCE_COUNT: Error = Error::Invalid {
 #[field_table(record = "HEADER", version_kind = "u32 : 16")]
 pub enum Texture {
     /// [`VERSION`], with sRGB: the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x209du16)]
     V209d(#[brw(args_raw = ctx)] Image),
     /// [`VERSION_LINEAR`], without sRGB: the same layout, so the same rows.
     #[field(skip)]
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0xa09du16)]
     Va09d(#[brw(args_raw = ctx)] Image),
     /// A version with no layout here, kept as bytes.

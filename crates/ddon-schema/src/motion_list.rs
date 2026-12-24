@@ -47,6 +47,7 @@ pub const PS4_AMBIGUOUS: Error = Error::Invalid {
 #[field_table(record = "MOTION_LIST_HDR", layout = "pc")]
 pub enum MotionList {
     /// `rMotionList::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 67u16)]
     V67(#[brw(args_raw = ctx)] Motions),
     /// A version with no layout here, kept as bytes.

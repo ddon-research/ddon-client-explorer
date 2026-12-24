@@ -26,6 +26,7 @@ use binrw::binrw;
 #[field_table(record = "rOccluder")]
 pub enum Occluder {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 3411u16)]
     V3411(Quads),
     /// A version with no layout here, kept as bytes.

@@ -71,7 +71,9 @@ impl Table {
                     .collect()
             }
             Self::Npcs => {
-                let NpcLedgerList::V6(ledger) = NpcLedgerList::read(bytes, Layout::Pc).ok()? else {
+                let (NpcLedgerList::V6(ledger) | NpcLedgerList::V4(ledger)) =
+                    NpcLedgerList::read(bytes, Layout::Pc).ok()?
+                else {
                     return None;
                 };
                 ledger

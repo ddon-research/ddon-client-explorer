@@ -68,6 +68,7 @@ const TABLE_ALIGN: u64 = 16;
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum ModelMontage {
     /// `rDDOModelMontage::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 10u32)]
     V10(#[brw(args_raw = ctx)] Montage),
     /// A version with no layout here, kept as bytes.

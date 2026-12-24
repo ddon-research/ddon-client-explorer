@@ -96,14 +96,15 @@ pub const HEADER_MISMATCH: Error = Error::Invalid {
 #[model]
 #[derive(Clone, Debug, PartialEq, FieldTable)]
 #[field_table(record = "rZone", magic = "DATA_MAGIC", version = "DATA_VERSION")]
-#[expect(
-    clippy::large_enum_variant,
-    reason = "a file holds one zone, read once; the raw variant is the rare one"
-)]
 pub enum Zone {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 2_016_020_100u32)]
     V2016020100(#[brw(args_raw = ctx)] ZoneData),
+    /// `DATA_VERSION`, the version the season 1 build loads (`rZone::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 2_012_031_200u32)]
+    V2012031200(#[brw(args_raw = ctx)] ZoneData),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -187,13 +188,15 @@ impl Zone {
     #[must_use]
     pub fn graphs(&self) -> Vec<&Xfs> {
         match self {
-            Self::V2016020100(zone) => std::iter::once(&zone.contents_pool)
-                .chain(
-                    zone.layout_elements
-                        .iter()
-                        .filter_map(|element| element.extend.as_ref()),
-                )
-                .collect(),
+            Self::V2016020100(zone) | Self::V2012031200(zone) => {
+                std::iter::once(&zone.contents_pool)
+                    .chain(
+                        zone.layout_elements
+                            .iter()
+                            .filter_map(|element| element.extend.as_ref()),
+                    )
+                    .collect()
+            }
             Self::Unknown { .. } => Vec::new(),
         }
     }

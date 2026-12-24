@@ -30,6 +30,7 @@ use binrw::binrw;
 #[field_table(record = "rAbilityList")]
 pub enum AbilityList {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 8u32)]
     V8(Abilities),
     /// A version with no layout here, kept as bytes.

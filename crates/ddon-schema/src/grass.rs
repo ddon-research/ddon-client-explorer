@@ -53,6 +53,7 @@ pub type ChainVectors = Array<Vector4, 16>;
 #[field_table(record = "rGrass")]
 pub enum Grass {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 4048u16)]
     V4048(Box<Field>),
     /// A version with no layout here, kept as bytes.

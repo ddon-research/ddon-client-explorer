@@ -49,6 +49,7 @@ pub const MAX_HASH: usize = 256;
 #[field_table(record = "header", version = "mVersion")]
 pub enum GuiMessage {
     /// `rGUIMessage::VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x0001_0302_u32)]
     V10302(#[brw(args_raw = ctx)] Package),
     /// A version with no layout here, kept as bytes.

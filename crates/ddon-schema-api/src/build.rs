@@ -184,6 +184,12 @@ pub const SEASON2: BuildRange = BuildRange {
     to: Some(BuildNumber(2_030_010)),
 };
 
+/// The season 1 and season 2 PC builds: 01010004 to 02030010.
+pub const SEASON1_TO_2: BuildRange = BuildRange {
+    from: Some(BuildNumber(1_010_004)),
+    to: Some(BuildNumber(2_030_010)),
+};
+
 /// A version word a class's files hold, the builds whose files hold it in the layout cited,
 /// and where that layout is cited.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]

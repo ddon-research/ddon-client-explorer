@@ -8,11 +8,12 @@ use crate::core::{
     Family, FieldTable, Parsed, Ps4Route, ReadContext, Resource, VersionStatus, emit_binrw,
     parse_binrw,
 };
-use crate::{Error, FieldRow, Layout, SEASON2, VersionInfo};
+use crate::{Error, FieldRow, Layout, SEASON1_TO_2, SEASON2, VersionInfo};
 
-/// One newtype per class over [`XfsFile`]: the class, its extension, and its season 2 minor.
+/// One newtype per class over [`XfsFile`]: the class, its extension, its season 2 minor and the
+/// builds its version is cited for.
 macro_rules! classes {
-    ($($(#[$doc:meta])* $name:ident => $class:literal, $ext:literal, $minor:literal;)*) => {$(
+    ($($(#[$doc:meta])* $name:ident => $class:literal, $ext:literal, $minor:literal, $builds:expr;)*) => {$(
         $(#[$doc])*
         #[model]
         #[derive(Debug, Clone, PartialEq)]
@@ -25,7 +26,7 @@ macro_rules! classes {
             const PS4: Ps4Route = Ps4Route::Direct;
             const VERSIONS: &'static [VersionInfo] = &[VersionInfo {
                 word: $minor,
-                builds: SEASON2,
+                builds: $builds,
                 source: module_path!(),
             }];
             const FAMILY: Family = Family::Xfs;
@@ -40,7 +41,10 @@ macro_rules! classes {
             }
 
             fn version_status(&self, ctx: &ReadContext) -> VersionStatus {
-                self.0.version_status(ctx)
+                match &self.0 {
+                    XfsFile::V15(_) => VersionStatus::of_cited($builds, ctx),
+                    XfsFile::Unknown { version, .. } => VersionStatus::Uncited((*version).into()),
+                }
             }
         }
 
@@ -54,44 +58,44 @@ macro_rules! classes {
 
 classes! {
     /// rAIFSM (`.fsm`).
-    AiFsm => "rAIFSM", "fsm", 2;
+    AiFsm => "rAIFSM", "fsm", 2, SEASON1_TO_2;
     /// rBowActParamList (`.bap`).
-    BowActParamList => "rBowActParamList", "bap", 20;
+    BowActParamList => "rBowActParamList", "bap", 20, SEASON1_TO_2;
     /// rCameraParamList (`.cpl`).
-    CameraParamList => "rCameraParamList", "cpl", 6;
+    CameraParamList => "rCameraParamList", "cpl", 6, SEASON1_TO_2;
     /// rCameraQuakeList (`.cql`).
-    CameraQuakeList => "rCameraQuakeList", "cql", 1;
+    CameraQuakeList => "rCameraQuakeList", "cql", 1, SEASON1_TO_2;
     /// rCnsIK (`.ik`).
-    CnsIk => "rCnsIK", "ik", 4;
+    CnsIk => "rCnsIK", "ik", 4, SEASON1_TO_2;
     /// rFullbodyIKHuman2 (`.fbik_human2`).
-    FullbodyIkHuman2 => "rFullbodyIKHuman2", "fbik_human2", 0;
+    FullbodyIkHuman2 => "rFullbodyIKHuman2", "fbik_human2", 0, SEASON1_TO_2;
     /// rLoadingParam (`.ldp`).
-    LoadingParam => "rLoadingParam", "ldp", 4;
+    LoadingParam => "rLoadingParam", "ldp", 4, SEASON1_TO_2;
     /// rOccluderEx (`.oce`).
-    OccluderEx => "rOccluderEx", "oce", 1;
+    OccluderEx => "rOccluderEx", "oce", 1, SEASON1_TO_2;
     /// rOmKey (`.omk`).
-    OmKey => "rOmKey", "omk", 0;
+    OmKey => "rOmKey", "omk", 0, SEASON2;
     /// rOutlineParamList (`.olp`).
-    OutlineParamList => "rOutlineParamList", "olp", 1;
+    OutlineParamList => "rOutlineParamList", "olp", 1, SEASON1_TO_2;
     /// rQuestList (`.qst`). Its load compares the minor with a value it holds at run time,
     /// not a constant: 117 is the minor of the season 2 client's files.
-    QuestList => "rQuestList", "qst", 117;
+    QuestList => "rQuestList", "qst", 117, SEASON1_TO_2;
     /// rScenario (`.sce`).
-    Scenario => "rScenario", "sce", 6;
+    Scenario => "rScenario", "sce", 6, SEASON1_TO_2;
     /// rShlParamList (`.shl`).
-    ShlParamList => "rShlParamList", "shl", 31;
+    ShlParamList => "rShlParamList", "shl", 31, SEASON1_TO_2;
     /// rSoundAttributeSe (`.aser`).
-    SoundAttributeSe => "rSoundAttributeSe", "aser", 3;
+    SoundAttributeSe => "rSoundAttributeSe", "aser", 3, SEASON1_TO_2;
     /// rSoundMotionSe (`.mser`).
-    SoundMotionSe => "rSoundMotionSe", "mser", 9;
+    SoundMotionSe => "rSoundMotionSe", "mser", 9, SEASON1_TO_2;
     /// rSoundSequenceSe (`.ssqr`).
-    SoundSequenceSe => "rSoundSequenceSe", "ssqr", 1;
+    SoundSequenceSe => "rSoundSequenceSe", "ssqr", 1, SEASON1_TO_2;
     /// rSoundSubMixerSet (`.sms`).
-    SoundSubMixerSet => "rSoundSubMixerSet", "sms", 1;
+    SoundSubMixerSet => "rSoundSubMixerSet", "sms", 1, SEASON1_TO_2;
     /// rTblMenuComm (`.tmc`).
-    TblMenuComm => "rTblMenuComm", "tmc", 3;
+    TblMenuComm => "rTblMenuComm", "tmc", 3, SEASON1_TO_2;
     /// rTblMenuOption (`.tmo`).
-    TblMenuOption => "rTblMenuOption", "tmo", 4;
+    TblMenuOption => "rTblMenuOption", "tmo", 4, SEASON1_TO_2;
     /// rTexDetailEdit (`.tde`).
-    TexDetailEdit => "rTexDetailEdit", "tde", 6;
+    TexDetailEdit => "rTexDetailEdit", "tde", 6, SEASON1_TO_2;
 }

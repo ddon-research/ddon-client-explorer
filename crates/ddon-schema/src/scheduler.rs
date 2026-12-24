@@ -53,6 +53,7 @@ const TRACK: usize = 0x20;
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum Scheduler {
     /// `rScheduler::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 22u16)]
     V22(#[brw(args_raw = ctx)] Schedule),
     /// A version with no layout here, kept as bytes.

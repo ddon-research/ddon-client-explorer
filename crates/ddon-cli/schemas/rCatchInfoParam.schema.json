@@ -101,6 +101,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V17": {
+              "$ref": "#/$defs/Tbl2Body_CCatchInfoParam"
+            }
+          },
+          "required": [
+            "V17"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {

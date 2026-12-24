@@ -39,6 +39,7 @@ pub const EQUIP_SLOT_LIST: [usize; 7] = [4, 5, 0, 1, 3, 2, 6];
 #[field_table(record = "HEADER")]
 pub enum PlPartsInfo {
     /// `rPlPartsInfo::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(#[brw(args_raw = ctx)] PartsTable),
     /// A version with no layout here, kept as bytes.
@@ -57,6 +58,7 @@ pub enum PlPartsInfo {
 #[field_table(record = "HEADER")]
 pub enum EquipPartsInfo {
     /// `rEquipPartsInfo::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(#[brw(args_raw = ctx)] PartsTable),
     /// A version with no layout here, kept as bytes.

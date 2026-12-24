@@ -110,6 +110,7 @@ pub const VALUE_NAMES: [&str; VALUE_COUNT] = [
 #[field_table(record = "cEditParam")]
 pub enum CharacterEdit {
     /// The version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 23u32)]
     V23(EditParam),
     /// A version with no layout here, kept as bytes.

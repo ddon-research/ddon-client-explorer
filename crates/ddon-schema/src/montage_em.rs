@@ -71,6 +71,7 @@ const MONTAGE_BITS: u32 = 64;
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum ModelMontageEm {
     /// `rDDOModelMontageEm::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(#[brw(args_raw = ctx)] MontageEm),
     /// A version with no layout here, kept as bytes.

@@ -22,6 +22,7 @@ use binrw::binrw;
 #[field_table(record = "rQuestTextData")]
 pub enum QuestText {
     /// The version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 2u32)]
     V2(Texts),
     /// A version with no layout here, kept as bytes.

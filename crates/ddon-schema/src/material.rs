@@ -84,6 +84,7 @@ const PATH: usize = 64;
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum Material {
     /// `rMaterial::DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 34u32)]
     V34(#[brw(args_raw = ctx)] Materials),
     /// A version with no layout here, kept as bytes.

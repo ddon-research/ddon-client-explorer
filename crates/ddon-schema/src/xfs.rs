@@ -42,7 +42,7 @@ use crate::core::{
     FieldTable, KNOWN_VERSION, Magic, ReadContext, Rest, Version16, VersionStatus, position,
     refused,
 };
-use crate::{Error, SEASON2, Text};
+use crate::{Error, SEASON1_TO_2, Text};
 use binrw::{BinRead, BinResult, BinWrite, binrw};
 use database::{Plan, read_database, write_database};
 
@@ -79,7 +79,7 @@ impl XfsFile {
     /// [`VersionStatus::Uncited`].
     pub fn version_status(&self, ctx: &ReadContext) -> VersionStatus {
         match self {
-            Self::V15(_) => VersionStatus::of_cited(SEASON2, ctx),
+            Self::V15(_) => VersionStatus::of_cited(SEASON1_TO_2, ctx),
             Self::Unknown { version, .. } => VersionStatus::Uncited((*version).into()),
         }
     }

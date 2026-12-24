@@ -53,6 +53,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 #[field_table(record = "HEADER", layout = "pc")]
 pub enum Gui {
     /// `rGUI::VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x0002_1f13_u32)]
     V21f13(Box<Screen>),
     /// A version with no layout here, kept as bytes.

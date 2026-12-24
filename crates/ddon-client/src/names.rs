@@ -396,7 +396,8 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Client<'_, R> {
     }
 
     fn npcs(&self) -> Rows {
-        let Some(NpcLedgerList::V6(ledger)) = self.parse(NPC_LEDGER) else {
+        let Some(NpcLedgerList::V6(ledger) | NpcLedgerList::V4(ledger)) = self.parse(NPC_LEDGER)
+        else {
             return Err(NPC_LEDGER);
         };
         Ok(ledger

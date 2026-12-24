@@ -42,7 +42,9 @@ pub(super) fn ledger_item(
         &ledger_key,
     )?;
     let found = match read::<NpcLedgerList>(&ledger, layout)? {
-        NpcLedgerList::V6(list) => list.items.0.into_iter().find(|item| item.npc_id == id),
+        NpcLedgerList::V6(list) | NpcLedgerList::V4(list) => {
+            list.items.0.into_iter().find(|item| item.npc_id == id)
+        }
         NpcLedgerList::Unknown { .. } => return Err(version(&ledger)),
     };
     Ok(found.map(|item| (ledger, item)))

@@ -32,6 +32,7 @@ use binrw::binrw;
 #[field_table(record = "rSoundSubMixer", magic = "Magic", version = "Version")]
 pub enum SoundSubMixer {
     /// `NativeFileVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 1u32)]
     V1(SubMixer),
     /// A version with no layout here, kept as bytes.

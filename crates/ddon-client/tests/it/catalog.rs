@@ -92,13 +92,14 @@ fn a_crossing_or_refused_class_names_its_route(#[case] class: &str, #[case] name
 }
 
 #[rstest]
-#[case::a_u32_version("rEffectProvider", Some(20))]
-#[case::a_u16_version("rMotionList", Some(67))]
+#[case::a_u32_version("rEffectProvider", Some((20, ddon_client::SEASON2)))]
+#[case::a_u16_version("rMotionList", Some((67, ddon_client::SEASON1_TO_2)))]
 #[case::no_version_word("rSoundSourceMSADPCM", None)]
-#[case::an_xfs_classs_minor("rAIFSM", Some(2))]
-fn a_class_cites_its_version_for_the_season2_builds(
+#[case::an_xfs_classs_minor("rAIFSM", Some((2, ddon_client::SEASON1_TO_2)))]
+#[case::an_s2_only_xfs_class("rOmKey", Some((0, ddon_client::SEASON2)))]
+fn a_class_cites_its_version_for_its_builds(
     #[case] class: &str,
-    #[case] expected: Option<u32>,
+    #[case] expected: Option<(u32, ddon_client::BuildRange)>,
 ) {
     let info = catalog::by_class(class).expect("a known class");
     let cited: Vec<_> = info
@@ -106,13 +107,7 @@ fn a_class_cites_its_version_for_the_season2_builds(
         .iter()
         .map(|version| (version.word, version.builds))
         .collect();
-    assert_eq!(
-        cited,
-        expected
-            .map(|word| (word, ddon_client::SEASON2))
-            .into_iter()
-            .collect::<Vec<_>>()
-    );
+    assert_eq!(cited, expected.into_iter().collect::<Vec<_>>());
 }
 
 #[rstest]

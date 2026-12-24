@@ -40,7 +40,7 @@ use crate::core::{
     FieldTable, FieldType, KNOWN_VERSION, Parsed, Ps4Route, ReadContext, Resource, Rest,
     VersionStatus, Zeros, count, derived, emit_binrw, parse_binrw, position, refused, starts,
 };
-use crate::{Error, SEASON2, VersionInfo};
+use crate::{Error, SEASON1_TO_2, VersionInfo};
 use binrw::{BinResult, BinWrite, binrw};
 
 /// `Version`, the version the season 2 build loads.
@@ -252,7 +252,7 @@ impl Resource for Collision {
     const PS4: Ps4Route = Ps4Route::Direct;
     const VERSIONS: &'static [VersionInfo] = &[VersionInfo {
         word: VERSION,
-        builds: SEASON2,
+        builds: SEASON1_TO_2,
         source: module_path!(),
     }];
 
@@ -293,7 +293,7 @@ impl Resource for Collision {
 
     fn version_status(&self, ctx: &ReadContext) -> VersionStatus {
         match self.version {
-            CollisionVersion::V2011120600(_) => VersionStatus::of_cited(SEASON2, ctx),
+            CollisionVersion::V2011120600(_) => VersionStatus::of_cited(SEASON1_TO_2, ctx),
             CollisionVersion::Unknown { version, .. } => VersionStatus::Uncited(version),
         }
     }

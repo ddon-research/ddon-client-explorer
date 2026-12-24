@@ -64,6 +64,7 @@ pub const SUFFIXES: [&str; 8] = [
 #[field_table(record = "rGUIFont", magic = "magic", version = "mVersion")]
 pub enum GuiFont {
     /// `rGUIFont::VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 0x0001_0c06_u32)]
     V10C06(Font),
     /// A version with no layout here, kept as bytes.

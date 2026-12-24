@@ -32,6 +32,7 @@ use binrw::binrw;
 )]
 pub enum SoundHitInfo {
     /// `NativeVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 5u32)]
     V5(HitInfos),
     /// A version with no layout here, kept as bytes.

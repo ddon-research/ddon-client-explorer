@@ -51,6 +51,7 @@ pub const LONG_PATH: Error = Error::Invalid {
 #[field_table(record = "Header", magic = "mMagic", version = "mVersion")]
 pub enum SoundBank {
     /// `Header::mVersion`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 4u32)]
     V4(#[brw(args_raw = ctx)] Bank),
     /// A version with no layout here, kept as bytes.

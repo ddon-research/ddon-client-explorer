@@ -44,7 +44,7 @@ use crate::core::{
     stream_end,
 };
 use crate::shader::{count_at, expect_at, read_bytes};
-use crate::{Error, FieldRow, Layout, SEASON2, VersionInfo, wide};
+use crate::{Error, FieldRow, Layout, SEASON1_TO_2, VersionInfo, wide};
 use binrw::{BinRead, BinResult, BinWrite, Endian, binrw};
 pub use shader::{ProgramIndex, Shader, ShaderId, TABLE_PAST_THE_LISTS, UNKNOWN_SHADER_ID};
 use std::io::{Read, Seek, Write};
@@ -619,7 +619,7 @@ impl Resource for ShaderPackage {
     const PS4: Ps4Route = Ps4Route::Direct;
     const VERSIONS: &'static [VersionInfo] = &[VersionInfo {
         word: crate::core::version16(VERSION),
-        builds: SEASON2,
+        builds: SEASON1_TO_2,
         source: module_path!(),
     }];
 
@@ -633,7 +633,7 @@ impl Resource for ShaderPackage {
 
     fn version_status(&self, ctx: &ReadContext) -> VersionStatus {
         match &self.data {
-            PackageData::V36(_) => VersionStatus::of_cited(SEASON2, ctx),
+            PackageData::V36(_) => VersionStatus::of_cited(SEASON1_TO_2, ctx),
             PackageData::Unknown { version, .. } => VersionStatus::Uncited((*version).into()),
         }
     }

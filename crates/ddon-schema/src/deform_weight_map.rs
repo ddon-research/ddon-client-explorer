@@ -59,6 +59,7 @@ pub const LEVEL_COUNT: Error = Error::Invalid {
 #[field_table(record = "rDeformWeightMap")]
 pub enum DeformWeightMap {
     /// `DATA_VERSION`, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 53u32)]
     V53(Box<SoftBody>),
     /// A version with no layout here, kept as bytes.

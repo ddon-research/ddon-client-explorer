@@ -54,6 +54,7 @@ const LINK_WORDS: u64 = 6;
 )]
 pub enum NavigationMesh {
     /// Version 33, the version the season 2 build loads.
+    #[builds(from = 01010004, to = 02030010)]
     #[brw(magic = 33u32)]
     V33(Mesh),
     /// A version with no layout here, kept as bytes.

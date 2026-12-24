@@ -167,7 +167,7 @@ fn the_npc_ledger_gives_its_npcs_and_writes_back() {
     let bytes = crate::support::read(rom.join(file)).expect("reads");
     let model = NpcLedgerList::read(&bytes, Layout::Pc).expect("reads");
     let items = match &model {
-        NpcLedgerList::V6(ledger) => Some(&ledger.items.0),
+        NpcLedgerList::V6(ledger) | NpcLedgerList::V4(ledger) => Some(&ledger.items.0),
         NpcLedgerList::Unknown { .. } => None,
     };
     // 704 NPCs, the first with the id 1 and three institutions, the first of them 18.
