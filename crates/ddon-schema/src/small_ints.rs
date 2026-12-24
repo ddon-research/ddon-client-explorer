@@ -45,3 +45,5 @@ macro_rules! small_ints {
 small_ints!(two, 2, "two");
 small_ints!(three, 3, "three");
 small_ints!(four, 4, "four");
+small_ints!(five, 5, "five");
+small_ints!(twenty_four, 24, "twenty-four");

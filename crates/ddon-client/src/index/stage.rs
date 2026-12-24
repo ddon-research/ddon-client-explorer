@@ -110,6 +110,7 @@ pub fn object_table(resolver: &Resolver<'_>) -> Result<Table, ObjectTableError> 
         });
     match OmParamTable::read(&bytes, layout) {
         Ok(OmParamTable::V56(table)) => Ok(table),
+        Ok(OmParamTable::V54(_)) => Err(ObjectTableError::UnsupportedVersion { key, version: 54 }),
         Ok(OmParamTable::Unknown { version, .. }) => {
             Err(ObjectTableError::UnsupportedVersion { key, version })
         }

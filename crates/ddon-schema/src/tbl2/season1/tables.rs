@@ -1,7 +1,9 @@
-//! Season 1 records for `rAreaMasterSpotData`, `rDmJobAdjParam`, `rDmLvPawnAdjParam`,
-//! `rEventParam`, `rJumpParamTbl`, `rKeyCustomParam`, `rOcdPriorityParam`, and `rWarpLocation`.
+//! Season 1 records for `rAreaMasterSpotData`, `rAreaMasterSpotDetailData`, `rDmJobAdjParam`,
+//! `rDmLvPawnAdjParam`, `rEventParam`, `rJumpParamTbl`, `rKeyCustomParam`,
+//! `rOcdPriorityParam`, and `rWarpLocation`.
 
 use crate::core::{FieldTable, model};
+use crate::tbl2::CSpotEnemyData;
 use crate::tbl2::types as t;
 use binrw::binrw;
 
@@ -35,6 +37,37 @@ pub struct CAreaMasterSpotDataS1 {
     pub key_type: u8,
     #[field(name = "mPosHide", member_offset = 0x24)]
     pub pos_hide: t::Bool,
+}
+
+/// `cSpotItemData`'s reads in `rAreaMasterSpotDetailData::load` (version 3): no
+/// `mIsCannotPawnTake`.
+#[derive(FieldTable)]
+#[field_table(record = "cSpotItemData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CSpotItemDataS1 {
+    #[field(name = "mItemId", member_offset = 0x04)]
+    pub item_id: u32,
+    #[field(name = "mIsFeature", member_offset = 0x08)]
+    pub is_feature: t::Bool,
+}
+
+/// `cAreaMasterSpotDetailData`'s reads in `rAreaMasterSpotDetailData::load` (version 3).
+#[derive(FieldTable)]
+#[field_table(record = "cAreaMasterSpotDetailData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CAreaMasterSpotDetailDataS1 {
+    #[field(name = "mSpotId", member_offset = 0x04)]
+    pub spot_id: u32,
+    #[field(name = "mItemArray", member_offset = 0x08, elements)]
+    pub item_array: t::List<CSpotItemDataS1>,
+    #[field(name = "mEnemyArray", member_offset = 0x1c, elements)]
+    pub enemy_array: t::List<CSpotEnemyData>,
 }
 
 /// `cDmJobAdjParam`'s reads in `rDmJobAdjParam::loadData` (version 7).

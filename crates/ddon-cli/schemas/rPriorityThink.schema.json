@@ -280,6 +280,19 @@
       ],
       "type": "object"
     },
+    "CPrioThkCmdAddHiPrioEnemyS1": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddHiPrioEnemy`'s reads in the season 1 build, with no `mRemoveFlgs`.",
+      "properties": {
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "filter"
+      ],
+      "type": "object"
+    },
     "CPrioThkCmdAddParty": {
       "additionalProperties": false,
       "description": "`cPrioThkCmdAddParty`'s reads, in the load's order.",
@@ -758,6 +771,70 @@
         "stamina_rate_min",
         "stamina_rate_max",
         "ignore_tired"
+      ],
+      "type": "object"
+    },
+    "CPrioThkCmdAddPartyStaminaS1": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCmdAddPartyStamina`'s reads in the season 1 build, with no `mIgnoreTired`.",
+      "properties": {
+        "add_sort_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "filter": {
+          "$ref": "#/$defs/Bool"
+        },
+        "stamina_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stamina_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "target_party_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "target_range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "filter",
+        "target_party_flag",
+        "target_range",
+        "add_sort_type",
+        "stamina_rate_min",
+        "stamina_rate_max"
       ],
       "type": "object"
     },
@@ -1836,6 +1913,934 @@
         {
           "additionalProperties": false,
           "description": "`cPrioThkCmdRetSupport` (`DD_ONLINE/prog/rPriorityThink.h`, `DD_ONLINE/prog/rPriorityThink.cpp`).",
+          "properties": {
+            "CPrioThkCmdRetSupport": {
+              "$ref": "#/$defs/CPrioThkCmdRetSupport"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetSupport"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CPrioThkCmdByDtiS1": {
+      "description": "`cPrioThkCmd` or a class derived from it that the season 1 build registers, chosen by the\n`u32` DTI id before its reads (`nDDOIO::readMtArrayEx`).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmd`.",
+          "properties": {
+            "CPrioThkCmd": {
+              "$ref": "#/$defs/CPrioThkCmd"
+            }
+          },
+          "required": [
+            "CPrioThkCmd"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddAnimalCoop`.",
+          "properties": {
+            "CPrioThkCmdAddAnimalCoop": {
+              "$ref": "#/$defs/CPrioThkCmdAddAnimalCoop"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddAnimalCoop"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddAnimalProtect`.",
+          "properties": {
+            "CPrioThkCmdAddAnimalProtect": {
+              "$ref": "#/$defs/CPrioThkCmdAddAnimalProtect"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddAnimalProtect"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddBase`.",
+          "properties": {
+            "CPrioThkCmdAddBase": {
+              "$ref": "#/$defs/CPrioThkCmdAddBase"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddBase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddCoreNearTarget`.",
+          "properties": {
+            "CPrioThkCmdAddCoreNearTarget": {
+              "$ref": "#/$defs/CPrioThkCmdAddCoreNearTarget"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddCoreNearTarget"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEnemy`.",
+          "properties": {
+            "CPrioThkCmdAddEnemy": {
+              "$ref": "#/$defs/CPrioThkCmdAddEnemy"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEnemy"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEnemyClimb`.",
+          "properties": {
+            "CPrioThkCmdAddEnemyClimb": {
+              "$ref": "#/$defs/CPrioThkCmdAddEnemyClimb"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEnemyClimb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEnemyHp`.",
+          "properties": {
+            "CPrioThkCmdAddEnemyHp": {
+              "$ref": "#/$defs/CPrioThkCmdAddEnemyHp"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEnemyHp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEnemyRange`.",
+          "properties": {
+            "CPrioThkCmdAddEnemyRange": {
+              "$ref": "#/$defs/CPrioThkCmdAddEnemyRange"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEnemyRange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddEvaluation`.",
+          "properties": {
+            "CPrioThkCmdAddEvaluation": {
+              "$ref": "#/$defs/CPrioThkCmdAddEvaluation"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddEvaluation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddHiPrioEnemy`.",
+          "properties": {
+            "CPrioThkCmdAddHiPrioEnemy": {
+              "$ref": "#/$defs/CPrioThkCmdAddHiPrioEnemyS1"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddHiPrioEnemy"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddParty`.",
+          "properties": {
+            "CPrioThkCmdAddParty": {
+              "$ref": "#/$defs/CPrioThkCmdAddParty"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddParty"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyAction`.",
+          "properties": {
+            "CPrioThkCmdAddPartyAction": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyAction"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyAction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyHp`.",
+          "properties": {
+            "CPrioThkCmdAddPartyHp": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyHp"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyHp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyHpForShift`.",
+          "properties": {
+            "CPrioThkCmdAddPartyHpForShift": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyHpForShift"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyHpForShift"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyOcd`.",
+          "properties": {
+            "CPrioThkCmdAddPartyOcd": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyOcd"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyOcd"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyStamina`.",
+          "properties": {
+            "CPrioThkCmdAddPartyStamina": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyStaminaS1"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyStamina"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdAddPartyStatus`.",
+          "properties": {
+            "CPrioThkCmdAddPartyStatus": {
+              "$ref": "#/$defs/CPrioThkCmdAddPartyStatus"
+            }
+          },
+          "required": [
+            "CPrioThkCmdAddPartyStatus"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConCureSpot`.",
+          "properties": {
+            "CPrioThkCmdConCureSpot": {
+              "$ref": "#/$defs/CPrioThkCmdConCureSpot"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConCureSpot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConEventOmElf`.",
+          "properties": {
+            "CPrioThkCmdConEventOmElf": {
+              "$ref": "#/$defs/CPrioThkCmdConEventOmElf"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConEventOmElf"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConFollowArea`.",
+          "properties": {
+            "CPrioThkCmdConFollowArea": {
+              "$ref": "#/$defs/CPrioThkCmdConFollowArea"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConFollowArea"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConHealFountain`.",
+          "properties": {
+            "CPrioThkCmdConHealFountain": {
+              "$ref": "#/$defs/CPrioThkCmdConHealFountain"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConHealFountain"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConHealSpot`.",
+          "properties": {
+            "CPrioThkCmdConHealSpot": {
+              "$ref": "#/$defs/CPrioThkCmdConHealSpot"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConHealSpot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdConSpot`.",
+          "properties": {
+            "CPrioThkCmdConSpot": {
+              "$ref": "#/$defs/CPrioThkCmdConSpot"
+            }
+          },
+          "required": [
+            "CPrioThkCmdConSpot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdFilTargetStatus`.",
+          "properties": {
+            "CPrioThkCmdFilTargetStatus": {
+              "$ref": "#/$defs/CPrioThkCmdFilTargetStatus"
+            }
+          },
+          "required": [
+            "CPrioThkCmdFilTargetStatus"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsAction`.",
+          "properties": {
+            "CPrioThkCmdIsAction": {
+              "$ref": "#/$defs/CPrioThkCmdIsAction"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsAction"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsAutoSituation`.",
+          "properties": {
+            "CPrioThkCmdIsAutoSituation": {
+              "$ref": "#/$defs/CPrioThkCmdIsAutoSituation"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsAutoSituation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsBakuensen`.",
+          "properties": {
+            "CPrioThkCmdIsBakuensen": {
+              "$ref": "#/$defs/CPrioThkCmdIsBakuensen"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsBakuensen"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsBase`.",
+          "properties": {
+            "CPrioThkCmdIsBase": {
+              "$ref": "#/$defs/CPrioThkCmdIsBase"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsBase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsBattle`.",
+          "properties": {
+            "CPrioThkCmdIsBattle": {
+              "$ref": "#/$defs/CPrioThkCmdIsBattle"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsBattle"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsBattleAct`.",
+          "properties": {
+            "CPrioThkCmdIsBattleAct": {
+              "$ref": "#/$defs/CPrioThkCmdIsBattleAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsBattleAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsCanSetEmotion`.",
+          "properties": {
+            "CPrioThkCmdIsCanSetEmotion": {
+              "$ref": "#/$defs/CPrioThkCmdIsCanSetEmotion"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsCanSetEmotion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsDamage`.",
+          "properties": {
+            "CPrioThkCmdIsDamage": {
+              "$ref": "#/$defs/CPrioThkCmdIsDamage"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsDamage"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsDanger`.",
+          "properties": {
+            "CPrioThkCmdIsDanger": {
+              "$ref": "#/$defs/CPrioThkCmdIsDanger"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsDanger"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsEnableArea`.",
+          "properties": {
+            "CPrioThkCmdIsEnableArea": {
+              "$ref": "#/$defs/CPrioThkCmdIsEnableArea"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsEnableArea"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsEvaluation`.",
+          "properties": {
+            "CPrioThkCmdIsEvaluation": {
+              "$ref": "#/$defs/CPrioThkCmdIsEvaluation"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsEvaluation"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsFollowEnable`.",
+          "properties": {
+            "CPrioThkCmdIsFollowEnable": {
+              "$ref": "#/$defs/CPrioThkCmdIsFollowEnable"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsFollowEnable"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsGuardBit`.",
+          "properties": {
+            "CPrioThkCmdIsGuardBit": {
+              "$ref": "#/$defs/CPrioThkCmdIsGuardBit"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsGuardBit"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsHp`.",
+          "properties": {
+            "CPrioThkCmdIsHp": {
+              "$ref": "#/$defs/CPrioThkCmdIsHp"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsHp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsLanternOff`.",
+          "properties": {
+            "CPrioThkCmdIsLanternOff": {
+              "$ref": "#/$defs/CPrioThkCmdIsLanternOff"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsLanternOff"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsLanternOn`.",
+          "properties": {
+            "CPrioThkCmdIsLanternOn": {
+              "$ref": "#/$defs/CPrioThkCmdIsLanternOn"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsLanternOn"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsMasterDead`.",
+          "properties": {
+            "CPrioThkCmdIsMasterDead": {
+              "$ref": "#/$defs/CPrioThkCmdIsMasterDead"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsMasterDead"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsNotice`.",
+          "properties": {
+            "CPrioThkCmdIsNotice": {
+              "$ref": "#/$defs/CPrioThkCmdIsNotice"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsNotice"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsOrder`.",
+          "properties": {
+            "CPrioThkCmdIsOrder": {
+              "$ref": "#/$defs/CPrioThkCmdIsOrder"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsOrder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsOtherFlag`.",
+          "properties": {
+            "CPrioThkCmdIsOtherFlag": {
+              "$ref": "#/$defs/CPrioThkCmdIsOtherFlag"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsOtherFlag"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsReload`.",
+          "properties": {
+            "CPrioThkCmdIsReload": {
+              "$ref": "#/$defs/CPrioThkCmdIsReload"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsReload"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsShl`.",
+          "properties": {
+            "CPrioThkCmdIsShl": {
+              "$ref": "#/$defs/CPrioThkCmdIsShl"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsShl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStageNo`.",
+          "properties": {
+            "CPrioThkCmdIsStageNo": {
+              "$ref": "#/$defs/CPrioThkCmdIsStageNo"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStageNo"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStageType`.",
+          "properties": {
+            "CPrioThkCmdIsStageType": {
+              "$ref": "#/$defs/CPrioThkCmdIsStageType"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStageType"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStamina`.",
+          "properties": {
+            "CPrioThkCmdIsStamina": {
+              "$ref": "#/$defs/CPrioThkCmdIsStamina"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStamina"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStandOffTime`.",
+          "properties": {
+            "CPrioThkCmdIsStandOffTime": {
+              "$ref": "#/$defs/CPrioThkCmdIsStandOffTime"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStandOffTime"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStatus`.",
+          "properties": {
+            "CPrioThkCmdIsStatus": {
+              "$ref": "#/$defs/CPrioThkCmdIsStatus"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStatus"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStatusCounter`.",
+          "properties": {
+            "CPrioThkCmdIsStatusCounter": {
+              "$ref": "#/$defs/CPrioThkCmdIsStatusCounter"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStatusCounter"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsStatusEx`.",
+          "properties": {
+            "CPrioThkCmdIsStatusEx": {
+              "$ref": "#/$defs/CPrioThkCmdIsStatusEx"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsStatusEx"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsTalkWithPl`.",
+          "properties": {
+            "CPrioThkCmdIsTalkWithPl": {
+              "$ref": "#/$defs/CPrioThkCmdIsTalkWithPl"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsTalkWithPl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdIsTarget`.",
+          "properties": {
+            "CPrioThkCmdIsTarget": {
+              "$ref": "#/$defs/CPrioThkCmdIsTarget"
+            }
+          },
+          "required": [
+            "CPrioThkCmdIsTarget"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetActGroup`.",
+          "properties": {
+            "CPrioThkCmdRetActGroup": {
+              "$ref": "#/$defs/CPrioThkCmdRetActGroup"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetActGroup"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetActInter`.",
+          "properties": {
+            "CPrioThkCmdRetActInter": {
+              "$ref": "#/$defs/CPrioThkCmdRetActInter"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetActInter"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetActInterTarget`.",
+          "properties": {
+            "CPrioThkCmdRetActInterTarget": {
+              "$ref": "#/$defs/CPrioThkCmdRetActInterTarget"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetActInterTarget"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetCureAct`.",
+          "properties": {
+            "CPrioThkCmdRetCureAct": {
+              "$ref": "#/$defs/CPrioThkCmdRetCureAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetCureAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetDispersion`.",
+          "properties": {
+            "CPrioThkCmdRetDispersion": {
+              "$ref": "#/$defs/CPrioThkCmdRetDispersion"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetDispersion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetEnemyTable`.",
+          "properties": {
+            "CPrioThkCmdRetEnemyTable": {
+              "$ref": "#/$defs/CPrioThkCmdRetEnemyTable"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetEnemyTable"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetFollow`.",
+          "properties": {
+            "CPrioThkCmdRetFollow": {
+              "$ref": "#/$defs/CPrioThkCmdRetFollow"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetFollow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetFreeParam`.",
+          "properties": {
+            "CPrioThkCmdRetFreeParam": {
+              "$ref": "#/$defs/CPrioThkCmdRetFreeParam"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetFreeParam"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetGoto`.",
+          "properties": {
+            "CPrioThkCmdRetGoto": {
+              "$ref": "#/$defs/CPrioThkCmdRetGoto"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetGoto"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetHealAct`.",
+          "properties": {
+            "CPrioThkCmdRetHealAct": {
+              "$ref": "#/$defs/CPrioThkCmdRetHealAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetHealAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetNoMoveJump`.",
+          "properties": {
+            "CPrioThkCmdRetNoMoveJump": {
+              "$ref": "#/$defs/CPrioThkCmdRetNoMoveJump"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetNoMoveJump"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetOrder`.",
+          "properties": {
+            "CPrioThkCmdRetOrder": {
+              "$ref": "#/$defs/CPrioThkCmdRetOrder"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetOrder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetRouteInfo`.",
+          "properties": {
+            "CPrioThkCmdRetRouteInfo": {
+              "$ref": "#/$defs/CPrioThkCmdRetRouteInfo"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetRouteInfo"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetStaminaHealAct`.",
+          "properties": {
+            "CPrioThkCmdRetStaminaHealAct": {
+              "$ref": "#/$defs/CPrioThkCmdRetStaminaHealAct"
+            }
+          },
+          "required": [
+            "CPrioThkCmdRetStaminaHealAct"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPrioThkCmdRetSupport`.",
           "properties": {
             "CPrioThkCmdRetSupport": {
               "$ref": "#/$defs/CPrioThkCmdRetSupport"
@@ -3100,6 +4105,44 @@
       ],
       "type": "object"
     },
+    "CPrioThkCodeS1": {
+      "additionalProperties": false,
+      "description": "`cPrioThkCode`'s reads in `rPriorityThink::load` (version 40).",
+      "properties": {
+        "code_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "commands": {
+          "$ref": "#/$defs/List_CPrioThkCmdByDtiS1"
+        },
+        "disable_order": {
+          "$ref": "#/$defs/Words"
+        },
+        "disable_type_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "prio": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "commands",
+        "prio",
+        "id",
+        "disable_order",
+        "disable_type_flag",
+        "code_flag"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -3138,6 +4181,13 @@
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CPrioThkCmdByDti"
+      },
+      "type": "array"
+    },
+    "List_CPrioThkCmdByDtiS1": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/CPrioThkCmdByDtiS1"
       },
       "type": "array"
     },
@@ -3402,6 +4452,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V40": {
+              "$ref": "#/$defs/Tbl2Body_CPrioThkCodeS1"
+            }
+          },
+          "required": [
+            "V40"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -3460,6 +4523,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CPrioThkCode"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CPrioThkCodeS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "$ref": "#/$defs/PriorityThinkHead"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CPrioThkCodeS1"
           },
           "type": "array"
         }

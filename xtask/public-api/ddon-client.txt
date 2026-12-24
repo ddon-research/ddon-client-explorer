@@ -982,6 +982,7 @@ pub const ddon_client::names::LAND_LIST: &str
 pub fn ddon_client::names::differences(&[ddon_client::names::Row], &[ddon_client::names::Row]) -> alloc::vec::Vec<ddon_client::names::Difference>
 pub fn ddon_client::names::from_tsv(&str) -> core::result::Result<alloc::vec::Vec<ddon_client::names::Row>, ddon_client::names::TsvError>
 pub fn ddon_client::names::names<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync>(&R, &[alloc::string::String]) -> ddon_client::names::Names
+pub fn ddon_client::names::names_in<R: core::ops::function::Fn(&str) -> core::option::Option<alloc::vec::Vec<u8>> + core::marker::Sync>(&R, &[alloc::string::String], impl core::convert::Into<ddon_schema_api::core::binary::ReadContext>) -> ddon_client::names::Names
 pub fn ddon_client::names::to_tsv(&[ddon_client::names::Row]) -> alloc::string::String
 pub mod ddon_client::pose
 pub enum ddon_client::pose::Error
@@ -1344,6 +1345,7 @@ pub ddon_client::server_catalog::Table::lead_only: bool
 pub ddon_client::server_catalog::Table::name: &'static str
 pub ddon_client::server_catalog::Table::records: ddon_client::server_catalog::Records
 pub const ddon_client::server_catalog::BUILD: u32
+pub const ddon_client::server_catalog::BUILDS: ddon_schema_api::build::BuildRange
 pub static ddon_client::server_catalog::TABLES: &[ddon_client::server_catalog::Table]
 pub fn ddon_client::server_catalog::differences(&serde_json::value::Value, &serde_json::value::Value) -> alloc::vec::Vec<alloc::string::String>
 pub fn ddon_client::server_catalog::manifest(ddon_schema_api::build::ClientBuild, &[core::result::Result<ddon_client::server_catalog::Read, (&'static ddon_client::server_catalog::Table, ddon_client::server_catalog::CatalogError)>]) -> serde_json::value::Value

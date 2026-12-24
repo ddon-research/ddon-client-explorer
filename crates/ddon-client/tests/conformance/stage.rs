@@ -187,7 +187,7 @@ fn stage_200_s_objects_name_their_models_by_id() {
     let bytes = rom_file(&rom, "game_common/obj/om/pmparam.omp");
     let table = match OmParamTable::read(&bytes, Layout::Pc).expect("reads") {
         OmParamTable::V56(table) => Some(table),
-        OmParamTable::Unknown { .. } => None,
+        OmParamTable::V54(_) | OmParamTable::Unknown { .. } => None,
     }
     .expect("pmparam.omp is of version 56");
     let model = table.by_om_id(502_612).expect("unit 502612").model;

@@ -15,8 +15,10 @@
 //! so the PS4 file is the PC file.
 
 mod group;
+mod season1;
 
 pub use group::{AreaHitShape, GroupParam, IS_PARTS, Id, LifeArea, ZONE};
+pub use season1::{GroupListV51, GroupParamV51, GroupPointV51, NEED_ALLOC_V51};
 
 use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
@@ -58,6 +60,11 @@ pub enum LayoutGroupParamList {
     /// Version 64, the version the season 2 build loads.
     #[brw(magic = 64u32)]
     V64(GroupList),
+    /// The version the season 1 build loads (`rLayoutGroupParamList::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 51u32)]
+    V51(GroupListV51),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -67,7 +74,7 @@ impl LayoutGroupParamList {
     pub const fn list(&self) -> Option<&GroupList> {
         match self {
             Self::V64(list) => Some(list),
-            Self::Unknown { .. } => None,
+            Self::V51(_) | Self::Unknown { .. } => None,
         }
     }
 }

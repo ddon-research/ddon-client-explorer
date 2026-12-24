@@ -473,4 +473,6 @@ pub struct ddon_schema_api::VersionInfo
 pub ddon_schema_api::VersionInfo::builds: ddon_schema_api::BuildRange
 pub ddon_schema_api::VersionInfo::source: &'static str
 pub ddon_schema_api::VersionInfo::word: u32
+pub const ddon_schema_api::SEASON1: ddon_schema_api::BuildRange
+pub const ddon_schema_api::SEASON1_TO_2: ddon_schema_api::BuildRange
 pub const ddon_schema_api::SEASON2: ddon_schema_api::BuildRange

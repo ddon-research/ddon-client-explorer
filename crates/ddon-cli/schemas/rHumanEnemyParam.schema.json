@@ -337,6 +337,324 @@
       ],
       "type": "object"
     },
+    "CHumanEnemyParamS1": {
+      "additionalProperties": false,
+      "description": "`cHumanEnemyParam`'s reads in `rHumanEnemyParam::load` (version 9).",
+      "properties": {
+        "absorb_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "atk_down_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "atk_pri": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "beardown_effective": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "constitution_pri": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "curse_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dark_elm_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dark_reduce_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "dark_resist_pri": {
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "def_down_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "def_pri": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fire_reduce_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fire_resist_pri": {
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "freeze_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gold_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "guard_counter_cnt": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "guard_def": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "holy_reduce_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "holy_resist_pri": {
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "ice_reduce_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ice_resist_pri": {
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "lv_pri": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_atk_down_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_atk_pri": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_def_down_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "m_def_pri": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_hp": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "oil_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "poison_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "return_territory_cont_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "seal_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "shock_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sleep_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "slow_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "soft_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "spread_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stan_power_pri": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stone_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "strength_pri": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stun_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "thunder_reduce_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "thunder_resist_pri": {
+          "format": "int16",
+          "maximum": 32767,
+          "minimum": -32768,
+          "type": "integer"
+        },
+        "wep_atk": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wep_m_atk": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wet_resist_pri": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lv_pri",
+        "max_hp",
+        "atk_pri",
+        "wep_atk",
+        "def_pri",
+        "m_atk_pri",
+        "wep_m_atk",
+        "m_def_pri",
+        "strength_pri",
+        "stan_power_pri",
+        "constitution_pri",
+        "fire_resist_pri",
+        "ice_resist_pri",
+        "thunder_resist_pri",
+        "holy_resist_pri",
+        "dark_resist_pri",
+        "spread_resist_pri",
+        "freeze_resist_pri",
+        "shock_resist_pri",
+        "absorb_resist_pri",
+        "dark_elm_resist_pri",
+        "poison_resist_pri",
+        "slow_resist_pri",
+        "sleep_resist_pri",
+        "stun_resist_pri",
+        "wet_resist_pri",
+        "oil_resist_pri",
+        "seal_resist_pri",
+        "curse_resist_pri",
+        "soft_resist_pri",
+        "stone_resist_pri",
+        "gold_resist_pri",
+        "fire_reduce_resist_pri",
+        "ice_reduce_resist_pri",
+        "thunder_reduce_resist_pri",
+        "holy_reduce_resist_pri",
+        "dark_reduce_resist_pri",
+        "atk_down_resist_pri",
+        "def_down_resist_pri",
+        "m_atk_down_resist_pri",
+        "m_def_down_resist_pri",
+        "guard_def",
+        "return_territory_cont_time",
+        "beardown_effective",
+        "guard_counter_cnt"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -369,6 +687,19 @@
           },
           "required": [
             "V10"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V9": {
+              "$ref": "#/$defs/Tbl2Body_CHumanEnemyParamS1"
+            }
+          },
+          "required": [
+            "V9"
           ],
           "type": "object"
         },
@@ -675,6 +1006,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CHumanEnemyParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CHumanEnemyParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CHumanEnemyParamS1"
           },
           "type": "array"
         }

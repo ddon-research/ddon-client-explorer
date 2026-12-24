@@ -575,7 +575,7 @@ fn verify_lot_state_round_trip(td: &TableData, updated_json: &str) {
     let parsed = StageLayout::read(overlaid, Layout::Pc).expect("re-read lot");
     let infos = match parsed {
         StageLayout::V117(infos) => Some(infos),
-        StageLayout::Unknown { .. } => None,
+        StageLayout::V82(_) | StageLayout::Unknown { .. } => None,
     }
     .expect("expected V117");
     let om = match &infos.records[0].info {

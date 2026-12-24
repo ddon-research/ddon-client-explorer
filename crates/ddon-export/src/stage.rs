@@ -449,6 +449,10 @@ fn take_matching_unit<'a>(
 pub fn records(bytes: &[u8]) -> Result<Vec<SetInfo>, StageError> {
     match StageLayout::read(bytes, Layout::Pc) {
         Ok(StageLayout::V117(set_infos)) => Ok(set_infos.records),
+        Ok(StageLayout::V82(_)) => Err(StageError::UnsupportedVersion {
+            kind: "layout",
+            version: 82,
+        }),
         Ok(StageLayout::Unknown { version, .. }) => Err(StageError::UnsupportedVersion {
             kind: "layout",
             version,

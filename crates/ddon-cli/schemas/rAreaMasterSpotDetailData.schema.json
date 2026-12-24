@@ -18,6 +18,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V3": {
+              "$ref": "#/$defs/Tbl2Body_CAreaMasterSpotDetailDataS1"
+            }
+          },
+          "required": [
+            "V3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -64,6 +77,29 @@
         },
         "item_array": {
           "$ref": "#/$defs/List_CSpotItemData"
+        },
+        "spot_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "spot_id",
+        "item_array",
+        "enemy_array"
+      ],
+      "type": "object"
+    },
+    "CAreaMasterSpotDetailDataS1": {
+      "additionalProperties": false,
+      "description": "`cAreaMasterSpotDetailData`'s reads in `rAreaMasterSpotDetailData::load` (version 3).",
+      "properties": {
+        "enemy_array": {
+          "$ref": "#/$defs/List_CSpotEnemyData"
+        },
+        "item_array": {
+          "$ref": "#/$defs/List_CSpotItemDataS1"
         },
         "spot_id": {
           "format": "uint32",
@@ -136,6 +172,25 @@
       ],
       "type": "object"
     },
+    "CSpotItemDataS1": {
+      "additionalProperties": false,
+      "description": "`cSpotItemData`'s reads in `rAreaMasterSpotDetailData::load` (version 3): no\n`mIsCannotPawnTake`.",
+      "properties": {
+        "is_feature": {
+          "$ref": "#/$defs/Bool"
+        },
+        "item_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "is_feature"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -181,6 +236,13 @@
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/CSpotItemData"
+      },
+      "type": "array"
+    },
+    "List_CSpotItemDataS1": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/CSpotItemDataS1"
       },
       "type": "array"
     },
@@ -442,6 +504,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CAreaMasterSpotDetailData"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CAreaMasterSpotDetailDataS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CAreaMasterSpotDetailDataS1"
           },
           "type": "array"
         }

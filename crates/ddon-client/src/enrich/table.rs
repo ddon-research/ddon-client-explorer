@@ -50,16 +50,20 @@ impl Table {
         Some(match self {
             Self::Stages => stage_pairs(bytes)?,
             Self::StageIds => return None,
-            Self::Items => {
-                let ItemList::V58(items) = ItemList::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                items
+            Self::Items => match ItemList::read(bytes, Layout::Pc).ok()? {
+                ItemList::V58(items) => items
                     .items
                     .iter()
                     .map(|item| (item.item_id, item.name_id))
-                    .collect()
-            }
+                    .collect(),
+                ItemList::V47(items) => items
+                    .items
+                    .0
+                    .iter()
+                    .map(|item| (item.item_id, item.name_id))
+                    .collect(),
+                ItemList::Unknown { .. } => return None,
+            },
             Self::Npcs => {
                 let (NpcLedgerList::V6(ledger) | NpcLedgerList::V4(ledger)) =
                     NpcLedgerList::read(bytes, Layout::Pc).ok()?

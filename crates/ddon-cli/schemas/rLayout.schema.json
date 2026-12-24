@@ -143,6 +143,40 @@
       ],
       "type": "object"
     },
+    "EnemyV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoEnemy::load` in version 82: an enemy without `mReturnPoint2nd`, then its\n`cSetInfoCoord` base.",
+      "properties": {
+        "coord": {
+          "$ref": "#/$defs/Coord"
+        },
+        "em_react_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "preset_kind": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "sub_group_no": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "group",
+        "preset_kind",
+        "em_react_no",
+        "sub_group_no",
+        "coord"
+      ],
+      "type": "object"
+    },
     "GeneralPoint": {
       "additionalProperties": false,
       "description": "`cSetInfoGeneralPoint::load` (`cSetInfoGeneralPoint.cpp`): its `cSetInfoCoord` base first,\nthen a point's radius and group.",
@@ -503,6 +537,263 @@
           },
           "required": [
             "OmBreakTarget"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "InfoV82": {
+      "description": "A record's class in version 82, each at its kind, the index of its class in season 1's\n`nLayout::SetInfoDtiTable`.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Om": {
+              "$ref": "#/$defs/OmV82"
+            }
+          },
+          "required": [
+            "Om"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Enemy": {
+              "$ref": "#/$defs/EnemyV82"
+            }
+          },
+          "required": [
+            "Enemy"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "Npc": {
+              "$ref": "#/$defs/NpcV82"
+            }
+          },
+          "required": [
+            "Npc"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "GeneralPoint": {
+              "$ref": "#/$defs/GeneralPoint"
+            }
+          },
+          "required": [
+            "GeneralPoint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmGather": {
+              "$ref": "#/$defs/OmGatherV82"
+            }
+          },
+          "required": [
+            "OmGather"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmLadder": {
+              "$ref": "#/$defs/OmLadderV82"
+            }
+          },
+          "required": [
+            "OmLadder"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmWarp": {
+              "$ref": "#/$defs/OmWarpV82"
+            }
+          },
+          "required": [
+            "OmWarp"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmTreasureBox": {
+              "$ref": "#/$defs/OmTreasureBoxV82"
+            }
+          },
+          "required": [
+            "OmTreasureBox"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmBoard": {
+              "$ref": "#/$defs/OmBoardV82"
+            }
+          },
+          "required": [
+            "OmBoard"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmCtrl": {
+              "$ref": "#/$defs/OmCtrlV82"
+            }
+          },
+          "required": [
+            "OmCtrl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmElfSw": {
+              "$ref": "#/$defs/OmElfSwV82"
+            }
+          },
+          "required": [
+            "OmElfSw"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmFall": {
+              "$ref": "#/$defs/OmFallV82"
+            }
+          },
+          "required": [
+            "OmFall"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmLever": {
+              "$ref": "#/$defs/OmLeverV82"
+            }
+          },
+          "required": [
+            "OmLever"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmRange": {
+              "$ref": "#/$defs/OmRangeV82"
+            }
+          },
+          "required": [
+            "OmRange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmText": {
+              "$ref": "#/$defs/OmTextV82"
+            }
+          },
+          "required": [
+            "OmText"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmWall": {
+              "$ref": "#/$defs/OmWallV82"
+            }
+          },
+          "required": [
+            "OmWall"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmHakuryuu": {
+              "$ref": "#/$defs/OmHakuryuuV82"
+            }
+          },
+          "required": [
+            "OmHakuryuu"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmDoor": {
+              "$ref": "#/$defs/OmDoorV82"
+            }
+          },
+          "required": [
+            "OmDoor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmBowlOfLife": {
+              "$ref": "#/$defs/OmBowlOfLifeV82"
+            }
+          },
+          "required": [
+            "OmBowlOfLife"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmNav": {
+              "$ref": "#/$defs/OmNavV82"
+            }
+          },
+          "required": [
+            "OmNav"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "OmHeal": {
+              "$ref": "#/$defs/OmHealV82"
+            }
+          },
+          "required": [
+            "OmHeal"
           ],
           "type": "object"
         }
@@ -912,6 +1203,98 @@
       ],
       "type": "object"
     },
+    "NpcV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoNpc::load` in version 82: a non-player character, then its `cSetInfoCoord` base.",
+      "properties": {
+        "cloth_type": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coord": {
+          "$ref": "#/$defs/Coord"
+        },
+        "def_npc_mot_category": {
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128,
+          "type": "integer"
+        },
+        "def_npc_mot_no": {
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128,
+          "type": "integer"
+        },
+        "disable_ledger_finger": {
+          "$ref": "#/$defs/Bool"
+        },
+        "disable_scr_adj": {
+          "$ref": "#/$defs/Bool"
+        },
+        "disable_touch_action": {
+          "$ref": "#/$defs/Bool"
+        },
+        "disp_else_quest_talk": {
+          "$ref": "#/$defs/Bool"
+        },
+        "file_path": {
+          "$ref": "#/$defs/Text"
+        },
+        "is_attand": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_communicate": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_force_list_talk": {
+          "$ref": "#/$defs/Bool"
+        },
+        "job_lv": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lantern": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "npc_id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "think_index": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "npc_id",
+        "file_path",
+        "is_communicate",
+        "cloth_type",
+        "def_npc_mot_category",
+        "def_npc_mot_no",
+        "think_index",
+        "job_lv",
+        "lantern",
+        "disable_scr_adj",
+        "disable_ledger_finger",
+        "is_force_list_talk",
+        "is_attand",
+        "disable_touch_action",
+        "disp_else_quest_talk",
+        "coord"
+      ],
+      "type": "object"
+    },
     "Om": {
       "additionalProperties": false,
       "description": "`cSetInfoOm::load` (`cSetInfoOm.cpp`): an object model, then its `cSetInfoCoord` base.",
@@ -1128,6 +1511,25 @@
       ],
       "type": "object"
     },
+    "OmBoardV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmBoard::load` in version 82.",
+      "properties": {
+        "board_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        }
+      },
+      "required": [
+        "board_id",
+        "om"
+      ],
+      "type": "object"
+    },
     "OmBowlOfLife": {
       "additionalProperties": false,
       "description": "`cSetInfoOmBowlOfLife::load`: a bowl of life and the unit it names.",
@@ -1161,6 +1563,66 @@
         },
         "om": {
           "$ref": "#/$defs/Om"
+        },
+        "quest_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "set_em": {
+          "$ref": "#/$defs/Bool"
+        },
+        "wait_bowl_of_life": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "wait_bowl_of_life",
+        "full_bowl_of_life",
+        "set_em",
+        "invisible",
+        "is_quest",
+        "quest_id",
+        "kind",
+        "group",
+        "id",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmBowlOfLifeV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmBowlOfLife::load` in version 82.",
+      "properties": {
+        "full_bowl_of_life": {
+          "$ref": "#/$defs/Bool"
+        },
+        "group": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "invisible": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_quest": {
+          "$ref": "#/$defs/Bool"
+        },
+        "kind": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
         },
         "quest_id": {
           "format": "uint32",
@@ -1237,6 +1699,54 @@
         },
         "om": {
           "$ref": "#/$defs/Om"
+        },
+        "quest_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key_item_no",
+        "is_quest",
+        "quest_id",
+        "link_params",
+        "add_group_no",
+        "add_sub_group_no",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmCtrlV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmCtrl::load` in version 82: a controller and the four units it links, then its\n[`OmV82`] base.",
+      "properties": {
+        "add_group_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "add_sub_group_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "is_quest": {
+          "$ref": "#/$defs/Bool"
+        },
+        "key_item_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "link_params": {
+          "items": {
+            "$ref": "#/$defs/LinkParam"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
         },
         "quest_id": {
           "format": "uint32",
@@ -1334,12 +1844,97 @@
       ],
       "type": "object"
     },
+    "OmDoorV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmDoor::load` in version 82: a door and its text, without `mQuestID` and the\nsecond `mQuestFlag`.",
+      "properties": {
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        },
+        "prt": {
+          "$ref": "#/$defs/Bool"
+        },
+        "prt_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "prt_scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "text_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_quest_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "prt",
+        "prt_pos",
+        "prt_scale",
+        "text_type",
+        "text_quest_no",
+        "text_no",
+        "om"
+      ],
+      "type": "object"
+    },
     "OmElfSw": {
       "additionalProperties": false,
       "description": "`cSetInfoOmElfSW::load`: a switch for a number of players.",
       "properties": {
         "om": {
           "$ref": "#/$defs/Om"
+        },
+        "pl_count": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pl_count",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmElfSwV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmElfSW::load` in version 82.",
+      "properties": {
+        "om": {
+          "$ref": "#/$defs/OmV82"
         },
         "pl_count": {
           "format": "uint32",
@@ -1398,6 +1993,32 @@
       ],
       "type": "object"
     },
+    "OmFallV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmFall::load` in version 82.",
+      "properties": {
+        "fall_height": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        }
+      },
+      "required": [
+        "fall_height",
+        "om"
+      ],
+      "type": "object"
+    },
     "OmGather": {
       "additionalProperties": false,
       "description": "`cSetInfoOmGather::load`: a gathering point.",
@@ -1427,12 +2048,56 @@
       ],
       "type": "object"
     },
+    "OmGatherV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmGather::load` in version 82: a gathering point without `mIsGatherEnemy`.",
+      "properties": {
+        "gathering_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item_list_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        }
+      },
+      "required": [
+        "item_list_id",
+        "gathering_type",
+        "om"
+      ],
+      "type": "object"
+    },
     "OmHakuryuu": {
       "additionalProperties": false,
       "description": "`cSetInfoOmHakuryuu::load`: a Hakuryuu stone.",
       "properties": {
         "om": {
           "$ref": "#/$defs/Om"
+        },
+        "stone_level": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stone_level",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmHakuryuuV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmHakuryuu::load` in version 82.",
+      "properties": {
+        "om": {
+          "$ref": "#/$defs/OmV82"
         },
         "stone_level": {
           "format": "uint32",
@@ -1465,6 +2130,25 @@
       ],
       "type": "object"
     },
+    "OmHealV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmHeal::load` in version 82.",
+      "properties": {
+        "heal_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        }
+      },
+      "required": [
+        "heal_type",
+        "om"
+      ],
+      "type": "object"
+    },
     "OmLadder": {
       "additionalProperties": false,
       "description": "`cSetInfoOmLadder::load`: a ladder.",
@@ -1476,6 +2160,25 @@
         },
         "om": {
           "$ref": "#/$defs/Om"
+        }
+      },
+      "required": [
+        "height",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmLadderV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmLadder::load` in version 82.",
+      "properties": {
+        "height": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
         }
       },
       "required": [
@@ -1512,6 +2215,34 @@
       ],
       "type": "object"
     },
+    "OmLeverV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmLever::load` in version 82.",
+      "properties": {
+        "cam_ev_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "fsm_cam_ev": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        },
+        "req_lever": {
+          "$ref": "#/$defs/Bool"
+        }
+      },
+      "required": [
+        "req_lever",
+        "cam_ev_no",
+        "fsm_cam_ev",
+        "om"
+      ],
+      "type": "object"
+    },
     "OmNav": {
       "additionalProperties": false,
       "description": "`cSetInfoOmNav::load`: a box that changes the navigation mesh.",
@@ -1535,6 +2266,37 @@
         },
         "om": {
           "$ref": "#/$defs/Om"
+        }
+      },
+      "required": [
+        "nav_obb_extent",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmNavV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmNav::load` in version 82.",
+      "properties": {
+        "nav_obb_extent": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
         }
       },
       "required": [
@@ -1760,12 +2522,83 @@
       ],
       "type": "object"
     },
+    "OmRangeV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmRange::load` in version 82.",
+      "properties": {
+        "grp": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_all": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_one_time": {
+          "$ref": "#/$defs/Bool"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "range",
+        "grp",
+        "is_all",
+        "is_one_time",
+        "om"
+      ],
+      "type": "object"
+    },
     "OmText": {
       "additionalProperties": false,
       "description": "`cSetInfoOmText::load`: a message point.",
       "properties": {
         "om": {
           "$ref": "#/$defs/Om"
+        },
+        "text_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_quest_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "text_no",
+        "text_quest_no",
+        "text_type",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmTextV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmText::load` in version 82.",
+      "properties": {
+        "om": {
+          "$ref": "#/$defs/OmV82"
         },
         "text_no": {
           "format": "uint32",
@@ -1820,6 +2653,123 @@
       ],
       "type": "object"
     },
+    "OmTreasureBoxV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmTreasureBox::load` in version 82: a treasure chest without `mIsGatherEnemy`.",
+      "properties": {
+        "gathering_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item_list_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        }
+      },
+      "required": [
+        "item_list_id",
+        "gathering_type",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOm::load` in version 82: an object model without the area release, `mIsNoSbc`\nand `mIsMyQuest` members, then its `cSetInfoCoord` base.",
+      "properties": {
+        "area_master_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "break_group": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "break_id": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "break_kind": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "coord": {
+          "$ref": "#/$defs/Coord"
+        },
+        "disable_effect": {
+          "$ref": "#/$defs/Bool"
+        },
+        "disable_only_effect": {
+          "$ref": "#/$defs/Bool"
+        },
+        "enable_sync_light": {
+          "$ref": "#/$defs/Bool"
+        },
+        "enable_zone": {
+          "$ref": "#/$defs/Bool"
+        },
+        "init_mtn_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_break_link": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_break_quest": {
+          "$ref": "#/$defs/Bool"
+        },
+        "key_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "open_flag": {
+          "$ref": "#/$defs/Bool"
+        },
+        "quest_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "warp_point_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "disable_effect",
+        "disable_only_effect",
+        "open_flag",
+        "enable_sync_light",
+        "enable_zone",
+        "init_mtn_no",
+        "area_master_no",
+        "warp_point_id",
+        "key_no",
+        "is_break_link",
+        "is_break_quest",
+        "break_kind",
+        "break_group",
+        "break_id",
+        "quest_flag",
+        "coord"
+      ],
+      "type": "object"
+    },
     "OmWall": {
       "additionalProperties": false,
       "description": "`cSetInfoOmWall::load`: a wall and its box, `mNavOBB` (`MtOBB`): the matrix's four rows\nby `readV4`, then the extent.",
@@ -1865,6 +2815,66 @@
         },
         "om": {
           "$ref": "#/$defs/Om"
+        },
+        "wall_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "wall_type",
+        "nav_obb_coord",
+        "nav_obb_extent",
+        "om"
+      ],
+      "type": "object"
+    },
+    "OmWallV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmWall::load` in version 82: the matrix's four rows by `readV4`, then the\nextent.",
+      "properties": {
+        "nav_obb_coord": {
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                  "type": "string"
+                }
+              ],
+              "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+            },
+            "maxItems": 4,
+            "minItems": 4,
+            "type": "array"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "nav_obb_extent": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
         },
         "wall_type": {
           "format": "uint32",
@@ -1931,6 +2941,57 @@
       ],
       "type": "object"
     },
+    "OmWarpV82": {
+      "additionalProperties": false,
+      "description": "`cSetInfoOmWarp::load` in version 82.",
+      "properties": {
+        "flag_no": {
+          "$ref": "#/$defs/Words"
+        },
+        "om": {
+          "$ref": "#/$defs/OmV82"
+        },
+        "quest_no": {
+          "$ref": "#/$defs/Words"
+        },
+        "spot_id": {
+          "$ref": "#/$defs/Words"
+        },
+        "stage_no": {
+          "$ref": "#/$defs/Words"
+        },
+        "start_pos_no": {
+          "$ref": "#/$defs/Words"
+        },
+        "text_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_quest_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage_no",
+        "start_pos_no",
+        "quest_no",
+        "flag_no",
+        "spot_id",
+        "text_type",
+        "text_quest_no",
+        "text_no",
+        "om"
+      ],
+      "type": "object"
+    },
     "Rest": {
       "contentEncoding": "base64",
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
@@ -1946,6 +3007,25 @@
         },
         "info": {
           "$ref": "#/$defs/Info",
+          "description": "`mpInfo`: the class the kind names and its reads."
+        }
+      },
+      "required": [
+        "id",
+        "info"
+      ],
+      "type": "object"
+    },
+    "SetInfoV82": {
+      "additionalProperties": false,
+      "description": "`rLayout::SetInfo` in version 82: its id, then its class's kind and reads.",
+      "properties": {
+        "id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "info": {
+          "$ref": "#/$defs/InfoV82",
           "description": "`mpInfo`: the class the kind names and its reads."
         }
       },
@@ -1983,6 +3063,41 @@
       ],
       "type": "object"
     },
+    "SetInfosV82": {
+      "additionalProperties": false,
+      "description": "Version 82's members: the header word, the reservation counts and the records.",
+      "properties": {
+        "format_version": {
+          "description": "The `u32` the load reads after the version, kept as the file holds it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "need_nums": {
+          "description": "`mSetInfoNeedNums`, kept as the file holds them.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 22,
+          "minItems": 22,
+          "type": "array"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/SetInfoV82"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "format_version",
+        "need_nums",
+        "records"
+      ],
+      "type": "object"
+    },
     "StageLayout": {
       "description": "A layout file: the magic, then the version that selects its layout.",
       "oneOf": [
@@ -1996,6 +3111,19 @@
           },
           "required": [
             "V117"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The version the season 1 build loads (`rLayout::load`).",
+          "properties": {
+            "V82": {
+              "$ref": "#/$defs/SetInfosV82"
+            }
+          },
+          "required": [
+            "V82"
           ],
           "type": "object"
         },

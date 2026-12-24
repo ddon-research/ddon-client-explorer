@@ -228,6 +228,9 @@ pub fn apply_layout_moves(
 ) -> Result<LayoutMoveOutcome, StageImportError> {
     let mut set_infos = match StageLayout::read(base, layout)? {
         StageLayout::V117(set_infos) => set_infos,
+        StageLayout::V82(_) => {
+            return Err(StageImportError::UnsupportedLayoutVersion(82));
+        }
         StageLayout::Unknown { version, .. } => {
             return Err(StageImportError::UnsupportedLayoutVersion(version));
         }

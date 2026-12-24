@@ -69,6 +69,13 @@
       },
       "type": "array"
     },
+    "List_OmParamV54": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/OmParamV54"
+      },
+      "type": "array"
+    },
     "NameKind": {
       "description": "What a raw value stands for, and where its name is.",
       "oneOf": [
@@ -736,6 +743,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "The version the season 1 build loads (`rOmParam::loadData`).",
+          "properties": {
+            "V54": {
+              "$ref": "#/$defs/TableV54"
+            }
+          },
+          "required": [
+            "V54"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -765,6 +785,404 @@
         }
       ]
     },
+    "OmParamV54": {
+      "additionalProperties": false,
+      "description": "`cOmParam` in version 54, in the load's order: [`OmParam`] without `mrOmZone` and\n`mrJointInfo`; each member's offset is its offset in the class in memory.",
+      "properties": {
+        "arc_tag_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "atk": {
+          "$ref": "#/$defs/Bool"
+        },
+        "blink_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "br_model": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "br_rigid_body": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "br_soft_body": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "caught": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "colli_off_frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "collision": {
+          "description": "`mrCollision[0][0]`, `[0][1]`, `[1][0]` and `[1][1]`.",
+          "items": {
+            "$ref": "#/$defs/ResPathId"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "detail_behavior": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "effect_provider": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "fx_se_index": {
+          "description": "`mFxIndex[i]` and `mSeIndex[i]`, read in turn for each `i`.",
+          "items": {
+            "$ref": "#/$defs/FxSe"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "key_ofs": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "kill_length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "map_icon": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "model": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "motion_list": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "nav": {
+          "$ref": "#/$defs/Bool"
+        },
+        "nav_obb_extent": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "nav_obb_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "night_color": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "obj_collision": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "off_se_length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "om_id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "om_set_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "req_se_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rigid_1_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "rigid_body": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "rigid_force": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "rigid_ofs_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "rigid_time": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "rigid_velocity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "rigid_world_ofs_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shot_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "soft_body": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "sound_motion_se": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "sound_request": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "swing_model": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "target_jnt_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "target_ofs": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "throw_vector_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "throw_velocity": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "unit_dti_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "use_component": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "use_night_color": {
+          "$ref": "#/$defs/Bool"
+        },
+        "version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "wep_type": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "zone": {
+          "$ref": "#/$defs/ResPathId"
+        }
+      },
+      "required": [
+        "om_id",
+        "model",
+        "obj_collision",
+        "motion_list",
+        "sound_motion_se",
+        "unit_dti_id",
+        "use_component",
+        "om_set_type",
+        "effect_provider",
+        "sound_request",
+        "req_se_flag",
+        "fx_se_index",
+        "swing_model",
+        "soft_body",
+        "rigid_body",
+        "br_rigid_body",
+        "br_model",
+        "br_soft_body",
+        "caught",
+        "zone",
+        "detail_behavior",
+        "map_icon",
+        "kill_length",
+        "use_night_color",
+        "night_color",
+        "rigid_time",
+        "rigid_force",
+        "rigid_ofs_y",
+        "rigid_velocity",
+        "rigid_world_ofs_y",
+        "rigid_1_frame",
+        "off_se_length",
+        "key_ofs",
+        "nav",
+        "nav_obb_pos",
+        "nav_obb_extent",
+        "atk",
+        "shot_group",
+        "wep_type",
+        "throw_velocity",
+        "throw_vector_y",
+        "arc_tag_id",
+        "target_jnt_no",
+        "target_ofs",
+        "colli_off_frame",
+        "blink_type",
+        "collision",
+        "version"
+      ],
+      "type": "object"
+    },
     "ResPathId": {
       "description": "`cResPathBase::mId` (`cResPath.h`): a resource named by one `u64`, its class's DTI id in\nthe high word and jamcrc of its path (without the extension) in the low word; 0 names none.",
       "format": "uint64",
@@ -782,6 +1200,19 @@
       "properties": {
         "records": {
           "$ref": "#/$defs/List_OmParam"
+        }
+      },
+      "required": [
+        "records"
+      ],
+      "type": "object"
+    },
+    "TableV54": {
+      "additionalProperties": false,
+      "description": "Version 54's records after the ignored `u16`.",
+      "properties": {
+        "records": {
+          "$ref": "#/$defs/List_OmParamV54"
         }
       },
       "required": [

@@ -384,6 +384,49 @@
       ],
       "type": "object"
     },
+    "GroupListV51": {
+      "additionalProperties": false,
+      "description": "Version 51's members: the header word, the group words, the totals and the groups.",
+      "properties": {
+        "format_version": {
+          "description": "The `u32` the load reads after the version, kept as the file holds it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_list": {
+          "$ref": "#/$defs/List_uint32",
+          "description": "`mGroupList`: a word per group slot, negative as an `s32` for each slot whose group the\nfile holds."
+        },
+        "groups": {
+          "description": "`mpGroupParamBuff`: the groups, in `mGroupList`'s order.",
+          "items": {
+            "$ref": "#/$defs/GroupParamV51"
+          },
+          "type": "array"
+        },
+        "totals": {
+          "description": "`nLayoutGroupParam::NeedAllocCountInfo`, kept as the file holds it; absent when the\nfile holds no group.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 11,
+          "minItems": 11,
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "format_version",
+        "group_list",
+        "groups"
+      ],
+      "type": "object"
+    },
     "GroupParam": {
       "additionalProperties": false,
       "description": "A `cGroupParam`, in the load's order.",
@@ -497,6 +540,77 @@
       ],
       "type": "object"
     },
+    "GroupParamV51": {
+      "additionalProperties": false,
+      "description": "`cGroupParam::load` in version 51: season 2's reads, then the flag and its points.",
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/GroupParam"
+        },
+        "has_points": {
+          "description": "The flag, kept as the file holds it; the points follow when it is not 0.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "points": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/List_GroupPointV51"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "group",
+        "has_points"
+      ],
+      "type": "object"
+    },
+    "GroupPointV51": {
+      "additionalProperties": false,
+      "description": "One point of a group in version 51: a vector and an `f32`.",
+      "properties": {
+        "position": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "position",
+        "value"
+      ],
+      "type": "object"
+    },
     "Id": {
       "additionalProperties": false,
       "description": "`cGroupParam::cID`: a layout cell the group covers.",
@@ -558,6 +672,19 @@
           },
           "required": [
             "V64"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The version the season 1 build loads (`rLayoutGroupParamList::load`).",
+          "properties": {
+            "V51": {
+              "$ref": "#/$defs/GroupListV51"
+            }
+          },
+          "required": [
+            "V51"
           ],
           "type": "object"
         },
@@ -633,6 +760,13 @@
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AreaHitShape"
+      },
+      "type": "array"
+    },
+    "List_GroupPointV51": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/GroupPointV51"
       },
       "type": "array"
     },

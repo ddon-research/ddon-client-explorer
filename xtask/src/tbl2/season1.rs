@@ -185,6 +185,12 @@ pub(crate) const EXTRA_VARIANTS: &[ExtraVariant] = &[
         record: "super::season1::CAreaMasterSpotDataS1",
     },
     ExtraVariant {
+        class: "rAreaMasterSpotDetailData",
+        version: 3,
+        head: "()",
+        record: "super::season1::CAreaMasterSpotDetailDataS1",
+    },
+    ExtraVariant {
         class: "rAttackParam",
         version: 105,
         head: "()",
@@ -221,6 +227,18 @@ pub(crate) const EXTRA_VARIANTS: &[ExtraVariant] = &[
         record: "super::season1::CEventParamS1",
     },
     ExtraVariant {
+        class: "rHumanEnemyParam",
+        version: 9,
+        head: "()",
+        record: "super::season1::CHumanEnemyParamS1",
+    },
+    ExtraVariant {
+        class: "rJobBaseParam",
+        version: 262,
+        head: "()",
+        record: "super::season1::NJobParamCJobInfoS1",
+    },
+    ExtraVariant {
         class: "rJumpParamTbl",
         version: 1,
         head: "()",
@@ -243,6 +261,18 @@ pub(crate) const EXTRA_VARIANTS: &[ExtraVariant] = &[
         version: 50,
         head: "()",
         record: "super::season1::CParentRegionStatusParamS1",
+    },
+    ExtraVariant {
+        class: "rPawnAIAction",
+        version: 52,
+        head: "PawnAIActionHead",
+        record: "super::season1::CPawnAIActionS1",
+    },
+    ExtraVariant {
+        class: "rPriorityThink",
+        version: 40,
+        head: "PriorityThinkHead",
+        record: "super::season1::CPrioThkCodeS1",
     },
     ExtraVariant {
         class: "rRegionBreakInfo",

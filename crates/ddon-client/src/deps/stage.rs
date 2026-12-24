@@ -365,6 +365,12 @@ pub(super) fn layout(
 ) -> Result<Vec<Reference>, ReferenceError> {
     let records = match StageLayout::read(file.bytes, layout)? {
         StageLayout::V117(set_infos) => set_infos.records,
+        StageLayout::V82(_) => {
+            return Err(ReferenceError::Version {
+                class: StageLayout::CLASS,
+                version: 82,
+            });
+        }
         StageLayout::Unknown { version, .. } => {
             return Err(ReferenceError::Version {
                 class: StageLayout::CLASS,

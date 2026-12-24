@@ -12,9 +12,15 @@
 //! record holds a pointer, so the PC and PS4 layouts are the same bytes.
 
 mod reserve;
+mod season1;
 pub mod set_info;
 
 pub use reserve::Overrun;
+pub use season1::{
+    EnemyV82, InfoV82, NpcV82, OmBoardV82, OmBowlOfLifeV82, OmCtrlV82, OmDoorV82, OmElfSwV82,
+    OmFallV82, OmGatherV82, OmHakuryuuV82, OmHealV82, OmLadderV82, OmLeverV82, OmNavV82,
+    OmRangeV82, OmTextV82, OmTreasureBoxV82, OmV82, OmWallV82, OmWarpV82, SetInfoV82, SetInfosV82,
+};
 
 use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
@@ -52,6 +58,11 @@ pub enum StageLayout {
     /// The version the season 2 build loads.
     #[brw(magic = 117u32)]
     V117(SetInfos),
+    /// The version the season 1 build loads (`rLayout::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 82u32)]
+    V82(SetInfosV82),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -172,7 +183,7 @@ pub fn findings(bytes: &[u8], layout: Layout) -> Result<Vec<String>, Error> {
             .iter()
             .map(ToString::to_string)
             .collect(),
-        StageLayout::Unknown { .. } => Vec::new(),
+        StageLayout::V82(_) | StageLayout::Unknown { .. } => Vec::new(),
     })
 }
 

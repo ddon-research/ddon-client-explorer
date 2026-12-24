@@ -67,7 +67,7 @@ fn the_pawns_actions_give_their_interfaces_and_write_back() {
     let model = PawnAIAction::read(&bytes, Layout::Pc).expect("reads");
     let records = match &model {
         PawnAIAction::V68(table) => table.records.as_slice(),
-        PawnAIAction::Unknown { .. } => &[],
+        PawnAIAction::V52(_) | PawnAIAction::Unknown { .. } => &[],
     };
     let inters = records.iter().flat_map(|record| &record.mp_act_inters.0);
     let none = inters
@@ -101,7 +101,7 @@ fn the_pawns_priorities_give_their_commands_and_write_back() {
     let model = PriorityThink::read(&bytes, Layout::Pc).expect("reads");
     let codes = match &model {
         PriorityThink::V47(table) => table.records.as_slice(),
-        PriorityThink::Unknown { .. } => &[],
+        PriorityThink::V40(_) | PriorityThink::Unknown { .. } => &[],
     };
     let commands = codes.iter().flat_map(|code| &code.commands.0);
     let photos = commands

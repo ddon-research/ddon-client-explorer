@@ -350,18 +350,24 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Client<'_, R> {
     }
 
     fn items(&self) -> Rows {
-        let Some(ItemList::V58(items)) = self.parse(ITEM_LIST) else {
-            return Err(ITEM_LIST);
-        };
-        Ok(items
-            .items
-            .iter()
-            .map(|item| {
-                let mut row = self.row(Space::Items, item.item_id, NameKind::Item);
-                row.set(Column::Category, item.category.to_string());
-                row
-            })
-            .collect())
+        match self.parse(ITEM_LIST) {
+            Some(ItemList::V58(items)) => Ok(items
+                .items
+                .iter()
+                .map(|item| {
+                    let mut row = self.row(Space::Items, item.item_id, NameKind::Item);
+                    row.set(Column::Category, item.category.to_string());
+                    row
+                })
+                .collect()),
+            Some(ItemList::V47(items)) => Ok(items
+                .items
+                .0
+                .iter()
+                .map(|item| self.row(Space::Items, item.item_id, NameKind::Item))
+                .collect()),
+            _ => Err(ITEM_LIST),
+        }
     }
 
     fn enemy_groups(&self) -> Rows {

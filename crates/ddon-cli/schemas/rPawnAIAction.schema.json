@@ -28,6 +28,25 @@
       ],
       "type": "object"
     },
+    "CPawnAIActInterS1": {
+      "additionalProperties": false,
+      "description": "`cPawnAIActInter`'s reads in the season 1 build's `rPawnAIAction::load`.",
+      "properties": {
+        "mp_cmd_inter": {
+          "$ref": "#/$defs/CPawnActInterBaseByDtiS1"
+        },
+        "name_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name_id",
+        "mp_cmd_inter"
+      ],
+      "type": "object"
+    },
     "CPawnAIAction": {
       "additionalProperties": false,
       "description": "`cPawnAIAction`'s reads, in the load's order.",
@@ -284,6 +303,198 @@
         "use_rate_from_stamina_middle_high",
         "use_rate_from_stamina_high",
         "use_rate_from_stamina_very_high",
+        "support_hp_rate_min",
+        "support_hp_rate_max",
+        "support_pawn_act_flag",
+        "enable_job_flag",
+        "use_rate",
+        "use_range_min",
+        "use_range_max",
+        "enable_job_charge",
+        "just_range_act_no",
+        "just_range_job",
+        "ai_pawn_group_think_id"
+      ],
+      "type": "object"
+    },
+    "CPawnAIActionS1": {
+      "additionalProperties": false,
+      "description": "`cPawnAIAction`'s reads in `rPawnAIAction::load` (version 52): no `mUseRateFromStamina*`\nrates between the stamina and support rates.",
+      "properties": {
+        "ai_pawn_group_think_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enable_job_charge": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "enable_job_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group": {
+          "$ref": "#/$defs/Words"
+        },
+        "just_range_act_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "just_range_job": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "mp_act_inters": {
+          "$ref": "#/$defs/List_CPawnAIActInterS1"
+        },
+        "pawn_act_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pawn_ai_act_cancel_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "pawn_ai_act_com_ctrl_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "pawn_ai_act_com_ctrl_order_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pawn_ai_act_com_disable_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "pawn_ai_act_com_enable_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "proper_target_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stamina_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stamina_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "stand_off_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "support_hp_rate_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "support_hp_rate_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "support_pawn_act_flag": {
+          "$ref": "#/$defs/Words"
+        },
+        "use_range_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_range_min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "use_rate": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "pawn_act_id",
+        "group",
+        "life_frame",
+        "stand_off_frame",
+        "pawn_ai_act_com_ctrl_flag",
+        "pawn_ai_act_com_ctrl_order_id",
+        "pawn_ai_act_cancel_flag",
+        "mp_act_inters",
+        "pawn_ai_act_com_enable_flag",
+        "pawn_ai_act_com_disable_flag",
+        "proper_target_type",
+        "stamina_rate_min",
+        "stamina_rate_max",
         "support_hp_rate_min",
         "support_hp_rate_max",
         "support_pawn_act_flag",
@@ -577,6 +788,69 @@
         "do_end_min_frame",
         "opt_flag",
         "chant_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterActChantS1": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterActChant`'s reads in the season 1 build: `cPawnActInterActArrow::load`'s,\nwith no `mChantFlag`.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_act_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_auto_situation": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "do_end_min_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "opt_flag": {
+          "$ref": "#/$defs/Words"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "do_act_type",
+        "do_act_no",
+        "do_auto_situation",
+        "do_end_min_frame",
+        "opt_flag"
       ],
       "type": "object"
     },
@@ -2011,6 +2285,614 @@
         }
       ]
     },
+    "CPawnActInterBaseByDtiS1": {
+      "description": "`cPawnActInterBase` or a class derived from it that the season 1 build registers, chosen by\nthe `u32` DTI id before its reads (`nDDOIO::readData` of a `cScopedPtr`).",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActArrow`.",
+          "properties": {
+            "CPawnActInterActArrow": {
+              "$ref": "#/$defs/CPawnActInterActArrow"
+            }
+          },
+          "required": [
+            "CPawnActInterActArrow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActArrowChange`.",
+          "properties": {
+            "CPawnActInterActArrowChange": {
+              "$ref": "#/$defs/CPawnActInterActArrowChange"
+            }
+          },
+          "required": [
+            "CPawnActInterActArrowChange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActBindAnchor`.",
+          "properties": {
+            "CPawnActInterActBindAnchor": {
+              "$ref": "#/$defs/CPawnActInterActBindAnchor"
+            }
+          },
+          "required": [
+            "CPawnActInterActBindAnchor"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActChant`.",
+          "properties": {
+            "CPawnActInterActChant": {
+              "$ref": "#/$defs/CPawnActInterActChantS1"
+            }
+          },
+          "required": [
+            "CPawnActInterActChant"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActCircleCancel`.",
+          "properties": {
+            "CPawnActInterActCircleCancel": {
+              "$ref": "#/$defs/CPawnActInterActCircleCancel"
+            }
+          },
+          "required": [
+            "CPawnActInterActCircleCancel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActElementArrow`.",
+          "properties": {
+            "CPawnActInterActElementArrow": {
+              "$ref": "#/$defs/CPawnActInterActElementArrow"
+            }
+          },
+          "required": [
+            "CPawnActInterActElementArrow"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActElementChange`.",
+          "properties": {
+            "CPawnActInterActElementChange": {
+              "$ref": "#/$defs/CPawnActInterActElementChange"
+            }
+          },
+          "required": [
+            "CPawnActInterActElementChange"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActEnchant`.",
+          "properties": {
+            "CPawnActInterActEnchant": {
+              "$ref": "#/$defs/CPawnActInterActEnchant"
+            }
+          },
+          "required": [
+            "CPawnActInterActEnchant"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActLight`.",
+          "properties": {
+            "CPawnActInterActLight": {
+              "$ref": "#/$defs/CPawnActInterActLight"
+            }
+          },
+          "required": [
+            "CPawnActInterActLight"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActNo`.",
+          "properties": {
+            "CPawnActInterActNo": {
+              "$ref": "#/$defs/CPawnActInterActNo"
+            }
+          },
+          "required": [
+            "CPawnActInterActNo"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActProvoke`.",
+          "properties": {
+            "CPawnActInterActProvoke": {
+              "$ref": "#/$defs/CPawnActInterActProvoke"
+            }
+          },
+          "required": [
+            "CPawnActInterActProvoke"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterActRapid`.",
+          "properties": {
+            "CPawnActInterActRapid": {
+              "$ref": "#/$defs/CPawnActInterActRapid"
+            }
+          },
+          "required": [
+            "CPawnActInterActRapid"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterAtkHerald`.",
+          "properties": {
+            "CPawnActInterAtkHerald": {
+              "$ref": "#/$defs/CPawnActInterAtkHerald"
+            }
+          },
+          "required": [
+            "CPawnActInterAtkHerald"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterAutoMotion`.",
+          "properties": {
+            "CPawnActInterAutoMotion": {
+              "$ref": "#/$defs/CPawnActInterAutoMotion"
+            }
+          },
+          "required": [
+            "CPawnActInterAutoMotion"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterBase`.",
+          "properties": {
+            "CPawnActInterBase": {
+              "$ref": "#/$defs/CPawnActInterBase"
+            }
+          },
+          "required": [
+            "CPawnActInterBase"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterBreak`.",
+          "properties": {
+            "CPawnActInterBreak": {
+              "$ref": "#/$defs/CPawnActInterBreak"
+            }
+          },
+          "required": [
+            "CPawnActInterBreak"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterCliffClimb`.",
+          "properties": {
+            "CPawnActInterCliffClimb": {
+              "$ref": "#/$defs/CPawnActInterCliffClimb"
+            }
+          },
+          "required": [
+            "CPawnActInterCliffClimb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterClimbBegin`.",
+          "properties": {
+            "CPawnActInterClimbBegin": {
+              "$ref": "#/$defs/CPawnActInterClimbBegin"
+            }
+          },
+          "required": [
+            "CPawnActInterClimbBegin"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterCommon`.",
+          "properties": {
+            "CPawnActInterCommon": {
+              "$ref": "#/$defs/CPawnActInterCommon"
+            }
+          },
+          "required": [
+            "CPawnActInterCommon"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterDamage`.",
+          "properties": {
+            "CPawnActInterDamage": {
+              "$ref": "#/$defs/CPawnActInterDamage"
+            }
+          },
+          "required": [
+            "CPawnActInterDamage"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterDisableMgr`.",
+          "properties": {
+            "CPawnActInterDisableMgr": {
+              "$ref": "#/$defs/CPawnActInterDisableMgr"
+            }
+          },
+          "required": [
+            "CPawnActInterDisableMgr"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEnemyClimb`.",
+          "properties": {
+            "CPawnActInterEnemyClimb": {
+              "$ref": "#/$defs/CPawnActInterEnemyClimb"
+            }
+          },
+          "required": [
+            "CPawnActInterEnemyClimb"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEnemyClimbAttack`.",
+          "properties": {
+            "CPawnActInterEnemyClimbAttack": {
+              "$ref": "#/$defs/CPawnActInterEnemyClimbAttackS1"
+            }
+          },
+          "required": [
+            "CPawnActInterEnemyClimbAttack"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEnemyClimbMove`.",
+          "properties": {
+            "CPawnActInterEnemyClimbMove": {
+              "$ref": "#/$defs/CPawnActInterEnemyClimbMoveS1"
+            }
+          },
+          "required": [
+            "CPawnActInterEnemyClimbMove"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEscape`.",
+          "properties": {
+            "CPawnActInterEscape": {
+              "$ref": "#/$defs/CPawnActInterEscape"
+            }
+          },
+          "required": [
+            "CPawnActInterEscape"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterEscapeNotice`.",
+          "properties": {
+            "CPawnActInterEscapeNotice": {
+              "$ref": "#/$defs/CPawnActInterEscapeNotice"
+            }
+          },
+          "required": [
+            "CPawnActInterEscapeNotice"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterFree`.",
+          "properties": {
+            "CPawnActInterFree": {
+              "$ref": "#/$defs/CPawnActInterFree"
+            }
+          },
+          "required": [
+            "CPawnActInterFree"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterGuard`.",
+          "properties": {
+            "CPawnActInterGuard": {
+              "$ref": "#/$defs/CPawnActInterGuard"
+            }
+          },
+          "required": [
+            "CPawnActInterGuard"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterGuardCancel`.",
+          "properties": {
+            "CPawnActInterGuardCancel": {
+              "$ref": "#/$defs/CPawnActInterGuardCancel"
+            }
+          },
+          "required": [
+            "CPawnActInterGuardCancel"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterHold`.",
+          "properties": {
+            "CPawnActInterHold": {
+              "$ref": "#/$defs/CPawnActInterHold"
+            }
+          },
+          "required": [
+            "CPawnActInterHold"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterHoldWait`.",
+          "properties": {
+            "CPawnActInterHoldWait": {
+              "$ref": "#/$defs/CPawnActInterHoldWait"
+            }
+          },
+          "required": [
+            "CPawnActInterHoldWait"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterIfLen`.",
+          "properties": {
+            "CPawnActInterIfLen": {
+              "$ref": "#/$defs/CPawnActInterIfLen"
+            }
+          },
+          "required": [
+            "CPawnActInterIfLen"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterLantern`.",
+          "properties": {
+            "CPawnActInterLantern": {
+              "$ref": "#/$defs/CPawnActInterLantern"
+            }
+          },
+          "required": [
+            "CPawnActInterLantern"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMove`.",
+          "properties": {
+            "CPawnActInterMove": {
+              "$ref": "#/$defs/CPawnActInterMove"
+            }
+          },
+          "required": [
+            "CPawnActInterMove"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMoveEnergySpot`.",
+          "properties": {
+            "CPawnActInterMoveEnergySpot": {
+              "$ref": "#/$defs/CPawnActInterMoveEnergySpot"
+            }
+          },
+          "required": [
+            "CPawnActInterMoveEnergySpot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterMoveJump`.",
+          "properties": {
+            "CPawnActInterMoveJump": {
+              "$ref": "#/$defs/CPawnActInterMoveJump"
+            }
+          },
+          "required": [
+            "CPawnActInterMoveJump"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterRecover`.",
+          "properties": {
+            "CPawnActInterRecover": {
+              "$ref": "#/$defs/CPawnActInterRecoverS1"
+            }
+          },
+          "required": [
+            "CPawnActInterRecover"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterReload`.",
+          "properties": {
+            "CPawnActInterReload": {
+              "$ref": "#/$defs/CPawnActInterReload"
+            }
+          },
+          "required": [
+            "CPawnActInterReload"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterRot`.",
+          "properties": {
+            "CPawnActInterRot": {
+              "$ref": "#/$defs/CPawnActInterRot"
+            }
+          },
+          "required": [
+            "CPawnActInterRot"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterSearchCorePoint`.",
+          "properties": {
+            "CPawnActInterSearchCorePoint": {
+              "$ref": "#/$defs/CPawnActInterSearchCorePointS1"
+            }
+          },
+          "required": [
+            "CPawnActInterSearchCorePoint"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterStandOff`.",
+          "properties": {
+            "CPawnActInterStandOff": {
+              "$ref": "#/$defs/CPawnActInterStandOff"
+            }
+          },
+          "required": [
+            "CPawnActInterStandOff"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterStandOffHmEm`.",
+          "properties": {
+            "CPawnActInterStandOffHmEm": {
+              "$ref": "#/$defs/CPawnActInterStandOffHmEm"
+            }
+          },
+          "required": [
+            "CPawnActInterStandOffHmEm"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterTalkToPl`.",
+          "properties": {
+            "CPawnActInterTalkToPl": {
+              "$ref": "#/$defs/CPawnActInterTalkToPl"
+            }
+          },
+          "required": [
+            "CPawnActInterTalkToPl"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterWait`.",
+          "properties": {
+            "CPawnActInterWait": {
+              "$ref": "#/$defs/CPawnActInterWait"
+            }
+          },
+          "required": [
+            "CPawnActInterWait"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterWaitFootwork`.",
+          "properties": {
+            "CPawnActInterWaitFootwork": {
+              "$ref": "#/$defs/CPawnActInterWaitFootwork"
+            }
+          },
+          "required": [
+            "CPawnActInterWaitFootwork"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`cPawnActInterWarp`.",
+          "properties": {
+            "CPawnActInterWarp": {
+              "$ref": "#/$defs/CPawnActInterWarp"
+            }
+          },
+          "required": [
+            "CPawnActInterWarp"
+          ],
+          "type": "object"
+        },
+        {
+          "const": "None",
+          "description": "`MtObject`'s id: no object, and nothing more read.",
+          "type": "string"
+        }
+      ]
+    },
     "CPawnActInterBreak": {
       "additionalProperties": false,
       "description": "`cPawnActInterBreak`'s reads, in the load's order.",
@@ -2151,6 +3033,11 @@
       ],
       "type": "object"
     },
+    "CPawnActInterDisableMgr": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterDisableMgr`: its `load` reads nothing.",
+      "type": "object"
+    },
     "CPawnActInterEnemyClimb": {
       "additionalProperties": false,
       "description": "`cPawnActInterEnemyClimb`'s reads, in the load's order.",
@@ -2233,6 +3120,50 @@
       ],
       "type": "object"
     },
+    "CPawnActInterEnemyClimbAttackS1": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterEnemyClimbAttack`'s reads in the season 1 build, with no\n`mIsUseUpGradeSkill`.",
+      "properties": {
+        "climb_target_only": {
+          "$ref": "#/$defs/Bool"
+        },
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "trg_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type_": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice",
+        "type_",
+        "trg_type",
+        "climb_target_only"
+      ],
+      "type": "object"
+    },
     "CPawnActInterEnemyClimbMove": {
       "additionalProperties": false,
       "description": "`cPawnActInterEnemyClimbMove`'s reads, in the load's order.",
@@ -2262,6 +3193,34 @@
         "life_frame",
         "disable_notice",
         "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterEnemyClimbMoveS1": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterEnemyClimbMove`'s reads in the season 1 build: `cPawnActInterBase::load`'s,\nwith no `mOptFlag`.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
       ],
       "type": "object"
     },
@@ -2910,6 +3869,34 @@
       ],
       "type": "object"
     },
+    "CPawnActInterRecoverS1": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterRecover`'s reads in the season 1 build: `cPawnActInterBase::load`'s, with no\n`mIsTargetErosion`.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
+      ],
+      "type": "object"
+    },
     "CPawnActInterReload": {
       "additionalProperties": false,
       "description": "`cPawnActInterReload`'s reads, in the load's order.",
@@ -3001,6 +3988,34 @@
         "life_frame",
         "disable_notice",
         "opt_flag"
+      ],
+      "type": "object"
+    },
+    "CPawnActInterSearchCorePointS1": {
+      "additionalProperties": false,
+      "description": "`cPawnActInterSearchCorePoint`'s reads in the season 1 build, with no `mOptFlag`.",
+      "properties": {
+        "disable_notice": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "life_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "life_frame",
+        "disable_notice"
       ],
       "type": "object"
     },
@@ -3288,6 +4303,13 @@
       },
       "type": "array"
     },
+    "List_CPawnAIActInterS1": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/CPawnAIActInterS1"
+      },
+      "type": "array"
+    },
     "NameKind": {
       "description": "What a raw value stands for, and where its name is.",
       "oneOf": [
@@ -3549,6 +4571,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V52": {
+              "$ref": "#/$defs/Tbl2Body_CPawnAIActionS1"
+            }
+          },
+          "required": [
+            "V52"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -3613,6 +4648,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CPawnAIAction"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CPawnAIActionS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "$ref": "#/$defs/PawnAIActionHead"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CPawnAIActionS1"
           },
           "type": "array"
         }

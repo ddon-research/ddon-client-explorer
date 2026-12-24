@@ -284,7 +284,7 @@ fn set_infos(archive: &Path) -> SetInfos {
     let content = entry.inflate().expect("it inflates").data;
     match StageLayout::read(&content, Layout::Pc).expect("the layout reads") {
         StageLayout::V117(set_infos) => Some(set_infos),
-        StageLayout::Unknown { .. } => None,
+        StageLayout::V82(_) | StageLayout::Unknown { .. } => None,
     }
     .expect("a version 117 layout")
 }

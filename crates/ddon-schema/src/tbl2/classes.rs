@@ -909,6 +909,10 @@ pub enum AreaMasterSpotDetailData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
     V4(Tbl2Body<(), CAreaMasterSpotDetailData>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), super::season1::CAreaMasterSpotDetailDataS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -4578,6 +4582,10 @@ pub enum HumanEnemyParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 10u32)]
     V10(Tbl2Body<(), CHumanEnemyParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 9u32)]
+    V9(Tbl2Body<(), super::season1::CHumanEnemyParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -4801,6 +4809,10 @@ pub enum JobBaseParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 263u32)]
     V263(Tbl2Body<(), NJobParamCJobInfo>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 262u32)]
+    V262(Tbl2Body<(), super::season1::NJobParamCJobInfoS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -7628,6 +7640,10 @@ pub enum PawnAIAction {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 68u32)]
     V68(Tbl2Body<PawnAIActionHead, CPawnAIAction>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 52u32)]
+    V52(Tbl2Body<PawnAIActionHead, super::season1::CPawnAIActionS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -9119,6 +9135,10 @@ pub enum PriorityThink {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 47u32)]
     V47(Tbl2Body<PriorityThinkHead, CPrioThkCode>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 40u32)]
+    V40(Tbl2Body<PriorityThinkHead, super::season1::CPrioThkCodeS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }

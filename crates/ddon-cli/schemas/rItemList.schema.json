@@ -1,5 +1,9 @@
 {
   "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
     "BuildNumber": {
       "description": "A client build's number: exactly eight digits",
       "pattern": "^[0-9]{8}$",
@@ -153,6 +157,19 @@
           },
           "required": [
             "V58"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The version the season 1 build loads (`rItemList::load`).",
+          "properties": {
+            "V47": {
+              "$ref": "#/$defs/ItemsV47"
+            }
+          },
+          "required": [
+            "V47"
           ],
           "type": "object"
         },
@@ -333,6 +350,295 @@
       ],
       "type": "object"
     },
+    "ItemParamV47": {
+      "additionalProperties": false,
+      "description": "`rItemList::rItemParam` in version 47, by `rItemParam::load`.",
+      "properties": {
+        "bytes_after_u16_runs": {
+          "description": "Five `u8`s read after the second run of fifteen `u16`s.",
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 5,
+          "minItems": 5,
+          "type": "array"
+        },
+        "category2": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_104": {
+          "$ref": "#/$defs/List_ItemSubRecordV47"
+        },
+        "field_18": {
+          "$ref": "#/$defs/Bool"
+        },
+        "field_19": {
+          "$ref": "#/$defs/Bool"
+        },
+        "field_1a": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_1e": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_20": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_24": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_34": {
+          "$ref": "#/$defs/Bool"
+        },
+        "field_38": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_47": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_4c": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_5a": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_5e": {
+          "$ref": "#/$defs/Bool"
+        },
+        "field_5f": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_64": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 5,
+          "minItems": 5,
+          "type": "array"
+        },
+        "field_78": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 15,
+          "minItems": 15,
+          "type": "array"
+        },
+        "field_96": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_98": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 15,
+          "minItems": 15,
+          "type": "array"
+        },
+        "field_c0": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_c8": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_d8": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_dc": {
+          "items": {
+            "format": "int16",
+            "maximum": 32767,
+            "minimum": -32768,
+            "type": "integer"
+          },
+          "maxItems": 5,
+          "minItems": 5,
+          "type": "array"
+        },
+        "field_e6": {
+          "items": {
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 24,
+          "minItems": 24,
+          "type": "array"
+        },
+        "field_fe": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "item_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "price": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sort_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "item_id",
+        "name_id",
+        "category2",
+        "price",
+        "sort_no",
+        "field_18",
+        "field_19",
+        "field_1a",
+        "field_1e",
+        "field_20",
+        "field_24",
+        "field_34",
+        "field_38",
+        "field_47",
+        "field_4c",
+        "field_5a",
+        "field_5e",
+        "field_5f",
+        "field_64",
+        "field_78",
+        "field_96",
+        "field_98",
+        "bytes_after_u16_runs",
+        "field_c0",
+        "field_c8",
+        "field_d8",
+        "field_dc",
+        "field_e6",
+        "field_fe",
+        "field_104"
+      ],
+      "type": "object"
+    },
+    "ItemSubRecordV47": {
+      "additionalProperties": false,
+      "description": "One sub-record of an item in version 47: two `u32`s and a string.",
+      "properties": {
+        "field_04": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_08": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "text": {
+          "$ref": "#/$defs/Text"
+        }
+      },
+      "required": [
+        "field_04",
+        "field_08",
+        "text"
+      ],
+      "type": "object"
+    },
     "Items": {
       "additionalProperties": false,
       "description": "Version 58's pool sizes and items.",
@@ -343,6 +649,20 @@
             "$ref": "#/$defs/ItemParam"
           },
           "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "ItemsV47": {
+      "additionalProperties": false,
+      "description": "Version 47's items.",
+      "properties": {
+        "items": {
+          "$ref": "#/$defs/List_ItemParamV47",
+          "description": "`mpItemList`: the items in file order."
         }
       },
       "required": [
@@ -364,6 +684,20 @@
           "type": "string"
         }
       ]
+    },
+    "List_ItemParamV47": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/ItemParamV47"
+      },
+      "type": "array"
+    },
+    "List_ItemSubRecordV47": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/ItemSubRecordV47"
+      },
+      "type": "array"
     },
     "List_Param": {
       "description": "A counted list: a `u32` count and its records.",

@@ -24,9 +24,9 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 
 ## Phase 3: User Story 2 — `SEASON1` `BuildRange`, DTI/`rTbl2` Alignment & Core Schema Variants (Wave 2)
 
-- [ ] T004 [US2] Add `SEASON1` `BuildRange` in `crates/ddon-schema-api/src/build.rs` (re-exporting in `crates/ddon-schema/src/lib.rs` if needed) and widen `#[builds(...)]` on classes proven unchanged across Season 1 and Season 2 so Season 1 reads return `VersionStatus::Expected`; add unit tests in `crates/ddon-schema-api/tests/it/`.
-- [ ] T005 [US2] Audit and align DTI class hashes (`crates/ddon-schema/src/dti_names.rs`) and `rTbl2` schemas (`xtask/src/tbl2.rs`) against `D:\ddon-data-s1`, preserving all Season 2 entries and verifying `cargo xtask tbl2 --check` / `cargo xtask dti --check` where applicable.
-- [ ] T006 [US2] Implement evidence-backed Season 1 version enum variants in `crates/ddon-schema/src/` (citing `PC_01010004` functions or `D:\ddon-data-s1\research\01020003/r<Type>-pattern.cpp`) with synthetic byte-for-byte round-trip `rstest` unit tables in `crates/ddon-schema/tests/it/`.
+- [x] T004 [US2] Add `SEASON1` `BuildRange` in `crates/ddon-schema-api/src/build.rs` (re-exporting in `crates/ddon-schema/src/lib.rs` if needed) and widen `#[builds(...)]` on classes proven unchanged across Season 1 and Season 2 so Season 1 reads return `VersionStatus::Expected`; add unit tests in `crates/ddon-schema-api/tests/it/`.
+- [x] T005 [US2] Audit and align DTI class hashes (`crates/ddon-schema/src/dti_names.rs`) and `rTbl2` schemas (`xtask/src/tbl2.rs`) against `D:\ddon-data-s1`, preserving all Season 2 entries and verifying `cargo xtask tbl2 --check` / `cargo xtask dti --check` where applicable.
+- [x] T006 [US2] Implement evidence-backed Season 1 version enum variants in `crates/ddon-schema/src/` (citing `PC_01010004` functions or `D:\ddon-data-s1\research\01020003/r<Type>-pattern.cpp`) with synthetic byte-for-byte round-trip `rstest` unit tables in `crates/ddon-schema/tests/it/`.
 
 ---
 
@@ -56,9 +56,9 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 
 - [x] B3011 [high] S1-CONTAINER-052 (`specs/052-season1-client-support/tasks.md#phase-2`, T002): verify `.arc` `DATA_VERSION` and Blowfish key on `01010004` vs `PC_01010004`.
 - [x] B3012 [high] S1-CENSUS-052 (`specs/052-season1-client-support/tasks.md#phase-2`, T003): full read/round-trip census cross-checked with `ddon-data-s1` into `research/season1-census.md`.
-- [ ] B3013 [high] S1-RANGE-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T004): add `SEASON1` `BuildRange` and widen `#[builds(...)]` on unchanged classes.
-- [ ] B3014 [medium] S1-DTI-TBL2-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T005): align `dti_names.rs` and `rTbl2` schemas against `ddon-data-s1`.
-- [ ] B3015 [high] S1-SCHEMA-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T006): evidence-backed Season 1 version variants with synthetic byte-for-byte round-trip tests.
+- [x] B3013 [high] S1-RANGE-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T004): add `SEASON1` `BuildRange` and widen `#[builds(...)]` on unchanged classes.
+- [x] B3014 [medium] S1-DTI-TBL2-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T005): align `dti_names.rs` and `rTbl2` schemas against `ddon-data-s1`.
+- [x] B3015 [high] S1-SCHEMA-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T006): evidence-backed Season 1 version variants with synthetic byte-for-byte round-trip tests.
 - [ ] B3016 [high] S1-EXPORT-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T007): extend `ddon-export` match arms for all Season 1 version variants.
 - [ ] B3017 [high] S1-SHADER-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T008): Season 1 `.mfx`/`.spkg` support and shader pipeline wiring.
 - [ ] B3018 [medium] S1-ROUNDTRIP-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T009): representative Season 1 `export` → `import` verification.

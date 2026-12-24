@@ -22,6 +22,10 @@ use crate::parts_display::Slot;
 use crate::tbl2::types::List;
 use binrw::{BinRead, BinResult, binrw};
 
+mod season1;
+
+pub use season1::{ItemParamV47, ItemSubRecordV47, ItemsV47};
+
 /// `ITEM_CATEGORY`'s equipment value, the `mCategory` `isWeaponElement` and
 /// `isProtectorElement` require.
 pub const ITEM_CATEGORY_EQUIP: u8 = 3;
@@ -49,6 +53,11 @@ pub enum ItemList {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 58u32)]
     V58(Items),
+    /// The version the season 1 build loads (`rItemList::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 47u32)]
+    V47(ItemsV47),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -499,7 +508,7 @@ impl ItemList {
     pub fn items(&self) -> Option<&[ItemParam]> {
         match self {
             Self::V58(items) => Some(&items.items),
-            Self::Unknown { .. } => None,
+            Self::V47(_) | Self::Unknown { .. } => None,
         }
     }
 
