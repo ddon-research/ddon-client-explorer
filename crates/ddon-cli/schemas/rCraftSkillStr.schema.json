@@ -1,0 +1,469 @@
+{
+  "$defs": {
+    "BuildNumber": {
+      "description": "A client build's number: exactly eight digits",
+      "pattern": "^[0-9]{8}$",
+      "type": "string"
+    },
+    "CraftSkillStr": {
+      "description": "`rCraftSkillStr` (`.ckst`): craft skill strength parameters.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()` in season 1.",
+          "properties": {
+            "V4": {
+              "$ref": "#/$defs/Tbl2Body_CraftSkillStrData"
+            }
+          },
+          "required": [
+            "V4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "A version with no layout here, kept as bytes.",
+          "properties": {
+            "Unknown": {
+              "additionalProperties": false,
+              "properties": {
+                "bytes": {
+                  "$ref": "#/$defs/Rest"
+                },
+                "version": {
+                  "format": "uint32",
+                  "minimum": 0,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "version",
+                "bytes"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "Unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "CraftSkillStrData": {
+      "additionalProperties": false,
+      "description": "`cCraftSkillStrData`'s reads, in `rCraftSkillStr::loadData`'s order.",
+      "properties": {
+        "main_great_rate": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "main_rate": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub_great_rate": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sub_rate": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "main_rate",
+        "sub_rate",
+        "main_great_rate",
+        "sub_great_rate"
+      ],
+      "type": "object"
+    },
+    "DerivedValue": {
+      "anyOf": [
+        {
+          "description": "An integer value (1-based level, 0-based index, CRC, size, type id).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "description": "A boolean flag derived from sibling fields.",
+          "type": "boolean"
+        },
+        {
+          "description": "A decoded string or DTI/enum name.",
+          "type": "string"
+        }
+      ],
+      "description": "A derived inline value attached to a record field."
+    },
+    "Layout": {
+      "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
+      "oneOf": [
+        {
+          "const": "pc",
+          "description": "The Windows client.",
+          "type": "string"
+        },
+        {
+          "const": "ps4",
+          "description": "The PlayStation 4 client.",
+          "type": "string"
+        }
+      ]
+    },
+    "NameKind": {
+      "description": "What a raw value stands for, and where its name is.",
+      "oneOf": [
+        {
+          "enum": [
+            "flags"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "stage",
+          "description": "A stage number (`mStageNo`): `rStageList`'s `mMessageId` for it, a message of\n[`STAGE_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "stage_id",
+          "description": "A stage id (`StageId`): the `rStageList` entry whose [`STAGE_NAMES`] key is\n`STAGE_NAME_<id>`, named by its `mMessageId`.",
+          "type": "string"
+        },
+        {
+          "const": "quest",
+          "description": "A quest id (`mQuestId`): message 0 of the quest's own message file ([`quest_names`]).",
+          "type": "string"
+        },
+        {
+          "const": "item",
+          "description": "An item id (`mItemId`): `rItemList`'s `mNameId` for it, a message of [`ITEM_NAMES`],\nwith the same message of [`ITEM_INFO`] as its description.",
+          "type": "string"
+        },
+        {
+          "const": "npc",
+          "description": "An NPC id (`mNpcId`): `rNpcLedgerList`'s `mNameId` for it, a message of [`NPC_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "enemy",
+          "description": "An enemy id (`mEmId`): the `mMsgIndex` of the `rEnemyGroup` group whose `mEmList`\nholds it, a message of [`ENEMY_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "enemy_group",
+          "description": "An enemy group id (`mEnemyGroupId`): its `rEnemyGroup` group's `mMsgIndex`, a message of\n[`ENEMY_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "named_enemy",
+          "description": "A named enemy's id (`mEnemyNamedId`): the message of [`NAMED_PARAMS`] keyed\n`namedparam_<id>`.",
+          "type": "string"
+        },
+        {
+          "const": "job",
+          "description": "A job (`mJob`): message `<job>` of [`JOB_NAMES`], keyed `JOB_NAME_<job>`.",
+          "type": "string"
+        },
+        {
+          "const": "area",
+          "description": "An area id (`mAreaId`): the message of [`AREA_NAMES`] keyed `AREA_NAME_<id>`.",
+          "type": "string"
+        },
+        {
+          "const": "stage_area",
+          "description": "A stage number that stands for its area: `rAreaInfoStage`'s `mAreaId` for it, named as\n[`Area`](Self::Area) is.",
+          "type": "string"
+        },
+        {
+          "const": "field_area",
+          "description": "A field area id (`mFieldAreaId`): `rFieldAreaList`'s `mGmdIdx` for it, a message of\n[`FIELD_AREA_NAMES`].",
+          "type": "string"
+        },
+        {
+          "const": "spot",
+          "description": "A spot id (`mSpotId`): the message of [`SPOT_NAMES`] keyed `SPOT_NAME_<id>`.",
+          "type": "string"
+        },
+        {
+          "const": "land",
+          "description": "A land id (`mLandId`): message `<id> - 1` of [`LAND_NAMES`], keyed `LAND_NAME_<id>`.",
+          "type": "string"
+        },
+        {
+          "const": "parameter",
+          "description": "A UI parameter id: an index in [`PARAMETER`] (or [`PARAMETER_GUI_CMN`]).",
+          "type": "string"
+        },
+        {
+          "const": "skill",
+          "description": "A skill number (`mSkillNo`) paired with its enclosing record's job (`mJobId`), named by\n`normal_skill_name_<job>.gmd` or `custom_skill_name_<job>.gmd`.",
+          "type": "string"
+        },
+        {
+          "const": "event",
+          "description": "An event (`EVENT_NAME_<id>` or `EVENT_NAME_ <stem>`): a message of [`EVENT_NAME`].",
+          "type": "string"
+        },
+        {
+          "const": "message",
+          "description": "A message's index or key in a message file of the document's class (`mMsgIndex`,\n`mGmdIdx`, …): a fixed file such as [`ABILITY_NAMES`], or the one the document's own path\nnames (`normal_skill_data_<job>.nsd`'s `normal_skill_name_<job>.gmd`).",
+          "type": "string"
+        },
+        {
+          "const": "enum",
+          "description": "A value of an enum the field is declared as: the enumerator of that value.",
+          "type": "string"
+        },
+        {
+          "const": "resource",
+          "description": "A resource a `cResPath` names (`mrModel`, `mEfcColorZone`, …): its class, by the id's\nhigh word, and its path and document, by the archive entry whose resource key the id is.",
+          "type": "string"
+        },
+        {
+          "const": "command",
+          "description": "A skill's command text, beside its name: the same message of the skill's command\nmessage file (`normal_skill_command_<job>.gmd`, `custom_skill_command_<job>.gmd`).",
+          "type": "string"
+        },
+        {
+          "const": "translation",
+          "description": "A translation of a message list's entries (`rGUIMessage`), carrying Japanese and English\ntext beside the messages.",
+          "type": "string"
+        },
+        {
+          "const": "derived",
+          "description": "A value derived from record indices, sibling fields, DTI ids, or packed bitfields.",
+          "type": "string"
+        }
+      ]
+    },
+    "Named": {
+      "additionalProperties": false,
+      "description": "A raw value's name: the message that names it, where it is, and its translation; the\nenumerator of its enum; or the resource it names, its class and its document.",
+      "properties": {
+        "class": {
+          "description": "The resource's class, by name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "derived": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DerivedValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A derived inline value (index, level, DTI name, CRC, flag, size, or decoded word)."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The description beside the name: an item's message of [`ITEM_INFO`]."
+        },
+        "description_english": {
+          "description": "The translation's English text of the description.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description_japanese": {
+          "description": "The translation's Japanese text of the description.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "document": {
+          "description": "The resource's document ([`ResourceFile::document`]).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "english": {
+          "description": "The translation's English text of the message.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enumeration": {
+          "description": "The enum whose enumerator names the value, by its qualified name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gmd": {
+          "description": "The message file, its path in the client folder.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "japanese": {
+          "description": "The translation's Japanese text of the message.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "key": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Text"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The message's key, where the name is found by its key."
+        },
+        "kind": {
+          "$ref": "#/$defs/NameKind",
+          "description": "What the value is."
+        },
+        "message": {
+          "description": "The message's index in it.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/Text",
+          "description": "The message's text in the client, the enumerator, or the resource's path as the archives\nname it."
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "type": "object"
+    },
+    "Rest": {
+      "contentEncoding": "base64",
+      "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
+      "type": "string"
+    },
+    "Tbl2Body_CraftSkillStrData": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CraftSkillStrData"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "anyOf": [
+        {
+          "description": "Bytes that are UTF-8.",
+          "type": "string"
+        },
+        {
+          "description": "Bytes that are not UTF-8, as the file holds them.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "Text as a file holds it: UTF-8 where its bytes are, the bytes otherwise (the PC client\nwrites some names in code page 932), so that writing it back gives the same bytes."
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "build": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BuildNumber"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The client build's number the file was read in, `null` where it is not known; a\ndocument without one imports as one whose build is not known."
+    },
+    "class": {
+      "const": "rCraftSkillStr"
+    },
+    "data": {
+      "additionalProperties": false,
+      "properties": {
+        "tbl2": {
+          "additionalProperties": false,
+          "properties": {
+            "craft_skill_str": {
+              "$ref": "#/$defs/CraftSkillStr"
+            }
+          },
+          "required": [
+            "craft_skill_str"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "tbl2"
+      ],
+      "type": "object"
+    },
+    "enriched": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Named"
+      },
+      "description": "What the values' stage numbers and other ids stand for, each by its place in the\ndocument; a view of `data` the import ignores.",
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "layout": {
+      "$ref": "#/$defs/Layout"
+    }
+  },
+  "required": [
+    "class",
+    "layout",
+    "data"
+  ],
+  "title": "rCraftSkillStr",
+  "type": "object"
+}

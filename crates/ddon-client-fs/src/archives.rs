@@ -2,10 +2,12 @@
 //! check of every one of them.
 
 use crate::verify::{Entries, EntryCensus, entries};
+use ddon_client::Layout;
 use ddon_client::container::{
     ArcKind, ArchiveCheck, Cipher, Entry, EntryCheck, EntryFailure, RecompressScratch,
     Recompression, ResourceInfo, RoundTrip, check_container, check_entry_with,
 };
+use ddon_client::core::ReadContext;
 use ddon_client::dti::extension_of;
 use rayon::prelude::*;
 use std::cell::RefCell;
@@ -246,6 +248,7 @@ fn check_one_archive(
     cipher: &Cipher,
     recompression: Recompression,
     want_census: bool,
+    ctx: ReadContext,
 ) -> CheckedArchive {
     let container = check_container(&bytes, cipher);
     drop(bytes);
@@ -273,8 +276,9 @@ fn check_one_archive(
             content,
             reproduced,
         } => {
-            let census = want_census
-                .then(|| entries::check_entry(archive_name, entry.info(), &content.data, cipher));
+            let census = want_census.then(|| {
+                entries::check_entry(archive_name, entry.info(), &content.data, cipher, ctx)
+            });
             EntryOutcome::Inflated { reproduced, census }
         }
         EntryCheck::Failed(failure) => EntryOutcome::Failed(failure),
@@ -316,7 +320,15 @@ pub fn verify_archives<R>(
 where
     R: Fn(&Path) -> io::Result<Vec<u8>> + Sync,
 {
-    verify_archives_with_entries(archives, read, cipher, recompression, Entries::Skip).0
+    verify_archives_with_entries(
+        archives,
+        read,
+        cipher,
+        recompression,
+        Entries::Skip,
+        Layout::Pc.into(),
+    )
+    .0
 }
 
 /// Checks every archive in `archives` in one pass, also reading entries by class when `entries`
@@ -327,6 +339,7 @@ pub(crate) fn verify_archives_with_entries<R>(
     cipher: &Cipher,
     recompression: Recompression,
     entries: Entries,
+    ctx: ReadContext,
 ) -> (ArchiveReport, Option<EntryCensus>)
 where
     R: Fn(&Path) -> io::Result<Vec<u8>> + Sync,
@@ -336,8 +349,9 @@ where
         .par_iter()
         .map(|archive| {
             let name = archive.display().to_string();
-            read(archive)
-                .map(|bytes| check_one_archive(&name, bytes, cipher, recompression, want_census))
+            read(archive).map(|bytes| {
+                check_one_archive(&name, bytes, cipher, recompression, want_census, ctx)
+            })
         })
         .collect();
     let mut report = ArchiveReport::default();

@@ -56,8 +56,31 @@ pub enum NpcMotionSet {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 14u32)]
     V14(Types),
+    /// Version 14 in season 1 (`01010004` to `01020003`): seven types of sets.
+    #[field(skip)]
+    #[brw(magic = 14u32)]
+    #[builds(from = 01010004, to = 01020003)]
+    V14S1(Types7),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
+}
+
+/// Season 1 version 14's members: the seven types' sets (`rNPCMotionSet::load`).
+#[derive(FieldTable)]
+#[field_table(record = "rNPCMotionSet")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Types7 {
+    /// `mpArray` and `mArrayNum`: each type's sets, in the types' order.
+    #[field(
+        name = "mpArray",
+        kind = "InfoBinary[mArrayNum][7]",
+        member_offset = 0x68,
+        elements
+    )]
+    pub types: Array<Sets, 7>,
 }
 
 /// Version 14's members: the eight types' sets.

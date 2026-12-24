@@ -14,6 +14,7 @@ pub(crate) const TABLE: &str = "crates/ddon-schema/src/framed/classes.rs";
 /// The framed and `rTable` classes a module of their own reads, which the generator leaves to
 /// it, with the module: a class read twice fails the catalog's listed-once check.
 pub(crate) const READ_ELSEWHERE: &[(&str, &str)] = &[
+    ("rAreaInfo", "area_info"),
     ("rCharacterEdit", "character_edit"),
     ("rGUIFont", "gui_font"),
     ("rGUIMessage", "gui_message"),

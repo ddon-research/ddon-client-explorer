@@ -388,7 +388,7 @@ where
             layout,
             recompress,
             entries,
-        } => verify_command(rom, layout, recompress, entries, context, out)?,
+        } => verify_command(rom, layout, recompress, entries, given, context, out)?,
     }
     Ok(())
 }
@@ -398,6 +398,7 @@ fn verify_command(
     layout: Layout,
     recompress: bool,
     entries: bool,
+    given: Option<BuildNumber>,
     context: &Context,
     out: &mut impl Write,
 ) -> Result<(), Failure> {
@@ -411,24 +412,40 @@ fn verify_command(
     } else {
         Entries::Skip
     };
-    let folder = match ClientFolder::resolve(Some(rom.clone().into()), context.is_dir) {
-        ClientFolder::Available(dirs) => dirs.native,
-        ClientFolder::Unavailable(_) => rom,
+    let (folder, build) = match ClientFolder::resolve(Some(rom.clone().into()), context.is_dir) {
+        ClientFolder::Available(dirs) => {
+            let detected = dirs
+                .build(context.files.read, given)
+                .map_err(|error| Failure::Refused(build_refusal(&error)))?;
+            let build = ClientBuild {
+                platform: ddon_client::Platform::of(layout),
+                number: detected.number,
+            };
+            (dirs.native, build)
+        }
+        ClientFolder::Unavailable(_) => (
+            rom,
+            ClientBuild {
+                platform: ddon_client::Platform::of(layout),
+                number: given,
+            },
+        ),
     };
+    let ctx = ddon_client::core::ReadContext::new(build);
     let report = if std::ptr::fn_addr_eq(
         context.files.walk,
         ddon_client_fs::walk as fn(&std::path::Path) -> io::Result<Vec<PathBuf>>,
     ) {
-        verify::report_with_sizes(
+        verify::report_with_sizes_in(
             &folder,
-            layout,
+            ctx,
             recompression,
             entries,
             &context.files,
             |path| std::fs::metadata(path).map(|meta| meta.len()),
         )?
     } else {
-        verify::report(&folder, layout, recompression, entries, &context.files)?
+        verify::report_in(&folder, ctx, recompression, entries, &context.files)?
     };
     verify::print(&report, out)?;
     fields::print_editable_with_files(&report, out)?;

@@ -19,7 +19,7 @@ use ddon_client::Layout;
 use ddon_client::catalog::{self, AnyResource, ClassInfo, Kind};
 use ddon_client::container::ContainerError;
 use ddon_client::container::{Cipher, Recompression};
-use ddon_client::core::VersionStatus;
+use ddon_client::core::{ReadContext, VersionStatus};
 use ddon_client::dti;
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -290,7 +290,7 @@ pub(crate) struct Kept {
 /// The class report over `rom` in `layout`: one line per class the schema knows, by class name.
 pub fn verify(rom: &Path, layout: Layout, files: &Files) -> io::Result<Vec<ClassReport>> {
     let paths = (files.walk)(rom)?;
-    Ok(classes(rom, paths, layout, files))
+    Ok(classes(rom, paths, layout.into(), files))
 }
 
 /// The whole report over `rom`, its folder walked once: the classes in `layout`, every archive
@@ -303,7 +303,19 @@ pub fn report(
     entries: Entries,
     files: &Files,
 ) -> Result<Report, VerifyError> {
-    report_with_sizes(rom, layout, recompression, entries, files, |path| {
+    report_in(rom, layout, recompression, entries, files)
+}
+
+/// Like [`report`], taking a [`ReadContext`] or a [`Layout`] so multi-build resource versions
+/// select the layout for the client's build.
+pub fn report_in(
+    rom: &Path,
+    ctx: impl Into<ReadContext>,
+    recompression: Recompression,
+    entries: Entries,
+    files: &Files,
+) -> Result<Report, VerifyError> {
+    report_with_sizes_in(rom, ctx, recompression, entries, files, |path| {
         (files.read)(path).and_then(|bytes| u64::try_from(bytes.len()).map_err(io::Error::other))
     })
 }
@@ -321,6 +333,22 @@ pub fn report_with_sizes<S>(
 where
     S: Fn(&Path) -> io::Result<u64> + Sync,
 {
+    report_with_sizes_in(rom, layout, recompression, entries, files, size)
+}
+
+/// Like [`report_with_sizes`], taking a [`ReadContext`] or a [`Layout`].
+pub fn report_with_sizes_in<S>(
+    rom: &Path,
+    ctx: impl Into<ReadContext>,
+    recompression: Recompression,
+    entries: Entries,
+    files: &Files,
+    size: S,
+) -> Result<Report, VerifyError>
+where
+    S: Fn(&Path) -> io::Result<u64> + Sync,
+{
+    let ctx = ctx.into();
     let paths = (files.walk)(rom).map_err(VerifyError::Input)?;
     let mut archives: Vec<PathBuf> = paths
         .iter()
@@ -334,13 +362,14 @@ where
     let cipher = Cipher::pc().map_err(VerifyError::Container)?;
     let read = |archive: &Path| (files.read)(&rom.join(archive));
     let unread = unread_extensions(&paths, &size);
-    let classes = classes(rom, paths, layout, files);
+    let classes = classes(rom, paths, ctx, files);
     let (archives, entries) = crate::archives::verify_archives_with_entries(
         &archives,
         read,
         &cipher,
         recompression,
         entries,
+        ctx,
     );
     Ok(Report {
         classes,
@@ -358,11 +387,21 @@ pub fn report_fs(
     recompression: Recompression,
     entries: Entries,
 ) -> Result<Report, VerifyError> {
+    report_fs_in(rom, layout, recompression, entries)
+}
+
+/// Like [`report_fs`], taking a [`ReadContext`] or a [`Layout`].
+pub fn report_fs_in(
+    rom: &Path,
+    ctx: impl Into<ReadContext>,
+    recompression: Recompression,
+    entries: Entries,
+) -> Result<Report, VerifyError> {
     let files = Files {
         walk: crate::walk,
         read: |path| std::fs::read(path),
     };
-    report_with_sizes(rom, layout, recompression, entries, &files, |path| {
+    report_with_sizes_in(rom, ctx, recompression, entries, &files, |path| {
         std::fs::metadata(path).map(|meta| meta.len())
     })
 }
@@ -414,7 +453,12 @@ where
     unread.into_values().collect()
 }
 
-fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -> Vec<ClassReport> {
+fn classes(
+    rom: &Path,
+    mut paths: Vec<PathBuf>,
+    ctx: ReadContext,
+    files: &Files,
+) -> Vec<ClassReport> {
     let mut reports: BTreeMap<&str, ClassReport> = catalog::all()
         .iter()
         .map(|format| (format.class, ClassReport::of(format)))
@@ -428,7 +472,7 @@ fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -
             let extension = path.extension().and_then(|extension| extension.to_str());
             let format = extension.and_then(catalog::by_file_extension)?;
             let (kept, outcome) = match (files.read)(&path) {
-                Ok(bytes) => check(format, &bytes, layout),
+                Ok(bytes) => check(format, &bytes, ctx),
                 Err(error) => (None, Outcome::Refused(format!("not read: {error}"))),
             };
             Some((path, format, kept, outcome))
@@ -451,8 +495,8 @@ fn classes(rom: &Path, mut paths: Vec<PathBuf>, layout: Layout, files: &Files) -
 
 /// A file read and written back: what its model keeps as bytes, when it read, and how the
 /// written bytes compare.
-pub(crate) fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> (Option<Kept>, Outcome) {
-    let (_, kept, outcome) = check_with_model(format, bytes, layout);
+pub(crate) fn check(format: &ClassInfo, bytes: &[u8], ctx: ReadContext) -> (Option<Kept>, Outcome) {
+    let (_, kept, outcome) = check_with_model(format, bytes, ctx);
     (kept, outcome)
 }
 
@@ -461,20 +505,17 @@ pub(crate) fn check(format: &ClassInfo, bytes: &[u8], layout: Layout) -> (Option
 pub(crate) fn check_with_model(
     format: &ClassInfo,
     bytes: &[u8],
-    layout: Layout,
+    ctx: ReadContext,
 ) -> (Option<AnyResource>, Option<Kept>, Outcome) {
     let Kind::Resource(id) = format.kind;
-    let model = match id.read(bytes, layout) {
+    let model = match id.read(bytes, ctx) {
         Ok(model) => model,
         Err(error) => return (None, None, Outcome::Refused(error.to_string())),
     };
     let kept = Kept {
-        carried: matches!(
-            model.version_status(&ddon_client::Layout::Pc.into()),
-            VersionStatus::Uncited(_)
-        ),
+        carried: matches!(model.version_status(&ctx), VersionStatus::Uncited(_)),
     };
-    let outcome = match model.write(layout) {
+    let outcome = match model.write(ctx) {
         Ok(written) if written == bytes => Outcome::Identical,
         Ok(written) => {
             let mut pairs = written.iter().zip(bytes);

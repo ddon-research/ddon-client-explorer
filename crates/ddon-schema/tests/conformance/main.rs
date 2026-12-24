@@ -19,9 +19,9 @@ mod support {
     pub(crate) use ddon_client_test::conformance::*;
 }
 
-use ddon_schema::Layout;
 use ddon_schema::catalog::{Kind, ResourceId};
-use ddon_schema::core::{Family, VersionStatus};
+use ddon_schema::core::{Family, ReadContext, VersionStatus};
+use ddon_schema::{BuildNumber, ClientBuild, Platform};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use support::{FamilyInfo, cross, format_of, shown, walked, widths_differ};
@@ -118,7 +118,14 @@ fn every_class_has_its_files_and_every_file_that_crosses_comes_back() {
         .iter()
         .map(|id| id.info())
         .filter(|info| info.family != Family::Tbl2 && !standalone_xfs(info))
-        .filter(|info| !beside_rom.contains(&info.class));
+        .filter(|info| !beside_rom.contains(&info.class))
+        .filter(|info| {
+            info.versions.is_empty()
+                || info
+                    .versions
+                    .iter()
+                    .any(|version| version.builds.overlaps(ddon_schema::SEASON2))
+        });
     for info in classes_with_files {
         let count = files.get(&(info.family.name(), info.class));
         let count = count.copied().unwrap_or(0);
@@ -211,14 +218,17 @@ fn version_statuses(paths: &[PathBuf]) -> BTreeMap<(&'static str, &'static str),
                 return None;
             };
             let Kind::Resource(id) = info.kind;
+            let s2 = ReadContext::new(ClientBuild {
+                platform: Platform::Pc,
+                number: BuildNumber::new(2_030_004),
+            });
             let status = crate::support::read(path).map(|bytes| {
-                id.read(&bytes, Layout::Pc).map(|model| {
-                    match model.version_status(&ddon_schema::Layout::Pc.into()) {
+                id.read(&bytes, s2)
+                    .map(|model| match model.version_status(&s2) {
                         VersionStatus::Expected => "expected",
                         VersionStatus::OtherBuild(_) => "other build",
                         VersionStatus::Uncited(_) => "uncited",
-                    }
-                })
+                    })
             });
             Some((group, status))
         })

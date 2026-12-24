@@ -172,6 +172,12 @@ impl BuildRange {
     }
 }
 
+/// The season 1 PC builds: 01010004 to 01020003.
+pub const SEASON1: BuildRange = BuildRange {
+    from: Some(BuildNumber(1_010_004)),
+    to: Some(BuildNumber(1_020_003)),
+};
+
 /// The season 2 PC builds whose files the client folders hold: 02030004 to 02030010.
 pub const SEASON2: BuildRange = BuildRange {
     from: Some(BuildNumber(2_030_004)),

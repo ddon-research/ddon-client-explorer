@@ -30,7 +30,7 @@ pub mod core;
 pub mod float;
 
 pub use build::{
-    BuildNumber, BuildRange, ClientBuild, MalformedBuild, Platform, SEASON2, VersionInfo,
+    BuildNumber, BuildRange, ClientBuild, MalformedBuild, Platform, SEASON1, SEASON2, VersionInfo,
 };
 
 use crate::core::model;

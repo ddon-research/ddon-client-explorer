@@ -37,21 +37,38 @@ fn append_areas(
     area_stages: &BTreeMap<u32, BTreeSet<u32>>,
     objects: &mut Vec<Object>,
 ) {
-    let ari = ClientLookup(records, tree).read_res_or_ext::<AreaInfo>(AREA_LIST, "ari");
-    if let Some(AreaInfo::V2(body)) = ari {
-        for row in &body.area_info.0 {
-            let name = area_names.get(&row.area_id).cloned().unwrap_or_default();
-            let stages = area_stages.get(&row.area_id).map_or(0, BTreeSet::len);
-            let detail = format!(
-                "Area {} | ({}, {}) | {stages} stages",
-                row.area_id, row.pos_x, row.pos_y
-            );
-            objects.push(Object::new(
-                Kind::Area,
-                format!("area:{}", row.area_id),
-                name,
-                detail,
-            ));
+    if let Some(ari) = ClientLookup(records, tree).read_res_or_ext::<AreaInfo>(AREA_LIST, "ari") {
+        match ari {
+            AreaInfo::V2(body) => {
+                for row in &body.area_info.0 {
+                    let name = area_names.get(&row.area_id).cloned().unwrap_or_default();
+                    let stages = area_stages.get(&row.area_id).map_or(0, BTreeSet::len);
+                    let detail = format!(
+                        "Area {} | ({}, {}) | {stages} stages",
+                        row.area_id, row.pos_x, row.pos_y
+                    );
+                    objects.push(Object::new(
+                        Kind::Area,
+                        format!("area:{}", row.area_id),
+                        name,
+                        detail,
+                    ));
+                }
+            }
+            AreaInfo::V2S1(body) => {
+                for row in &body.area_info.0 {
+                    let name = area_names.get(&row.area_id).cloned().unwrap_or_default();
+                    let stages = area_stages.get(&row.area_id).map_or(0, BTreeSet::len);
+                    let detail = format!("Area {} | {stages} stages", row.area_id);
+                    objects.push(Object::new(
+                        Kind::Area,
+                        format!("area:{}", row.area_id),
+                        name,
+                        detail,
+                    ));
+                }
+            }
+            AreaInfo::Unknown { .. } => {}
         }
     }
 }
@@ -303,8 +320,8 @@ fn area_files(
         files.push(file(lbl, Some(idx)));
     }
     let mut details = Vec::new();
-    if let Some(AreaInfo::V2(ari)) =
-        ClientLookup(records, tree).read_res_or_ext::<AreaInfo>(AREA_LIST, "ari")
+    if let Some(ari) = ClientLookup(records, tree).read_res_or_ext::<AreaInfo>(AREA_LIST, "ari")
+        && let AreaInfo::V2(ari) = ari
         && let Some(row) = ari.area_info.0.iter().find(|r| r.area_id == area_id)
     {
         details.push(format!(

@@ -17,5 +17,8 @@
 #[rustfmt::skip]
 mod classes;
 
+pub use crate::area_info::{
+    AreaInfo, AreaInfoEntryS1, AreaInfoV2, AreaInfoV2S1, RAreaInfoCAreaInfo,
+};
 pub(crate) use classes::with_framed;
 pub use classes::*;

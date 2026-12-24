@@ -7,7 +7,7 @@
 
 use ddon_schema_api::core::{Ps4Route, ReadContext, Resource, Rest, VersionStatus, resource};
 use ddon_schema_api::{
-    BuildNumber, BuildRange, ClientBuild, Error, Layout, MalformedBuild, Platform, SEASON2,
+    BuildNumber, BuildRange, ClientBuild, Error, Layout, MalformedBuild, Platform, SEASON1, SEASON2,
 };
 use rstest::rstest;
 
@@ -58,6 +58,10 @@ fn a_build_number_is_exactly_eight_digits(#[case] text: &str, #[case] expected: 
 #[case::one_after(range(Some("02030004"), Some("02030010")), "02030011", false)]
 #[case::open_start(range(None, Some("01999999")), "01010004", true)]
 #[case::open_end(range(Some("03000000"), None), "03040008", true)]
+#[case::season1_before(SEASON1, "01010003", false)]
+#[case::season1_first(SEASON1, "01010004", true)]
+#[case::season1_last(SEASON1, "01020003", true)]
+#[case::season1_after(SEASON1, "01020004", false)]
 #[case::open_both(range(None, None), "00000000", true)]
 fn a_range_holds_the_builds_between_its_ends(
     #[case] builds: BuildRange,
@@ -71,6 +75,7 @@ fn a_range_holds_the_builds_between_its_ends(
 #[case::disjoint(range(None, Some("01999999")), range(Some("02000000"), None), false)]
 #[case::touching(range(None, Some("02000000")), range(Some("02000000"), None), true)]
 #[case::nested(SEASON2, range(Some("02030005"), Some("02030006")), true)]
+#[case::season1_and_season2(SEASON1, SEASON2, false)]
 #[case::both_open(range(None, None), range(Some("03040008"), None), true)]
 fn two_ranges_overlap_where_they_share_a_build(
     #[case] first: BuildRange,
@@ -125,6 +130,22 @@ fn a_version_read_in_a_build_its_ranges_leave_out_is_refused_by_name(
         Err(Error::UnknownBuild {
             class: "rRanged",
             build: ctx.build,
+        })
+    );
+}
+
+#[rstest]
+#[case::early_truncated("01010004", &[2, 0, 0, 0])]
+#[case::later_truncated("02030004", &[2, 0, 0, 0, 7])]
+fn a_parse_error_in_the_matching_build_variant_is_preserved(
+    #[case] number_text: &str,
+    #[case] bytes: &[u8],
+) {
+    assert_eq!(
+        Ranged::read(bytes, build(Some(number_text))),
+        Err(Error::Truncated {
+            what: "rRanged",
+            at: 0,
         })
     );
 }

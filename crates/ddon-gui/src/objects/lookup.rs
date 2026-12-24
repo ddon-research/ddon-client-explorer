@@ -1,9 +1,6 @@
 //! Shared resource and message lookup helpers over an open client's [`Records`] and [`Tree`].
 
-use super::domains::{
-    entries_by_ext, find_by_suffix, read_entry, read_gmd_keyed, read_gmd_messages,
-};
-use super::files::read_res;
+use super::domains::{entries_by_ext, find_by_suffix, read_gmd_keyed, read_gmd_messages};
 use super::read_gmd;
 use crate::content::Records;
 use crate::tree::Tree;
@@ -11,6 +8,7 @@ use ddon_client::core::Resource;
 use ddon_client::enrich::AREA_STAGES;
 use ddon_client::framed::AreaInfoStage;
 use ddon_client::gui_message::GuiMessage;
+use ddon_client::{BuildNumber, ClientBuild, Platform};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Borrowed view over an open client's [`Records`] and [`Tree`] for fallback resource lookups.
@@ -21,11 +19,19 @@ impl ClientLookup<'_> {
     /// Reads a typed resource by canonical archive `path`, falling back to the first tree entry
     /// with file extension `ext`.
     pub(crate) fn read_res_or_ext<T: Resource>(self, path: &str, ext: &str) -> Option<T> {
-        read_res::<T>(self.0, path).or_else(|| {
-            entries_by_ext(self.1, ext)
-                .first()
-                .and_then(|(_, entry)| read_entry(self.0, entry))
-        })
+        let s2 = ddon_client::core::ReadContext::new(ClientBuild {
+            platform: Platform::Pc,
+            number: BuildNumber::new(2_030_004),
+        });
+        self.0
+            .file(path)
+            .and_then(|bytes| T::read(&bytes, s2).ok())
+            .or_else(|| {
+                entries_by_ext(self.1, ext).first().and_then(|(_, entry)| {
+                    let bytes = self.0.read_held(&entry.held).ok()?;
+                    T::read(&bytes, s2).ok()
+                })
+            })
     }
 
     /// Reads GMD message strings by canonical archive `path`, falling back to the first

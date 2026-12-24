@@ -550,4 +550,5 @@ pub(super) const CLASS_RULES: &[Rule] = &[
         "concave_status",
         "nZone::ShapeInfoArea::CONCAVE_STATUS",
     ),
+    kind(NameKind::Area, "rAreaInfo", "AreaInfoEntryS1", "area_id"),
 ];

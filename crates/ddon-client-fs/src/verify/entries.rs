@@ -12,7 +12,7 @@ use ddon_client::container::{
     Cipher, EntryCheck, Recompression, ResourceArchive, ResourceInfo, RoundTrip, check_container,
     check_entry_with,
 };
-use ddon_client::core::Family;
+use ddon_client::core::{Family, ReadContext};
 use ddon_client::dti;
 use ddon_client::xfs::{self, Readability, XfsFile};
 use std::collections::{BTreeMap, BTreeSet};
@@ -97,6 +97,7 @@ pub(crate) fn check_entry(
     info: &ResourceInfo,
     data: &[u8],
     cipher: &Cipher,
+    ctx: ReadContext,
 ) -> EntryCensusOutcome {
     let path = format!("{archive}: {}", info.path_text());
     let class = dti::class_of(info.type_id);
@@ -104,7 +105,7 @@ pub(crate) fn check_entry(
         let (line, kept, outcome, resources) = archive_entry(data, cipher);
         let mut nested = Read::default();
         if let Some(resources) = resources {
-            nested.count_resources(&path, &resources, cipher);
+            nested.count_resources(&path, &resources, cipher, ctx);
         }
         EntryCensusOutcome::Archive {
             path,
@@ -114,7 +115,7 @@ pub(crate) fn check_entry(
             nested,
         }
     } else if let Some(format) = class.and_then(|class| catalog::by_class(class.name)) {
-        let (model, kept, outcome) = check_with_model(format, data, Layout::Pc);
+        let (model, kept, outcome) = check_with_model(format, data, ctx);
         let readable = readable_of_model(format, model.as_ref(), data);
         EntryCensusOutcome::Class {
             path,
@@ -283,14 +284,26 @@ impl Read {
     /// Counts the entries of a parsed nested archive, which a failure names `archive`. An entry
     /// that is an archive itself is written back as one, under its format, and its own
     /// entries are counted after it.
-    fn count_resources(&mut self, archive: &str, resources: &ResourceArchive, cipher: &Cipher) {
+    fn count_resources(
+        &mut self,
+        archive: &str,
+        resources: &ResourceArchive,
+        cipher: &Cipher,
+        ctx: ReadContext,
+    ) {
         for entry in &resources.entries {
             let EntryCheck::Inflated { content, .. } = crate::archives::with_scratch(|scratch| {
                 check_entry_with(entry, Recompression::Skip, scratch)
             }) else {
                 continue;
             };
-            self.record(check_entry(archive, entry.info(), &content.data, cipher));
+            self.record(check_entry(
+                archive,
+                entry.info(),
+                &content.data,
+                cipher,
+                ctx,
+            ));
         }
     }
 }

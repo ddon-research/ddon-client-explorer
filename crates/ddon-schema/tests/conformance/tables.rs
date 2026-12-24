@@ -247,15 +247,19 @@ fn the_npc_motion_and_talk_lists_give_their_records_and_write_back() {
     // 21 sets of 142 motions.
     assert_eq!((sets.len(), sets.iter().sum::<usize>()), (21, 142));
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    let s2 = ddon_schema::core::ReadContext::new(ddon_schema::ClientBuild {
+        platform: ddon_schema::Platform::Pc,
+        number: ddon_schema::BuildNumber::new(2_030_004),
+    });
     let bytes = read("game_common/etc/npc/NPCMotSet.nms");
-    let model = NpcMotionSet::read(&bytes, Layout::Pc).expect("reads");
+    let model = NpcMotionSet::read(&bytes, s2).expect("reads");
     let first = match &model {
         NpcMotionSet::V14(types) => types.types.0.first().map(|sets| sets.sets.len()),
-        NpcMotionSet::Unknown { .. } => None,
+        NpcMotionSet::V14S1(_) | NpcMotionSet::Unknown { .. } => None,
     };
     // The first type holds 128 sets.
     assert_eq!(first, Some(128));
-    assert_eq!(model.write(Layout::Pc), Ok(bytes));
+    assert_eq!(model.write(s2), Ok(bytes));
     let bytes = read("MyRoom/etc/npc/PartnerPawnTalk.ppt");
     let model = PartnerPawnTalk::read(&bytes, Layout::Pc).expect("reads");
     let groups: Vec<usize> = match &model {

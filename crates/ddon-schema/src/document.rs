@@ -501,6 +501,7 @@ pub fn export_viewed<E: Enrich>(
     views: &Views<'_, E>,
 ) -> Result<Exported<E::Unnamed>, DocumentError> {
     let layout = build.layout();
+    let ctx = ReadContext::new(build);
     let named = match views.effect {
         Some(effect) => named_view(format, bytes, layout, effect)?,
         None => None,
@@ -508,15 +509,15 @@ pub fn export_viewed<E: Enrich>(
     let mut pixels = None;
     let data = match format.kind {
         Kind::Resource(ResourceId::Texture) => {
-            let (texture, sidecar) = TextureData::of(Texture::read(bytes, layout)?, pixels_file);
+            let (texture, sidecar) = TextureData::of(Texture::read(bytes, ctx)?, pixels_file);
             pixels = sidecar;
             Data::Texture(texture)
         }
-        Kind::Resource(id) if format.family == Family::Tbl2 => Data::Tbl2(id.read(bytes, layout)?),
+        Kind::Resource(id) if format.family == Family::Tbl2 => Data::Tbl2(id.read(bytes, ctx)?),
         Kind::Resource(id) if format.family == Family::Xfs => {
-            Data::Xfs(XfsData(id.read(bytes, layout)?))
+            Data::Xfs(XfsData(id.read(bytes, ctx)?))
         }
-        Kind::Resource(id) => Data::Single(ClassData(id.read(bytes, layout)?)),
+        Kind::Resource(id) => Data::Single(ClassData(id.read(bytes, ctx)?)),
     };
     let mut unnamed = Vec::new();
     let enrichment = views.enricher.map(|enricher| {

@@ -62,6 +62,7 @@
 //! - [`char_param_enemy`] (rCharParamEnemy)
 //! - [`character_edit`] (rCharacterEdit)
 //! - [`collision`] (rCollision)
+//! - [`craft_s1`] (season 1 `rCraft*` tables and `rCraftRecipe`)
 //! - [`deform_weight_map`] (rDeformWeightMap)
 //! - [`document`] (the feature `document`), a file's values as a JSON or YAML document
 //! - [`dti`], the class and extension an entry's DTI id names
@@ -145,7 +146,7 @@
 pub use ddon_schema_api::core;
 pub use ddon_schema_api::{
     BuildNumber, BuildRange, ClientBuild, Error, FieldRow, Layout, MalformedBuild, Platform,
-    SEASON2, Text, UnknownLayout, VersionInfo,
+    SEASON1, SEASON2, Text, UnknownLayout, VersionInfo,
 };
 use ddon_schema_api::{bytes, float, wide};
 
@@ -153,6 +154,8 @@ use ddon_schema_api::{bytes, float, wide};
 pub mod ability_list;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod archive_list;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+mod area_info;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod browser_font;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
@@ -165,6 +168,8 @@ pub mod char_param_enemy;
 pub mod character_edit;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod collision;
+#[expect(missing_docs, reason = "public fields and variants not yet documented")]
+pub mod craft_s1;
 #[expect(missing_docs, reason = "public fields and variants not yet documented")]
 pub mod deform_weight_map;
 #[cfg(feature = "document")]

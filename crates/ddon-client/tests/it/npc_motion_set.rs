@@ -9,7 +9,7 @@ use ddon_client::core::{FieldTable, Resource, Rest, VersionStatus};
 use ddon_client::npc_motion_set::{Info, MotData, NpcMotionSet, PS4_REFUSED, Sets, Types};
 use ddon_client::tbl2::types::{Array, Bool, List};
 use ddon_client::{Error, Layout};
-use placed::{pc_round_trip, row, set_word, word};
+use placed::{row, set_word, word};
 use rstest::rstest;
 
 fn motion(motion_no: i16) -> MotData {
@@ -60,8 +60,25 @@ fn a_motion_set_file_round_trips_with_each_type_s_block_size(
     #[case] motions: usize,
     #[case] sizes: [u32; 2],
 ) {
+    let s2 = ddon_client::core::ReadContext::new(ddon_client::ClientBuild {
+        platform: ddon_client::Platform::Pc,
+        number: ddon_client::BuildNumber::new(2_030_004),
+    });
     let model = file(&types);
-    let bytes = pc_round_trip(&model, &PS4_REFUSED);
+    let bytes = model.write(s2).expect("writes");
+    let read = NpcMotionSet::read(&bytes, s2).expect("reads");
+    assert_eq!(read, model);
+    assert_eq!(read.write(s2).as_ref(), Ok(&bytes));
+    let json = serde_json::to_string(&model).expect("serializes");
+    assert_eq!(
+        serde_json::from_str::<NpcMotionSet>(&json).expect("and back"),
+        model
+    );
+    assert_eq!(model.write(Layout::Ps4).as_ref(), Err(&PS4_REFUSED));
+    assert_eq!(
+        NpcMotionSet::read(&bytes, Layout::Ps4).as_ref(),
+        Err(&PS4_REFUSED)
+    );
     assert_eq!(bytes.len(), 8 + 8 * 8 + 11 * sets + 15 * motions);
     assert_eq!(&bytes[..8], b"nms\0\x0e\0\0\0", "the magic and the version");
     let first = types.first().map_or(0, Vec::len);
@@ -130,14 +147,22 @@ fn a_malformed_motion_set_file_is_refused(
     #[case] spoil: fn(Vec<u8>) -> Vec<u8>,
     #[case] expected: Error,
 ) {
-    let bytes = file(&[vec![1]]).write(Layout::Pc).expect("writes");
-    assert_eq!(NpcMotionSet::read(&spoil(bytes), Layout::Pc), Err(expected));
+    let s2 = ddon_client::core::ReadContext::new(ddon_client::ClientBuild {
+        platform: ddon_client::Platform::Pc,
+        number: ddon_client::BuildNumber::new(2_030_004),
+    });
+    let bytes = file(&[vec![1]]).write(s2).expect("writes");
+    assert_eq!(NpcMotionSet::read(&spoil(bytes), s2), Err(expected));
 }
 
 #[test]
 fn another_version_is_kept_as_bytes() {
-    let bytes = set_word(file(&[]).write(Layout::Pc).expect("writes"), 4, 13);
-    let model = NpcMotionSet::read(&bytes, Layout::Pc).expect("reads");
+    let s2 = ddon_client::core::ReadContext::new(ddon_client::ClientBuild {
+        platform: ddon_client::Platform::Pc,
+        number: ddon_client::BuildNumber::new(2_030_004),
+    });
+    let bytes = set_word(file(&[]).write(s2).expect("writes"), 4, 13);
+    let model = NpcMotionSet::read(&bytes, s2).expect("reads");
     assert_eq!(
         model,
         NpcMotionSet::Unknown {

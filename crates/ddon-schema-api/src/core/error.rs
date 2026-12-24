@@ -110,14 +110,29 @@ where
 fn decisive(error: &binrw::Error) -> &binrw::Error {
     let error = error.root_cause();
     if let binrw::Error::EnumErrors { variant_errors, .. } = error {
-        let matched: Vec<_> = variant_errors
+        let non_version: Vec<_> = variant_errors
             .iter()
             .map(|(_, error)| error.root_cause())
             .filter(|error| !refused_by_version(error))
             .collect();
-        // One variant whose version matched decides; so does the first of several that all
-        // ran past the end, since the file is short for each, and the first of several that all
-        // refused for one reason: the variants of one version, none cited for the context's
+        let build_matched: Vec<_> = non_version
+            .iter()
+            .copied()
+            .filter(|error| {
+                !matches!(
+                    error.custom_err::<Error>(),
+                    Some(Error::UnknownBuild { .. })
+                )
+            })
+            .collect();
+        let matched = if build_matched.is_empty() {
+            non_version
+        } else {
+            build_matched
+        };
+        // One variant whose version and build matched decides; so does the first of several that
+        // all ran past the end, since the file is short for each, and the first of several that
+        // all refused for one reason: the variants of one version, none cited for the context's
         // build.
         match matched.as_slice() {
             [only] => return decisive(only),

@@ -40,6 +40,9 @@ fn fake_read(path: &Path) -> io::Result<Vec<u8>> {
         }));
         return xfs.write(Layout::Pc).map_err(io::Error::other);
     }
+    if path.ends_with(ddon_client_fs::VERSION_LIST) {
+        return Err(io::Error::from(io::ErrorKind::NotFound));
+    }
     Ok(vec![1, 2, 3])
 }
 

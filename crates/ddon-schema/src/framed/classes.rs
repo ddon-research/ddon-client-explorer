@@ -109,48 +109,6 @@ pub enum AISensor {
     Unknown { version: u32, bytes: Rest },
 }
 
-/// `rAreaInfo::cAreaInfo`'s reads, in the load's order.
-#[derive(FieldTable)]
-#[field_table(record = "rAreaInfo::cAreaInfo")]
-#[binrw]
-#[brw(little)]
-#[model]
-#[derive(Clone, Debug, PartialEq)]
-pub struct RAreaInfoCAreaInfo {
-    #[field(name = "mAreaId", member_offset = 0x8)]
-    pub area_id: u32,
-    #[field(name = "mPosX", member_offset = 0xc)]
-    pub pos_x: i32,
-    #[field(name = "mPosY", member_offset = 0x10)]
-    pub pos_y: i32,
-}
-
-/// `rAreaInfo`'s reads, in the load's order.
-#[derive(FieldTable)]
-#[field_table(record = "rAreaInfo")]
-#[binrw]
-#[brw(little)]
-#[model]
-#[derive(Clone, Debug, PartialEq)]
-pub struct AreaInfoV2 {
-    #[field(name = "mAreaInfo", member_offset = 0x70, elements)]
-    pub area_info: t::List<RAreaInfoCAreaInfo>,
-}
-
-// DD_ONLINE/prog/rAreaInfo.cpp, DD_ONLINE/prog/rAreaInfo.h
-/// `rAreaInfo` (`.ari`): its magic, its version, then the members `load` reads.
-#[resource(class = "rAreaInfo", ext = "ari", magic = 0x0049_5241_u32, ps4 = Ps4Route::Same)]
-#[model]
-#[derive(Clone, Debug, PartialEq, FieldTable)]
-#[field_table(record = "rAreaInfo")]
-pub enum AreaInfo {
-    /// The version `load` compares, the one the season 2 build loads.
-    #[brw(magic = 2u32)]
-    V2(Box<AreaInfoV2>),
-    /// A version with no layout here, kept as bytes.
-    Unknown { version: u32, bytes: Rest },
-}
-
 /// `rAreaInfoJointArea::cAreaInfoJointArea`'s reads, in the load's order.
 #[derive(FieldTable)]
 #[field_table(record = "rAreaInfoJointArea::cAreaInfoJointArea")]
@@ -1209,6 +1167,7 @@ pub enum WeatherStageInfo {
 
 /// The framed classes the schema does not read, each with the reason.
 pub static UNREAD: &[Unread] = &[
+    Unread { class: "rAreaInfo", extension: "ari", reason: "read by `ddon_client::area_info`" },
     Unread { class: "rCharParamEnemy", extension: "cpe", reason: "`mpCharParamEnemy->mAttackBasePhys`: not the record's member" },
     Unread { class: "rCharacterEdit", extension: "edt", reason: "read by `ddon_client::character_edit`" },
     Unread { class: "rEditStageParam", extension: "esp", reason: "`if (nArrayInfo != 0) {`: a block that reads, which the generator does not recognize" },
@@ -1254,7 +1213,6 @@ macro_rules! with_framed {
             $($resources)*
             AIPawnAutoMotionTbl(crate::framed::AIPawnAutoMotionTbl);
             AISensor(crate::framed::AISensor);
-            AreaInfo(crate::framed::AreaInfo);
             AreaInfoJointArea(crate::framed::AreaInfoJointArea);
             AreaInfoStage(crate::framed::AreaInfoStage);
             CycleQuestInfo(crate::framed::CycleQuestInfo);

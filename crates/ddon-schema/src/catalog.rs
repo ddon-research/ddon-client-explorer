@@ -233,6 +233,13 @@ crate::tbl2::with_tables! {
     GuiIconInfo(crate::gui_icon_info::GuiIconInfo);
     NpcLedgerList(crate::npc_ledger_list::NpcLedgerList);
     LinkageEnemy(crate::linkage_enemy::LinkageEnemy);
+    AreaInfo(crate::framed::AreaInfo);
+    CraftArmQualityParam(crate::craft_s1::CraftArmQualityParam);
+    CraftSkillBurst(crate::craft_s1::CraftSkillBurst);
+    CraftSkillGain(crate::craft_s1::CraftSkillGain);
+    CraftSkillStr(crate::craft_s1::CraftSkillStr);
+    CraftWepQualityParam(crate::craft_s1::CraftWepQualityParam);
+    CraftRecipe(crate::craft_s1::CraftRecipe);
 }
 
 impl AnyResource {
@@ -328,8 +335,30 @@ impl ClassInfo {
         }
     }
 
+    /// Reads `bytes` in `ctx` and writes the model back in the same build context: the bytes a
+    /// round trip gives, for the caller to compare.
+    pub fn round_trip_in(
+        &self,
+        bytes: &[u8],
+        ctx: impl Into<ReadContext>,
+    ) -> Result<Vec<u8>, Error> {
+        let ctx = ctx.into();
+        self.convert_in(bytes, ctx, ctx)
+    }
+
     /// Reads `bytes` in `from` and writes the model in `to`.
     pub fn convert(&self, bytes: &[u8], from: Layout, to: Layout) -> Result<Vec<u8>, Error> {
+        self.convert_in(bytes, from, to)
+    }
+
+    /// Reads `bytes` in `from` and writes the model in `to`, each a [`ReadContext`] or a
+    /// [`Layout`].
+    pub fn convert_in(
+        &self,
+        bytes: &[u8],
+        from: impl Into<ReadContext>,
+        to: impl Into<ReadContext>,
+    ) -> Result<Vec<u8>, Error> {
         let Kind::Resource(id) = self.kind;
         id.read(bytes, from)?.write(to)
     }

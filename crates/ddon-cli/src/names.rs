@@ -105,7 +105,7 @@ fn export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<
         let holder = files.get(&path.to_ascii_lowercase())?;
         index.read_entry(holder, &source, &cipher).ok()
     };
-    let names = names::names(&read, &paths);
+    let names = names::names_in(&read, &paths, ddon_client::core::ReadContext::new(build));
     for space in Space::ALL {
         let rows = names
             .rows

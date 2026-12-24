@@ -5,7 +5,7 @@
 
 use ddon_client::catalog::{self, ClassInfo};
 use ddon_client::index::{ByteSource, SourceName};
-use ddon_client::{ClientBuild, Layout, Platform};
+use ddon_client::{ClientBuild, Platform};
 use ddon_client_fs::{ClientDirs, ClientFolder, FsSource};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -100,8 +100,16 @@ pub fn widths_differ(format: &ClassInfo) -> bool {
 
 /// A PC file written at the PS4 width, read there and written back at the PC width.
 pub fn cross(format: &ClassInfo, pc: &[u8]) -> Result<Vec<u8>, ddon_client::Error> {
-    let ps4 = format.convert(pc, Layout::Pc, Layout::Ps4)?;
-    format.convert(&ps4, Layout::Ps4, Layout::Pc)
+    let pc_s2 = ddon_client::core::ReadContext::new(ddon_client::ClientBuild {
+        platform: ddon_client::Platform::Pc,
+        number: ddon_client::BuildNumber::new(2_030_004),
+    });
+    let ps4_s2 = ddon_client::core::ReadContext::new(ddon_client::ClientBuild {
+        platform: ddon_client::Platform::Ps4,
+        number: ddon_client::BuildNumber::new(2_030_004),
+    });
+    let ps4 = format.convert_in(pc, pc_s2, ps4_s2)?;
+    format.convert_in(&ps4, ps4_s2, pc_s2)
 }
 
 /// A file's path under `rom`, as a report shows it.

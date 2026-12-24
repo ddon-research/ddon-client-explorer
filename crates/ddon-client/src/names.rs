@@ -22,9 +22,7 @@
 //! `area_jp`, `class_jp`) stay empty, since the client's message files hold the English text
 //! alone. A tab, a carriage return or a line feed in a text is written `\t`, `\r` or `\n`.
 
-use crate::Layout;
-use crate::Text;
-use crate::core::Resource;
+use crate::core::{ReadContext, Resource};
 use crate::enrich::{
     AREA_STAGES, ENEMY_GROUPS, Enricher, ITEM_LIST, JOB_NAMES, Message, NPC_CLASS_NAMES,
     NPC_LEDGER, NameKind, SPOT_NAMES, STAGE_LIST, quest_names,
@@ -34,6 +32,7 @@ use crate::item_list::ItemList;
 use crate::npc_ledger_list::NpcLedgerList;
 use crate::stage_list::StageList;
 use crate::tbl2::EnemyGroup;
+use crate::{BuildNumber, ClientBuild, Platform, Text};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The area list's file.
@@ -205,9 +204,25 @@ pub struct Names {
 
 /// The names of the ids of the client whose files `read` gives by their path in the client
 /// folder, `paths` being every file's path in lower case (the quests are found among them).
+/// Assumes season 2 PC build `02030004`; use [`names_in`] when the client's build is known.
 pub fn names<R: Fn(&str) -> Option<Vec<u8>> + Sync>(read: &R, paths: &[String]) -> Names {
+    let build = ClientBuild {
+        platform: Platform::Pc,
+        number: BuildNumber::new(2_030_004),
+    };
+    names_in(read, paths, ReadContext::new(build))
+}
+
+/// Like [`names`], reading resources under `ctx` (a [`ClientBuild`], [`ReadContext`], or
+/// [`Layout`](crate::Layout)).
+pub fn names_in<R: Fn(&str) -> Option<Vec<u8>> + Sync>(
+    read: &R,
+    paths: &[String],
+    ctx: impl Into<ReadContext>,
+) -> Names {
     let client = Client {
         read,
+        ctx: ctx.into(),
         enricher: Enricher::new(read, None),
     };
     let mut names = Names::default();
@@ -235,6 +250,7 @@ pub fn names<R: Fn(&str) -> Option<Vec<u8>> + Sync>(read: &R, paths: &[String]) 
 /// The client's files and the enricher that names their ids.
 struct Client<'r, R> {
     read: &'r R,
+    ctx: ReadContext,
     enricher: Enricher<&'r R>,
 }
 
@@ -244,7 +260,7 @@ type Rows = Result<Vec<Row>, &'static str>;
 impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Client<'_, R> {
     /// The file at `path`, read as `T`.
     fn parse<T: Resource>(&self, path: &str) -> Option<T> {
-        T::read(&(self.read)(path)?, Layout::Pc).ok()
+        T::read(&(self.read)(path)?, self.ctx).ok()
     }
 
     /// The row of `space`'s id `id` of `kind`, with the message that names it.
@@ -280,11 +296,16 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Client<'_, R> {
     }
 
     fn areas(&self) -> Rows {
-        let Some(AreaInfo::V2(areas)) = self.parse(AREA_LIST) else {
+        let Some(parsed) = self.parse::<AreaInfo>(AREA_LIST) else {
             return Err(AREA_LIST);
         };
-        let ids = areas.area_info.0.iter().map(|area| area.area_id);
+        let ids: Vec<u32> = match parsed {
+            AreaInfo::V2(areas) => areas.area_info.0.iter().map(|area| area.area_id).collect(),
+            AreaInfo::V2S1(areas) => areas.area_info.0.iter().map(|area| area.area_id).collect(),
+            AreaInfo::Unknown { .. } => return Err(AREA_LIST),
+        };
         Ok(ids
+            .into_iter()
             .map(|id| self.row(Space::Areas, id, NameKind::Area))
             .collect())
     }
