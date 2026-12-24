@@ -269,8 +269,20 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Client<'_, R> {
     }
 
     fn stages(&self) -> Rows {
-        let Some(StageList::V34(stages)) = self.parse(STAGE_LIST) else {
-            return Err(STAGE_LIST);
+        let entries: Vec<(u32, u32)> = match self.parse::<StageList>(STAGE_LIST) {
+            Some(StageList::V34(stages)) => stages
+                .stages
+                .0
+                .iter()
+                .map(|stage| (stage.stage_no, stage.stage_type))
+                .collect(),
+            Some(StageList::V26(stages)) => stages
+                .stages
+                .0
+                .iter()
+                .map(|stage| (stage.stage_no, stage.stage_type))
+                .collect(),
+            _ => return Err(STAGE_LIST),
         };
         let mut areas = BTreeMap::new();
         if let Some(AreaInfoStage::V2(stages)) = self.parse(AREA_STAGES) {
@@ -278,14 +290,12 @@ impl<R: Fn(&str) -> Option<Vec<u8>> + Sync> Client<'_, R> {
                 areas.entry(stage.stage_no).or_insert(stage.area_id);
             }
         }
-        Ok(stages
-            .stages
-            .0
-            .iter()
-            .map(|stage| {
-                let mut row = self.row(Space::Stages, stage.stage_no, NameKind::Stage);
-                row.set(Column::Type, stage.stage_type.to_string());
-                if let Some(&area) = areas.get(&stage.stage_no) {
+        Ok(entries
+            .into_iter()
+            .map(|(stage_no, stage_type)| {
+                let mut row = self.row(Space::Stages, stage_no, NameKind::Stage);
+                row.set(Column::Type, stage_type.to_string());
+                if let Some(&area) = areas.get(&stage_no) {
                     row.set(Column::Area, area.to_string());
                     let name = self.enricher.message(NameKind::Area, area);
                     row.set(Column::AreaEn, text(name));

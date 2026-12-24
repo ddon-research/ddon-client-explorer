@@ -167,7 +167,7 @@ fn apply_shape_records(
                 key.0, key.1, parsed.extras.node_id, node.node_id
             )));
         }
-        let CollGeom::V110(ref mut geom) = node.geometry else {
+        let (CollGeom::V110(ref mut geom) | CollGeom::V105(ref mut geom)) = node.geometry else {
             return Err(CollisionError(
                 ddon_client::obj_collision::NO_LAYOUT.to_string(),
             ));
@@ -217,14 +217,14 @@ fn apply_shape_records(
 }
 
 pub(super) fn import_object(source: &ImportSource<'_>) -> Result<Imported, CollisionError> {
-    let original = ObjCollision::read(source.original, source.layout)
+    let mut original = ObjCollision::read(source.original, source.layout)
         .map_err(|error| CollisionError(error.to_string()))?;
-    let ObjCollision::V110(mut tables) = original else {
+    let (ObjCollision::V110(tables) | ObjCollision::V105(tables)) = &mut original else {
         return Err(CollisionError(
             ddon_client::obj_collision::NO_LAYOUT.to_string(),
         ));
     };
-    let CollNodes::V110(ref mut nodes) = tables.nodes else {
+    let (CollNodes::V110(ref mut nodes) | CollNodes::V105(ref mut nodes)) = tables.nodes else {
         return Err(CollisionError(
             ddon_client::obj_collision::NO_LAYOUT.to_string(),
         ));
@@ -232,7 +232,7 @@ pub(super) fn import_object(source: &ImportSource<'_>) -> Result<Imported, Colli
 
     let mut expected = BTreeSet::new();
     for (node_idx, node) in nodes.records.iter().enumerate() {
-        let CollGeom::V110(geom) = &node.geometry else {
+        let (CollGeom::V110(geom) | CollGeom::V105(geom)) = &node.geometry else {
             return Err(CollisionError(
                 ddon_client::obj_collision::NO_LAYOUT.to_string(),
             ));
@@ -248,7 +248,7 @@ pub(super) fn import_object(source: &ImportSource<'_>) -> Result<Imported, Colli
     let changed = apply_shape_records(&mut nodes.records, &parsed_shapes, &expected)?;
 
     let total_shapes = expected.len();
-    let bytes = ObjCollision::V110(tables)
+    let bytes = original
         .write(source.layout)
         .map_err(|error| CollisionError(error.to_string()))?;
     let mut notes = Vec::new();

@@ -43,6 +43,11 @@ pub enum ObjCollision {
     /// `rObjCollision::DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 110u16)]
     V110(CollisionTables),
+    /// `rObjCollision::DATA_VERSION`, the version the season 1 build loads (`rObjCollision::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 105u16)]
+    V105(CollisionTables),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u16, bytes: Rest },
 }
@@ -86,9 +91,12 @@ pub enum CollNodes {
     /// rCollNode's `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 110u32)]
     V110(Tbl2Body<(), CollNode>),
+    /// rCollNode's `getDataVersion()`, the version the season 1 build loads.
+    #[brw(magic = 105u32)]
+    V105(Tbl2Body<(), CollNode>),
     /// A version with no layout here, kept as bytes.
     Unknown {
-        #[br(assert(version != 110, KNOWN_VERSION))]
+        #[br(assert(!matches!(version, 105 | 110), KNOWN_VERSION))]
         version: u32,
         bytes: Rest,
     },
@@ -204,15 +212,15 @@ impl ObjCollision {
     /// Every node's geometry records as shapes, in the tables' order; a version with no layout
     /// here is refused.
     pub fn shapes(&self) -> Result<Vec<Shape>, Error> {
-        let Self::V110(tables) = self else {
+        let (Self::V110(tables) | Self::V105(tables)) = self else {
             return Err(NO_LAYOUT);
         };
-        let CollNodes::V110(nodes) = &tables.nodes else {
+        let (CollNodes::V110(nodes) | CollNodes::V105(nodes)) = &tables.nodes else {
             return Err(NO_LAYOUT);
         };
         let mut shapes = Vec::new();
         for (node_at, node) in nodes.records.iter().enumerate() {
-            let CollGeom::V110(geometry) = &node.geometry else {
+            let (CollGeom::V110(geometry) | CollGeom::V105(geometry)) = &node.geometry else {
                 return Err(NO_LAYOUT);
             };
             shapes.extend(

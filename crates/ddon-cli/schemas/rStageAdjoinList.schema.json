@@ -35,6 +35,29 @@
       ],
       "type": "object"
     },
+    "AdjoinInfoV2": {
+      "additionalProperties": false,
+      "description": "Version 2's adjoin: destination and next stage, and jump positions as vectors only.",
+      "properties": {
+        "destination_stage_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "jump_positions": {
+          "$ref": "#/$defs/List_Array_3_F32"
+        },
+        "next_stage_no": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "destination_stage_no",
+        "next_stage_no",
+        "jump_positions"
+      ],
+      "type": "object"
+    },
     "AdjoinInfoV3": {
       "additionalProperties": false,
       "description": "Version 3's adjoin: its stages, its own jump positions, two words and the priority.",
@@ -100,6 +123,24 @@
         "stage_no",
         "adjoins",
         "jump_positions"
+      ],
+      "type": "object"
+    },
+    "AdjoinListV2": {
+      "additionalProperties": false,
+      "description": "Version 2's members: the stage and its adjoins.",
+      "properties": {
+        "adjoins": {
+          "$ref": "#/$defs/List_AdjoinInfoV2"
+        },
+        "stage_no": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage_no",
+        "adjoins"
       ],
       "type": "object"
     },
@@ -206,10 +247,38 @@
       },
       "type": "array"
     },
+    "List_AdjoinInfoV2": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/AdjoinInfoV2"
+      },
+      "type": "array"
+    },
     "List_AdjoinInfoV3": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/AdjoinInfoV3"
+      },
+      "type": "array"
+    },
+    "List_Array_3_F32": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "items": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "maxItems": 3,
+        "minItems": 3,
+        "type": "array"
       },
       "type": "array"
     },
@@ -504,6 +573,19 @@
           },
           "required": [
             "V3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Version 2, the version the season 1 build loads (`rStageAdjoinList::load`).",
+          "properties": {
+            "V2": {
+              "$ref": "#/$defs/AdjoinListV2"
+            }
+          },
+          "required": [
+            "V2"
           ],
           "type": "object"
         },

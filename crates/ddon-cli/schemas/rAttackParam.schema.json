@@ -18,6 +18,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V105": {
+              "$ref": "#/$defs/Tbl2Body_CAttackParamS1"
+            }
+          },
+          "required": [
+            "V105"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -951,6 +964,505 @@
       ],
       "type": "object"
     },
+    "CAttackParamS1": {
+      "additionalProperties": false,
+      "description": "`cAttackParam`'s 111 unpacked reads in `rAttackParam::loadData` (version 105, stride `0x1b8`).",
+      "properties": {
+        "field_004": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_008": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_010": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_014": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "field_018": {
+          "$ref": "#/$defs/Bool"
+        },
+        "field_01c": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_024": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_028": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "field_034": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_038": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_040": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_044": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_054": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_058": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 9,
+          "minItems": 9,
+          "type": "array"
+        },
+        "field_07c": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "field_088": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_098": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_09c": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_0a0": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_0a8": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_0ac": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "field_0b0": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_0b8": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_0c8": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_0cc": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_0dc": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_0e0": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_0f0": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_0f4": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 24,
+          "minItems": 24,
+          "type": "array"
+        },
+        "field_154": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "field_164": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_16c": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_170": {
+          "$ref": "#/$defs/Bool"
+        },
+        "field_174": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_17c": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_180": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_184": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 6,
+          "minItems": 6,
+          "type": "array"
+        },
+        "field_19c": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_1a0": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_1a4": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "field_1ac": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_1b0": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_1b4": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "field_004",
+        "field_008",
+        "field_010",
+        "field_014",
+        "field_018",
+        "field_01c",
+        "field_024",
+        "field_028",
+        "field_034",
+        "field_038",
+        "field_040",
+        "field_044",
+        "field_054",
+        "field_058",
+        "field_07c",
+        "field_088",
+        "field_098",
+        "field_09c",
+        "field_0a0",
+        "field_0a8",
+        "field_0ac",
+        "field_0b0",
+        "field_0b8",
+        "field_0c8",
+        "field_0cc",
+        "field_0dc",
+        "field_0e0",
+        "field_0f0",
+        "field_0f4",
+        "field_154",
+        "field_164",
+        "field_16c",
+        "field_170",
+        "field_174",
+        "field_17c",
+        "field_180",
+        "field_184",
+        "field_19c",
+        "field_1a0",
+        "field_1a4",
+        "field_1ac",
+        "field_1b0",
+        "field_1b4"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -1243,6 +1755,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CAttackParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CAttackParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CAttackParamS1"
           },
           "type": "array"
         }

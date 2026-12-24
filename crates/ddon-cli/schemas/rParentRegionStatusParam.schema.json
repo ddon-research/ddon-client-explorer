@@ -234,6 +234,202 @@
       ],
       "type": "object"
     },
+    "CParentRegionStatusParamS1": {
+      "additionalProperties": false,
+      "description": "`cParentRegionStatusParam`'s reads in `rParentRegionStatusParam::loadData` (version 50).",
+      "properties": {
+        "bl_p_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "bl_p_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "bl_reset_timer_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "break_reaction_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "down_p_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "down_p_reset_timer_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "down_p_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hp_for_edit": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 5,
+          "minItems": 5,
+          "type": "array"
+        },
+        "is_damage_to_main": {
+          "$ref": "#/$defs/Bool"
+        },
+        "mp_break_info": {
+          "$ref": "#/$defs/RegionBreakInfo"
+        },
+        "no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sh_p_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "sh_p_reset_timer_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "sh_p_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shake_p_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shake_p_speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shake_reset_timer_max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "no",
+        "hp_for_edit",
+        "sh_p_max",
+        "sh_p_speed",
+        "sh_p_reset_timer_max",
+        "bl_p_max",
+        "bl_p_speed",
+        "bl_reset_timer_max",
+        "down_p_max",
+        "down_p_speed",
+        "down_p_reset_timer_max",
+        "shake_p_max",
+        "shake_p_speed",
+        "shake_reset_timer_max",
+        "is_damage_to_main",
+        "break_reaction_no",
+        "mp_break_info"
+      ],
+      "type": "object"
+    },
     "CRegionBreakInfo": {
       "additionalProperties": false,
       "description": "`cRegionBreakInfo`'s reads, in the load's order.",
@@ -255,6 +451,20 @@
         "lock_off_joint_id",
         "lock_on_joint_id",
         "sound_joint_no"
+      ],
+      "type": "object"
+    },
+    "CRegionBreakInfoS1": {
+      "additionalProperties": false,
+      "description": "`cRegionBreakInfo`'s reads in `rRegionBreakInfo::loadData` (version 1).",
+      "properties": {
+        "lock_on_joint_id": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lock_on_joint_id"
       ],
       "type": "object"
     },
@@ -553,6 +763,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V50": {
+              "$ref": "#/$defs/Tbl2Body_CParentRegionStatusParamS1"
+            }
+          },
+          "required": [
+            "V50"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -594,6 +817,19 @@
           },
           "required": [
             "V2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V1": {
+              "$ref": "#/$defs/Tbl2Body_CRegionBreakInfoS1"
+            }
+          },
+          "required": [
+            "V1"
           ],
           "type": "object"
         },
@@ -652,6 +888,26 @@
       ],
       "type": "object"
     },
+    "Tbl2Body_CParentRegionStatusParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CParentRegionStatusParamS1"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
     "Tbl2Body_CRegionBreakInfo": {
       "additionalProperties": false,
       "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
@@ -662,6 +918,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CRegionBreakInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CRegionBreakInfoS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CRegionBreakInfoS1"
           },
           "type": "array"
         }

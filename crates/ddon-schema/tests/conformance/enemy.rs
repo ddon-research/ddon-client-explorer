@@ -372,6 +372,11 @@ fn a_flying_enemys_parameters_give_its_values_and_write_back() {
             param.enemy.evaluation_pl_jobs.0.len(),
             param.fly.as_ref().map(|fly| fly.hover_altitude.0.len()),
         )),
+        CharParamEnemy::V3(param) => Some((
+            param.enemy.attack_base_phys.0,
+            param.enemy.evaluation_pl_jobs.0.len(),
+            param.fly.as_ref().map(|fly| fly.hover_altitude.0.len()),
+        )),
         CharParamEnemy::Unknown { .. } => None,
     };
     // A physical attack base of 170, a weight for each of ten jobs, four hover altitudes.

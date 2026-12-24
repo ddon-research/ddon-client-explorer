@@ -116,18 +116,18 @@ fn a_malformed_adjoin_list_is_refused(
 
 #[test]
 fn another_version_is_kept_as_bytes() {
-    let (read, bytes) = with_version(&v4(vec![], 0), 2);
+    let (read, bytes) = with_version(&v4(vec![], 0), 1);
     let model = read.expect("reads");
     assert_eq!(
         model,
         StageAdjoinList::Unknown {
-            version: 2,
+            version: 1,
             bytes: Rest(bytes[8..].to_vec())
         }
     );
     assert_eq!(
         model.version_status(&ddon_client::Layout::Pc.into()),
-        VersionStatus::Uncited(2)
+        VersionStatus::Uncited(1)
     );
     assert_eq!(model.write(Layout::Pc), Ok(bytes));
 }

@@ -16,6 +16,7 @@
 
 #[rustfmt::skip]
 mod classes;
+pub mod season1;
 
 pub use crate::area_info::{
     AreaInfo, AreaInfoEntryS1, AreaInfoV2, AreaInfoV2S1, RAreaInfoCAreaInfo,

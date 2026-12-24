@@ -18,6 +18,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V13": {
+              "$ref": "#/$defs/Tbl2Body_CAIPawnOrderParamS1"
+            }
+          },
+          "required": [
+            "V13"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -122,6 +135,74 @@
         "order_attr_act_id",
         "order_attr_act_group",
         "action_cancel_flag"
+      ],
+      "type": "object"
+    },
+    "CAIPawnOrderParamS1": {
+      "additionalProperties": false,
+      "description": "`cAIPawnOrderParam`'s reads in `rAIPawnOrder::loadData` (version 13).",
+      "properties": {
+        "enable_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order_attr_act_group": {
+          "$ref": "#/$defs/Words"
+        },
+        "order_attr_act_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order_attr_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order_category": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order_group": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order_sp_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "order_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "order_type",
+        "order_group",
+        "order_category",
+        "enable_frame",
+        "order_attr_flag",
+        "order_sp_id",
+        "order_attr_act_id",
+        "order_attr_act_group"
       ],
       "type": "object"
     },
@@ -417,6 +498,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CAIPawnOrderParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CAIPawnOrderParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CAIPawnOrderParamS1"
           },
           "type": "array"
         }

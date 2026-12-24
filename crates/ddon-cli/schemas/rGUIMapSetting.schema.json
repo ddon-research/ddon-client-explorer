@@ -376,6 +376,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "The version the season 1 build loads (`rGUIMapSetting::load`).",
+          "properties": {
+            "V4": {
+              "$ref": "#/$defs/MapSettingV4"
+            }
+          },
+          "required": [
+            "V4"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -581,6 +594,71 @@
         "offset_pos_x",
         "offset_pos_y",
         "use_id_tex",
+        "data"
+      ],
+      "type": "object"
+    },
+    "MapSettingV4": {
+      "additionalProperties": false,
+      "description": "Version 4's members, omitting `mFoundationScale`, `mOffsetPosX`, `mOffsetPosY`, and\n`mUseIdTex`.",
+      "properties": {
+        "center": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "data": {
+          "$ref": "#/$defs/List_MapData"
+        },
+        "floor_base_id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "floor_base_size_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rect": {
+          "description": "`mRect`: `l`, `t`, `r` and `b`.",
+          "items": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "texture_num_x": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "texture_num_y": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "center",
+        "floor_base_id",
+        "floor_base_size_id",
+        "texture_num_x",
+        "texture_num_y",
+        "rect",
         "data"
       ],
       "type": "object"

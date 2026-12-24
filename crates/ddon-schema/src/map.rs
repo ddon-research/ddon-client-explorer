@@ -50,8 +50,39 @@ pub enum GuiMapSetting {
     /// The version the season 2 build loads.
     #[brw(magic = 6u32)]
     V6(MapSetting),
+    /// The version the season 1 build loads (`rGUIMapSetting::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 4u32)]
+    V4(MapSettingV4),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
+}
+
+/// Version 4's members, omitting `mFoundationScale`, `mOffsetPosX`, `mOffsetPosY`, and
+/// `mUseIdTex`.
+#[derive(FieldTable)]
+#[field_table(record = "rGUIMapSetting")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct MapSettingV4 {
+    #[field(name = "mCenter", kind = "f32[2]")]
+    pub center: Array<F32, 2>,
+    #[field(name = "mFloorBaseId")]
+    pub floor_base_id: i32,
+    #[field(name = "mFloorBaseSizeId")]
+    pub floor_base_size_id: u32,
+    #[field(name = "mTextureNumX")]
+    pub texture_num_x: u32,
+    #[field(name = "mTextureNumY")]
+    pub texture_num_y: u32,
+    /// `mRect`: `l`, `t`, `r` and `b`.
+    #[field(name = "mRect", kind = "s32[4]")]
+    pub rect: [i32; 4],
+    #[field(name = "mArray", kind = "cData[count]", elements)]
+    pub data: List<MapData>,
 }
 
 /// Version 6's members.
@@ -152,8 +183,51 @@ pub enum FieldMapData {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 18u32)]
     V18(FieldMapPoints),
+    /// `DATA_VERSION`, the version the season 1 build loads (`rFieldMapData::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 9u32)]
+    V9(FieldMapPointsV9),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
+}
+
+/// Version 9's header word and points.
+#[derive(FieldTable)]
+#[field_table(record = "rFieldMapData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldMapPointsV9 {
+    #[field(name = "format_version")]
+    pub format_version: u32,
+    #[field(name = "mpArrayData", kind = "Data[count]", elements)]
+    pub data: List<FieldMapPointV9>,
+}
+
+/// `rFieldMapData::Data` in version 9: one point without `mQuestId`.
+#[derive(FieldTable)]
+#[field_table(record = "rFieldMapData::Data")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct FieldMapPointV9 {
+    #[field(name = "mType")]
+    pub kind: u32,
+    #[field(name = "mMessId")]
+    pub mess_id: i32,
+    #[field(name = "mID")]
+    pub id: u32,
+    #[field(name = "mStageNo")]
+    pub stage_no: i32,
+    #[field(name = "mPoint", kind = "f32[2]")]
+    pub point: Array<F32, 2>,
+    #[field(name = "mWorldPos", kind = "vector3")]
+    pub world_pos: Array<F32, 3>,
+    #[field(name = "mDispWideMap")]
+    pub disp_wide_map: Bool,
 }
 
 /// Version 18's members: the points.

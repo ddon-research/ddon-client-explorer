@@ -18,6 +18,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V6": {
+              "$ref": "#/$defs/Tbl2Body_CAreaMasterSpotDataS1"
+            }
+          },
+          "required": [
+            "V6"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -154,6 +167,102 @@
         "recommend_level",
         "key_type",
         "mask_type",
+        "pos_hide"
+      ],
+      "type": "object"
+    },
+    "CAreaMasterSpotDataS1": {
+      "additionalProperties": false,
+      "description": "`cAreaMasterSpotData`'s reads in `rAreaMasterSpotData::loadData` (version 6).",
+      "properties": {
+        "category_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "image_id": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "key_type": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "message_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pos_hide": {
+          "$ref": "#/$defs/Bool"
+        },
+        "pos_x": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "pos_y": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "pos_z": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "recommend_level": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "spot_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stage_no_map": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "spot_id",
+        "category_no",
+        "message_id",
+        "stage_no_map",
+        "pos_x",
+        "pos_y",
+        "pos_z",
+        "image_id",
+        "recommend_level",
+        "key_type",
         "pos_hide"
       ],
       "type": "object"
@@ -450,6 +559,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CAreaMasterSpotData"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CAreaMasterSpotDataS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CAreaMasterSpotDataS1"
           },
           "type": "array"
         }

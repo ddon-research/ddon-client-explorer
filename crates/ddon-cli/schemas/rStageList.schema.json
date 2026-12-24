@@ -66,6 +66,42 @@
       ],
       "type": "object"
     },
+    "InfoV26": {
+      "additionalProperties": false,
+      "description": "`rStageList::Info` in version 26: one stage without `mVersion`.",
+      "properties": {
+        "message_id": {
+          "description": "`mMessageId`: the index of the stage's name in the stage names' message file.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "recommend_level": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stage_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stage_type": {
+          "description": "`mType`, the stage's kind as a number.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage_no",
+        "stage_type",
+        "recommend_level",
+        "message_id"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -85,6 +121,13 @@
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Info"
+      },
+      "type": "array"
+    },
+    "List_InfoV26": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/InfoV26"
       },
       "type": "array"
     },
@@ -354,6 +397,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 1 build loads (`rStageList::load`).",
+          "properties": {
+            "V26": {
+              "$ref": "#/$defs/StagesV26"
+            }
+          },
+          "required": [
+            "V26"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -391,6 +447,25 @@
         }
       },
       "required": [
+        "stages"
+      ],
+      "type": "object"
+    },
+    "StagesV26": {
+      "additionalProperties": false,
+      "description": "Version 26's header word and records.",
+      "properties": {
+        "format_version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stages": {
+          "$ref": "#/$defs/List_InfoV26"
+        }
+      },
+      "required": [
+        "format_version",
         "stages"
       ],
       "type": "object"

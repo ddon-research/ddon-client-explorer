@@ -173,6 +173,16 @@ impl Module {
             let _ = writeln!(text, "    #[brw(magic = {s1_ver}{width})]");
             let _ = writeln!(text, "    V{s1_ver}(Tbl2Body<{head}, {record}>),");
         }
+        if let Some(extra) = super::season1::extra_variant(&resource) {
+            text.push_str("    /// `getDataVersion()`, the version the season 1 build loads.\n");
+            text.push_str("    #[builds(from = 01010004, to = 01020003)]\n");
+            let _ = writeln!(text, "    #[brw(magic = {}{width})]", extra.version);
+            let _ = writeln!(
+                text,
+                "    V{}(Tbl2Body<{}, {}>),",
+                extra.version, extra.head, extra.record
+            );
+        }
         text.push_str("    /// A version with no layout here, kept as bytes.\n");
         let _ = writeln!(
             text,

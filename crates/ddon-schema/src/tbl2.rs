@@ -46,6 +46,7 @@ pub(crate) use embedded;
 
 #[rustfmt::skip]
 mod classes;
+pub mod season1;
 pub mod types;
 
 pub(crate) use classes::with_tables;

@@ -319,6 +319,23 @@
       "description": "Every byte to the end of the file: a version with no cited layout yet, kept as it is so the\nfile still writes back byte for byte.",
       "type": "string"
     },
+    "SoundAreaAttributeS1": {
+      "additionalProperties": false,
+      "description": "One attribute toggle and its optional `STQ` resource reference in `rSoundAreaInfo::load`.",
+      "properties": {
+        "is_attribute": {
+          "$ref": "#/$defs/Bool"
+        },
+        "stq_res": {
+          "$ref": "#/$defs/ResPtr"
+        }
+      },
+      "required": [
+        "is_attribute",
+        "stq_res"
+      ],
+      "type": "object"
+    },
     "SoundAreaInfo": {
       "description": "`rSoundAreaInfo` (`.sar`): its magic, its version, then the members `load` reads.",
       "oneOf": [
@@ -332,6 +349,19 @@
           },
           "required": [
             "V15"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "The version `load` compares, the one the season 1 build loads.",
+          "properties": {
+            "V11": {
+              "$ref": "#/$defs/SoundAreaInfoV11"
+            }
+          },
+          "required": [
+            "V11"
           ],
           "type": "object"
         },
@@ -364,6 +394,121 @@
           "type": "object"
         }
       ]
+    },
+    "SoundAreaInfoV11": {
+      "additionalProperties": false,
+      "description": "`rSoundAreaInfo`'s reads in `rSoundAreaInfo::load` (version 11).",
+      "properties": {
+        "area_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "attributes": {
+          "items": {
+            "$ref": "#/$defs/SoundAreaAttributeS1"
+          },
+          "maxItems": 32,
+          "minItems": 32,
+          "type": "array"
+        },
+        "bgm_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "btl_bgm_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "btl_bgm_outro_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cycle_bgm_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "day_bgm_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "eq_length": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "is_amb": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_cycle": {
+          "$ref": "#/$defs/Bool"
+        },
+        "mp_ambient_res": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "mp_bgm_stq_res": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "mp_btl_bgm_stq_res": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "mp_cycle_bgm_stq_res": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "mp_snd_zone_res": {
+          "items": {
+            "$ref": "#/$defs/ResPtr"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "night_bgm_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stage_no": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "stage_no",
+        "area_no",
+        "is_amb",
+        "bgm_no",
+        "day_bgm_no",
+        "night_bgm_no",
+        "is_cycle",
+        "cycle_bgm_no",
+        "btl_bgm_no",
+        "btl_bgm_outro_no",
+        "eq_length",
+        "mp_snd_zone_res",
+        "attributes",
+        "mp_ambient_res",
+        "mp_bgm_stq_res",
+        "mp_cycle_bgm_stq_res",
+        "mp_btl_bgm_stq_res"
+      ],
+      "type": "object"
     },
     "SoundAreaInfoV15": {
       "additionalProperties": false,

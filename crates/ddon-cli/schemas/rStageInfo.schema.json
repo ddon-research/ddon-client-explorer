@@ -324,6 +324,297 @@
       ],
       "type": "object"
     },
+    "InfoV74": {
+      "additionalProperties": false,
+      "description": "Version 74's members: identical to [`Info`] without the trailing `mAnotherMapName`.",
+      "properties": {
+        "ang": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "cmr_prm_lst_evt": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "cmr_prm_lst_fld": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "day_night_fog_chg_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "day_night_light_chg_frame": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "effect_schdl": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "epv": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "epv_index_always": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "epv_index_day": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "epv_index_night": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "eq_length": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "filter": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "grass_fade_begin_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "grass_fade_end_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "grass_visible_percent_mul_value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "is_craft_stage": {
+          "$ref": "#/$defs/Bool"
+        },
+        "lantern_schdl": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "location": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "model": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "navi_mesh": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "occ": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "performance_flag": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sbc": {
+          "items": {
+            "$ref": "#/$defs/Sbc"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "sce_load_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "sky_infinite_light_group_type": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "sound_info": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "sound_zone": {
+          "items": {
+            "$ref": "#/$defs/ResPtr"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "stage_light_schdl": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "stage_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "start_pos": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "way_point": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "weather_param_efc_info": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "weather_param_info_tbl": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "weather_stage_info": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "wep": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "zone_indoor_efc": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "zone_indoor_scr": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "zone_list": {
+          "items": {
+            "$ref": "#/$defs/ResPtr"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "zone_status": {
+          "$ref": "#/$defs/ResPtr"
+        },
+        "zone_unit_ctrl": {
+          "items": {
+            "$ref": "#/$defs/ResPtr"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "stage_no",
+        "model",
+        "filter",
+        "sbc",
+        "navi_mesh",
+        "way_point",
+        "occ",
+        "start_pos",
+        "cmr_prm_lst_fld",
+        "cmr_prm_lst_evt",
+        "pos",
+        "ang",
+        "sce_load_flag",
+        "flag",
+        "weather_stage_info",
+        "weather_param_info_tbl",
+        "weather_param_efc_info",
+        "wep",
+        "stage_light_schdl",
+        "epv",
+        "epv_index_always",
+        "epv_index_day",
+        "epv_index_night",
+        "zone_list",
+        "zone_indoor_scr",
+        "zone_indoor_efc",
+        "day_night_light_chg_frame",
+        "day_night_fog_chg_frame",
+        "sky_infinite_light_group_type",
+        "zone_unit_ctrl",
+        "zone_status",
+        "sound_zone",
+        "eq_length",
+        "sound_info",
+        "effect_schdl",
+        "lantern_schdl",
+        "is_craft_stage",
+        "location",
+        "grass_visible_percent_mul_value",
+        "grass_fade_begin_distance",
+        "grass_fade_end_distance",
+        "performance_flag"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -645,6 +936,19 @@
           },
           "required": [
             "V81"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 1 build loads (`rStageInfo::load`).",
+          "properties": {
+            "V74": {
+              "$ref": "#/$defs/InfoV74"
+            }
+          },
+          "required": [
+            "V74"
           ],
           "type": "object"
         },

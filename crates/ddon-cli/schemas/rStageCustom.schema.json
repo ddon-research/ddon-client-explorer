@@ -28,6 +28,29 @@
       ],
       "type": "object"
     },
+    "AreaV7": {
+      "additionalProperties": false,
+      "description": "`rStageCustom::Area` in version 7: an area of the parts file and its filter, without\n`mGroupNo`.",
+      "properties": {
+        "area_no": {
+          "format": "int8",
+          "maximum": 127,
+          "minimum": -128,
+          "type": "integer"
+        },
+        "filter_no": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "area_no",
+        "filter_no"
+      ],
+      "type": "object"
+    },
     "BuildNumber": {
       "description": "A client build's number: exactly eight digits",
       "pattern": "^[0-9]{8}$",
@@ -46,6 +69,36 @@
       },
       "required": [
         "parts",
+        "areas"
+      ],
+      "type": "object"
+    },
+    "CustomV7": {
+      "additionalProperties": false,
+      "description": "Version 7's members: the parts file, its float parameter, and the areas.",
+      "properties": {
+        "areas": {
+          "$ref": "#/$defs/List_AreaV7"
+        },
+        "param": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "parts": {
+          "$ref": "#/$defs/ResPtr"
+        }
+      },
+      "required": [
+        "parts",
+        "param",
         "areas"
       ],
       "type": "object"
@@ -88,6 +141,13 @@
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/Area"
+      },
+      "type": "array"
+    },
+    "List_AreaV7": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/AreaV7"
       },
       "type": "array"
     },
@@ -380,6 +440,19 @@
           },
           "required": [
             "V9"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 1 build loads (`rStageCustom::load`).",
+          "properties": {
+            "V7": {
+              "$ref": "#/$defs/CustomV7"
+            }
+          },
+          "required": [
+            "V7"
           ],
           "type": "object"
         },

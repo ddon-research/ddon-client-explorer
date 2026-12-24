@@ -1,5 +1,9 @@
 {
   "$defs": {
+    "Bool": {
+      "description": "`readData(bool&)`: one byte, 0 or 1; another byte would not survive the round trip.",
+      "type": "boolean"
+    },
     "BuildNumber": {
       "description": "A client build's number: exactly eight digits",
       "pattern": "^[0-9]{8}$",
@@ -81,6 +85,43 @@
       ],
       "type": "object"
     },
+    "CKeyCustomParamS1": {
+      "additionalProperties": false,
+      "description": "`cKeyCustomParam`'s reads in `rKeyCustomParam::loadData` (version 11).",
+      "properties": {
+        "field_04": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_05": {
+          "items": {
+            "$ref": "#/$defs/Bool"
+          },
+          "maxItems": 7,
+          "minItems": 7,
+          "type": "array"
+        },
+        "field_0c": {
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "field_04",
+        "field_05",
+        "field_0c"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -113,6 +154,19 @@
           },
           "required": [
             "V21"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V11": {
+              "$ref": "#/$defs/Tbl2Body_CKeyCustomParamS1"
+            }
+          },
+          "required": [
+            "V11"
           ],
           "type": "object"
         },
@@ -419,6 +473,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CKeyCustomParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CKeyCustomParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CKeyCustomParamS1"
           },
           "type": "array"
         }

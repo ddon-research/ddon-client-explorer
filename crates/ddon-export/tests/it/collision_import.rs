@@ -313,6 +313,73 @@ fn edited_sbc_position_material_attribute_and_indexed_mesh_rebuilds_bvh() {
 }
 
 #[test]
+fn v105_col_import_preserves_version_on_write_back() {
+    fn empty<R>() -> Tbl2Body<(), R> {
+        Tbl2Body {
+            head: (),
+            records: Vec::new(),
+        }
+    }
+    let original = ObjCollision::V105(CollisionTables {
+        dmy: 0,
+        index: CollIndex::V105(empty()),
+        nodes: CollNodes::V105(Tbl2Body {
+            head: (),
+            records: vec![CollNode {
+                geometry: CollGeom::V105(Tbl2Body {
+                    head: (),
+                    records: vec![CCollGeom {
+                        shape: 0,
+                        option: 0,
+                        scale_option: 0,
+                        priority: 0,
+                        layer: 0,
+                        dmy0: 0,
+                        index: 0,
+                        jnt0: 3,
+                        jnt1: -1,
+                        region_no: 0,
+                        range_check_base_jnt: -1,
+                        radius: F32(1.5),
+                        angle0_x: F32(0.0),
+                        angle0_y: F32(0.0),
+                        angle1_x: F32(0.0),
+                        angle1_y: F32(0.0),
+                        offset0: Array([F32(1.0); 3]),
+                        offset1: Array([F32(-2.0); 3]),
+                        extent: Array([F32(0.5), F32(2.0), F32(3.0)]),
+                        is_use_data: Bool(true),
+                    }],
+                }),
+                attr: 0,
+                node_id: 9,
+                index: 0,
+                col_node_flag: 0,
+                hit_collision_flag: 0,
+            }],
+        }),
+        attack: AttackParam::V105(empty()),
+    })
+    .write(Layout::Pc)
+    .expect("v105 col writes");
+    let glb = export_glb(&original, Kind::Object, "om000_s1");
+    let imported = collision::import(&ImportSource {
+        original: &original,
+        kind: Kind::Object,
+        layout: Layout::Pc,
+        document: &glb,
+        buffer: &no_buffer,
+    })
+    .expect("v105 col imports");
+    assert!(imported.notes.is_empty(), "{:?}", imported.notes);
+    assert_eq!(imported.bytes, original);
+    assert!(matches!(
+        ObjCollision::read(&imported.bytes, Layout::Pc).expect("rereads"),
+        ObjCollision::V105(_)
+    ));
+}
+
+#[test]
 fn edited_col_node_transform_and_extras_update_shape() {
     let original = col_fixture(&[0, 1]);
     let glb = export_glb(&original, Kind::Object, "om000");

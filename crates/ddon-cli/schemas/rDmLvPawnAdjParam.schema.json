@@ -46,6 +46,34 @@
       ],
       "type": "object"
     },
+    "CDmLvPawnAdjParamS1": {
+      "additionalProperties": false,
+      "description": "`cDmLvPawnAdjParam`'s reads in `rDmLvPawnAdjParam::loadData` (version 1).",
+      "properties": {
+        "key_lv": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "lv_adj_rate_base": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        }
+      },
+      "required": [
+        "key_lv",
+        "lv_adj_rate_base"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -78,6 +106,19 @@
           },
           "required": [
             "V2"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V1": {
+              "$ref": "#/$defs/Tbl2Body_CDmLvPawnAdjParamS1"
+            }
+          },
+          "required": [
+            "V1"
           ],
           "type": "object"
         },
@@ -384,6 +425,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CDmLvPawnAdjParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CDmLvPawnAdjParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CDmLvPawnAdjParamS1"
           },
           "type": "array"
         }

@@ -95,6 +95,83 @@
       ],
       "type": "object"
     },
+    "COcdPriorityParamS1": {
+      "additionalProperties": false,
+      "description": "`cOcdPriorityParam`'s reads in `rOcdPriorityParam::loadData` (version 18).",
+      "properties": {
+        "is_annihilate_bad_ocd": {
+          "items": {
+            "$ref": "#/$defs/Bool"
+          },
+          "maxItems": 25,
+          "minItems": 25,
+          "type": "array"
+        },
+        "is_annihilate_enchant_ocd": {
+          "items": {
+            "$ref": "#/$defs/Bool"
+          },
+          "maxItems": 5,
+          "minItems": 5,
+          "type": "array"
+        },
+        "is_annihilate_good_ocd": {
+          "items": {
+            "$ref": "#/$defs/Bool"
+          },
+          "maxItems": 25,
+          "minItems": 25,
+          "type": "array"
+        },
+        "is_annihilate_human_ocd": {
+          "items": {
+            "$ref": "#/$defs/Bool"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        },
+        "is_multi_apply": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_multi_num_limit": {
+          "$ref": "#/$defs/Bool"
+        },
+        "multi_apply_num": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ocd_class": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ocd_lank": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ocd_uid": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ocd_uid",
+        "is_multi_apply",
+        "is_multi_num_limit",
+        "multi_apply_num",
+        "ocd_class",
+        "ocd_lank",
+        "is_annihilate_good_ocd",
+        "is_annihilate_bad_ocd",
+        "is_annihilate_enchant_ocd",
+        "is_annihilate_human_ocd"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -390,6 +467,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V18": {
+              "$ref": "#/$defs/Tbl2Body_COcdPriorityParamS1"
+            }
+          },
+          "required": [
+            "V18"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -433,6 +523,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/COcdPriorityParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_COcdPriorityParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/COcdPriorityParamS1"
           },
           "type": "array"
         }

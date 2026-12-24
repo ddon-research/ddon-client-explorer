@@ -47,8 +47,44 @@ pub enum StageCustom {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 9u32)]
     V9(Custom),
+    /// `DATA_VERSION`, the version the season 1 build loads (`rStageCustom::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 7u32)]
+    V7(CustomV7),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
+}
+
+/// Version 7's members: the parts file, its float parameter, and the areas.
+#[derive(FieldTable)]
+#[field_table(record = "rStageCustom")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CustomV7 {
+    #[field(name = "mprParts")]
+    pub parts: ResPtr,
+    #[field(name = "field_70")]
+    pub param: F32,
+    #[field(name = "mpArrayArea", kind = "Area[count]", elements)]
+    pub areas: List<AreaV7>,
+}
+
+/// `rStageCustom::Area` in version 7: an area of the parts file and its filter, without
+/// `mGroupNo`.
+#[derive(FieldTable)]
+#[field_table(record = "rStageCustom::Area")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AreaV7 {
+    #[field(name = "mAreaNo")]
+    pub area_no: i8,
+    #[field(name = "mFilterNo")]
+    pub filter_no: u8,
 }
 
 /// Version 9's members: the parts file and the areas.

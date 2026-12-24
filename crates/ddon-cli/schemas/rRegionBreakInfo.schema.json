@@ -29,6 +29,20 @@
       ],
       "type": "object"
     },
+    "CRegionBreakInfoS1": {
+      "additionalProperties": false,
+      "description": "`cRegionBreakInfo`'s reads in `rRegionBreakInfo::loadData` (version 1).",
+      "properties": {
+        "lock_on_joint_id": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "lock_on_joint_id"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -324,6 +338,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V1": {
+              "$ref": "#/$defs/Tbl2Body_CRegionBreakInfoS1"
+            }
+          },
+          "required": [
+            "V1"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -367,6 +394,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CRegionBreakInfo"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CRegionBreakInfoS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CRegionBreakInfoS1"
           },
           "type": "array"
         }

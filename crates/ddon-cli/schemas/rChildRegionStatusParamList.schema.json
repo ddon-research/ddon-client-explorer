@@ -433,6 +433,312 @@
       ],
       "type": "object"
     },
+    "CChildRegionStatusParamListS1": {
+      "additionalProperties": false,
+      "description": "`cChildRegionStatusParamList`'s reads in `rChildRegionStatusParamList::loadData` (version 50).",
+      "properties": {
+        "flag": {
+          "$ref": "#/$defs/Bool"
+        },
+        "mp_child_region": {
+          "$ref": "#/$defs/ChildRegionStatusParam"
+        },
+        "status_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status_prio": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "status_type": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "mp_child_region",
+        "status_no",
+        "status_type",
+        "status_prio",
+        "flag"
+      ],
+      "type": "object"
+    },
+    "CChildRegionStatusParamS1": {
+      "additionalProperties": false,
+      "description": "`cChildRegionStatusParam`'s reads in `rChildRegionStatusParam::loadData` (version 50).",
+      "properties": {
+        "attack_reaction_type": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "attack_tolerance": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "blow_adj": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "core_epv_element_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "core_epv_index": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "core_joint_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "core_joint_offset": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "core_point_id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "core_point_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "down_adj": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hit_slow_adj": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hit_stop_adj": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "hit_stop_defence_attr": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "is_climb_bonus": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_down_weak_region": {
+          "$ref": "#/$defs/Bool"
+        },
+        "is_element_weak_region_1_7": {
+          "items": {
+            "$ref": "#/$defs/Bool"
+          },
+          "maxItems": 6,
+          "minItems": 6,
+          "type": "array"
+        },
+        "magic_tolerance_1_7": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 6,
+          "minItems": 6,
+          "type": "array"
+        },
+        "no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ocd_adj": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "parent_no": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "shake_adj_magic": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 7,
+          "minItems": 7,
+          "type": "array"
+        },
+        "shake_adj_phys": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "shake_adj_shake": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "shrink_adj": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "surface": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "no",
+        "parent_no",
+        "attack_tolerance",
+        "magic_tolerance_1_7",
+        "shrink_adj",
+        "blow_adj",
+        "down_adj",
+        "ocd_adj",
+        "shake_adj_phys",
+        "shake_adj_magic",
+        "shake_adj_shake",
+        "hit_stop_adj",
+        "hit_slow_adj",
+        "hit_stop_defence_attr",
+        "surface",
+        "is_climb_bonus",
+        "is_down_weak_region",
+        "core_point_type",
+        "core_point_id",
+        "core_joint_no",
+        "core_joint_offset",
+        "core_epv_index",
+        "core_epv_element_no",
+        "attack_reaction_type",
+        "is_element_weak_region_1_7"
+      ],
+      "type": "object"
+    },
     "ChildRegionStatusParam": {
       "description": "`rChildRegionStatusParam` (`.crs`): a table of `cChildRegionStatusParam`.",
       "oneOf": [
@@ -446,6 +752,19 @@
           },
           "required": [
             "V65"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V50": {
+              "$ref": "#/$defs/Tbl2Body_CChildRegionStatusParamS1"
+            }
+          },
+          "required": [
+            "V50"
           ],
           "type": "object"
         },
@@ -492,6 +811,19 @@
           },
           "required": [
             "V65"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V50": {
+              "$ref": "#/$defs/Tbl2Body_CChildRegionStatusParamListS1"
+            }
+          },
+          "required": [
+            "V50"
           ],
           "type": "object"
         },
@@ -837,6 +1169,46 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CChildRegionStatusParamList"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CChildRegionStatusParamListS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CChildRegionStatusParamListS1"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CChildRegionStatusParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CChildRegionStatusParamS1"
           },
           "type": "array"
         }

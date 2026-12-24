@@ -146,6 +146,77 @@
       ],
       "type": "object"
     },
+    "CEventParamS1": {
+      "additionalProperties": false,
+      "description": "`cEventParam`'s reads in `rEventParam::loadData` (version 9).",
+      "properties": {
+        "end_fade_type": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ev_no": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "flag": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "fname": {
+          "$ref": "#/$defs/Text"
+        },
+        "light_ctrl": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om_list": {
+          "$ref": "#/$defs/List_CEventParamCOmList"
+        },
+        "quest_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stage": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "start_fade_type": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "type_": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type_",
+        "stage",
+        "ev_no",
+        "flag",
+        "fname",
+        "quest_id",
+        "light_ctrl",
+        "start_fade_type",
+        "end_fade_type",
+        "om_list"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -183,6 +254,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V9": {
+              "$ref": "#/$defs/Tbl2Body_CEventParamS1"
+            }
+          },
+          "required": [
+            "V9"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -210,6 +294,21 @@
           "type": "object"
         }
       ]
+    },
+    "EventParamHeadS1": {
+      "additionalProperties": false,
+      "description": "`rEventParam::load`'s header word before the record count (version 9).",
+      "properties": {
+        "format_version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "format_version"
+      ],
+      "type": "object"
     },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
@@ -491,6 +590,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CEventParam"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CEventParamS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "$ref": "#/$defs/EventParamHeadS1"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CEventParamS1"
           },
           "type": "array"
         }

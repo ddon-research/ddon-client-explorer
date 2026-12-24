@@ -37,8 +37,143 @@ pub enum CharParamEnemy {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 10u32)]
     V10(Box<CharParam>),
+    /// `DATA_VERSION`, the version the season 1 build loads (`rCharParamEnemy::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 3u32)]
+    V3(Box<CharParamV3>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
+}
+
+/// Version 3's values, omitting the trailing `mScaleDispGui` and six `cCharParamEnemy` fields.
+#[derive(FieldTable)]
+#[field_table(record = "rCharParamEnemy")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct CharParamV3 {
+    /// `mFlgEnemyFly`: whether the flight settings follow.
+    #[field(name = "mFlgEnemyFly", kind = "bool")]
+    #[br(temp)]
+    #[bw(calc = Bool(fly.is_some()))]
+    flg_enemy_fly: Bool,
+    #[field(name = "mpCharParamEnemy", elements = "EnemyV3")]
+    pub enemy: EnemyV3,
+    #[field(skip, elements = "EnemyFly")]
+    #[br(if(flg_enemy_fly.0))]
+    pub fly: Option<EnemyFly>,
+}
+
+/// `cCharParamEnemy`'s members in version 3.
+#[derive(FieldTable)]
+#[field_table(record = "cCharParamEnemy")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct EnemyV3 {
+    #[field(name = "mAttackBasePhys")]
+    pub attack_base_phys: F32,
+    #[field(name = "mAttackBaseMagic")]
+    pub attack_base_magic: F32,
+    #[field(name = "mAttackWepPhys")]
+    pub attack_wep_phys: F32,
+    #[field(name = "mAttackWepMagic")]
+    pub attack_wep_magic: F32,
+    #[field(name = "mDefenceBasePhys")]
+    pub defence_base_phys: F32,
+    #[field(name = "mDefenceBaseMagic")]
+    pub defence_base_magic: F32,
+    #[field(name = "mDefenceWepPhys")]
+    pub defence_wep_phys: F32,
+    #[field(name = "mDefenceWepMagic")]
+    pub defence_wep_magic: F32,
+    #[field(name = "mPower")]
+    pub power: F32,
+    #[field(name = "mWeight")]
+    pub weight: F32,
+    #[field(name = "mGuardAttackBase")]
+    pub guard_attack_base: F32,
+    #[field(name = "mGuardDefenceBase")]
+    pub guard_defence_base: F32,
+    #[field(name = "mGuardDefenceWep")]
+    pub guard_defence_wep: F32,
+    #[field(name = "mWeaponTypeSe")]
+    pub weapon_type_se: u32,
+    #[field(name = "mEnemyBodySizeSe")]
+    pub enemy_body_size_se: u32,
+    #[field(name = "mPushGroup")]
+    pub push_group: u32,
+    #[field(name = "mScrAdjustType")]
+    pub scr_adjust_type: u32,
+    #[field(name = "mScrAdjustSize")]
+    pub scr_adjust_size: u32,
+    #[field(name = "mShakeCureRateRage")]
+    pub shake_cure_rate_rage: F32,
+    #[field(
+        name = "mJumpAttackSpeed",
+        kind = "cJumpAttackSpeed[4]",
+        elements = "JumpAttackSpeed"
+    )]
+    pub jump_attack_speed: Array<JumpAttackSpeed, 4>,
+    #[field(name = "mFallDamageCheckHeight")]
+    pub fall_damage_check_height: F32,
+    #[field(name = "mUseMotionBlendNum")]
+    pub use_motion_blend_num: u32,
+    #[field(name = "mUseMotionHistory")]
+    pub use_motion_history: Bool,
+    #[field(name = "mUseMotionHistoryNum")]
+    pub use_motion_history_num: u32,
+    #[field(name = "mReturnTerritoryContTime")]
+    pub return_territory_cont_time: F32,
+    #[field(name = "mBeardownEffective")]
+    pub beardown_effective: u8,
+    #[field(
+        name = "mGuardCounter",
+        kind = "cGuardCounter[10]",
+        elements = "GuardCounter"
+    )]
+    pub guard_counter: Array<GuardCounter, 10>,
+    #[field(name = "mGuardReactionCheckType")]
+    pub guard_reaction_check_type: u32,
+    #[field(name = "mEnemyScaleBase")]
+    pub enemy_scale_base: F32,
+    #[field(name = "mEnemyScaleThinkTable")]
+    pub enemy_scale_think_table: F32,
+    #[field(name = "mIsShakedActionEnemy")]
+    pub is_shaked_action_enemy: Bool,
+    #[field(name = "mHangdType")]
+    pub hangd_type: u32,
+    #[field(name = "mcThinkMgrScaleParam")]
+    pub think_mgr_scale_param: F32,
+    #[field(name = "mEnemyLinkRadiusA")]
+    pub enemy_link_radius_a: F32,
+    #[field(name = "mEnemyLinkRadiusBOn")]
+    pub enemy_link_radius_b_on: Bool,
+    #[field(name = "mEnemyLinkRadiusB")]
+    pub enemy_link_radius_b: F32,
+    #[field(name = "mEvaluationPLJobs")]
+    pub evaluation_pl_jobs: List<F32>,
+    #[field(name = "mEvaluationPLSex")]
+    pub evaluation_pl_sex: List<F32>,
+    #[field(name = "mDownPerformanceOff")]
+    pub down_performance_off: Bool,
+    #[field(name = "mIsDispDownGuage")]
+    pub is_disp_down_guage: Bool,
+    #[field(name = "mIsNoneAdbantageBGM")]
+    pub is_none_adbantage_bgm: Bool,
+}
+
+impl FieldType for EnemyV3 {
+    fn kind(_: ReadContext) -> &'static str {
+        "cCharParamEnemy"
+    }
+
+    fn width(_: ReadContext) -> Option<usize> {
+        None
+    }
 }
 
 /// Version 10's values, in the save's order.

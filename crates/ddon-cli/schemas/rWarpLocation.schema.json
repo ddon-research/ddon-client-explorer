@@ -70,6 +70,52 @@
       ],
       "type": "object"
     },
+    "CWarpLocationS1": {
+      "additionalProperties": false,
+      "description": "`cWarpLocation`'s reads in `rWarpLocation::loadData` (version 304).",
+      "properties": {
+        "field_04": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field_08": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "map_pos_x": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "map_pos_y": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pos_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "stage_no": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "field_04",
+        "field_08",
+        "stage_no",
+        "pos_no",
+        "map_pos_x",
+        "map_pos_y"
+      ],
+      "type": "object"
+    },
     "DerivedValue": {
       "anyOf": [
         {
@@ -372,6 +418,26 @@
       ],
       "type": "object"
     },
+    "Tbl2Body_CWarpLocationS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CWarpLocationS1"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
     "Text": {
       "anyOf": [
         {
@@ -404,6 +470,19 @@
           },
           "required": [
             "V352"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V304": {
+              "$ref": "#/$defs/Tbl2Body_CWarpLocationS1"
+            }
+          },
+          "required": [
+            "V304"
           ],
           "type": "object"
         },

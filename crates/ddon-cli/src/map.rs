@@ -511,6 +511,34 @@ fn spot_label<R: Fn(&str) -> Option<Vec<u8>> + Sync>(
         .unwrap_or(fallback)
 }
 
+fn read_setting(
+    bytes: &[u8],
+    layout: Layout,
+    map_name: &str,
+) -> Result<ddon_client::map::MapSetting, Failure> {
+    match GuiMapSetting::read(bytes, layout)
+        .map_err(|error| Failure::Refused(format!("{map_name}: {error}")))?
+    {
+        GuiMapSetting::V6(setting) => Ok(setting),
+        GuiMapSetting::V4(v4) => Ok(ddon_client::map::MapSetting {
+            center: v4.center,
+            floor_base_id: v4.floor_base_id,
+            floor_base_size_id: v4.floor_base_size_id,
+            texture_num_x: v4.texture_num_x,
+            texture_num_y: v4.texture_num_y,
+            rect: v4.rect,
+            foundation_scale: ddon_client::tbl2::types::F32(1.0),
+            offset_pos_x: ddon_client::tbl2::types::F32(0.0),
+            offset_pos_y: ddon_client::tbl2::types::F32(0.0),
+            use_id_tex: ddon_client::tbl2::types::Bool(false),
+            data: v4.data,
+        }),
+        GuiMapSetting::Unknown { version, .. } => Err(Failure::Refused(format!(
+            "{map_name}: map setting version {version} has no layout here"
+        ))),
+    }
+}
+
 fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Result<(), Failure> {
     let mut loader = crate::archive_input::InputLoader::new(args.client.as_ref(), None, context);
     let Some((client, cipher)) = loader.client()? else {
@@ -526,16 +554,7 @@ fn run_export(args: &ExportArgs, context: &Context, out: &mut impl Write) -> Res
     let setting_bytes = lookup
         .resource_bytes(&map_archive, &setting_res_id(&map_name))
         .map_err(Failure::Refused)?;
-    let setting = match GuiMapSetting::read(&setting_bytes, args.layout)
-        .map_err(|error| Failure::Refused(format!("{map_name}: {error}")))?
-    {
-        GuiMapSetting::V6(setting) => setting,
-        GuiMapSetting::Unknown { version, .. } => {
-            return Err(Failure::Refused(format!(
-                "{map_name}: map setting version {version} has no layout here"
-            )));
-        }
-    };
+    let setting = read_setting(&setting_bytes, args.layout, &map_name)?;
 
     let collected = collect_floor(
         &mut lookup,

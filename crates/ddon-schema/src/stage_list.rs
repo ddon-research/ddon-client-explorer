@@ -24,8 +24,54 @@ pub enum StageList {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 34u32)]
     V34(Stages),
+    /// `DATA_VERSION`, the version the season 1 build loads (`rStageList::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 26u32)]
+    V26(StagesV26),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
+}
+
+/// Version 26's header word and records.
+#[derive(FieldTable)]
+#[field_table(record = "rStageList")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct StagesV26 {
+    #[field(name = "format_version")]
+    pub format_version: u32,
+    #[field(name = "mpArrayInfo", member_offset = 0x70, elements)]
+    pub stages: List<InfoV26>,
+}
+
+impl StagesV26 {
+    /// The record of stage `stage_no` (`mStageNo`), the first when two share it.
+    pub fn by_stage_no(&self, stage_no: u32) -> Option<&InfoV26> {
+        self.stages.0.iter().find(|info| info.stage_no == stage_no)
+    }
+}
+
+/// `rStageList::Info` in version 26: one stage without `mVersion`.
+#[derive(FieldTable)]
+#[field_table(record = "rStageList::Info")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InfoV26 {
+    #[field(name = "mStageNo", member_offset = 0x4)]
+    pub stage_no: u32,
+    /// `mType`, the stage's kind as a number.
+    #[field(name = "mType", member_offset = 0x8)]
+    pub stage_type: u32,
+    #[field(name = "mRecommendLevel", member_offset = 0xc)]
+    pub recommend_level: u8,
+    /// `mMessageId`: the index of the stage's name in the stage names' message file.
+    #[field(name = "mMessageId", member_offset = 0x10)]
+    pub message_id: u32,
 }
 
 /// Version 34's records.

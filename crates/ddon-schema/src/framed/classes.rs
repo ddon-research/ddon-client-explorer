@@ -800,6 +800,11 @@ pub enum SoundAreaInfo {
     /// The version `load` compares, the one the season 2 build loads.
     #[brw(magic = 15u32)]
     V15(Box<SoundAreaInfoV15>),
+    /// The version `load` compares, the one the season 1 build loads.
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 11u32)]
+    V11(Box<super::season1::SoundAreaInfoV11>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }

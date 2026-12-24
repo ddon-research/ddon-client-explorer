@@ -224,10 +224,11 @@ fn is_stage(
     let Ok(bytes) = index.read_entry(holder, source, cipher) else {
         return false;
     };
-    matches!(
-        StageInfo::read(&bytes, Layout::Pc),
-        Ok(StageInfo::V81(info)) if u32::try_from(info.stage_no) == Ok(number)
-    )
+    match StageInfo::read(&bytes, Layout::Pc) {
+        Ok(StageInfo::V81(info)) => u32::try_from(info.stage_no) == Ok(number),
+        Ok(StageInfo::V74(info)) => u32::try_from(info.stage_no) == Ok(number),
+        _ => false,
+    }
 }
 
 /// The stage's name in the stage names' messages, where the stage list and message file read.
@@ -247,16 +248,26 @@ fn listed(resolver: &Resolver<'_>, number: u32) -> Result<Info, StageTreeError> 
         .lookup(&key)
         .bytes
         .map_err(StageTreeError::StageListLookup)?;
-    let list = match StageList::read(&bytes, Layout::Pc) {
-        Ok(StageList::V34(list)) => list,
+    match StageList::read(&bytes, Layout::Pc) {
+        Ok(StageList::V34(list)) => list
+            .by_stage_no(number)
+            .copied()
+            .ok_or(StageTreeError::MissingStageInList(number)),
+        Ok(StageList::V26(list)) => list
+            .by_stage_no(number)
+            .map(|info| Info {
+                stage_no: info.stage_no,
+                stage_type: info.stage_type,
+                recommend_level: info.recommend_level,
+                message_id: info.message_id,
+                version: 0,
+            })
+            .ok_or(StageTreeError::MissingStageInList(number)),
         Ok(StageList::Unknown { version, .. }) => {
-            return Err(StageTreeError::UnsupportedStageListVersion { version });
+            Err(StageTreeError::UnsupportedStageListVersion { version })
         }
-        Err(error) => return Err(StageTreeError::StageListParse(error)),
-    };
-    list.by_stage_no(number)
-        .copied()
-        .ok_or(StageTreeError::MissingStageInList(number))
+        Err(error) => Err(StageTreeError::StageListParse(error)),
+    }
 }
 
 /// The stage's name: message `message_id` of the stage names, where it reads.

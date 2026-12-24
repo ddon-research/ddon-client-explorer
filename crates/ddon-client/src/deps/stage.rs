@@ -215,17 +215,66 @@ fn indexed_members(info: &Info) -> Vec<Member<'_>> {
 
 /// A stage info's resources, each by the member that names it.
 pub(super) fn stage_info(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, ReferenceError> {
-    let info = match StageInfo::read(bytes, layout)? {
-        StageInfo::V81(info) => info,
-        StageInfo::Unknown { version, .. } => {
-            return Err(ReferenceError::Version {
-                class: StageInfo::CLASS,
-                version,
-            });
+    match StageInfo::read(bytes, layout)? {
+        StageInfo::V81(info) => resolve_members(members(&info)),
+        StageInfo::V74(info) => {
+            let v81 = crate::stage_info::Info {
+                stage_no: info.stage_no,
+                model: info.model,
+                filter: info.filter,
+                sbc: info.sbc,
+                navi_mesh: info.navi_mesh,
+                way_point: info.way_point,
+                occ: info.occ,
+                start_pos: info.start_pos,
+                cmr_prm_lst_fld: info.cmr_prm_lst_fld,
+                cmr_prm_lst_evt: info.cmr_prm_lst_evt,
+                pos: info.pos,
+                ang: info.ang,
+                sce_load_flag: info.sce_load_flag,
+                flag: info.flag,
+                weather_stage_info: info.weather_stage_info,
+                weather_param_info_tbl: info.weather_param_info_tbl,
+                weather_param_efc_info: info.weather_param_efc_info,
+                wep: info.wep,
+                stage_light_schdl: info.stage_light_schdl,
+                epv: info.epv,
+                epv_index_always: info.epv_index_always,
+                epv_index_day: info.epv_index_day,
+                epv_index_night: info.epv_index_night,
+                zone_list: info.zone_list,
+                zone_indoor_scr: info.zone_indoor_scr,
+                zone_indoor_efc: info.zone_indoor_efc,
+                day_night_light_chg_frame: info.day_night_light_chg_frame,
+                day_night_fog_chg_frame: info.day_night_fog_chg_frame,
+                sky_infinite_light_group_type: info.sky_infinite_light_group_type,
+                zone_unit_ctrl: info.zone_unit_ctrl,
+                zone_status: info.zone_status,
+                sound_zone: info.sound_zone,
+                eq_length: info.eq_length,
+                sound_info: info.sound_info,
+                effect_schdl: info.effect_schdl,
+                lantern_schdl: info.lantern_schdl,
+                is_craft_stage: info.is_craft_stage,
+                location: info.location,
+                grass_visible_percent_mul_value: info.grass_visible_percent_mul_value,
+                grass_fade_begin_distance: info.grass_fade_begin_distance,
+                grass_fade_end_distance: info.grass_fade_end_distance,
+                performance_flag: info.performance_flag,
+                another_map_name: crate::Text::from(""),
+            };
+            resolve_members(members(&v81))
         }
-    };
+        StageInfo::Unknown { version, .. } => Err(ReferenceError::Version {
+            class: StageInfo::CLASS,
+            version,
+        }),
+    }
+}
+
+fn resolve_members(members: Vec<Member<'_>>) -> Result<Vec<Reference>, ReferenceError> {
     let mut references = Vec::new();
-    for member in members(&info) {
+    for member in members {
         let Some(resource) = &member.pointer.0 else {
             continue;
         };

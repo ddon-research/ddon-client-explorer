@@ -235,6 +235,16 @@ pub(crate) fn adjoin_summary(sal: &StageAdjoinList) -> (usize, usize, BTreeSet<u
             }
             (list.adjoins.0.len(), jumps, dests)
         }
+        StageAdjoinList::V2(list) => {
+            let mut jumps = 0;
+            for a in &list.adjoins.0 {
+                jumps += a.jump_positions.0.len();
+                if let Ok(dest) = u32::try_from(a.destination_stage_no) {
+                    dests.insert(dest);
+                }
+            }
+            (list.adjoins.0.len(), jumps, dests)
+        }
         StageAdjoinList::Unknown { .. } => (0, 0, dests),
     }
 }
@@ -321,6 +331,7 @@ pub(crate) fn warp_location_count(records: &Records, stage_no: u32) -> usize {
     .filter_map(|p| records.file(p))
     .filter_map(|bytes| match WarpLocation::read(&bytes, Layout::Pc).ok()? {
         WarpLocation::V352(t) => Some(t.records.iter().filter(|r| r.stage_no == target).count()),
+        WarpLocation::V304(t) => Some(t.records.iter().filter(|r| r.stage_no == target).count()),
         WarpLocation::Unknown { .. } => None,
     })
     .sum()

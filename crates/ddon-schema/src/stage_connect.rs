@@ -125,8 +125,77 @@ pub enum StageJoint {
     /// `DATA_VERSION`, the version the season 2 build loads.
     #[brw(magic = 19u32)]
     V19(Box<Joint>),
+    /// `DATA_VERSION`, the version the season 1 build loads (`rStageJoint::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 13u32)]
+    V13(Box<JointV13>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
+}
+
+/// Version 13's header word, grid, and areas (without `mPersistentInfo`).
+#[derive(FieldTable)]
+#[field_table(record = "rStageJoint")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct JointV13 {
+    #[field(name = "format_version")]
+    pub format_version: u32,
+    #[field(record)]
+    pub param: JointParam,
+    #[field(name = "mpArrayInfo", kind = "Info[count]", elements)]
+    pub infos: List<JointInfoV13>,
+}
+
+/// `rStageJoint::Info` in version 13: four joined areas, without `mComment`.
+#[derive(FieldTable)]
+#[field_table(record = "rStageJoint::Info")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct JointInfoV13 {
+    #[field(name = "mModel")]
+    pub model: Text,
+    #[field(name = "mScrSbc, mEffSbc", elements = "Sbc")]
+    pub sbc: Array<Sbc, 3>,
+    #[field(name = "mLight")]
+    pub light: Text,
+    #[field(name = "mNaviMesh")]
+    pub navi_mesh: Text,
+    #[field(name = "mPlantTree")]
+    pub plant_tree: Text,
+    #[field(name = "mSndInfo")]
+    pub snd_info: Text,
+    #[field(name = "mJoint", kind = "s8[4]")]
+    pub joint: [i8; 4],
+    #[field(name = "mColor")]
+    pub color: u32,
+    #[field(name = "mEpv")]
+    pub epv: Text,
+    #[field(name = "mEpvIndexAlways")]
+    pub epv_index_always: i32,
+    #[field(name = "mEpvIndexDay")]
+    pub epv_index_day: i32,
+    #[field(name = "mEpvIndexNight")]
+    pub epv_index_night: i32,
+    #[field(name = "mEfcColorZone")]
+    pub efc_color_zone: ResPathId,
+    #[field(name = "mEfcCtrlZone")]
+    pub efc_ctrl_zone: ResPathId,
+    #[field(name = "mIndoorZoneScr")]
+    pub indoor_zone_scr: ResPathId,
+    #[field(name = "mIndoorZoneEfc")]
+    pub indoor_zone_efc: ResPathId,
+    #[field(name = "mLightAndFogZone")]
+    pub light_and_fog_zone: ResPathId,
+    #[field(name = "mZoneUnitCtrl", kind = "cResPathEx[3]")]
+    pub zone_unit_ctrl: Array<ResPathId, 3>,
+    #[field(name = "mZoneStatus")]
+    pub zone_status: ResPathId,
 }
 
 /// Version 19's members: the grid, the areas and the persistent area.

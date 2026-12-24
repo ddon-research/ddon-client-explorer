@@ -280,11 +280,14 @@ fn find_stage_archives(
         let Ok(bytes) = index.read_entry(holder, source, cipher) else {
             continue;
         };
-        if matches!(
-            StageInfo::read(&bytes, layout),
-            Ok(StageInfo::V81(info)) if u32::try_from(info.stage_no) == Ok(number)
-        ) {
-            found.insert(holder.archive);
+        match StageInfo::read(&bytes, layout) {
+            Ok(StageInfo::V81(info)) if u32::try_from(info.stage_no) == Ok(number) => {
+                found.insert(holder.archive);
+            }
+            Ok(StageInfo::V74(info)) if u32::try_from(info.stage_no) == Ok(number) => {
+                found.insert(holder.archive);
+            }
+            _ => {}
         }
     }
     if found.is_empty() {

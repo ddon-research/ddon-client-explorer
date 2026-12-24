@@ -161,6 +161,114 @@
       ],
       "type": "object"
     },
+    "JointInfoV13": {
+      "additionalProperties": false,
+      "description": "`rStageJoint::Info` in version 13: four joined areas, without `mComment`.",
+      "properties": {
+        "color": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "efc_color_zone": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "efc_ctrl_zone": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "epv": {
+          "$ref": "#/$defs/Text"
+        },
+        "epv_index_always": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "epv_index_day": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "epv_index_night": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "indoor_zone_efc": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "indoor_zone_scr": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "joint": {
+          "items": {
+            "format": "int8",
+            "maximum": 127,
+            "minimum": -128,
+            "type": "integer"
+          },
+          "maxItems": 4,
+          "minItems": 4,
+          "type": "array"
+        },
+        "light": {
+          "$ref": "#/$defs/Text"
+        },
+        "light_and_fog_zone": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "model": {
+          "$ref": "#/$defs/Text"
+        },
+        "navi_mesh": {
+          "$ref": "#/$defs/Text"
+        },
+        "plant_tree": {
+          "$ref": "#/$defs/Text"
+        },
+        "sbc": {
+          "items": {
+            "$ref": "#/$defs/Sbc"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "snd_info": {
+          "$ref": "#/$defs/Text"
+        },
+        "zone_status": {
+          "$ref": "#/$defs/ResPathId"
+        },
+        "zone_unit_ctrl": {
+          "items": {
+            "$ref": "#/$defs/ResPathId"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "model",
+        "sbc",
+        "light",
+        "navi_mesh",
+        "plant_tree",
+        "snd_info",
+        "joint",
+        "color",
+        "epv",
+        "epv_index_always",
+        "epv_index_day",
+        "epv_index_night",
+        "efc_color_zone",
+        "efc_ctrl_zone",
+        "indoor_zone_scr",
+        "indoor_zone_efc",
+        "light_and_fog_zone",
+        "zone_unit_ctrl",
+        "zone_status"
+      ],
+      "type": "object"
+    },
     "JointParam": {
       "additionalProperties": false,
       "description": "`rStageJoint::Param`: the grid's origin, its cell size and its areas.",
@@ -245,6 +353,29 @@
       ],
       "type": "object"
     },
+    "JointV13": {
+      "additionalProperties": false,
+      "description": "Version 13's header word, grid, and areas (without `mPersistentInfo`).",
+      "properties": {
+        "format_version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "infos": {
+          "$ref": "#/$defs/List_JointInfoV13"
+        },
+        "param": {
+          "$ref": "#/$defs/JointParam"
+        }
+      },
+      "required": [
+        "format_version",
+        "param",
+        "infos"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -264,6 +395,13 @@
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/JointInfo"
+      },
+      "type": "array"
+    },
+    "List_JointInfoV13": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/JointInfoV13"
       },
       "type": "array"
     },
@@ -551,6 +689,19 @@
           },
           "required": [
             "V19"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 1 build loads (`rStageJoint::load`).",
+          "properties": {
+            "V13": {
+              "$ref": "#/$defs/JointV13"
+            }
+          },
+          "required": [
+            "V13"
           ],
           "type": "object"
         },

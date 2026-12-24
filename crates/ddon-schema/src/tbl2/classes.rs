@@ -85,6 +85,10 @@ pub enum AIPawnAutoWordTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 4u32)]
     V4(Tbl2Body<(), CAIPawnAutoWordNode>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 3u32)]
+    V3(Tbl2Body<(), super::season1::CAIPawnAutoWordNodeS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -154,6 +158,10 @@ pub enum AIPawnEmParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 15u32)]
     V15(Tbl2Body<AIPawnEmParamHead, CAIPawnEmNode>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 12u32)]
+    V12(Tbl2Body<AIPawnEmParamHead, super::season1::CAIPawnEmNodeS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -203,6 +211,10 @@ pub enum AIPawnOrder {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 15u32)]
     V15(Tbl2Body<(), CAIPawnOrderParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 13u32)]
+    V13(Tbl2Body<(), super::season1::CAIPawnOrderParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -824,6 +836,10 @@ pub enum AreaMasterSpotData {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 7u32)]
     V7(Tbl2Body<(), CAreaMasterSpotData>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 6u32)]
+    V6(Tbl2Body<(), super::season1::CAreaMasterSpotDataS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -1110,6 +1126,10 @@ pub enum AttackParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 110u32)]
     V110(Tbl2Body<(), CAttackParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 105u32)]
+    V105(Tbl2Body<(), super::season1::CAttackParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -1886,6 +1906,10 @@ pub enum ChildRegionStatusParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 65u32)]
     V65(Tbl2Body<(), CChildRegionStatusParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 50u32)]
+    V50(Tbl2Body<(), super::season1::CChildRegionStatusParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -1926,6 +1950,10 @@ pub enum ChildRegionStatusParamList {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 65u32)]
     V65(Tbl2Body<(), CChildRegionStatusParamList>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 50u32)]
+    V50(Tbl2Body<(), super::season1::CChildRegionStatusParamListS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -2427,6 +2455,10 @@ pub enum DmJobAdjParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 9u32)]
     V9(Tbl2Body<(), CDmJobAdjParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 7u32)]
+    V7(Tbl2Body<(), super::season1::CDmJobAdjParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -2500,6 +2532,10 @@ pub enum DmLvPawnAdjParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CDmLvPawnAdjParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), super::season1::CDmLvPawnAdjParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -3937,6 +3973,10 @@ pub enum EventParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 18u32)]
     V18(Tbl2Body<(), CEventParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 9u32)]
+    V9(Tbl2Body<super::season1::EventParamHeadS1, super::season1::CEventParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -5024,6 +5064,10 @@ pub enum JumpParamTbl {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 3u32)]
     V3(Tbl2Body<(), CJumpParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), super::season1::CJumpParamTblS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -5110,6 +5154,10 @@ pub enum KeyCustomParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 21u32)]
     V21(Tbl2Body<(), CKeyCustomParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 11u32)]
+    V11(Tbl2Body<(), super::season1::CKeyCustomParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -6136,6 +6184,10 @@ pub enum OcdPriorityParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 23u32)]
     V23(Tbl2Body<(), COcdPriorityParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 18u32)]
+    V18(Tbl2Body<(), super::season1::COcdPriorityParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -6259,6 +6311,10 @@ pub enum ParentRegionStatusParam {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 65u32)]
     V65(Tbl2Body<(), CParentRegionStatusParam>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 50u32)]
+    V50(Tbl2Body<(), super::season1::CParentRegionStatusParamS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -9417,6 +9473,10 @@ pub enum RegionBreakInfo {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 2u32)]
     V2(Tbl2Body<(), CRegionBreakInfo>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 1u32)]
+    V1(Tbl2Body<(), super::season1::CRegionBreakInfoS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
@@ -10406,6 +10466,10 @@ pub enum WarpLocation {
     /// `getDataVersion()`, the version the season 2 build loads.
     #[brw(magic = 352u32)]
     V352(Tbl2Body<(), CWarpLocation>),
+    /// `getDataVersion()`, the version the season 1 build loads.
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 304u32)]
+    V304(Tbl2Body<(), super::season1::CWarpLocationS1>),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }

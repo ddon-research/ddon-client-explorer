@@ -46,6 +46,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`DATA_VERSION`, the version the season 1 build loads (`rFieldMapData::load`).",
+          "properties": {
+            "V9": {
+              "$ref": "#/$defs/FieldMapPointsV9"
+            }
+          },
+          "required": [
+            "V9"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -151,6 +164,77 @@
       ],
       "type": "object"
     },
+    "FieldMapPointV9": {
+      "additionalProperties": false,
+      "description": "`rFieldMapData::Data` in version 9: one point without `mQuestId`.",
+      "properties": {
+        "disp_wide_map": {
+          "$ref": "#/$defs/Bool"
+        },
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "kind": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "mess_id": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "point": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "stage_no": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "world_pos": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "kind",
+        "mess_id",
+        "id",
+        "stage_no",
+        "point",
+        "world_pos",
+        "disp_wide_map"
+      ],
+      "type": "object"
+    },
     "FieldMapPoints": {
       "additionalProperties": false,
       "description": "Version 18's members: the points.",
@@ -160,6 +244,25 @@
         }
       },
       "required": [
+        "data"
+      ],
+      "type": "object"
+    },
+    "FieldMapPointsV9": {
+      "additionalProperties": false,
+      "description": "Version 9's header word and points.",
+      "properties": {
+        "data": {
+          "$ref": "#/$defs/List_FieldMapPointV9"
+        },
+        "format_version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "format_version",
         "data"
       ],
       "type": "object"
@@ -183,6 +286,13 @@
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/FieldMapPoint"
+      },
+      "type": "array"
+    },
+    "List_FieldMapPointV9": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/FieldMapPointV9"
       },
       "type": "array"
     },

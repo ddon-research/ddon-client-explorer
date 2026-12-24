@@ -30,18 +30,38 @@ pub enum LocationData {
     /// The version the season 2 build loads.
     #[brw(magic = 16u32)]
     V16(Locations),
+    /// The version the season 1 build loads (`rLocationData::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 5u32)]
+    V5(LocationsV5),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
 }
 
 impl LocationData {
-    /// The locations, for a file of the version with a layout.
+    /// The locations, for a file of a version with a layout.
     pub const fn locations(&self) -> Option<&Locations> {
         match self {
             Self::V16(locations) => Some(locations),
+            Self::V5(locations) => Some(&locations.locations),
             Self::Unknown { .. } => None,
         }
     }
+}
+
+/// Version 5's header word and locations.
+#[derive(FieldTable)]
+#[field_table(record = "rLocationData")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct LocationsV5 {
+    #[field(name = "format_version")]
+    pub format_version: u32,
+    #[field(record)]
+    pub locations: Locations,
 }
 
 /// Version 16's members: the locations.

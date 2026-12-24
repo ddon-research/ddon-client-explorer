@@ -383,6 +383,367 @@
       ],
       "type": "object"
     },
+    "EffectElementV16": {
+      "additionalProperties": false,
+      "description": "`EffectElement` in version 16: adds `rDDOProjectionTexture` and trailing `u32[24]` words,\nomitting `mFinishFadeOutFrame`.",
+      "properties": {
+        "adhesion_divide_max": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "alpha_scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "axis_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "bit4_enable": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "bit_words": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 24,
+          "minItems": 24,
+          "type": "array"
+        },
+        "cam_ofs": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "create_cost": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "custom_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "default_color": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "default_color_mode": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "default_color_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "delta_time_coef": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "direction": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "direction_amp": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "e2d_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "effect_2d": {
+          "$ref": "#/$defs/Text"
+        },
+        "effect_lists": {
+          "items": {
+            "$ref": "#/$defs/Text"
+          },
+          "maxItems": 8,
+          "minItems": 8,
+          "type": "array"
+        },
+        "effect_release_ver": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "effect_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "end_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "group_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "incidence_angle_enable": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "joint_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "land_dir_enable": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "land_length": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "land_set_enable": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "light_priority": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loop_frame": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "material_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "om_material_enable": {
+          "$ref": "#/$defs/Bool32"
+        },
+        "order": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent_no": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "parent_relation_flag": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "pos_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "position": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+                "type": "string"
+              }
+            ],
+            "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "projection_texture": {
+          "$ref": "#/$defs/Text"
+        },
+        "quake_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "resource_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rot_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "scale_amp": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "pattern": "^(inf|-inf|nan:0x[0-9a-f]{8})$",
+              "type": "string"
+            }
+          ],
+          "description": "An f32: a number, or \"inf\", \"-inf\" or \"nan:0x\" and its bits"
+        },
+        "set_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "weather_on_bit": {
+          "$ref": "#/$defs/Words"
+        },
+        "zone_correct_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "zone_on_bit": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "effect_release_ver",
+        "effect_lists",
+        "effect_2d",
+        "projection_texture",
+        "resource_type",
+        "effect_type",
+        "set_type",
+        "end_type",
+        "group_flag",
+        "material_flag",
+        "position",
+        "cam_ofs",
+        "direction",
+        "direction_amp",
+        "axis_type",
+        "order",
+        "parent_no",
+        "joint_no",
+        "pos_type",
+        "rot_type",
+        "default_color",
+        "default_color_rate",
+        "default_color_mode",
+        "alpha_scale",
+        "light_priority",
+        "scale",
+        "scale_amp",
+        "delta_time_coef",
+        "incidence_angle_enable",
+        "land_set_enable",
+        "land_dir_enable",
+        "om_material_enable",
+        "bit4_enable",
+        "zone_correct_type",
+        "loop_frame",
+        "e2d_type",
+        "land_length",
+        "custom_flag",
+        "parent_relation_flag",
+        "adhesion_divide_max",
+        "weather_on_bit",
+        "zone_on_bit",
+        "quake_type",
+        "create_cost",
+        "bit_words"
+      ],
+      "type": "object"
+    },
     "EffectEventParam": {
       "additionalProperties": false,
       "description": "`EffectEventParam`: an effect an event plays.",
@@ -416,6 +777,19 @@
       "properties": {
         "elements": {
           "$ref": "#/$defs/List_EffectElement"
+        }
+      },
+      "required": [
+        "elements"
+      ],
+      "type": "object"
+    },
+    "EffectIndexV16": {
+      "additionalProperties": false,
+      "description": "`EffectIndex` in version 16: its elements.",
+      "properties": {
+        "elements": {
+          "$ref": "#/$defs/List_EffectElementV16"
         }
       },
       "required": [
@@ -521,6 +895,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`EP_VERSION`, the version the season 1 build loads (`rEffectProvider::load`).",
+          "properties": {
+            "V16": {
+              "$ref": "#/$defs/InfoV16"
+            }
+          },
+          "required": [
+            "V16"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -570,6 +957,27 @@
       ],
       "type": "object"
     },
+    "InfoV16": {
+      "additionalProperties": false,
+      "description": "Version 16's `mInfo`: the three lists.",
+      "properties": {
+        "effect_indices": {
+          "$ref": "#/$defs/List_EffectIndexV16"
+        },
+        "events": {
+          "$ref": "#/$defs/List_EffectEventParam"
+        },
+        "mot_syncs": {
+          "$ref": "#/$defs/List_EffectMotSyncParam"
+        }
+      },
+      "required": [
+        "effect_indices",
+        "mot_syncs",
+        "events"
+      ],
+      "type": "object"
+    },
     "Layout": {
       "description": "The pointer width a file's records are laid out in: the two clients differ in it and in\nsome classes' fields, so every reader and writer takes one.",
       "oneOf": [
@@ -592,6 +1000,13 @@
       },
       "type": "array"
     },
+    "List_EffectElementV16": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/EffectElementV16"
+      },
+      "type": "array"
+    },
     "List_EffectEventParam": {
       "description": "A counted list: a `u32` count and its records.",
       "items": {
@@ -603,6 +1018,13 @@
       "description": "A counted list: a `u32` count and its records.",
       "items": {
         "$ref": "#/$defs/EffectIndex"
+      },
+      "type": "array"
+    },
+    "List_EffectIndexV16": {
+      "description": "A counted list: a `u32` count and its records.",
+      "items": {
+        "$ref": "#/$defs/EffectIndexV16"
       },
       "type": "array"
     },

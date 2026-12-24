@@ -1,3 +1,7 @@
+#![expect(
+    clippy::manual_range_patterns,
+    reason = "resource macro expands consecutive magic variants into an OR pattern"
+)]
 //! rStageAdjoinList (`.sal`): a stage's routes to every other stage, one file per stage.
 //!
 //! `rStageAdjoinList::load` (`rStageAdjoinList.h`) reads, through an `MtDataReader` with no
@@ -41,8 +45,43 @@ pub enum StageAdjoinList {
     /// Version 3: each adjoin holds its own positions.
     #[brw(magic = 3u32)]
     V3(AdjoinListV3),
+    /// Version 2, the version the season 1 build loads (`rStageAdjoinList::load`).
+    #[field(skip)]
+    #[builds(from = 01010004, to = 01020003)]
+    #[brw(magic = 2u32)]
+    V2(AdjoinListV2),
     /// A version with no layout here, kept as bytes.
     Unknown { version: u32, bytes: Rest },
+}
+
+/// Version 2's members: the stage and its adjoins.
+#[derive(FieldTable)]
+#[field_table(record = "rStageAdjoinList version 2")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdjoinListV2 {
+    #[field(name = "mStageNo")]
+    pub stage_no: i32,
+    #[field(name = "mAdjoinInfo", elements)]
+    pub adjoins: List<AdjoinInfoV2>,
+}
+
+/// Version 2's adjoin: destination and next stage, and jump positions as vectors only.
+#[derive(FieldTable)]
+#[field_table(record = "rStageAdjoinList::cAdjoinInfo version 2")]
+#[binrw]
+#[brw(little)]
+#[model]
+#[derive(Clone, Debug, PartialEq)]
+pub struct AdjoinInfoV2 {
+    #[field(name = "mDestinationStageNo")]
+    pub destination_stage_no: i32,
+    #[field(name = "mNextStageNo")]
+    pub next_stage_no: i32,
+    #[field(name = "mJumpPosition", kind = "vector3[count]")]
+    pub jump_positions: List<Array<F32, 3>>,
 }
 
 /// Version 4's members: the stage, its adjoins and the jump positions they index.

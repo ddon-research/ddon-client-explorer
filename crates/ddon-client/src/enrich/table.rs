@@ -48,17 +48,7 @@ impl Table {
     /// The table's pairs in the file's order, or none when the file does not read.
     pub(super) fn pairs(self, bytes: &[u8]) -> Option<Vec<(u32, u32)>> {
         Some(match self {
-            Self::Stages => {
-                let StageList::V34(stages) = StageList::read(bytes, Layout::Pc).ok()? else {
-                    return None;
-                };
-                stages
-                    .stages
-                    .0
-                    .iter()
-                    .map(|info| (info.stage_no, info.message_id))
-                    .collect()
-            }
+            Self::Stages => stage_pairs(bytes)?,
             Self::StageIds => return None,
             Self::Items => {
                 let ItemList::V58(items) = ItemList::read(bytes, Layout::Pc).ok()? else {
@@ -135,25 +125,48 @@ impl Table {
     }
 }
 
+/// `rStageList` pairs mapping `mStageNo` to `mMessageId`.
+fn stage_pairs(bytes: &[u8]) -> Option<Vec<(u32, u32)>> {
+    match StageList::read(bytes, Layout::Pc).ok()? {
+        StageList::V34(stages) => Some(
+            stages
+                .stages
+                .0
+                .iter()
+                .map(|info| (info.stage_no, info.message_id))
+                .collect(),
+        ),
+        StageList::V26(stages) => Some(
+            stages
+                .stages
+                .0
+                .iter()
+                .map(|info| (info.stage_no, info.message_id))
+                .collect(),
+        ),
+        StageList::Unknown { .. } => None,
+    }
+}
+
 /// `rStageList` pairs mapping `stage_id` (parsed from `STAGE_NAME_<id>` keys in `STAGE_NAMES`)
 /// to `mMessageId`.
 pub(super) fn stage_id_pairs(
     bytes: &[u8],
     names: &FxHashMap<u32, Text>,
 ) -> Option<Vec<(u32, u32)>> {
-    let StageList::V34(stages) = StageList::read(bytes, Layout::Pc).ok()? else {
-        return None;
+    let message_ids: Vec<u32> = match StageList::read(bytes, Layout::Pc).ok()? {
+        StageList::V34(stages) => stages.stages.0.iter().map(|info| info.message_id).collect(),
+        StageList::V26(stages) => stages.stages.0.iter().map(|info| info.message_id).collect(),
+        StageList::Unknown { .. } => return None,
     };
     Some(
-        stages
-            .stages
-            .0
-            .iter()
-            .filter_map(|info| {
-                let key = names.get(&info.message_id)?;
+        message_ids
+            .into_iter()
+            .filter_map(|message_id| {
+                let key = names.get(&message_id)?;
                 let key_str = std::str::from_utf8(key.as_bytes()).ok()?;
                 let stage_id = key_str.strip_prefix("STAGE_NAME_")?.parse::<u32>().ok()?;
-                Some((stage_id, info.message_id))
+                Some((stage_id, message_id))
             })
             .collect(),
     )

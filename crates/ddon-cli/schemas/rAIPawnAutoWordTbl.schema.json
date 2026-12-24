@@ -18,6 +18,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "`getDataVersion()`, the version the season 1 build loads.",
+          "properties": {
+            "V3": {
+              "$ref": "#/$defs/Tbl2Body_CAIPawnAutoWordNodeS1"
+            }
+          },
+          "required": [
+            "V3"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -97,6 +110,44 @@
         "link_auto_motion_type",
         "personality_msg_nos",
         "personality_snd_nos"
+      ],
+      "type": "object"
+    },
+    "CAIPawnAutoWordNodeS1": {
+      "additionalProperties": false,
+      "description": "`cAIPawnAutoWordNode`'s reads in `rAIPawnAutoWordTbl::loadData` (version 3).",
+      "properties": {
+        "auto_common_situation_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "auto_word_situation_id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "link_auto_motion_type": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "personality_msg_nos": {
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 9,
+          "minItems": 9,
+          "type": "array"
+        }
+      },
+      "required": [
+        "auto_word_situation_id",
+        "auto_common_situation_id",
+        "link_auto_motion_type",
+        "personality_msg_nos"
       ],
       "type": "object"
     },
@@ -392,6 +443,26 @@
         "records": {
           "items": {
             "$ref": "#/$defs/CAIPawnAutoWordNode"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "head",
+        "records"
+      ],
+      "type": "object"
+    },
+    "Tbl2Body_CAIPawnAutoWordNodeS1": {
+      "additionalProperties": false,
+      "description": "`rTbl2<T>::loadCore` after the version: the class's head (`()` for the default `loadCore`),\na `u32` count and the records.",
+      "properties": {
+        "head": {
+          "type": "null"
+        },
+        "records": {
+          "items": {
+            "$ref": "#/$defs/CAIPawnAutoWordNodeS1"
           },
           "type": "array"
         }

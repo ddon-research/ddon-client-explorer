@@ -462,7 +462,7 @@ fn a_class_without_its_methods_is_refused() {
 
 #[test]
 fn season1_tables_are_sorted_unique_and_disjoint() {
-    use super::season1::{SAME_LAYOUT, VERSION_ONLY};
+    use super::season1::{EXTRA_VARIANTS, SAME_LAYOUT, VERSION_ONLY};
 
     for pair in SAME_LAYOUT.windows(2) {
         assert!(pair[0] < pair[1], "SAME_LAYOUT out of order: {pair:?}");
@@ -470,10 +470,32 @@ fn season1_tables_are_sorted_unique_and_disjoint() {
     for pair in VERSION_ONLY.windows(2) {
         assert!(pair[0].0 < pair[1].0, "VERSION_ONLY out of order: {pair:?}");
     }
+    for pair in EXTRA_VARIANTS.windows(2) {
+        assert!(
+            pair[0].class < pair[1].class,
+            "EXTRA_VARIANTS out of order: {} vs {}",
+            pair[0].class,
+            pair[1].class
+        );
+    }
     for &(class, _) in VERSION_ONLY {
         assert!(
             SAME_LAYOUT.binary_search(&class).is_err(),
             "{class} appears in both SAME_LAYOUT and VERSION_ONLY"
+        );
+    }
+    for entry in EXTRA_VARIANTS {
+        assert!(
+            SAME_LAYOUT.binary_search(&entry.class).is_err(),
+            "{} appears in both SAME_LAYOUT and EXTRA_VARIANTS",
+            entry.class
+        );
+        assert!(
+            VERSION_ONLY
+                .binary_search_by_key(&entry.class, |(name, _)| *name)
+                .is_err(),
+            "{} appears in both VERSION_ONLY and EXTRA_VARIANTS",
+            entry.class
         );
     }
 }

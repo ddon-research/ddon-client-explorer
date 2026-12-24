@@ -5,6 +5,7 @@ mod enum_tables;
 mod material_edit_and_state_resolve;
 mod model_vertex;
 mod season1;
+mod season1_layouts;
 mod shader_bridge;
 mod shader_bridge_control_flow;
 mod shader_bridge_encode;

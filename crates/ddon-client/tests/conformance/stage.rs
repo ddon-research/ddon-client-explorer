@@ -97,7 +97,7 @@ fn stage_200_s_hub_names_its_resources() {
     let bytes = rom_file(&rom, "stage/st0200/st0200/scr/st0200/etc/st0200.sti");
     let info = match StageInfo::read(&bytes, Layout::Pc).expect("reads") {
         StageInfo::V81(info) => Some(info),
-        StageInfo::Unknown { .. } => None,
+        StageInfo::V74(_) | StageInfo::Unknown { .. } => None,
     }
     .expect("st0200.sti is of version 81");
     assert_eq!(info.stage_no, 200);
@@ -225,7 +225,7 @@ fn stage_200_is_the_list_s_message_1() {
     let bytes = rom_file(&rom, "base/scr/stage_list.slt");
     let list = match StageList::read(&bytes, Layout::Pc).expect("reads") {
         StageList::V34(list) => Some(list),
-        StageList::Unknown { .. } => None,
+        StageList::V26(_) | StageList::Unknown { .. } => None,
     }
     .expect("stage_list.slt is of version 34");
     let info = list.by_stage_no(200).expect("stage 200");

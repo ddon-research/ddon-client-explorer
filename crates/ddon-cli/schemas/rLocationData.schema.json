@@ -158,6 +158,19 @@
         },
         {
           "additionalProperties": false,
+          "description": "The version the season 1 build loads (`rLocationData::load`).",
+          "properties": {
+            "V5": {
+              "$ref": "#/$defs/LocationsV5"
+            }
+          },
+          "required": [
+            "V5"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
           "description": "A version with no layout here, kept as bytes.",
           "properties": {
             "Unknown": {
@@ -196,6 +209,25 @@
       },
       "required": [
         "data"
+      ],
+      "type": "object"
+    },
+    "LocationsV5": {
+      "additionalProperties": false,
+      "description": "Version 5's header word and locations.",
+      "properties": {
+        "format_version": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "locations": {
+          "$ref": "#/$defs/Locations"
+        }
+      },
+      "required": [
+        "format_version",
+        "locations"
       ],
       "type": "object"
     },

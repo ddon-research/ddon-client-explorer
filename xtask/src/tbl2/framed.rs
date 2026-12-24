@@ -193,6 +193,13 @@ fn class(module: &mut Module, row: &FramedRow, framed: &Framed, name: &str) {
         let _ = writeln!(text, "    #[brw(magic = {s1_ver}{width})]");
         let _ = writeln!(text, "    V{s1_ver}(Box<{record}>),");
     }
+    if let Some(extra) = super::season1::extra_variant(&row.class) {
+        text.push_str("    /// The version `load` compares, the one the season 1 build loads.\n");
+        text.push_str("    #[field(skip)]\n");
+        text.push_str("    #[builds(from = 01010004, to = 01020003)]\n");
+        let _ = writeln!(text, "    #[brw(magic = {}{width})]", extra.version);
+        let _ = writeln!(text, "    V{}(Box<{}>),", extra.version, extra.record);
+    }
     text.push_str("    /// A version with no layout here, kept as bytes.\n");
     let _ = writeln!(
         text,
