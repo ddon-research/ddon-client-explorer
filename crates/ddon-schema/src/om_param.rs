@@ -39,6 +39,18 @@ pub enum OmParamTable {
     Unknown { version: u16, bytes: Rest },
 }
 
+impl OmParamTable {
+    /// Projects any known table version into the canonical [`Table`] model, returning `None` for
+    /// [`Self::Unknown`].
+    pub fn to_table(self) -> Option<Table> {
+        match self {
+            Self::V56(table) => Some(table),
+            Self::V54(table) => Some(table.to_v56()),
+            Self::Unknown { .. } => None,
+        }
+    }
+}
+
 /// Version 56's records after the ignored `u16`.
 #[derive(FieldTable)]
 #[field_table(record = "rOmParam")]
@@ -195,6 +207,14 @@ impl TableV54 {
     pub fn by_om_id(&self, om_id: i32) -> Option<&OmParamV54> {
         self.records.0.iter().find(|record| record.om_id == om_id)
     }
+
+    /// Widens this version 54 table into [`Table`] (version 56), zero-filling `om_zone` and
+    /// `joint_info`.
+    pub fn to_v56(self) -> Table {
+        Table {
+            records: List(self.records.0.into_iter().map(OmParamV54::to_v56).collect()),
+        }
+    }
 }
 
 /// `cOmParam` in version 54, in the load's order: [`OmParam`] without `mrOmZone` and
@@ -304,6 +324,65 @@ pub struct OmParamV54 {
     pub collision: Array<ResPathId, 4>,
     #[field(name = "mVersion", member_offset = 0x48)]
     pub version: u32,
+}
+
+impl OmParamV54 {
+    /// Widens this version 54 record into [`OmParam`] (version 56), zero-filling `om_zone` and
+    /// `joint_info`.
+    pub fn to_v56(self) -> OmParam {
+        OmParam {
+            om_id: self.om_id,
+            model: self.model,
+            obj_collision: self.obj_collision,
+            motion_list: self.motion_list,
+            sound_motion_se: self.sound_motion_se,
+            unit_dti_id: self.unit_dti_id,
+            use_component: self.use_component,
+            om_set_type: self.om_set_type,
+            effect_provider: self.effect_provider,
+            sound_request: self.sound_request,
+            req_se_flag: self.req_se_flag,
+            fx_se_index: self.fx_se_index,
+            swing_model: self.swing_model,
+            soft_body: self.soft_body,
+            rigid_body: self.rigid_body,
+            br_rigid_body: self.br_rigid_body,
+            br_model: self.br_model,
+            br_soft_body: self.br_soft_body,
+            caught: self.caught,
+            zone: self.zone,
+            om_zone: ResPathId(0),
+            joint_info: ResPathId(0),
+            detail_behavior: self.detail_behavior,
+            map_icon: self.map_icon,
+            kill_length: self.kill_length,
+            use_night_color: self.use_night_color,
+            night_color: self.night_color,
+            rigid_time: self.rigid_time,
+            rigid_force: self.rigid_force,
+            rigid_ofs_y: self.rigid_ofs_y,
+            rigid_velocity: self.rigid_velocity,
+            rigid_world_ofs_y: self.rigid_world_ofs_y,
+            rigid_1_frame: self.rigid_1_frame,
+            off_se_length: self.off_se_length,
+            key_ofs: self.key_ofs,
+            nav: self.nav,
+            nav_obb_pos: self.nav_obb_pos,
+            nav_obb_extent: self.nav_obb_extent,
+            atk: self.atk,
+            shot_group: self.shot_group,
+            wep_type: self.wep_type,
+            throw_velocity: self.throw_velocity,
+            throw_vector_y: self.throw_vector_y,
+            arc_tag_id: self.arc_tag_id,
+            target_jnt_no: self.target_jnt_no,
+            target_ofs: self.target_ofs,
+            colli_off_frame: self.colli_off_frame,
+            blink_type: self.blink_type,
+            collision: self.collision,
+            version: self.version,
+        }
+    }
 }
 
 /// One turn of the load's loop over the effect and sound indices: `mFxIndex[i]`, then

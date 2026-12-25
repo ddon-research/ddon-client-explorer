@@ -176,3 +176,89 @@ fn the_field_table_names_each_member(#[case] name: &str, #[case] member_offset: 
     let rows = OmParamTable::field_table(Layout::Pc);
     assert_eq!(row(&rows, "cOmParam", name).member_offset, member_offset);
 }
+
+#[test]
+fn object_table_widens_om_param_v54() {
+    use ddon_client::dti::ResPathId;
+    use ddon_client::index::{SourceName, object_table};
+    use ddon_client::om_param::{FxSe, OmParamV54, TableV54};
+    use ddon_client::resolve::Resolver;
+    use ddon_client::source::MemorySource;
+    use ddon_client::tbl2::types::{Array, Bool, F32, List};
+    use ddon_client::{BuildNumber, ClientBuild, Platform};
+
+    let bytes = OmParamTable::V54(TableV54 {
+        records: List(vec![OmParamV54 {
+            om_id: 500_007,
+            model: ResPathId(0x11),
+            obj_collision: ResPathId(0),
+            motion_list: ResPathId(0),
+            sound_motion_se: ResPathId(0),
+            unit_dti_id: 1,
+            use_component: 0,
+            om_set_type: 0,
+            effect_provider: ResPathId(0),
+            sound_request: ResPathId(0),
+            req_se_flag: 0,
+            fx_se_index: Array([FxSe::default(); 4]),
+            swing_model: ResPathId(0),
+            soft_body: ResPathId(0),
+            rigid_body: ResPathId(0),
+            br_rigid_body: ResPathId(0),
+            br_model: ResPathId(0),
+            br_soft_body: ResPathId(0),
+            caught: ResPathId(0),
+            zone: ResPathId(0),
+            detail_behavior: 0,
+            map_icon: 0,
+            kill_length: F32(0.0),
+            use_night_color: Bool(false),
+            night_color: Array([F32(0.0); 3]),
+            rigid_time: F32(0.0),
+            rigid_force: F32(0.0),
+            rigid_ofs_y: F32(0.0),
+            rigid_velocity: F32(0.0),
+            rigid_world_ofs_y: F32(0.0),
+            rigid_1_frame: F32(0.0),
+            off_se_length: F32(0.0),
+            key_ofs: Array([F32(0.0); 3]),
+            nav: Bool(false),
+            nav_obb_pos: Array([F32(0.0); 3]),
+            nav_obb_extent: Array([F32(0.0); 3]),
+            atk: Bool(false),
+            shot_group: 0,
+            wep_type: 0,
+            throw_velocity: F32(0.0),
+            throw_vector_y: F32(0.0),
+            arc_tag_id: 0,
+            target_jnt_no: 0,
+            target_ofs: Array([F32(0.0); 3]),
+            colli_off_frame: 0,
+            blink_type: 0,
+            collision: Array([ResPathId(0); 4]),
+            version: 54,
+        }]),
+    })
+    .write(Layout::Pc)
+    .expect("writes om param v54");
+    let build = ClientBuild {
+        platform: Platform::Pc,
+        number: BuildNumber::new(1_010_004),
+    };
+    let native = MemorySource::new(
+        build,
+        [(
+            SourceName::Loose(format!("{}.omp", ddon_client::deps::OM_PARAM)),
+            bytes,
+        )],
+    );
+    let resolver = Resolver {
+        native: Some(&native),
+        ..Resolver::default()
+    };
+    let table = object_table(&resolver).expect("object_table widens v54");
+    let record = table.by_om_id(500_007).expect("om_id preserved");
+    assert_eq!(record.model, ResPathId(0x11));
+    assert_eq!(record.om_zone, ResPathId(0));
+    assert_eq!(record.joint_info, ResPathId(0));
+}

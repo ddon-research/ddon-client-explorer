@@ -157,3 +157,16 @@ fn apply_layout_moves_handles_wrapped_om_and_skips_non_om_in_v82() {
     );
     assert!(infos.records[1].info.om().is_none());
 }
+
+#[test]
+fn stage_records_widens_v82_to_v117() {
+    let base = sample_v82_bytes();
+    let records = ddon_export::stage::records(&base).expect("v82 records widen cleanly");
+    assert_eq!(records.len(), 1);
+    assert_eq!(records[0].id, 7);
+    let om = records[0].info.om().expect("om record");
+    assert_eq!(om.coord.unit_id, 500_001);
+    assert_eq!(om.coord.position.0, [F32(1.0), F32(2.0), F32(3.0)]);
+    assert_eq!(om.area_release_no, 0);
+    assert!(!om.is_no_sbc.0);
+}

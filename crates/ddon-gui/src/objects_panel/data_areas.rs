@@ -135,7 +135,9 @@ impl AreaCtx<'_> {
             if !prefixes.iter().any(|p| name.starts_with(p)) {
                 continue;
             }
-            if let Some(FieldMapData::V18(body)) = read_entry(self.records, entry) {
+            if let Some(body) =
+                read_entry::<FieldMapData>(self.records, entry).and_then(FieldMapData::to_points)
+            {
                 for point in &body.data.0 {
                     if u32::try_from(point.mess_id).ok() == Some(spot_id) {
                         return Some(point.world_pos.0.map(|v| v.0));

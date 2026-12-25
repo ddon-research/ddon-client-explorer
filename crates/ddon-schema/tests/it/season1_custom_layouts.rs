@@ -408,3 +408,130 @@ fn item_list_v47_serializes_small_u8_arrays_as_integers_and_round_trips_json() {
 fn layout_group_v51_refuses_mismatched_optional_blocks(#[case] model: LayoutGroupParamList) {
     assert!(model.write(ctx("01010004")).is_err());
 }
+
+#[test]
+fn season1_om_and_layout_converters_preserve_core_fields() {
+    use ddon_schema::dti::ResPathId as PathId;
+    use ddon_schema::stage_layout::Info;
+
+    let v56 = TableV54 {
+        records: List(vec![sample_om_param_v54()]),
+    }
+    .to_v56();
+    assert_eq!(v56.records.0.len(), 1);
+    assert_eq!(v56.records.0[0].om_id, 500_001);
+    assert_eq!(v56.records.0[0].om_zone, PathId(0));
+    assert_eq!(v56.records.0[0].joint_info, PathId(0));
+
+    let v117 = SetInfoV82 {
+        id: 9,
+        info: InfoV82::OmDoor(OmDoorV82 {
+            prt: Bool(true),
+            prt_pos: Array([F32(1.0), F32(2.0), F32(3.0)]),
+            prt_scale: F32(4.0),
+            text_type: 5,
+            text_quest_no: 6,
+            text_no: 7,
+            om: sample_om_v82("door", 500_002),
+        }),
+    }
+    .to_v117();
+    assert_eq!(v117.id, 9);
+    let door = match v117.info {
+        Info::OmDoor(door) => Some(door),
+        _ => None,
+    }
+    .expect("expected OmDoor");
+    assert_eq!(door.quest_id, 0);
+    assert_eq!(door.quest_flag, door.om.quest_flag);
+    assert_eq!(door.om.area_release_no, 0);
+    assert!(!door.om.is_no_sbc.0);
+}
+
+#[test]
+fn season1_stage_info_and_field_map_converters_preserve_core_fields() {
+    use ddon_schema::map::{FieldMapPointV9, FieldMapPointsV9};
+    use ddon_schema::stage_info::{InfoV74, Sbc};
+    use ddon_schema::tbl2::types::{ResPtr, ResourceRef};
+
+    let v81 = InfoV74 {
+        stage_no: 202,
+        model: ResPtr(Some(ResourceRef {
+            class: Text::from("rModel"),
+            path: Text::from("scr/st0202"),
+        })),
+        filter: ResPtr(None),
+        sbc: Array([
+            Sbc {
+                scr: ResPtr(None),
+                eff: ResPtr(None),
+            },
+            Sbc {
+                scr: ResPtr(None),
+                eff: ResPtr(None),
+            },
+            Sbc {
+                scr: ResPtr(None),
+                eff: ResPtr(None),
+            },
+        ]),
+        navi_mesh: ResPtr(None),
+        way_point: ResPtr(None),
+        occ: ResPtr(None),
+        start_pos: ResPtr(None),
+        cmr_prm_lst_fld: ResPtr(None),
+        cmr_prm_lst_evt: ResPtr(None),
+        pos: Array([F32(0.0); 3]),
+        ang: F32(0.0),
+        sce_load_flag: 0,
+        flag: 0,
+        weather_stage_info: ResPtr(None),
+        weather_param_info_tbl: ResPtr(None),
+        weather_param_efc_info: ResPtr(None),
+        wep: ResPtr(None),
+        stage_light_schdl: ResPtr(None),
+        epv: ResPtr(None),
+        epv_index_always: 0,
+        epv_index_day: 0,
+        epv_index_night: 0,
+        zone_list: Array([ResPtr(None), ResPtr(None), ResPtr(None), ResPtr(None)]),
+        zone_indoor_scr: ResPtr(None),
+        zone_indoor_efc: ResPtr(None),
+        day_night_light_chg_frame: F32(0.0),
+        day_night_fog_chg_frame: F32(0.0),
+        sky_infinite_light_group_type: 0,
+        zone_unit_ctrl: Array([ResPtr(None), ResPtr(None), ResPtr(None)]),
+        zone_status: ResPtr(None),
+        sound_zone: Array([ResPtr(None), ResPtr(None), ResPtr(None)]),
+        eq_length: Array([F32(0.0); 4]),
+        sound_info: ResPtr(None),
+        effect_schdl: ResPtr(None),
+        lantern_schdl: ResPtr(None),
+        is_craft_stage: Bool(false),
+        location: ResPtr(None),
+        grass_visible_percent_mul_value: F32(0.0),
+        grass_fade_begin_distance: F32(0.0),
+        grass_fade_end_distance: F32(0.0),
+        performance_flag: 0,
+    }
+    .to_v81();
+    assert_eq!(v81.stage_no, 202);
+    assert_eq!(v81.another_map_name, Text::from(""));
+
+    let v18 = FieldMapPointsV9 {
+        format_version: 1,
+        data: List(vec![FieldMapPointV9 {
+            kind: 2,
+            mess_id: 10,
+            id: 7,
+            stage_no: 202,
+            point: Array([F32(1.0), F32(2.0)]),
+            world_pos: Array([F32(3.0), F32(4.0), F32(5.0)]),
+            disp_wide_map: Bool(true),
+        }]),
+    }
+    .to_v18();
+    assert_eq!(v18.data.0.len(), 1);
+    assert_eq!(v18.data.0[0].id, 7);
+    assert_eq!(v18.data.0[0].quest_id, 0);
+}

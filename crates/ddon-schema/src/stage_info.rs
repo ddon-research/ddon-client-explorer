@@ -38,6 +38,18 @@ pub enum StageInfo {
     Unknown { version: u32, bytes: Rest },
 }
 
+impl StageInfo {
+    /// Projects any known stage info version into the canonical [`Info`] model, returning `None`
+    /// for [`Self::Unknown`].
+    pub fn to_info(self) -> Option<Info> {
+        match self {
+            Self::V81(info) => Some(*info),
+            Self::V74(info) => Some(info.to_v81()),
+            Self::Unknown { .. } => None,
+        }
+    }
+}
+
 /// Version 74's members: identical to [`Info`] without the trailing `mAnotherMapName`.
 #[derive(FieldTable)]
 #[field_table(record = "rStageInfo")]
@@ -130,6 +142,58 @@ pub struct InfoV74 {
     pub grass_fade_end_distance: F32,
     #[field(name = "mPerformanceFlag")]
     pub performance_flag: u16,
+}
+
+impl InfoV74 {
+    /// Widens version 74 into [`Info`] (version 81), setting `another_map_name` to an empty
+    /// string.
+    pub fn to_v81(self) -> Info {
+        Info {
+            stage_no: self.stage_no,
+            model: self.model,
+            filter: self.filter,
+            sbc: self.sbc,
+            navi_mesh: self.navi_mesh,
+            way_point: self.way_point,
+            occ: self.occ,
+            start_pos: self.start_pos,
+            cmr_prm_lst_fld: self.cmr_prm_lst_fld,
+            cmr_prm_lst_evt: self.cmr_prm_lst_evt,
+            pos: self.pos,
+            ang: self.ang,
+            sce_load_flag: self.sce_load_flag,
+            flag: self.flag,
+            weather_stage_info: self.weather_stage_info,
+            weather_param_info_tbl: self.weather_param_info_tbl,
+            weather_param_efc_info: self.weather_param_efc_info,
+            wep: self.wep,
+            stage_light_schdl: self.stage_light_schdl,
+            epv: self.epv,
+            epv_index_always: self.epv_index_always,
+            epv_index_day: self.epv_index_day,
+            epv_index_night: self.epv_index_night,
+            zone_list: self.zone_list,
+            zone_indoor_scr: self.zone_indoor_scr,
+            zone_indoor_efc: self.zone_indoor_efc,
+            day_night_light_chg_frame: self.day_night_light_chg_frame,
+            day_night_fog_chg_frame: self.day_night_fog_chg_frame,
+            sky_infinite_light_group_type: self.sky_infinite_light_group_type,
+            zone_unit_ctrl: self.zone_unit_ctrl,
+            zone_status: self.zone_status,
+            sound_zone: self.sound_zone,
+            eq_length: self.eq_length,
+            sound_info: self.sound_info,
+            effect_schdl: self.effect_schdl,
+            lantern_schdl: self.lantern_schdl,
+            is_craft_stage: self.is_craft_stage,
+            location: self.location,
+            grass_visible_percent_mul_value: self.grass_visible_percent_mul_value,
+            grass_fade_begin_distance: self.grass_fade_begin_distance,
+            grass_fade_end_distance: self.grass_fade_end_distance,
+            performance_flag: self.performance_flag,
+            another_map_name: Text::from(""),
+        }
+    }
 }
 
 /// Version 81's members, in the load's order; each member's offset is its offset in the class

@@ -109,11 +109,12 @@ pub fn object_table(resolver: &Resolver<'_>) -> Result<Table, ObjectTableError> 
             archives.index.client_build().layout()
         });
     match OmParamTable::read(&bytes, layout) {
-        Ok(OmParamTable::V56(table)) => Ok(table),
-        Ok(OmParamTable::V54(_)) => Err(ObjectTableError::UnsupportedVersion { key, version: 54 }),
         Ok(OmParamTable::Unknown { version, .. }) => {
             Err(ObjectTableError::UnsupportedVersion { key, version })
         }
+        Ok(table) => table
+            .to_table()
+            .ok_or(ObjectTableError::UnsupportedVersion { key, version: 0 }),
         Err(source) => Err(ObjectTableError::Parse { key, source }),
     }
 }

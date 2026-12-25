@@ -113,29 +113,56 @@ pub fn apply_placed_transform(
     let edit_key = resolve_layout_edit_key(state, &layout_file, &stage_own)?;
     let bytes = read_layout_bytes(state, &edit_key)?;
     let layout = state.client_build().layout();
-    let StageLayout::V117(mut set_infos) =
-        StageLayout::read(&bytes, layout).map_err(|e| e.to_string())?
-    else {
-        return Err("unsupported rLayout version".to_owned());
+    let edited = match StageLayout::read(&bytes, layout).map_err(|e| e.to_string())? {
+        StageLayout::V117(mut set_infos) => {
+            let record = set_infos
+                .records
+                .iter_mut()
+                .find(|r| r.id == record_id)
+                .ok_or_else(|| format!("record {record_id} not found in {layout_file}"))?;
+            let coord = coord_mut(&mut record.info).ok_or_else(|| {
+                format!("record {record_id} in {layout_file} has no cSetInfoCoord")
+            })?;
+            write_transform_to_coord(coord, tr);
+            StageLayout::V117(set_infos)
+        }
+        StageLayout::V82(mut set_infos) => {
+            let record = set_infos
+                .records
+                .iter_mut()
+                .find(|r| r.id == record_id)
+                .ok_or_else(|| format!("record {record_id} not found in {layout_file}"))?;
+            let coord = coord_mut_v82(&mut record.info).ok_or_else(|| {
+                format!("record {record_id} in {layout_file} has no cSetInfoCoord")
+            })?;
+            write_transform_to_coord(coord, tr);
+            StageLayout::V82(set_infos)
+        }
+        StageLayout::Unknown { .. } => return Err("unsupported rLayout version".to_owned()),
     };
-    let record = set_infos
-        .records
-        .iter_mut()
-        .find(|r| r.id == record_id)
-        .ok_or_else(|| format!("record {record_id} not found in {layout_file}"))?;
-    let coord = coord_mut(&mut record.info)
-        .ok_or_else(|| format!("record {record_id} in {layout_file} has no cSetInfoCoord"))?;
-    write_transform_to_coord(coord, tr);
     state.stage_resource_edit(
         edit_key.clone(),
         "rLayout",
-        AnyResource::StageLayout(StageLayout::V117(set_infos)),
+        AnyResource::StageLayout(edited),
     )?;
     Ok(Some(edit_key))
 }
 
 fn coord_mut(info: &mut ddon_client::stage_layout::Info) -> Option<&mut Coord> {
     use ddon_client::stage_layout::Info as I;
+    if let Some(om) = info.om_mut() {
+        return Some(&mut om.coord);
+    }
+    match info {
+        I::Enemy(enemy) => Some(&mut enemy.coord),
+        I::Npc(npc) => Some(&mut npc.coord),
+        I::GeneralPoint(pt) => Some(&mut pt.coord),
+        _ => None,
+    }
+}
+
+fn coord_mut_v82(info: &mut ddon_client::stage_layout::InfoV82) -> Option<&mut Coord> {
+    use ddon_client::stage_layout::InfoV82 as I;
     if let Some(om) = info.om_mut() {
         return Some(&mut om.coord);
     }

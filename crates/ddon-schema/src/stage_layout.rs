@@ -67,6 +67,24 @@ pub enum StageLayout {
     Unknown { version: u32, bytes: Rest },
 }
 
+impl StageLayout {
+    /// Projects any known layout version into the canonical [`SetInfo`] record list, returning
+    /// `None` for [`Self::Unknown`].
+    pub fn to_records(self) -> Option<Vec<SetInfo>> {
+        match self {
+            Self::V117(set_infos) => Some(set_infos.records),
+            Self::V82(set_infos) => Some(
+                set_infos
+                    .records
+                    .into_iter()
+                    .map(SetInfoV82::to_v117)
+                    .collect(),
+            ),
+            Self::Unknown { .. } => None,
+        }
+    }
+}
+
 /// Version 117's members: the reservation counts and the records.
 #[derive(FieldTable)]
 #[field_table(record = "rLayout")]

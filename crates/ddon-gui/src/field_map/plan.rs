@@ -390,11 +390,10 @@ fn file_of(tagged: &Tagged, what: &str, found: Result<Found, String>) -> File {
 /// The points of the field map data `found`, each with its file.
 fn field_points(records: &Records, found: Found) -> Result<Vec<(FieldMapPoint, File)>, String> {
     let bytes = records.read(&found.holder)?;
-    let FieldMapData::V18(points) =
-        FieldMapData::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?
-    else {
-        return Err("a version with no layout here".to_owned());
-    };
+    let points = FieldMapData::read(&bytes, Layout::Pc)
+        .map_err(|error| error.to_string())?
+        .to_points()
+        .ok_or_else(|| "a version with no layout here".to_owned())?;
     let file = File {
         label: found.holder.info.path_text(),
         entry: found.entry,

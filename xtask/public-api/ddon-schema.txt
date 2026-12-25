@@ -9062,6 +9062,8 @@ pub ddon_schema::map::FieldMapData::Unknown::bytes: ddon_schema_api::core::binar
 pub ddon_schema::map::FieldMapData::Unknown::version: u32
 pub ddon_schema::map::FieldMapData::V18(ddon_schema::map::FieldMapPoints)
 pub ddon_schema::map::FieldMapData::V9(ddon_schema::map::FieldMapPointsV9)
+impl ddon_schema::map::FieldMapData
+pub fn ddon_schema::map::FieldMapData::to_points(self) -> core::option::Option<ddon_schema::map::FieldMapPoints>
 impl binrw::meta::ReadEndian for ddon_schema::map::FieldMapData
 pub const ddon_schema::map::FieldMapData::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::ReadMagic for ddon_schema::map::FieldMapData
@@ -9131,6 +9133,8 @@ pub ddon_schema::map::FieldMapPointV9::mess_id: i32
 pub ddon_schema::map::FieldMapPointV9::point: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 2>
 pub ddon_schema::map::FieldMapPointV9::stage_no: i32
 pub ddon_schema::map::FieldMapPointV9::world_pos: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::F32, 3>
+impl ddon_schema::map::FieldMapPointV9
+pub fn ddon_schema::map::FieldMapPointV9::to_v18(self) -> ddon_schema::map::FieldMapPoint
 impl binrw::meta::ReadEndian for ddon_schema::map::FieldMapPointV9
 pub const ddon_schema::map::FieldMapPointV9::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::map::FieldMapPointV9
@@ -9148,6 +9152,8 @@ pub fn ddon_schema::map::FieldMapPoints::field_table(ddon_schema_api::Layout) ->
 pub struct ddon_schema::map::FieldMapPointsV9
 pub ddon_schema::map::FieldMapPointsV9::data: ddon_schema::tbl2::types::List<ddon_schema::map::FieldMapPointV9>
 pub ddon_schema::map::FieldMapPointsV9::format_version: u32
+impl ddon_schema::map::FieldMapPointsV9
+pub fn ddon_schema::map::FieldMapPointsV9::to_v18(self) -> ddon_schema::map::FieldMapPoints
 impl binrw::meta::ReadEndian for ddon_schema::map::FieldMapPointsV9
 pub const ddon_schema::map::FieldMapPointsV9::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::map::FieldMapPointsV9
@@ -10947,6 +10953,8 @@ pub ddon_schema::om_param::OmParamTable::Unknown::bytes: ddon_schema_api::core::
 pub ddon_schema::om_param::OmParamTable::Unknown::version: u16
 pub ddon_schema::om_param::OmParamTable::V54(ddon_schema::om_param::TableV54)
 pub ddon_schema::om_param::OmParamTable::V56(ddon_schema::om_param::Table)
+impl ddon_schema::om_param::OmParamTable
+pub fn ddon_schema::om_param::OmParamTable::to_table(self) -> core::option::Option<ddon_schema::om_param::Table>
 impl binrw::meta::ReadEndian for ddon_schema::om_param::OmParamTable
 pub const ddon_schema::om_param::OmParamTable::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::ReadMagic for ddon_schema::om_param::OmParamTable
@@ -11083,6 +11091,8 @@ pub ddon_schema::om_param::OmParamV54::use_night_color: ddon_schema::tbl2::types
 pub ddon_schema::om_param::OmParamV54::version: u32
 pub ddon_schema::om_param::OmParamV54::wep_type: i32
 pub ddon_schema::om_param::OmParamV54::zone: ddon_schema::dti::ResPathId
+impl ddon_schema::om_param::OmParamV54
+pub fn ddon_schema::om_param::OmParamV54::to_v56(self) -> ddon_schema::om_param::OmParam
 impl binrw::meta::ReadEndian for ddon_schema::om_param::OmParamV54
 pub const ddon_schema::om_param::OmParamV54::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::om_param::OmParamV54
@@ -11103,6 +11113,7 @@ pub struct ddon_schema::om_param::TableV54
 pub ddon_schema::om_param::TableV54::records: ddon_schema::tbl2::types::List<ddon_schema::om_param::OmParamV54>
 impl ddon_schema::om_param::TableV54
 pub fn ddon_schema::om_param::TableV54::by_om_id(&self, i32) -> core::option::Option<&ddon_schema::om_param::OmParamV54>
+pub fn ddon_schema::om_param::TableV54::to_v56(self) -> ddon_schema::om_param::Table
 impl binrw::meta::ReadEndian for ddon_schema::om_param::TableV54
 pub const ddon_schema::om_param::TableV54::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::om_param::TableV54
@@ -14197,6 +14208,8 @@ pub ddon_schema::stage_info::StageInfo::Unknown::bytes: ddon_schema_api::core::b
 pub ddon_schema::stage_info::StageInfo::Unknown::version: u32
 pub ddon_schema::stage_info::StageInfo::V74(alloc::boxed::Box<ddon_schema::stage_info::InfoV74>)
 pub ddon_schema::stage_info::StageInfo::V81(alloc::boxed::Box<ddon_schema::stage_info::Info>)
+impl ddon_schema::stage_info::StageInfo
+pub fn ddon_schema::stage_info::StageInfo::to_info(self) -> core::option::Option<ddon_schema::stage_info::Info>
 impl binrw::meta::ReadEndian for ddon_schema::stage_info::StageInfo
 pub const ddon_schema::stage_info::StageInfo::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::ReadMagic for ddon_schema::stage_info::StageInfo
@@ -14314,6 +14327,8 @@ pub ddon_schema::stage_info::InfoV74::zone_status: ddon_schema::tbl2::types::Res
 pub ddon_schema::stage_info::InfoV74::zone_unit_ctrl: ddon_schema::tbl2::types::Array<ddon_schema::tbl2::types::ResPtr, 3>
 impl ddon_schema::stage_info::InfoV74
 pub fn ddon_schema::stage_info::InfoV74::references(&self) -> alloc::vec::Vec<ddon_schema::stage_info::Reference<'_>>
+impl ddon_schema::stage_info::InfoV74
+pub fn ddon_schema::stage_info::InfoV74::to_v81(self) -> ddon_schema::stage_info::Info
 impl binrw::meta::ReadEndian for ddon_schema::stage_info::InfoV74
 pub const ddon_schema::stage_info::InfoV74::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::stage_info::InfoV74
@@ -14772,6 +14787,8 @@ pub ddon_schema::stage_layout::InfoV82::OmWarp(ddon_schema::stage_layout::OmWarp
 impl ddon_schema::stage_layout::InfoV82
 pub fn ddon_schema::stage_layout::InfoV82::om(&self) -> core::option::Option<&ddon_schema::stage_layout::OmV82>
 pub fn ddon_schema::stage_layout::InfoV82::om_mut(&mut self) -> core::option::Option<&mut ddon_schema::stage_layout::OmV82>
+impl ddon_schema::stage_layout::InfoV82
+pub fn ddon_schema::stage_layout::InfoV82::to_v117(self) -> ddon_schema::stage_layout::Info
 impl binrw::meta::ReadEndian for ddon_schema::stage_layout::InfoV82
 pub const ddon_schema::stage_layout::InfoV82::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::stage_layout::InfoV82
@@ -14784,6 +14801,8 @@ pub ddon_schema::stage_layout::StageLayout::Unknown::bytes: ddon_schema_api::cor
 pub ddon_schema::stage_layout::StageLayout::Unknown::version: u32
 pub ddon_schema::stage_layout::StageLayout::V117(ddon_schema::stage_layout::SetInfos)
 pub ddon_schema::stage_layout::StageLayout::V82(ddon_schema::stage_layout::SetInfosV82)
+impl ddon_schema::stage_layout::StageLayout
+pub fn ddon_schema::stage_layout::StageLayout::to_records(self) -> core::option::Option<alloc::vec::Vec<ddon_schema::stage_layout::SetInfo>>
 impl binrw::meta::ReadEndian for ddon_schema::stage_layout::StageLayout
 pub const ddon_schema::stage_layout::StageLayout::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::ReadMagic for ddon_schema::stage_layout::StageLayout
@@ -15018,6 +15037,8 @@ pub ddon_schema::stage_layout::OmV82::key_no: u32
 pub ddon_schema::stage_layout::OmV82::open_flag: ddon_schema::tbl2::types::Bool
 pub ddon_schema::stage_layout::OmV82::quest_flag: u32
 pub ddon_schema::stage_layout::OmV82::warp_point_id: u32
+impl ddon_schema::stage_layout::OmV82
+pub fn ddon_schema::stage_layout::OmV82::to_v117(self) -> ddon_schema::stage_layout::set_info::Om
 impl binrw::meta::ReadEndian for ddon_schema::stage_layout::OmV82
 pub const ddon_schema::stage_layout::OmV82::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::stage_layout::OmV82
@@ -15071,6 +15092,8 @@ pub fn ddon_schema::stage_layout::SetInfo::field_table(ddon_schema_api::Layout) 
 pub struct ddon_schema::stage_layout::SetInfoV82
 pub ddon_schema::stage_layout::SetInfoV82::id: i32
 pub ddon_schema::stage_layout::SetInfoV82::info: ddon_schema::stage_layout::InfoV82
+impl ddon_schema::stage_layout::SetInfoV82
+pub fn ddon_schema::stage_layout::SetInfoV82::to_v117(self) -> ddon_schema::stage_layout::SetInfo
 impl binrw::meta::ReadEndian for ddon_schema::stage_layout::SetInfoV82
 pub const ddon_schema::stage_layout::SetInfoV82::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::stage_layout::SetInfoV82

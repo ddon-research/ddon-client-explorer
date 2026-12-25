@@ -232,13 +232,20 @@ fn stage_map_name(info: &Info) -> Option<String> {
     (!name.is_empty()).then(|| canonical_map_name(name).to_owned())
 }
 
+fn read_field_map_points(bytes: &[u8], layout: Layout) -> Option<ddon_client::map::FieldMapPoints> {
+    FieldMapData::read(bytes, layout).ok()?.to_points()
+}
+
 fn collect_stage_maps(client: &Client, cipher: &Cipher, layout: Layout) -> Vec<(u32, String)> {
     let mut pairs = Vec::new();
     for holder in stage_infos(&client.index) {
         let Ok(bytes) = client.index.read_entry(holder, &client.source, cipher) else {
             continue;
         };
-        let Ok(StageInfo::V81(info)) = StageInfo::read(&bytes, layout) else {
+        let Some(info) = StageInfo::read(&bytes, layout)
+            .ok()
+            .and_then(StageInfo::to_info)
+        else {
             continue;
         };
         let Ok(stage_no) = u32::try_from(info.stage_no) else {
@@ -424,7 +431,7 @@ fn collect_markers(
 
     for tagged in &collected.tile_archives {
         if let Ok(bytes) = lookup.resource_bytes(tagged, TILE_POINTS)
-            && let Ok(FieldMapData::V18(points)) = FieldMapData::read(&bytes, lookup.layout)
+            && let Some(points) = read_field_map_points(&bytes, lookup.layout)
         {
             for point in &points.data.0 {
                 if screen == MapScreen::Land && !point.disp_wide_map.0 {

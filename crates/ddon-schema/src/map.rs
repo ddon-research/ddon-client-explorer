@@ -211,6 +211,18 @@ pub enum FieldMapData {
     Unknown { version: u32, bytes: Rest },
 }
 
+impl FieldMapData {
+    /// Projects any known field map data version into the canonical [`FieldMapPoints`] model,
+    /// returning `None` for [`Self::Unknown`].
+    pub fn to_points(self) -> Option<FieldMapPoints> {
+        match self {
+            Self::V18(points) => Some(points),
+            Self::V9(points) => Some(points.to_v18()),
+            Self::Unknown { .. } => None,
+        }
+    }
+}
+
 /// Version 9's header word and points.
 #[derive(FieldTable)]
 #[field_table(record = "rFieldMapData")]
@@ -247,6 +259,37 @@ pub struct FieldMapPointV9 {
     pub world_pos: Array<F32, 3>,
     #[field(name = "mDispWideMap")]
     pub disp_wide_map: Bool,
+}
+
+impl FieldMapPointsV9 {
+    /// Widens version 9 points into [`FieldMapPoints`] (version 18), setting `quest_id` to `0`.
+    pub fn to_v18(self) -> FieldMapPoints {
+        FieldMapPoints {
+            data: List(
+                self.data
+                    .0
+                    .into_iter()
+                    .map(FieldMapPointV9::to_v18)
+                    .collect(),
+            ),
+        }
+    }
+}
+
+impl FieldMapPointV9 {
+    /// Widens a version 9 point into [`FieldMapPoint`] (version 18), setting `quest_id` to `0`.
+    pub fn to_v18(self) -> FieldMapPoint {
+        FieldMapPoint {
+            kind: self.kind,
+            mess_id: self.mess_id,
+            id: self.id,
+            stage_no: self.stage_no,
+            point: self.point,
+            world_pos: self.world_pos,
+            disp_wide_map: self.disp_wide_map,
+            quest_id: 0,
+        }
+    }
 }
 
 /// Version 18's members: the points.

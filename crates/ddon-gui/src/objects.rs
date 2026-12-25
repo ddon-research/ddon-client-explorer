@@ -423,9 +423,7 @@ pub(crate) fn stage_maps(records: &Records) -> Vec<(u32, String)> {
         .into_iter()
         .filter_map(|holder| {
             let bytes = records.read(holder).ok()?;
-            let StageInfo::V81(info) = StageInfo::read(&bytes, Layout::Pc).ok()? else {
-                return None;
-            };
+            let info = StageInfo::read(&bytes, Layout::Pc).ok()?.to_info()?;
             Some((
                 u32::try_from(info.stage_no).ok()?,
                 field_map::map_name(&info)?,

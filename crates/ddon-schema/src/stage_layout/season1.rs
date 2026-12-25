@@ -4,8 +4,12 @@
 //! `cSetInfoOm` has no area release, `mIsNoSbc` or `mIsMyQuest` members, so every object kind
 //! here carries [`OmV82`] in place of season 2's base.
 
-use super::NEED_NUMS;
-use super::set_info::{Coord, GeneralPoint, LinkParam};
+use super::set_info::{
+    Coord, Enemy, GeneralPoint, LinkParam, Npc, Om, OmBoard, OmBowlOfLife, OmCtrl, OmDoor, OmElfSw,
+    OmFall, OmGather, OmHakuryuu, OmHeal, OmLadder, OmLever, OmNav, OmRange, OmText, OmTreasureBox,
+    OmWall, OmWarp,
+};
+use super::{Info, NEED_NUMS, SetInfo};
 use crate::Text;
 use crate::core::model;
 use crate::core::{FieldTable, count};
@@ -404,4 +408,146 @@ pub struct OmCtrlV82 {
     pub add_sub_group_no: i32,
     #[field(record)]
     pub om: OmV82,
+}
+
+impl SetInfoV82 {
+    /// Widens a version 82 record into [`SetInfo`] (version 117), defaulting members added in
+    /// season 2.
+    pub fn to_v117(self) -> SetInfo {
+        SetInfo {
+            id: self.id,
+            info: self.info.to_v117(),
+        }
+    }
+}
+
+impl OmV82 {
+    /// Widens a version 82 `cSetInfoOm` base into [`Om`] (version 117), defaulting the area
+    /// release, `is_no_sbc`, and `is_my_quest` members.
+    pub fn to_v117(self) -> Om {
+        Om {
+            disable_effect: self.disable_effect,
+            disable_only_effect: self.disable_only_effect,
+            open_flag: self.open_flag,
+            enable_sync_light: self.enable_sync_light,
+            enable_zone: self.enable_zone,
+            init_mtn_no: self.init_mtn_no,
+            area_master_no: self.area_master_no,
+            area_release_no: 0,
+            area_release_on: Bool(false),
+            area_release_off: Bool(false),
+            warp_point_id: self.warp_point_id,
+            key_no: self.key_no,
+            is_break_link: self.is_break_link,
+            is_break_quest: self.is_break_quest,
+            break_kind: self.break_kind,
+            break_group: self.break_group,
+            break_id: self.break_id,
+            quest_flag: self.quest_flag,
+            is_no_sbc: Bool(false),
+            is_my_quest: Bool(false),
+            coord: self.coord,
+        }
+    }
+}
+
+/// Wraps a `cSetInfoOm` subclass conversion into [`Info`] (version 117), reusing `om.to_v117()`.
+macro_rules! om_wrap_v117 {
+    ($v:ident => $variant:ident { $($field:ident),* $(,)? }) => {
+        Info::$variant($variant {
+            $($field: $v.$field,)*
+            om: $v.om.to_v117(),
+        })
+    };
+}
+
+impl InfoV82 {
+    /// Widens a version 82 record body into [`Info`] (version 117), defaulting members added in
+    /// season 2.
+    pub fn to_v117(self) -> Info {
+        match self {
+            Self::Om(om) => Info::Om(om.to_v117()),
+            Self::Enemy(e) => Info::Enemy(Enemy {
+                group: e.group,
+                preset_kind: e.preset_kind,
+                em_react_no: e.em_react_no,
+                sub_group_no: e.sub_group_no,
+                return_point_2nd: Bool(false),
+                coord: e.coord,
+            }),
+            Self::Npc(n) => Info::Npc(npc_to_v117(n)),
+            Self::GeneralPoint(pt) => Info::GeneralPoint(pt),
+            Self::OmGather(v) => Info::OmGather(OmGather {
+                item_list_id: v.item_list_id,
+                gathering_type: v.gathering_type,
+                is_gather_enemy: Bool(false),
+                om: v.om.to_v117(),
+            }),
+            Self::OmLadder(v) => om_wrap_v117!(v => OmLadder { height }),
+            Self::OmWarp(v) => om_wrap_v117!(v => OmWarp {
+                stage_no, start_pos_no, quest_no, flag_no, spot_id,
+                text_type, text_quest_no, text_no,
+            }),
+            Self::OmTreasureBox(v) => Info::OmTreasureBox(OmTreasureBox {
+                item_list_id: v.item_list_id,
+                gathering_type: v.gathering_type,
+                is_gather_enemy: Bool(false),
+                om: v.om.to_v117(),
+            }),
+            Self::OmBoard(v) => om_wrap_v117!(v => OmBoard { board_id }),
+            Self::OmCtrl(v) => om_wrap_v117!(v => OmCtrl {
+                key_item_no, is_quest, quest_id, link_params, add_group_no, add_sub_group_no,
+            }),
+            Self::OmElfSw(v) => om_wrap_v117!(v => OmElfSw { pl_count }),
+            Self::OmFall(v) => om_wrap_v117!(v => OmFall { fall_height }),
+            Self::OmLever(v) => om_wrap_v117!(v => OmLever { req_lever, cam_ev_no, fsm_cam_ev }),
+            Self::OmRange(v) => om_wrap_v117!(v => OmRange { range, grp, is_all, is_one_time }),
+            Self::OmText(v) => om_wrap_v117!(v => OmText { text_no, text_quest_no, text_type }),
+            Self::OmWall(v) => om_wrap_v117!(v => OmWall {
+                wall_type, nav_obb_coord, nav_obb_extent,
+            }),
+            Self::OmHakuryuu(v) => om_wrap_v117!(v => OmHakuryuu { stone_level }),
+            Self::OmDoor(v) => {
+                let om = v.om.to_v117();
+                Info::OmDoor(OmDoor {
+                    prt: v.prt,
+                    prt_pos: v.prt_pos,
+                    prt_scale: v.prt_scale,
+                    text_type: v.text_type,
+                    text_quest_no: v.text_quest_no,
+                    text_no: v.text_no,
+                    quest_id: 0,
+                    quest_flag: om.quest_flag,
+                    om,
+                })
+            }
+            Self::OmBowlOfLife(v) => om_wrap_v117!(v => OmBowlOfLife {
+                wait_bowl_of_life, full_bowl_of_life, set_em, invisible,
+                is_quest, quest_id, kind, group, id,
+            }),
+            Self::OmNav(v) => om_wrap_v117!(v => OmNav { nav_obb_extent }),
+            Self::OmHeal(v) => om_wrap_v117!(v => OmHeal { heal_type }),
+        }
+    }
+}
+
+fn npc_to_v117(n: NpcV82) -> Npc {
+    Npc {
+        npc_id: n.npc_id,
+        file_path: n.file_path,
+        is_communicate: n.is_communicate,
+        cloth_type: n.cloth_type,
+        def_npc_mot_category: n.def_npc_mot_category,
+        def_npc_mot_no: n.def_npc_mot_no,
+        think_index: n.think_index,
+        job_lv: n.job_lv,
+        lantern: n.lantern,
+        disable_scr_adj: n.disable_scr_adj,
+        disable_ledger_finger: n.disable_ledger_finger,
+        is_force_list_talk: n.is_force_list_talk,
+        is_attand: n.is_attand,
+        disable_touch_action: n.disable_touch_action,
+        disp_else_quest_talk: n.disp_else_quest_talk,
+        coord: n.coord,
+    }
 }
