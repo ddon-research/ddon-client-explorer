@@ -106,10 +106,13 @@ jobs:
             os: ubuntu-24.04
             packages: ddon-cli
     runs-on: ${{ matrix.os }}
-    # A guard, not a target: with a cold cache every dependency is built in one codegen unit,
-    # and each program is linked with fat LTO.
+    # A guard, not a target: with a cold cache every dependency is built.
     timeout-minutes: 60
     env:
+      # The `dist` profile's fat LTO in one codegen unit needs more memory than a hosted runner's
+      # 16 GB: linking the command line ended the Linux runner.
+      CARGO_PROFILE_DIST_LTO: thin
+      CARGO_PROFILE_DIST_CODEGEN_UNITS: 16
       VERSION: ${{ needs.plan.outputs.version }}
       PACKAGES: ${{ matrix.packages }}
       TARGET: ${{ matrix.target }}
