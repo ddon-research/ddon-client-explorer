@@ -1,17 +1,20 @@
 //! The server's catalogue: a table's records keyed by their id, by a pair of fields or by their
 //! place, one file's records bare and many files' by path, a shared key and a file of another
-//! class refused; season 2 builds 02030004..=02030010 read; two catalogues compared by value.
+//! class refused; season 1 (01010004..=01020003) and season 2 (02030004..=02030010) builds read;
+//! two catalogues compared by value.
 #![expect(
     clippy::expect_used,
     reason = "the helpers outside the test functions fail the test through expect"
 )]
 
-use ddon_client::core::Resource as _;
+use ddon_client::core::{ReadContext, Resource as _};
+use ddon_client::framed::{AreaInfo, AreaInfoEntryS1, AreaInfoV2S1};
+use ddon_client::item_list::{ItemList, ItemParamV47, ItemsV47};
 use ddon_client::server_catalog::{
     CatalogError, File, Key, Records, Source, TABLES, Table, differences, read_table,
-    require_build, sha256,
+    read_table_in, require_build, sha256,
 };
-use ddon_client::tbl2::types::Tbl2Body;
+use ddon_client::tbl2::types::{Array, Bool, List, Tbl2Body};
 use ddon_client::tbl2::{CWarpLocation, WarpLocation};
 use ddon_client::{BuildNumber, ClientBuild, Layout, Platform};
 use rstest::rstest;
@@ -151,10 +154,24 @@ fn build(number: Option<u32>) -> ClientBuild {
 }
 
 #[rstest]
+#[case::before_season_1(
+    Some(1_010_003),
+    Some(
+        "the client is build 01010003; the catalogue reads season 1 (01010004..=01020003) and season 2 (02030004..=02030010) builds only"
+    )
+)]
+#[case::season_1_01010004(Some(1_010_004), None)]
+#[case::season_1_01020003(Some(1_020_003), None)]
+#[case::after_season_1(
+    Some(1_020_004),
+    Some(
+        "the client is build 01020004; the catalogue reads season 1 (01010004..=01020003) and season 2 (02030004..=02030010) builds only"
+    )
+)]
 #[case::before_season_2(
     Some(2_030_003),
     Some(
-        "the client is build 02030003; the catalogue reads season 2 builds 02030004..=02030010 only"
+        "the client is build 02030003; the catalogue reads season 1 (01010004..=01020003) and season 2 (02030004..=02030010) builds only"
     )
 )]
 #[case::season_2_02030004(Some(2_030_004), None)]
@@ -162,26 +179,116 @@ fn build(number: Option<u32>) -> ClientBuild {
 #[case::a_later_build(
     Some(2_030_011),
     Some(
-        "the client is build 02030011; the catalogue reads season 2 builds 02030004..=02030010 only"
+        "the client is build 02030011; the catalogue reads season 1 (01010004..=01020003) and season 2 (02030004..=02030010) builds only"
     )
 )]
 #[case::an_earlier_season(
     Some(1_000_000),
     Some(
-        "the client is build 01000000; the catalogue reads season 2 builds 02030004..=02030010 only"
+        "the client is build 01000000; the catalogue reads season 1 (01010004..=01020003) and season 2 (02030004..=02030010) builds only"
     )
 )]
 #[case::none_recorded(
     None,
     Some(
-        "the client is build none recorded; the catalogue reads season 2 builds 02030004..=02030010 only"
+        "the client is build none recorded; the catalogue reads season 1 (01010004..=01020003) and season 2 (02030004..=02030010) builds only"
     )
 )]
-fn only_season_2_builds_are_read(#[case] number: Option<u32>, #[case] refusal: Option<&str>) {
+fn only_supported_season_builds_are_read(
+    #[case] number: Option<u32>,
+    #[case] refusal: Option<&str>,
+) {
     let found = require_build(build(number))
         .err()
         .map(|error| error.to_string());
     assert_eq!(found.as_deref(), refusal);
+}
+
+#[test]
+fn read_table_in_disambiguates_season_1_area_info() {
+    let s1 = ReadContext::new(build(Some(1_010_004)));
+    let table = TABLES
+        .iter()
+        .find(|table| table.name == "area_info")
+        .expect("the catalogue reads rAreaInfo");
+    let bytes = AreaInfo::V2S1(Box::new(AreaInfoV2S1 {
+        area_info: List(vec![
+            AreaInfoEntryS1 { area_id: 10 },
+            AreaInfoEntryS1 { area_id: 25 },
+        ]),
+    }))
+    .write(s1)
+    .expect("area_info v2s1 writes");
+    let file = File {
+        source: Source {
+            archive: "game_common.arc".to_owned(),
+            path: "game_common\\scr\\area_list.ari".to_owned(),
+            sha256: sha256(&bytes),
+        },
+        bytes,
+    };
+    let read = read_table_in(table, &[file], s1).expect("reads season 1 area_info");
+    assert_eq!(keys(&read.value), ["10", "25"]);
+    assert_eq!(read.records, 2);
+    assert_eq!(read.value["10"], json!({ "area_id": 10 }));
+}
+
+#[test]
+fn read_table_in_reads_season_1_item_list_v47() {
+    let s1 = ReadContext::new(build(Some(1_010_004)));
+    let table = TABLES
+        .iter()
+        .find(|table| table.name == "item_list")
+        .expect("the catalogue reads rItemList");
+    let bytes = ItemList::V47(ItemsV47 {
+        items: List(vec![ItemParamV47 {
+            item_id: 42,
+            name_id: 99,
+            category2: 3,
+            price: 150,
+            sort_no: 7,
+            field_18: Bool(true),
+            field_19: Bool(false),
+            field_1a: [0; 4],
+            field_1e: 0,
+            field_20: [0; 2],
+            field_24: Array([0; 4]),
+            field_34: Bool(false),
+            field_38: 0,
+            field_47: [0; 4],
+            field_4c: 0,
+            field_5a: Array([0; 2]),
+            field_5e: Bool(false),
+            field_5f: [0; 4],
+            field_64: Array([0; 5]),
+            field_78: Array([0; 15]),
+            field_96: 0,
+            field_98: Array([0; 15]),
+            bytes_after_u16_runs: [0; 5],
+            field_c0: Array([0; 4]),
+            field_c8: Array([0; 4]),
+            field_d8: Array([0; 2]),
+            field_dc: Array([0; 5]),
+            field_e6: [0; 24],
+            field_fe: 0,
+            field_104: List(vec![]),
+        }]),
+    })
+    .write(s1)
+    .expect("itemlist v47 writes");
+    let file = File {
+        source: Source {
+            archive: "base.arc".to_owned(),
+            path: "base\\etc\\itemlist.ipa".to_owned(),
+            sha256: sha256(&bytes),
+        },
+        bytes,
+    };
+    let read = read_table_in(table, &[file], s1).expect("reads season 1 item_list");
+    assert_eq!(keys(&read.value), ["42"]);
+    assert_eq!(read.records, 1);
+    assert_eq!(read.value["42"]["item_id"], 42);
+    assert_eq!(read.value["42"]["name_id"], 99);
 }
 
 #[rstest]

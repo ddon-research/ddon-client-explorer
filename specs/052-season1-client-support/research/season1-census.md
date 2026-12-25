@@ -215,3 +215,14 @@ Verified using the release `ddon-client-explorer` binary with `--client-build 01
 | `shader mfx inspect` / `export-json` / `import-json` | `rShader2` V33 (`0x4363cdf4`, 2905/2905 objects matched) | `usershader/DDOShaderPackage.mfx` | ok, byte-for-byte match |
 | `shader extract` / `pack` | `rShaderPackage` V36 | `sa/DX9/launcher.arc:sc/DX9/launcher.spkg` | ok, byte-for-byte match |
 | `map export` | `rGUIMapSetting` v4 (`--client D:\DDON_01010004\nativePC`) | `field000_m00` | ok (PNG written) |
+
+---
+
+## Wave 4 Live `catalog export` Verification (`01010004`)
+
+Verified using the release `ddon-client-explorer` binary against `D:\DDON_01010004\nativePC` (all temporary output deleted after verification):
+
+- `catalog export D:\DDON_01010004\nativePC -o <tmp> --no-cache`: **`EXIT=0`**, **`39 of 43`** tables exported cleanly.
+- `catalog export D:\DDON_01010004\nativePC -o <tmp> --check --no-cache`: **`EXIT=0`**, **`0 differences`**.
+- **Absent in Season 1 (3 tables, refused with `no archive holds a ... file`):** `land_info` (`.lai`), `field_area_list` (`.fal`), `map_spot_data` (`.msd`).
+- **Season-1-incompatible key shape (1 table, explicitly refused in stdout and `manifest.json`):** `warp_location` (`ui\03_warp\lobbyWarpLocationList.wal: a record has no key field of a number or text` — Season 1 `cWarpLocation` v304 lacks Season 2's `mId` key field).

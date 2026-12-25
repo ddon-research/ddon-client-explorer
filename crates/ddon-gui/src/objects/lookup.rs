@@ -8,7 +8,6 @@ use ddon_client::core::Resource;
 use ddon_client::enrich::AREA_STAGES;
 use ddon_client::framed::AreaInfoStage;
 use ddon_client::gui_message::GuiMessage;
-use ddon_client::{BuildNumber, ClientBuild, Platform};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Borrowed view over an open client's [`Records`] and [`Tree`] for fallback resource lookups.
@@ -19,17 +18,14 @@ impl ClientLookup<'_> {
     /// Reads a typed resource by canonical archive `path`, falling back to the first tree entry
     /// with file extension `ext`.
     pub(crate) fn read_res_or_ext<T: Resource>(self, path: &str, ext: &str) -> Option<T> {
-        let s2 = ddon_client::core::ReadContext::new(ClientBuild {
-            platform: Platform::Pc,
-            number: BuildNumber::new(2_030_004),
-        });
+        let ctx = ddon_client::core::ReadContext::new(self.0.build());
         self.0
             .file(path)
-            .and_then(|bytes| T::read(&bytes, s2).ok())
+            .and_then(|bytes| T::read(&bytes, ctx).ok())
             .or_else(|| {
                 entries_by_ext(self.1, ext).first().and_then(|(_, entry)| {
                     let bytes = self.0.read_held(&entry.held).ok()?;
-                    T::read(&bytes, s2).ok()
+                    T::read(&bytes, ctx).ok()
                 })
             })
     }

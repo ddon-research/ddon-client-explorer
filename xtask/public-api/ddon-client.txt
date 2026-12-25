@@ -1346,11 +1346,14 @@ pub ddon_client::server_catalog::Table::name: &'static str
 pub ddon_client::server_catalog::Table::records: ddon_client::server_catalog::Records
 pub const ddon_client::server_catalog::BUILD: u32
 pub const ddon_client::server_catalog::BUILDS: ddon_schema_api::build::BuildRange
+pub const ddon_client::server_catalog::SEASON1_BUILDS: ddon_schema_api::build::BuildRange
 pub static ddon_client::server_catalog::TABLES: &[ddon_client::server_catalog::Table]
 pub fn ddon_client::server_catalog::differences(&serde_json::value::Value, &serde_json::value::Value) -> alloc::vec::Vec<alloc::string::String>
 pub fn ddon_client::server_catalog::manifest(ddon_schema_api::build::ClientBuild, &[core::result::Result<ddon_client::server_catalog::Read, (&'static ddon_client::server_catalog::Table, ddon_client::server_catalog::CatalogError)>]) -> serde_json::value::Value
 pub fn ddon_client::server_catalog::read_all(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::Cipher) -> alloc::vec::Vec<core::result::Result<ddon_client::server_catalog::Read, (&'static ddon_client::server_catalog::Table, ddon_client::server_catalog::CatalogError)>>
+pub fn ddon_client::server_catalog::read_all_in(&ddon_client::index::ArchiveIndex, &dyn ddon_client_api::ByteSource, &ddon_client::container::Cipher, impl core::convert::Into<ddon_schema_api::core::binary::ReadContext>) -> alloc::vec::Vec<core::result::Result<ddon_client::server_catalog::Read, (&'static ddon_client::server_catalog::Table, ddon_client::server_catalog::CatalogError)>>
 pub fn ddon_client::server_catalog::read_table(&'static ddon_client::server_catalog::Table, &[ddon_client::server_catalog::File]) -> core::result::Result<ddon_client::server_catalog::Read, ddon_client::server_catalog::CatalogError>
+pub fn ddon_client::server_catalog::read_table_in(&'static ddon_client::server_catalog::Table, &[ddon_client::server_catalog::File], impl core::convert::Into<ddon_schema_api::core::binary::ReadContext>) -> core::result::Result<ddon_client::server_catalog::Read, ddon_client::server_catalog::CatalogError>
 pub fn ddon_client::server_catalog::require_build(ddon_schema_api::build::ClientBuild) -> core::result::Result<(), ddon_client::server_catalog::CatalogError>
 pub fn ddon_client::server_catalog::sha256(&[u8]) -> alloc::string::String
 pub mod ddon_client::shader_enum

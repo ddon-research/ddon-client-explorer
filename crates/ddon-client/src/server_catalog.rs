@@ -13,8 +13,8 @@
 //! its records by key. A class whose reader keeps one record per file holds it under the key
 //! `0`.
 //!
-//! The catalogue reads season 2 builds ([`BUILDS`], `02030004..=02030010`) only: another build's
-//! tables are not this catalogue's.
+//! The catalogue reads season 1 ([`SEASON1_BUILDS`], `01010004..=01020003`) and season 2
+//! ([`BUILDS`], `02030004..=02030010`) builds: another build's tables are not this catalogue's.
 
 mod tables;
 
@@ -24,8 +24,9 @@ use crate::container::Cipher;
 use crate::index::{ArchiveIndex, Holder};
 use ddon_client_api::ByteSource;
 use ddon_schema::catalog::{Kind, by_extension};
+use ddon_schema::core::ReadContext;
 use ddon_schema::dti::extension_of;
-use ddon_schema::{BuildRange, ClientBuild, Layout, SEASON2};
+use ddon_schema::{BuildRange, ClientBuild, Layout, SEASON1, SEASON2};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -34,6 +35,9 @@ use std::fmt::Write as _;
 /// The default season 2 build whose tables the catalogue reads, as `dlinfo/versionlist` records
 /// it: `02030004`.
 pub const BUILD: u32 = 2_030_004;
+
+/// The season 1 builds whose tables the catalogue reads: `01010004..=01020003`.
+pub const SEASON1_BUILDS: BuildRange = SEASON1;
 
 /// The season 2 builds whose tables the catalogue reads: `02030004..=02030010`.
 pub const BUILDS: BuildRange = SEASON2;
@@ -80,9 +84,9 @@ pub enum Key {
 /// Why a table or the catalogue was not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CatalogError {
-    /// The client is outside [`BUILDS`], or records no build number.
+    /// The client is outside [`SEASON1_BUILDS`] and [`BUILDS`], or records no build number.
     #[error(
-        "the client is build {found}; the catalogue reads season 2 builds 02030004..=02030010 only"
+        "the client is build {found}; the catalogue reads season 1 (01010004..=01020003) and season 2 (02030004..=02030010) builds only"
     )]
     Build {
         /// The build the client folder records, or `none recorded`.
@@ -164,14 +168,14 @@ pub struct File {
     pub bytes: Vec<u8>,
 }
 
-/// The build `build`, refused where it is outside [`BUILDS`].
+/// The build `build`, refused where it is outside [`SEASON1_BUILDS`] and [`BUILDS`].
 ///
 /// # Errors
 ///
 /// [`CatalogError::Build`], naming the build found.
 pub fn require_build(build: ClientBuild) -> Result<(), CatalogError> {
     match build.number {
-        Some(number) if BUILDS.contains(number) => Ok(()),
+        Some(number) if SEASON1_BUILDS.contains(number) || BUILDS.contains(number) => Ok(()),
         Some(number) => Err(CatalogError::Build {
             found: number.to_string(),
         }),
@@ -187,13 +191,29 @@ pub fn sha256(bytes: &[u8]) -> String {
     base16ct::lower::encode_string(&Sha256::digest(bytes))
 }
 
-/// The table `table` of `files`, sorted by path; a file of another class is refused.
+/// The table `table` of `files`, sorted by path, assuming [`Layout::Pc`]; a file of another
+/// class is refused.
 ///
 /// # Errors
 ///
 /// [`CatalogError`] where a file does not read, its model holds no records where the table
 /// looks, or two of its records share a key.
 pub fn read_table(table: &'static Table, files: &[File]) -> Result<Read, CatalogError> {
+    read_table_in(table, files, Layout::Pc)
+}
+
+/// Like [`read_table`], reading each file under `ctx` (a [`ReadContext`] or [`Layout`]).
+///
+/// # Errors
+///
+/// [`CatalogError`] where a file does not read, its model holds no records where the table
+/// looks, or two of its records share a key.
+pub fn read_table_in(
+    table: &'static Table,
+    files: &[File],
+    ctx: impl Into<ReadContext>,
+) -> Result<Read, CatalogError> {
+    let ctx = ctx.into();
     let Some(info) = by_extension(table.extension) else {
         return Err(CatalogError::NoFile {
             extension: table.extension,
@@ -205,7 +225,7 @@ pub fn read_table(table: &'static Table, files: &[File]) -> Result<Read, Catalog
     for file in files {
         let path = &file.source.path;
         let model = id
-            .read(&file.bytes, Layout::Pc)
+            .read(&file.bytes, ctx)
             .map_err(|error| CatalogError::Read {
                 path: path.clone(),
                 why: error.to_string(),
@@ -305,17 +325,28 @@ fn text(value: Option<&Value>) -> Result<String, Keyed> {
     }
 }
 
-/// Each table of [`TABLES`] read from the archives `index` lists through `source`: a table's
-/// files are the entries of its extension, one per path, the first archive
-/// in the index's order that holds it.
+/// Each table of [`TABLES`] read from the archives `index` lists through `source`, assuming
+/// [`Layout::Pc`]: a table's files are the entries of its extension, one per path, the first
+/// archive in the index's order that holds it.
 pub fn read_all(
     index: &ArchiveIndex,
     source: &dyn ByteSource,
     cipher: &Cipher,
 ) -> Vec<Result<Read, (&'static Table, CatalogError)>> {
+    read_all_in(index, source, cipher, Layout::Pc)
+}
+
+/// Like [`read_all`], reading each file under `ctx` (a [`ReadContext`] or [`Layout`]).
+pub fn read_all_in(
+    index: &ArchiveIndex,
+    source: &dyn ByteSource,
+    cipher: &Cipher,
+    ctx: impl Into<ReadContext>,
+) -> Vec<Result<Read, (&'static Table, CatalogError)>> {
+    let ctx = ctx.into();
     TABLES
         .iter()
-        .map(|table| read_from(table, index, source, cipher).map_err(|error| (table, error)))
+        .map(|table| read_from(table, index, source, cipher, ctx).map_err(|error| (table, error)))
         .collect()
 }
 
@@ -325,6 +356,7 @@ fn read_from(
     index: &ArchiveIndex,
     source: &dyn ByteSource,
     cipher: &Cipher,
+    ctx: ReadContext,
 ) -> Result<Read, CatalogError> {
     let mut by_path: BTreeMap<String, Vec<&Holder>> = BTreeMap::new();
     for holder in index.entries() {
@@ -373,7 +405,7 @@ fn read_from(
         }
         files.extend(first);
     }
-    let mut read = read_table(table, &files)?;
+    let mut read = read_table_in(table, &files, ctx)?;
     read.differing_copies = differing_copies;
     Ok(read)
 }

@@ -335,6 +335,9 @@ impl State {
         let parsed = jobs::parse_build_name(name, fallback);
         if parsed != self.client_build {
             self.client_build = parsed;
+            if let Some(records) = self.records.as_mut() {
+                records.set_build(parsed);
+            }
             self.forget_text();
         }
     }
@@ -561,11 +564,10 @@ impl State {
         };
         self.opening = Opening::Open(client.name.clone());
         self.tree = Arc::new(Tree::of(&indexed.index));
-        self.records = Some(Records::new(
-            indexed.index,
-            client.source.clone(),
-            self.cipher.clone(),
-        ));
+        self.records = Some(
+            Records::new(indexed.index, client.source.clone(), self.cipher.clone())
+                .with_build(self.client_build),
+        );
         self.cache = Some(indexed.state);
         self.cache_warning = indexed.unwritten;
         let mut classes = vec!["any".to_owned()];

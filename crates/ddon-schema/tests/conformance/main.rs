@@ -49,6 +49,7 @@ families!(
     montage_color,
     motion,
     parts,
+    season1,
     shader,
     sound,
     stage,

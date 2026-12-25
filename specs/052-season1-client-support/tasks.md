@@ -40,8 +40,8 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 
 ## Phase 5: User Story 4 — Multi-Season `server_catalog`, `names export` & Gated Conformance (Wave 4)
 
-- [ ] T010 [US4] Extend `crates/ddon-client/src/server_catalog.rs` and `crates/ddon-client/src/names.rs` (reusing Spec `051`'s multi-build catalogue design) to support Season 1 tables and ID names where compatible, explicitly reporting any Season-1-incompatible tables.
-- [ ] T011 [US4] Add fast named Season 1 conformance rows in `crates/ddon-cli/tests/conformance/` and `crates/ddon-schema/tests/conformance/` gated on `DDON_CLIENT_S1_DIR` (reporting `unavailable` when unset; zero `walked()` without `#[ignore = "milestone: ..."]`).
+- [x] T010 [US4] Extend `crates/ddon-client/src/server_catalog.rs` and `crates/ddon-client/src/names.rs` (reusing Spec `051`'s multi-build catalogue design) to support Season 1 tables and ID names where compatible, explicitly reporting any Season-1-incompatible tables.
+- [x] T011 [US4] Add fast named Season 1 conformance rows in `crates/ddon-cli/tests/conformance/` and `crates/ddon-schema/tests/conformance/` gated on `DDON_CLIENT_S1_DIR` (reporting `unavailable` when unset; zero `walked()` without `#[ignore = "milestone: ..."]`).
 
 ---
 
@@ -62,7 +62,7 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 - [x] B3016 [high] S1-EXPORT-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T007): extend `ddon-export` match arms for all Season 1 version variants.
 - [x] B3017 [high] S1-SHADER-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T008): Season 1 `.mfx`/`.spkg` support and shader pipeline wiring.
 - [x] B3018 [medium] S1-ROUNDTRIP-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T009): representative Season 1 `export` → `import` verification.
-- [ ] B3019 [medium] S1-CATALOG-052 (`specs/052-season1-client-support/tasks.md#phase-5`, T010): multi-season `server_catalog` and `names export` compatibility.
-- [ ] B3020 [medium] S1-CONF-052 (`specs/052-season1-client-support/tasks.md#phase-5`, T011): fast named `DDON_CLIENT_S1_DIR`-gated conformance rows.
+- [x] B3019 [medium] S1-CATALOG-052 (`specs/052-season1-client-support/tasks.md#phase-5`, T010): multi-season `server_catalog` and `names export` compatibility.
+- [x] B3020 [medium] S1-CONF-052 (`specs/052-season1-client-support/tasks.md#phase-5`, T011): fast named `DDON_CLIENT_S1_DIR`-gated conformance rows.
 - [ ] B3021 [medium] DOCS-052 (`specs/052-season1-client-support/tasks.md#phase-6`, T012): sync `context.md`, `runtime-catalogue.md`, and manual docs, polish via `ddon-editor`.
 - [ ] B3022 [medium] RETRO-052 (`specs/052-season1-client-support/tasks.md#phase-6`, T013): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.

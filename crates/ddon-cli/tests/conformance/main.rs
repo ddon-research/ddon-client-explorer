@@ -23,6 +23,7 @@ macro_rules! families {
 }
 
 families!(
+    client_01010004,
     client_02030010,
     index,
     enrich,

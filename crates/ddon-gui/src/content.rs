@@ -15,6 +15,7 @@ use ddon_client::index::{ArchiveIndex, ByteSource, ClientBuild, Held, Holder, So
 use ddon_client::resolve::{ClientArchives, Completeness, Node, Origin, Resolver, Status};
 use ddon_client::shader_package::ShaderPackage;
 use ddon_client::shader_package::{hlsl, program};
+use ddon_client::{BuildNumber, Platform};
 use ddon_export::document::{self, ClientEnricher, ClientReader, TextForm, Views};
 use std::fmt::Write as _;
 use std::io::Read;
@@ -53,18 +54,41 @@ pub struct Records {
     pub source: Arc<dyn ByteSource>,
     /// The archives' cipher.
     pub cipher: Arc<Cipher>,
+    build: ClientBuild,
     cache: Arc<ReadingCache>,
 }
 
 impl Records {
-    /// Creates a new [`Records`] with an empty lazy reading cache.
+    /// Creates a new [`Records`] with an empty lazy reading cache and the default season 2 PC
+    /// build (`02030004`).
     pub fn new(index: Arc<ArchiveIndex>, source: Arc<dyn ByteSource>, cipher: Arc<Cipher>) -> Self {
         Self {
             index,
             source,
             cipher,
+            build: ClientBuild {
+                platform: Platform::Pc,
+                number: BuildNumber::new(2_030_004),
+            },
             cache: Arc::new(ReadingCache::default()),
         }
+    }
+
+    /// Sets the client build used when reading build-disambiguated resources.
+    #[must_use]
+    pub const fn with_build(mut self, build: ClientBuild) -> Self {
+        self.build = build;
+        self
+    }
+
+    /// Returns the client build associated with these records.
+    pub const fn build(&self) -> ClientBuild {
+        self.build
+    }
+
+    /// Updates the client build associated with these records.
+    pub const fn set_build(&mut self, build: ClientBuild) {
+        self.build = build;
     }
     /// The bytes of what `held` names: a record's decoded bytes, read from its stored bytes
     /// alone through a stream of them, or a loose file's.

@@ -65,6 +65,9 @@ pub fn archive_names(rom: &Path) -> Vec<SourceName> {
 /// The folder's files, walked once for every check.
 pub static WALKED: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
+/// The environment variable naming the season 1 client folder.
+pub const CLIENT_S1_VAR: &str = "DDON_CLIENT_S1_DIR";
+
 /// The client's `rom` folder, or `None` (reported `unavailable`) without it: what a row over
 /// named files takes, reading them by their paths under it.
 pub fn rom() -> Option<PathBuf> {
@@ -73,6 +76,19 @@ pub fn rom() -> Option<PathBuf> {
         return None;
     };
     Some(rom)
+}
+
+/// The `nativePC` root named by environment variable `var` (accepting either `nativePC` or
+/// `nativePC/rom`), or `None` (reported `unavailable`) when unset or invalid.
+pub fn native_from_env(var: &str) -> Option<PathBuf> {
+    let raw = std::env::var_os(var);
+    let ClientFolder::Available(ClientDirs { native, .. }) =
+        ClientFolder::resolve(raw, Path::is_dir)
+    else {
+        eprintln!("conformance: unavailable ({var} names no folder)");
+        return None;
+    };
+    Some(native)
 }
 
 /// The client's `rom` folder and every file under it, walked once for the milestone rows, or

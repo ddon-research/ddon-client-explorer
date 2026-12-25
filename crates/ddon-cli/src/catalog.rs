@@ -5,6 +5,7 @@
 use crate::{Context, Failure};
 use clap::{Args, Subcommand};
 use ddon_client::container::Cipher;
+use ddon_client::core::ReadContext;
 use ddon_client::server_catalog::{self, Table};
 use ddon_client_fs::{ClientFolder, FsSource};
 use serde_json::Value;
@@ -16,7 +17,8 @@ use std::path::{Path, PathBuf};
 pub(crate) enum CatalogCommand {
     /// Write each table of the catalogue as `<table>.json` under `--out`, its records keyed by
     /// the table's id, and `manifest.json`: the client's build and each table's files with
-    /// their SHA-256. Refused for a build outside season 2 (02030004..=02030010).
+    /// their SHA-256. Refused for a build outside season 1 (01010004..=01020003) and season 2
+    /// (02030004..=02030010).
     Export(ExportArgs),
 }
 
@@ -76,7 +78,7 @@ pub(crate) fn run(
         &cipher,
         build,
     )?;
-    let reads = server_catalog::read_all(&index, &source, &cipher);
+    let reads = server_catalog::read_all_in(&index, &source, &cipher, ReadContext::new(build));
     let mut files = vec![(MANIFEST.to_owned(), server_catalog::manifest(build, &reads))];
     for read in &reads {
         match read {

@@ -728,7 +728,7 @@ fn cargo(root: &Path, args: &[&str]) -> Result<()> {
 }
 
 /// How a child's environment treats the client folder variables (`DDON_CLIENT_DIR`,
-/// `DDON_CLIENT_02030010_DIR`).
+/// `DDON_CLIENT_02030010_DIR`, `DDON_CLIENT_S1_DIR`).
 #[derive(Debug, Clone, Copy)]
 enum ClientEnv {
     /// The child inherits the variable as it is.
@@ -746,6 +746,7 @@ fn tool(root: &Path, program: &str, args: &[&str], client: ClientEnv) -> Result<
         ClientEnv::Remove => {
             command.env_remove(ddon_client_fs::CLIENT_DIR_VAR);
             command.env_remove("DDON_CLIENT_02030010_DIR");
+            command.env_remove("DDON_CLIENT_S1_DIR");
             " (without the client folder)"
         }
     };
