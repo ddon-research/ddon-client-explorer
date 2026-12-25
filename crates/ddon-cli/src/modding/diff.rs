@@ -8,10 +8,10 @@ use crate::document::{self, TextForm};
 use crate::inputs::{self, with_suffix};
 use crate::pack::entry_file_of;
 use clap::Args;
-use ddon_client::Layout;
 use ddon_client::catalog;
 use ddon_client::container::{Entry, ResourceArchive};
 use ddon_client::dti::class_of;
+use ddon_client::{ClientBuild, Platform};
 use ddon_client_fs::{Finding, archive_paths};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -47,6 +47,10 @@ pub(super) fn run(
     out: &mut impl Write,
 ) -> Result<(), Failure> {
     let client = crate::required_build(given, "mod diff")?;
+    let build = ClientBuild {
+        platform: Platform::Pc,
+        number: given,
+    };
     let pairs: Vec<(PathBuf, PathBuf)> = if args.edited.is_file() {
         let name = args
             .archive
@@ -90,7 +94,7 @@ pub(super) fn run(
                 continue;
             }
         };
-        let compared = compare(args, relative, &edited_archive, &base_archive);
+        let compared = compare(args, build, relative, &edited_archive, &base_archive);
         manifest.files.extend(compared.files);
         written.extend(compared.documents);
         findings.extend(compared.findings.into_iter().map(finding));
@@ -120,6 +124,7 @@ struct Compared {
 /// files. Entries are matched by path and type, in record order.
 fn compare(
     args: &DiffArgs,
+    build: ClientBuild,
     relative: &Path,
     edited: &ResourceArchive,
     base: &ResourceArchive,
@@ -137,7 +142,7 @@ fn compare(
             ));
             continue;
         };
-        match changed(args, relative, entry, before) {
+        match changed(args, build, relative, entry, before) {
             Ok(None) => {}
             Ok(Some((file, documents))) => {
                 compared.files.push(file);
@@ -158,6 +163,7 @@ fn compare(
 /// `entry`'s manifest file and documents when its content differs from `before`'s.
 fn changed(
     args: &DiffArgs,
+    build: ClientBuild,
     relative: &Path,
     entry: &Entry,
     before: &Entry,
@@ -178,8 +184,15 @@ fn changed(
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or("the entry's name is not UTF-8")?;
-    let exported = document::export(class, &content, Layout::Pc, args.to, pixels_name)
-        .map_err(|error| error.to_string())?;
+    let exported = document::export_viewed(
+        class,
+        &content,
+        build,
+        args.to,
+        pixels_name,
+        &document::Views::default(),
+    )
+    .map_err(|error| error.to_string())?;
     let mut documents = vec![(args.out.join(&document), exported.document)];
     documents.extend(exported.pixels.map(|bytes| (args.out.join(&pixels), bytes)));
     let slashed = |path: &Path| path.to_string_lossy().replace('\\', "/");

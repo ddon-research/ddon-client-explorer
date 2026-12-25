@@ -8,11 +8,11 @@ use super::{ModFile, by_archive, print_findings, read_manifest, read_resources};
 use crate::pack::entry_named;
 use crate::{Context, Failure};
 use clap::Args;
-use ddon_client::Layout;
 use ddon_client::container::ResourceArchive;
 use ddon_client::dti::class_of;
+use ddon_client::{BuildNumber, ClientBuild, Layout, Platform};
 use ddon_client_fs::{Finding, relative_path};
-use ddon_export::modding::archive::{verify_read_back, verify_unchanged};
+use ddon_export::modding::archive::{verify_read_back_in, verify_unchanged};
 use ddon_export::modding::validate::Tolerances;
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -85,8 +85,20 @@ pub(super) fn run(
     let lookup = ClientLookup::new(&args.client, context);
     let archives = by_archive(&manifest);
     let mut found = Found::default();
+    let number = manifest.client.parse::<BuildNumber>().map_err(|error| {
+        Failure::Refused(format!(
+            "{}: invalid client build `{}`: {error}",
+            args.folder.display(),
+            manifest.client
+        ))
+    })?;
+    let build = ClientBuild {
+        platform: Platform::Pc,
+        number: Some(number),
+    };
     let checking = Checking {
         args,
+        build,
         tools: &tools,
         lookup: &lookup,
     };
@@ -113,6 +125,7 @@ pub(super) fn run(
 /// archives.
 struct Checking<'a> {
     args: &'a CheckArgs,
+    build: ClientBuild,
     tools: &'a Tools<'a>,
     lookup: &'a ClientLookup<'a>,
 }
@@ -151,7 +164,8 @@ fn check_archive(checking: &Checking<'_>, archive: &str, files: &[&ModFile], fou
             Err(what) => found.finding(document, what),
         }
     }
-    let read_back = verify_read_back(&built, Layout::Pc);
+    let read_back =
+        verify_read_back_in(&built, ddon_client::core::ReadContext::new(checking.build));
     for (entry, what) in read_back.findings {
         found.finding(built_path.clone(), format!("{entry}: {what}"));
     }

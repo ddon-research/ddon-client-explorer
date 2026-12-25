@@ -32,9 +32,9 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 
 ## Phase 4: User Story 3 — Season 1 Export/Import Adapters & Shader Pipeline (Wave 3)
 
-- [ ] T007 [US3] Extend `crates/ddon-export/src/` (`model`, `material`, `texture`, `motion`, `stage`, `zone`, `collision`, `gui`, `effect`, `sound`, `font`, `document`) for all newly added Season 1 version variants with synthetic unit tests in `crates/ddon-export/tests/it/`.
-- [ ] T008 [US3] Audit and add Season 1 `.mfx` (`rShader2`) and `.spkg` (`rShaderPackage`) versions in `crates/ddon-schema/src/{shader,shader_package}` and wire `shader_bind`/`shader_reach`/`shader_solve` adapters in `crates/ddon-client/src/` and `crates/ddon-export/src/shader_bind/` where applicable, keeping Season 2 `V33`/`V36` unchanged.
-- [ ] T009 [US3] Verify round-trip `export` → `import` on representative Season 1 assets across all major class families (no extracted files committed) and record results in `specs/052-season1-client-support/research/season1-census.md`.
+- [x] T007 [US3] Extend `crates/ddon-export/src/` (`model`, `material`, `texture`, `motion`, `stage`, `zone`, `collision`, `gui`, `effect`, `sound`, `font`, `document`) for all newly added Season 1 version variants with synthetic unit tests in `crates/ddon-export/tests/it/`.
+- [x] T008 [US3] Audit and add Season 1 `.mfx` (`rShader2`) and `.spkg` (`rShaderPackage`) versions in `crates/ddon-schema/src/{shader,shader_package}` and wire `shader_bind`/`shader_reach`/`shader_solve` adapters in `crates/ddon-client/src/` and `crates/ddon-export/src/shader_bind/` where applicable, keeping Season 2 `V33`/`V36` unchanged.
+- [x] T009 [US3] Verify round-trip `export` → `import` on representative Season 1 assets across all major class families (no extracted files committed) and record results in `specs/052-season1-client-support/research/season1-census.md`.
 
 ---
 
@@ -59,9 +59,9 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 - [x] B3013 [high] S1-RANGE-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T004): add `SEASON1` `BuildRange` and widen `#[builds(...)]` on unchanged classes.
 - [x] B3014 [medium] S1-DTI-TBL2-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T005): align `dti_names.rs` and `rTbl2` schemas against `ddon-data-s1`.
 - [x] B3015 [high] S1-SCHEMA-052 (`specs/052-season1-client-support/tasks.md#phase-3`, T006): evidence-backed Season 1 version variants with synthetic byte-for-byte round-trip tests.
-- [ ] B3016 [high] S1-EXPORT-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T007): extend `ddon-export` match arms for all Season 1 version variants.
-- [ ] B3017 [high] S1-SHADER-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T008): Season 1 `.mfx`/`.spkg` support and shader pipeline wiring.
-- [ ] B3018 [medium] S1-ROUNDTRIP-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T009): representative Season 1 `export` → `import` verification.
+- [x] B3016 [high] S1-EXPORT-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T007): extend `ddon-export` match arms for all Season 1 version variants.
+- [x] B3017 [high] S1-SHADER-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T008): Season 1 `.mfx`/`.spkg` support and shader pipeline wiring.
+- [x] B3018 [medium] S1-ROUNDTRIP-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T009): representative Season 1 `export` → `import` verification.
 - [ ] B3019 [medium] S1-CATALOG-052 (`specs/052-season1-client-support/tasks.md#phase-5`, T010): multi-season `server_catalog` and `names export` compatibility.
 - [ ] B3020 [medium] S1-CONF-052 (`specs/052-season1-client-support/tasks.md#phase-5`, T011): fast named `DDON_CLIENT_S1_DIR`-gated conformance rows.
 - [ ] B3021 [medium] DOCS-052 (`specs/052-season1-client-support/tasks.md#phase-6`, T012): sync `context.md`, `runtime-catalogue.md`, and manual docs, polish via `ddon-editor`.

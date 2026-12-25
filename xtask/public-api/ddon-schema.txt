@@ -9189,6 +9189,8 @@ pub ddon_schema::map::MapSettingV4::floor_base_size_id: u32
 pub ddon_schema::map::MapSettingV4::rect: [i32; 4]
 pub ddon_schema::map::MapSettingV4::texture_num_x: u32
 pub ddon_schema::map::MapSettingV4::texture_num_y: u32
+impl ddon_schema::map::MapSettingV4
+pub fn ddon_schema::map::MapSettingV4::to_v6(self) -> ddon_schema::map::MapSetting
 impl binrw::meta::ReadEndian for ddon_schema::map::MapSettingV4
 pub const ddon_schema::map::MapSettingV4::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::map::MapSettingV4
@@ -14767,6 +14769,9 @@ pub ddon_schema::stage_layout::InfoV82::OmText(ddon_schema::stage_layout::OmText
 pub ddon_schema::stage_layout::InfoV82::OmTreasureBox(ddon_schema::stage_layout::OmTreasureBoxV82)
 pub ddon_schema::stage_layout::InfoV82::OmWall(ddon_schema::stage_layout::OmWallV82)
 pub ddon_schema::stage_layout::InfoV82::OmWarp(ddon_schema::stage_layout::OmWarpV82)
+impl ddon_schema::stage_layout::InfoV82
+pub fn ddon_schema::stage_layout::InfoV82::om(&self) -> core::option::Option<&ddon_schema::stage_layout::OmV82>
+pub fn ddon_schema::stage_layout::InfoV82::om_mut(&mut self) -> core::option::Option<&mut ddon_schema::stage_layout::OmV82>
 impl binrw::meta::ReadEndian for ddon_schema::stage_layout::InfoV82
 pub const ddon_schema::stage_layout::InfoV82::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::stage_layout::InfoV82

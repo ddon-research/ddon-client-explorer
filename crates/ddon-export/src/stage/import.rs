@@ -7,6 +7,7 @@ use super::sidecar::StageSidecar;
 use ddon_client::Layout;
 use ddon_client::core::Resource;
 use ddon_client::stage_layout::StageLayout;
+use ddon_client::stage_layout::set_info::Coord;
 use glam::{Mat4, Quat, Vec3};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -226,32 +227,28 @@ pub fn apply_layout_moves(
     matrices: &BTreeMap<RecordKey, Mat4>,
     parts_layouts: &[String],
 ) -> Result<LayoutMoveOutcome, StageImportError> {
-    let mut set_infos = match StageLayout::read(base, layout)? {
-        StageLayout::V117(set_infos) => set_infos,
-        StageLayout::V82(_) => {
-            return Err(StageImportError::UnsupportedLayoutVersion(82));
+    let mut moved = Vec::new();
+    let bytes = match StageLayout::read(base, layout)? {
+        StageLayout::V117(mut set_infos) => {
+            for record in &mut set_infos.records {
+                if let Some(om) = record.info.om_mut() {
+                    move_coord(&mut om.coord, file, record.id, matrices, &mut moved);
+                }
+            }
+            StageLayout::V117(set_infos).write(layout)?
+        }
+        StageLayout::V82(mut set_infos) => {
+            for record in &mut set_infos.records {
+                if let Some(om) = record.info.om_mut() {
+                    move_coord(&mut om.coord, file, record.id, matrices, &mut moved);
+                }
+            }
+            StageLayout::V82(set_infos).write(layout)?
         }
         StageLayout::Unknown { version, .. } => {
             return Err(StageImportError::UnsupportedLayoutVersion(version));
         }
     };
-    let mut moved = Vec::new();
-    for record in &mut set_infos.records {
-        let Some(matrix) = matrices.get(&(file.to_owned(), record.id)) else {
-            continue;
-        };
-        let Some(om) = record.info.om_mut() else {
-            continue;
-        };
-        if *matrix == placement(&om.coord) {
-            continue;
-        }
-        let changed = place_at(&mut om.coord, matrix);
-        if changed.any() {
-            moved.push(format!("{} ({})", record.id, changed_words(changed)));
-        }
-    }
-    let bytes = StageLayout::V117(set_infos).write(layout)?;
     if !moved.is_empty() && parts_layouts.iter().any(|entry| entry == file) {
         return Err(StageImportError::PartsLayoutMoved(moved.join(", ")));
     }
@@ -259,6 +256,25 @@ pub fn apply_layout_moves(
         return Err(StageImportError::LayoutRoundTripMismatch);
     }
     Ok(LayoutMoveOutcome { bytes, moved })
+}
+
+fn move_coord(
+    coord: &mut Coord,
+    file: &str,
+    id: i32,
+    matrices: &BTreeMap<RecordKey, Mat4>,
+    moved: &mut Vec<String>,
+) {
+    let Some(matrix) = matrices.get(&(file.to_owned(), id)) else {
+        return;
+    };
+    if *matrix == placement(coord) {
+        return;
+    }
+    let changed = place_at(coord, matrix);
+    if changed.any() {
+        moved.push(format!("{id} ({})", changed_words(changed)));
+    }
 }
 
 /// Describes which transform components a move changed, space-separated.

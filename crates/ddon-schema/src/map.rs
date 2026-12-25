@@ -85,6 +85,25 @@ pub struct MapSettingV4 {
     pub data: List<MapData>,
 }
 
+impl MapSettingV4 {
+    /// Promotes a version 4 setting to version 6 with the defaults the older format omits.
+    pub fn to_v6(self) -> MapSetting {
+        MapSetting {
+            center: self.center,
+            floor_base_id: self.floor_base_id,
+            floor_base_size_id: self.floor_base_size_id,
+            texture_num_x: self.texture_num_x,
+            texture_num_y: self.texture_num_y,
+            rect: self.rect,
+            foundation_scale: F32(1.0),
+            offset_pos_x: F32(0.0),
+            offset_pos_y: F32(0.0),
+            use_id_tex: Bool(false),
+            data: self.data,
+        }
+    }
+}
+
 /// Version 6's members.
 #[derive(FieldTable)]
 #[field_table(record = "rGUIMapSetting")]

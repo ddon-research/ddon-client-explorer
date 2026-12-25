@@ -2,7 +2,7 @@
 //! numbers (indices, codes), not bytes: the array of integers from 0 to 255, so a document
 //! holds each value as a number.
 //!
-//! A field opts in with `#[serde(with = "crate::small_ints::two")]` (`three`, `four`), by its length.
+//! A field opts in with `#[serde(with = "crate::small_ints::two")]` (`three`, `four`, `five`, `twenty_four`), by its length.
 
 macro_rules! small_ints {
     ($name:ident, $len:literal, $what:literal) => {

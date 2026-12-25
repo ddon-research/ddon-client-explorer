@@ -5,6 +5,7 @@ use super::diff::{entry_key, entry_slashed, normalize_entry_name};
 use super::error::{ApplyError, ModdingError};
 use super::validate::sha256_hex;
 use ddon_client::container::{Archive, Cipher, Entry, ResourceArchive};
+use ddon_client::core::ReadContext;
 use ddon_client::dti::class_of;
 use ddon_client::{Layout, catalog};
 use std::collections::{BTreeMap, BTreeSet};
@@ -161,10 +162,18 @@ pub struct ReadBackResult {
 /// round-trip serialization and empty [`ddon_client::catalog::ClassInfo::findings`].
 #[must_use]
 pub fn verify_read_back(built: &ResourceArchive, layout: Layout) -> ReadBackResult {
+    verify_read_back_in(built, layout)
+}
+
+/// Inflates every entry of `built` and, for every known catalog class, verifies byte-for-byte
+/// round-trip serialization in `ctx` and empty [`ddon_client::catalog::ClassInfo::findings`].
+#[must_use]
+pub fn verify_read_back_in(built: &ResourceArchive, ctx: impl Into<ReadContext>) -> ReadBackResult {
+    let ctx = ctx.into();
     let mut read_ok = 0;
     let mut findings = Vec::new();
     for entry in &built.entries {
-        match entry_reads_back(entry, layout) {
+        match entry_reads_back_in(entry, ctx) {
             Ok(()) => read_ok += 1,
             Err(what) => findings.push((entry_slashed(entry), what.to_string())),
         }
@@ -182,16 +191,26 @@ pub fn verify_read_back(built: &ResourceArchive, layout: Layout) -> ReadBackResu
 ///
 /// Inflation fails, the class fails to round-trip byte for byte, or class findings are non-empty.
 pub fn entry_reads_back(entry: &Entry, layout: Layout) -> Result<(), ModdingError> {
+    entry_reads_back_in(entry, layout)
+}
+
+/// Checks one entry's inflation, round-trip in `ctx`, and class load findings.
+///
+/// # Errors
+///
+/// Inflation fails, the class fails to round-trip byte for byte, or class findings are non-empty.
+pub fn entry_reads_back_in(entry: &Entry, ctx: impl Into<ReadContext>) -> Result<(), ModdingError> {
+    let ctx = ctx.into();
     let content = entry.inflate()?.data;
     let class = class_of(entry.info().type_id).and_then(|class| catalog::by_class(class.name));
     let Some(class) = class else {
         return Ok(());
     };
-    match class.round_trip(&content, layout)? {
+    match class.round_trip_in(&content, ctx)? {
         written if written == content => {}
         _ => return Err(ModdingError::RoundTripMismatch),
     }
-    let findings = class.findings(&content, layout)?;
+    let findings = class.findings(&content, ctx.layout())?;
     if findings.is_empty() {
         Ok(())
     } else {

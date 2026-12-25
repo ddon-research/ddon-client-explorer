@@ -520,19 +520,7 @@ fn read_setting(
         .map_err(|error| Failure::Refused(format!("{map_name}: {error}")))?
     {
         GuiMapSetting::V6(setting) => Ok(setting),
-        GuiMapSetting::V4(v4) => Ok(ddon_client::map::MapSetting {
-            center: v4.center,
-            floor_base_id: v4.floor_base_id,
-            floor_base_size_id: v4.floor_base_size_id,
-            texture_num_x: v4.texture_num_x,
-            texture_num_y: v4.texture_num_y,
-            rect: v4.rect,
-            foundation_scale: ddon_client::tbl2::types::F32(1.0),
-            offset_pos_x: ddon_client::tbl2::types::F32(0.0),
-            offset_pos_y: ddon_client::tbl2::types::F32(0.0),
-            use_id_tex: ddon_client::tbl2::types::Bool(false),
-            data: v4.data,
-        }),
+        GuiMapSetting::V4(v4) => Ok(v4.to_v6()),
         GuiMapSetting::Unknown { version, .. } => Err(Failure::Refused(format!(
             "{map_name}: map setting version {version} has no layout here"
         ))),

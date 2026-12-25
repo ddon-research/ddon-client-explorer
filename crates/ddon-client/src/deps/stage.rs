@@ -357,27 +357,18 @@ pub(super) fn scheduler(bytes: &[u8], layout: Layout) -> Result<Vec<Reference>, 
     Ok(references)
 }
 
-/// A layout's object units, each once, as records of the object parameter table; each
-/// non-player character's and enemy's record, and each quest flag, placed and not followed.
-pub(super) fn layout(
+/// One layout record's classification for reference extraction.
+enum LayoutRecord {
+    Npc,
+    Enemy,
+    Om { unit_id: i32, quest_flag: u32 },
+    Other,
+}
+
+fn layout_references(
     file: &super::Named<'_>,
-    layout: Layout,
+    entries: impl Iterator<Item = (i32, LayoutRecord)>,
 ) -> Result<Vec<Reference>, ReferenceError> {
-    let records = match StageLayout::read(file.bytes, layout)? {
-        StageLayout::V117(set_infos) => set_infos.records,
-        StageLayout::V82(_) => {
-            return Err(ReferenceError::Version {
-                class: StageLayout::CLASS,
-                version: 82,
-            });
-        }
-        StageLayout::Unknown { version, .. } => {
-            return Err(ReferenceError::Version {
-                class: StageLayout::CLASS,
-                version,
-            });
-        }
-    };
     let own = ResourceKey::Path {
         type_id: file.type_id,
         path: file.path.to_owned(),
@@ -392,27 +383,25 @@ pub(super) fn layout(
     });
     let mut units = BTreeSet::new();
     let mut references = Vec::new();
-    for record in &records {
+    for (id, kind) in entries {
         let placed = |edge: Edge, why: &'static str| Reference {
             edge,
-            key: record_of(record.id),
+            key: record_of(id),
             need: Need::NotApplied(why),
         };
-        match &record.info {
-            stage_layout::Info::Npc(_) => {
-                references.push(placed(Edge::Npc { id: record.id }, "npc"));
-            }
-            stage_layout::Info::Enemy(_) => {
-                references.push(placed(Edge::Enemy { id: record.id }, "enemy"));
-            }
-            info => {
-                if let Some(om) = info.om() {
-                    units.insert(om.coord.unit_id);
-                    if om.quest_flag != 0 {
-                        references.push(placed(Edge::Condition { id: record.id }, "quest flag"));
-                    }
+        match kind {
+            LayoutRecord::Npc => references.push(placed(Edge::Npc { id }, "npc")),
+            LayoutRecord::Enemy => references.push(placed(Edge::Enemy { id }, "enemy")),
+            LayoutRecord::Om {
+                unit_id,
+                quest_flag,
+            } => {
+                units.insert(unit_id);
+                if quest_flag != 0 {
+                    references.push(placed(Edge::Condition { id }, "quest flag"));
                 }
             }
+            LayoutRecord::Other => {}
         }
     }
     let table = table.ok_or(ReferenceError::UnknownClass {
@@ -427,6 +416,52 @@ pub(super) fn layout(
         need: Need::Required,
     }));
     Ok(references)
+}
+
+/// A layout's object units, each once, as records of the object parameter table; each
+/// non-player character's and enemy's record, and each quest flag, placed and not followed.
+pub(super) fn layout(
+    file: &super::Named<'_>,
+    layout: Layout,
+) -> Result<Vec<Reference>, ReferenceError> {
+    match StageLayout::read(file.bytes, layout)? {
+        StageLayout::V117(set_infos) => layout_references(
+            file,
+            set_infos.records.iter().map(|record| {
+                let kind = match &record.info {
+                    stage_layout::Info::Npc(_) => LayoutRecord::Npc,
+                    stage_layout::Info::Enemy(_) => LayoutRecord::Enemy,
+                    info => info
+                        .om()
+                        .map_or(LayoutRecord::Other, |om| LayoutRecord::Om {
+                            unit_id: om.coord.unit_id,
+                            quest_flag: om.quest_flag,
+                        }),
+                };
+                (record.id, kind)
+            }),
+        ),
+        StageLayout::V82(set_infos) => layout_references(
+            file,
+            set_infos.records.iter().map(|record| {
+                let kind = match &record.info {
+                    stage_layout::InfoV82::Npc(_) => LayoutRecord::Npc,
+                    stage_layout::InfoV82::Enemy(_) => LayoutRecord::Enemy,
+                    info => info
+                        .om()
+                        .map_or(LayoutRecord::Other, |om| LayoutRecord::Om {
+                            unit_id: om.coord.unit_id,
+                            quest_flag: om.quest_flag,
+                        }),
+                };
+                (record.id, kind)
+            }),
+        ),
+        StageLayout::Unknown { version, .. } => Err(ReferenceError::Version {
+            class: StageLayout::CLASS,
+            version,
+        }),
+    }
 }
 
 /// The resources an object parameter record names, each a non-zero `cResPath`.

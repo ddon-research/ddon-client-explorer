@@ -91,6 +91,8 @@ mod shader_bind_uniforms;
 mod sound;
 #[cfg(feature = "sound")]
 mod sound_import;
+#[cfg(feature = "model")]
+mod stage_layout_v82;
 #[cfg(feature = "texture")]
 mod texture;
 #[cfg(feature = "model")]

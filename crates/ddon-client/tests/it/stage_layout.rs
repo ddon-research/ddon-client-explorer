@@ -346,3 +346,70 @@ fn the_field_table_lists_each_class(
         .count();
     assert_eq!(i32::try_from(kinds), Ok(KINDS));
 }
+
+#[test]
+fn v82_layout_extracts_units_npc_enemy_and_quest_flag_edges() {
+    use ddon_client::deps::{Edge, Named, Reading, references};
+    use ddon_client::dti::type_id_of_class;
+    use ddon_client::stage_layout::{EnemyV82, InfoV82, NpcV82, OmV82, SetInfoV82, SetInfosV82};
+
+    let mut om = OmV82 {
+        quest_flag: 9,
+        coord: coord(1),
+        ..Default::default()
+    };
+    om.coord.unit_id = 500_007;
+    let bytes = StageLayout::V82(SetInfosV82 {
+        format_version: 0x101,
+        need_nums: [0; NEED_NUMS],
+        records: vec![
+            SetInfoV82 {
+                id: 1,
+                info: InfoV82::Om(om),
+            },
+            SetInfoV82 {
+                id: 2,
+                info: InfoV82::Npc(NpcV82 {
+                    coord: coord(2),
+                    ..Default::default()
+                }),
+            },
+            SetInfoV82 {
+                id: 3,
+                info: InfoV82::Enemy(EnemyV82 {
+                    coord: coord(3),
+                    ..Default::default()
+                }),
+            },
+            SetInfoV82 {
+                id: 4,
+                info: InfoV82::GeneralPoint(GeneralPoint {
+                    coord: coord(4),
+                    radius: F32(1.0),
+                    object_id: 0,
+                    group: 0,
+                }),
+            },
+        ],
+    })
+    .write(Layout::Pc)
+    .expect("writes v82");
+    let refs = references(
+        &Named {
+            type_id: type_id_of_class(StageLayout::CLASS).expect("rLayout id"),
+            path: "scr/test.lot",
+            bytes: &bytes,
+        },
+        &Reading {
+            layout: Layout::Pc,
+            effect: None,
+            objects: None,
+        },
+    )
+    .expect("extracts v82 references");
+    let edges: Vec<_> = refs.iter().map(|r| &r.edge).collect();
+    assert!(edges.contains(&&Edge::Npc { id: 2 }));
+    assert!(edges.contains(&&Edge::Enemy { id: 3 }));
+    assert!(edges.contains(&&Edge::Condition { id: 1 }));
+    assert!(edges.contains(&&Edge::LayoutUnit { id: 500_007 }));
+}

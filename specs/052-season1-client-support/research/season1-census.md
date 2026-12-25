@@ -182,3 +182,36 @@ Both `rShader2::load` (`122/27`) and `rShaderPackage::load` (`330/55`) match Sea
    - Verify `names export` rises from `5/10` → `9/10` (`lands` absent in S1).
    - Enable Season 1 in `server_catalog` for compatible tables (explicitly reporting S1-incompatible tables).
    - Add fast named `DDON_CLIENT_S1_DIR`-gated conformance rows (report `unavailable` when unset).
+
+---
+
+## Wave 3 Live Export → Import Round-Trip Verification (`01010004`)
+
+Verified using the release `ddon-client-explorer` binary with `--client-build 01010004` against extracted temporary copies of representative `D:\DDON_01010004\nativePC` files (all temporary artifacts deleted after verification; no game files committed):
+
+### Document JSON (`export --to json` → `import`)
+
+| Class | S1 Version | Sample Entry | Export | Import | Byte-for-Byte (SHA-256) |
+| --- | --- | --- | --- | --- | --- |
+| `rItemList` | v47 | `base.arc:etc/itemlist.ipa` | ok | ok | match |
+| `rLayout` | v82 | `stage/pd000/pd000_00.arc:scr/pd/pd000/etc/pd000_00m00n_s04.lot` | ok | ok | match |
+| `rLayoutGroupParamList` | v51 | `stage/pd000/pd000_00.arc:scr/pd/pd000/etc/pd000_00_s.gpl` | ok | ok | match |
+| `rOmParam` | v54 | `base.arc:obj/om/pmparam.omp` | ok | ok | match |
+| `rAreaInfo` | v2 (S1) | `game_common.arc:scr/area_list.ari` | ok | ok | match |
+| `rPawnAIAction` | v52 | `pawn.arc:pw/pwact_tbl.paa` | ok | ok | match |
+| `rStageList` | v26 | `base.arc:scr/stage_list.slt` | ok | ok | match |
+
+### 3D, Media, GUI, Shaders & Map
+
+| Family / Subcommand | S1 Version / Details | Sample | Result |
+| --- | --- | --- | --- |
+| `model export` / `import` | glTF + `--effect DDOShaderPackage.mfx` | `EM010100.arc:.../m_cm01_00_00.mod` | ok, byte-for-byte match |
+| `motion export` / `import` | glTF (`--model none`, 11 motions / 275 tracks) | `EM010100.arc:.../em010100_at.lmt` | ok, byte-for-byte match |
+| `collision export` / `import` | glTF (`rObjCollision` v105) | `EM010100.arc:.../em010100.col` | ok, byte-for-byte match |
+| `sound` / `sound import` | WAV (`rSoundSourceMSADPCM`) | `EM010100.arc:.../em010100_chew.xsew` | ok, byte-for-byte match |
+| `font export` / `import` | BMFont (`--pages`) | `browser_font_win.arc:.../ddo_font_jpn_win.gfd` | ok, byte-for-byte match |
+| `gui export` / `import` | JSON | `launcher/ui/l_uGUICapLogo.arc:.../caplogo.gui` | ok, byte-for-byte match |
+| `texture --to dds` | DDS (`BC1_UNORM_SRGB`; export-only CLI subcommand) | `EM010100.arc:.../m_cm01_00_00_BM.tex` | ok (`converted 1`) |
+| `shader mfx inspect` / `export-json` / `import-json` | `rShader2` V33 (`0x4363cdf4`, 2905/2905 objects matched) | `usershader/DDOShaderPackage.mfx` | ok, byte-for-byte match |
+| `shader extract` / `pack` | `rShaderPackage` V36 | `sa/DX9/launcher.arc:sc/DX9/launcher.spkg` | ok, byte-for-byte match |
+| `map export` | `rGUIMapSetting` v4 (`--client D:\DDON_01010004\nativePC`) | `field000_m00` | ok (PNG written) |

@@ -347,3 +347,64 @@ fn layout_group_v51_round_trips(#[case] model: LayoutGroupParamList) {
     let _ = round_trip(&model);
     assert_eq!(model.list(), None);
 }
+
+#[test]
+fn item_list_v47_serializes_small_u8_arrays_as_integers_and_round_trips_json() {
+    let model = ItemList::V47(ItemsV47 {
+        items: List(vec![sample_item_v47(vec![ItemSubRecordV47 {
+            field_04: 1,
+            field_08: 2,
+            text: Text::from("abc"),
+        }])]),
+    });
+    let value = serde_json::to_value(&model).expect("serializes json");
+    let item = &value["V47"]["items"][0];
+    assert_eq!(
+        item["bytes_after_u16_runs"],
+        serde_json::json!([30, 31, 32, 33, 34])
+    );
+    assert_eq!(item["field_e6"], serde_json::json!(vec![3; 24]));
+    let decoded: ItemList = serde_json::from_value(value).expect("deserializes json");
+    assert_eq!(decoded, model);
+}
+
+#[rstest]
+#[case::totals_present_without_groups(LayoutGroupParamList::V51(GroupListV51 {
+    format_version: 0x101,
+    group_list: List(vec![]),
+    totals: Some([0; NEED_ALLOC_V51]),
+    groups: vec![],
+}))]
+#[case::totals_absent_with_groups(LayoutGroupParamList::V51(GroupListV51 {
+    format_version: 0x101,
+    group_list: List(vec![0x8000_0000]),
+    totals: None,
+    groups: vec![GroupParamV51 {
+        group: sample_group_param(),
+        has_points: 0,
+        points: None,
+    }],
+}))]
+#[case::points_present_when_flag_zero(LayoutGroupParamList::V51(GroupListV51 {
+    format_version: 0x101,
+    group_list: List(vec![0x8000_0000]),
+    totals: Some([0; NEED_ALLOC_V51]),
+    groups: vec![GroupParamV51 {
+        group: sample_group_param(),
+        has_points: 0,
+        points: Some(List(vec![])),
+    }],
+}))]
+#[case::points_absent_when_flag_nonzero(LayoutGroupParamList::V51(GroupListV51 {
+    format_version: 0x101,
+    group_list: List(vec![0x8000_0000]),
+    totals: Some([0; NEED_ALLOC_V51]),
+    groups: vec![GroupParamV51 {
+        group: sample_group_param(),
+        has_points: 1,
+        points: None,
+    }],
+}))]
+fn layout_group_v51_refuses_mismatched_optional_blocks(#[case] model: LayoutGroupParamList) {
+    assert!(model.write(ctx("01010004")).is_err());
+}

@@ -103,6 +103,47 @@ pub enum InfoV82 {
     OmHeal(OmHealV82),
 }
 
+/// The `cSetInfoOm` base of `$info`, a record of an object kind in version 82, as `$reference`.
+macro_rules! om_v82_of {
+    ($info:expr, $($reference:tt)+) => {{
+        use InfoV82 as I;
+        Some(match $info {
+            I::Om(om) => om,
+            I::OmGather(kind) => $($reference)+ kind.om,
+            I::OmLadder(kind) => $($reference)+ kind.om,
+            I::OmWarp(kind) => $($reference)+ kind.om,
+            I::OmTreasureBox(kind) => $($reference)+ kind.om,
+            I::OmBoard(kind) => $($reference)+ kind.om,
+            I::OmCtrl(kind) => $($reference)+ kind.om,
+            I::OmElfSw(kind) => $($reference)+ kind.om,
+            I::OmFall(kind) => $($reference)+ kind.om,
+            I::OmLever(kind) => $($reference)+ kind.om,
+            I::OmRange(kind) => $($reference)+ kind.om,
+            I::OmText(kind) => $($reference)+ kind.om,
+            I::OmWall(kind) => $($reference)+ kind.om,
+            I::OmHakuryuu(kind) => $($reference)+ kind.om,
+            I::OmDoor(kind) => $($reference)+ kind.om,
+            I::OmBowlOfLife(kind) => $($reference)+ kind.om,
+            I::OmNav(kind) => $($reference)+ kind.om,
+            I::OmHeal(kind) => $($reference)+ kind.om,
+            I::Enemy(_) | I::Npc(_) | I::GeneralPoint(_) => return None,
+        })
+    }};
+}
+
+impl InfoV82 {
+    /// The `cSetInfoOm` base of a record of an object kind in version 82, `None` for another kind.
+    pub fn om(&self) -> Option<&OmV82> {
+        om_v82_of!(self, &)
+    }
+
+    /// The `cSetInfoOm` base of a record of an object kind in version 82 to change, `None` for
+    /// another kind.
+    pub fn om_mut(&mut self) -> Option<&mut OmV82> {
+        om_v82_of!(self, &mut)
+    }
+}
+
 /// `cSetInfoOm::load` in version 82: an object model without the area release, `mIsNoSbc`
 /// and `mIsMyQuest` members, then its `cSetInfoCoord` base.
 #[derive(FieldTable)]

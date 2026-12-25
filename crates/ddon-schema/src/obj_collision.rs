@@ -52,7 +52,7 @@ pub enum ObjCollision {
     Unknown { version: u16, bytes: Rest },
 }
 
-/// Version 110's `u16` after the version, and its three tables.
+/// A collision file's `u16` after the version (`dmy`), and its three tables (versions 105 and 110).
 #[derive(FieldTable)]
 #[field_table(record = "rObjCollision")]
 #[binrw]
