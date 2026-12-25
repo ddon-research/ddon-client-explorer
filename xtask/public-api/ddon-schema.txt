@@ -5796,6 +5796,8 @@ pub ddon_schema::effect_provider::EffectProvider::Unknown::bytes: ddon_schema_ap
 pub ddon_schema::effect_provider::EffectProvider::Unknown::version: u32
 pub ddon_schema::effect_provider::EffectProvider::V16(ddon_schema::effect_provider::InfoV16)
 pub ddon_schema::effect_provider::EffectProvider::V20(ddon_schema::effect_provider::Info)
+impl ddon_schema::effect_provider::EffectProvider
+pub fn ddon_schema::effect_provider::EffectProvider::to_info(&self) -> core::option::Option<alloc::borrow::Cow<'_, ddon_schema::effect_provider::Info>>
 impl binrw::meta::ReadEndian for ddon_schema::effect_provider::EffectProvider
 pub const ddon_schema::effect_provider::EffectProvider::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::ReadMagic for ddon_schema::effect_provider::EffectProvider
@@ -5912,6 +5914,8 @@ pub ddon_schema::effect_provider::EffectElementV16::set_type: u32
 pub ddon_schema::effect_provider::EffectElementV16::weather_on_bit: ddon_schema::tbl2::types::Words
 pub ddon_schema::effect_provider::EffectElementV16::zone_correct_type: u32
 pub ddon_schema::effect_provider::EffectElementV16::zone_on_bit: u32
+impl ddon_schema::effect_provider::EffectElementV16
+pub fn ddon_schema::effect_provider::EffectElementV16::to_v20(&self) -> ddon_schema::effect_provider::EffectElement
 impl binrw::meta::ReadEndian for ddon_schema::effect_provider::EffectElementV16
 pub const ddon_schema::effect_provider::EffectElementV16::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::effect_provider::EffectElementV16
@@ -5938,6 +5942,8 @@ impl ddon_schema_api::core::fields::FieldTable for ddon_schema::effect_provider:
 pub fn ddon_schema::effect_provider::EffectIndex::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub struct ddon_schema::effect_provider::EffectIndexV16
 pub ddon_schema::effect_provider::EffectIndexV16::elements: ddon_schema::tbl2::types::List<ddon_schema::effect_provider::EffectElementV16>
+impl ddon_schema::effect_provider::EffectIndexV16
+pub fn ddon_schema::effect_provider::EffectIndexV16::to_v20(&self) -> ddon_schema::effect_provider::EffectIndex
 impl binrw::meta::ReadEndian for ddon_schema::effect_provider::EffectIndexV16
 pub const ddon_schema::effect_provider::EffectIndexV16::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::effect_provider::EffectIndexV16
@@ -5974,6 +5980,8 @@ pub struct ddon_schema::effect_provider::InfoV16
 pub ddon_schema::effect_provider::InfoV16::effect_indices: ddon_schema::tbl2::types::List<ddon_schema::effect_provider::EffectIndexV16>
 pub ddon_schema::effect_provider::InfoV16::events: ddon_schema::tbl2::types::List<ddon_schema::effect_provider::EffectEventParam>
 pub ddon_schema::effect_provider::InfoV16::mot_syncs: ddon_schema::tbl2::types::List<ddon_schema::effect_provider::EffectMotSyncParam>
+impl ddon_schema::effect_provider::InfoV16
+pub fn ddon_schema::effect_provider::InfoV16::to_v20(&self) -> ddon_schema::effect_provider::Info
 impl binrw::meta::ReadEndian for ddon_schema::effect_provider::InfoV16
 pub const ddon_schema::effect_provider::InfoV16::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::effect_provider::InfoV16

@@ -8,6 +8,7 @@ mod season1;
 mod season1_ai_params;
 mod season1_custom_layouts;
 mod season1_layouts;
+mod season1_wave3;
 mod shader_bridge;
 mod shader_bridge_control_flow;
 mod shader_bridge_encode;

@@ -724,36 +724,42 @@ fn events(records: &Records, names: &Names) -> Result<Vec<Object>, String> {
         .file(EVENT_LIST)
         .ok_or_else(|| format!("{EVENT_LIST} is absent or does not read"))?;
     let param = EventParam::read(&bytes, Layout::Pc).map_err(|error| error.to_string())?;
-    let EventParam::V18(body) = param else {
-        return Err("rEventParam version has no layout here".to_owned());
+    let rows: Vec<(u16, u16, u32, &[u8])> = match &param {
+        EventParam::V18(body) => body
+            .records
+            .iter()
+            .map(|r| (r.stage, r.ev_no, r.quest_id, r.fname.as_bytes()))
+            .collect(),
+        EventParam::V9(body) => body
+            .records
+            .iter()
+            .map(|r| (r.stage, r.ev_no, r.quest_id, r.fname.as_bytes()))
+            .collect(),
+        EventParam::Unknown { .. } => {
+            return Err("rEventParam version has no layout here".to_owned());
+        }
     };
     let stages = named_by_number(names, Space::Stages);
     let quests = named_by_number(names, Space::Quests);
-    Ok(body
-        .records
-        .iter()
-        .map(|record| {
-            let name = EventName {
-                stage: record.stage,
-                number: record.ev_no,
-            };
-            let stage_no = u32::from(record.stage);
+    Ok(rows
+        .into_iter()
+        .map(|(stage, number, quest_id, fname_bytes)| {
+            let name = EventName { stage, number };
+            let stage_no = u32::from(stage);
             let mut details = Vec::new();
             let stage_label = match stages.get(&stage_no) {
                 Some(label) if !label.is_empty() => format!("st{stage_no:04} {label}"),
                 _ => format!("st{stage_no:04}"),
             };
             details.push(stage_label);
-            if record.quest_id != 0 {
-                let quest_label = match quests.get(&record.quest_id) {
-                    Some(label) if !label.is_empty() => {
-                        format!("q{:08} {label}", record.quest_id)
-                    }
-                    _ => format!("q{:08}", record.quest_id),
+            if quest_id != 0 {
+                let quest_label = match quests.get(&quest_id) {
+                    Some(label) if !label.is_empty() => format!("q{quest_id:08} {label}"),
+                    _ => format!("q{quest_id:08}"),
                 };
                 details.push(quest_label);
             }
-            let fname = String::from_utf8_lossy(record.fname.as_bytes()).into_owned();
+            let fname = String::from_utf8_lossy(fname_bytes).into_owned();
             if !fname.is_empty() {
                 details.push(fname);
             }

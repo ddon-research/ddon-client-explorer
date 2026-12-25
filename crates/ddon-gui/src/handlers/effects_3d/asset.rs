@@ -126,13 +126,12 @@ impl EffectAsset {
         let kind = match class {
             "rEffectList" => EffectKind::List(efl::parse_efl(bytes)?),
             "rEffectProvider" => {
-                let EffectProvider::V20(info) =
-                    EffectProvider::read(bytes, Layout::Pc).map_err(|e| e.to_string())?
-                else {
+                let epv = EffectProvider::read(bytes, Layout::Pc).map_err(|e| e.to_string())?;
+                let Some(info) = epv.to_info() else {
                     return Err("rEffectProvider version has no layout here".to_owned());
                 };
                 EffectKind::Provider {
-                    info,
+                    info: info.into_owned(),
                     efls: BTreeMap::new(),
                     e2ds: BTreeMap::new(),
                 }

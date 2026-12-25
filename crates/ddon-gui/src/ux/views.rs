@@ -24,15 +24,20 @@ pub(crate) fn status(state: &mut State, drawing: &Drawing, ui: &mut Ui) {
 fn status_build(state: &mut State, ui: &mut Ui) {
     ui.label(state.build.to_string());
     let mut build_changed = false;
+    let mut build_committed = false;
     if let BuildShown::Absent(name) = &mut state.build {
         ui.label("Build name");
-        build_changed = ui
+        let response = ui
             .add(TextEdit::singleline(name).desired_width(120.0))
-            .accessible_name("Build name")
-            .changed();
+            .accessible_name("Build name");
+        build_changed = response.changed();
+        build_committed = response.lost_focus();
     }
     if build_changed {
         state.sync_build_from_name();
+    }
+    if build_committed {
+        state.commit_build_catalogue();
     }
 }
 

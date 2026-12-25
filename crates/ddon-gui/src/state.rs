@@ -165,6 +165,7 @@ pub struct State {
     /// Whether a rescan runs.
     pub rescanning: bool,
     catalogue_load: CatalogueLoad,
+    catalogue_build: Option<ClientBuild>,
     pub(super) client_cancel: CancelToken,
     pub(super) screen_rastering: Arc<AtomicUsize>,
     /// The client's build as the status bar names it.
@@ -265,6 +266,7 @@ impl State {
             cache_warning: None,
             rescanning: false,
             catalogue_load: CatalogueLoad::Idle,
+            catalogue_build: None,
             client_cancel: CancelToken::new(),
             screen_rastering: Arc::new(AtomicUsize::new(0)),
             build: BuildShown::Absent(String::new()),
@@ -362,6 +364,7 @@ impl State {
         self.screen_rastering = Arc::new(AtomicUsize::new(0));
         self.rescanning = false;
         self.catalogue_load = CatalogueLoad::Idle;
+        self.catalogue_build = None;
     }
 
     /// The client open, as the palette's actions see it.
@@ -422,6 +425,7 @@ impl State {
         self.cache_warning = None;
         self.rescanning = false;
         self.catalogue_load = CatalogueLoad::Idle;
+        self.catalogue_build = None;
         self.matching.clear();
         self.rows.clear();
         self.game = Game::default();
@@ -577,6 +581,7 @@ impl State {
         archives.extend(self.tree.archives.iter().cloned());
         self.archive_choices = Choices::new(archives);
         if !rescanned {
+            self.catalogue_build = Some(self.client_build);
             self.catalogue_load = CatalogueLoad::Running;
             self.read_catalogue();
         }

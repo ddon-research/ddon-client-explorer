@@ -693,3 +693,43 @@ fn async_job_discards_stale_results_after_clear_and_cancel() {
     assert_eq!(job.get_or_spawn(&"B", |_c, _s| {}), Some(&"value-B"));
     assert_eq!(job.get_or_spawn(&"A", |_c, _s| {}), None);
 }
+
+#[test]
+fn build_name_sync_defers_catalogue_reload_until_committed() {
+    let mut state = ddon_gui::state::State::new(at_once(), no_repaint()).expect("state builds");
+    state.open(client_of(
+        std::sync::Arc::new(SyntheticClient::pc(None).source()),
+        VersionList::Absent,
+        None,
+    ));
+    state.receive();
+    state.receive();
+    let before = state
+        .game
+        .catalogue
+        .clone()
+        .expect("initial catalogue built");
+    assert_eq!(state.client_build().number, BuildNumber::new(BUILD));
+
+    state.build = ddon_gui::client::BuildShown::Absent("pc 01010004".to_owned());
+    state.sync_build_from_name();
+    state.receive();
+    assert_eq!(state.client_build().number, BuildNumber::new(1_010_004));
+    let after_sync = state
+        .game
+        .catalogue
+        .clone()
+        .expect("catalogue remains loaded");
+    assert!(
+        std::sync::Arc::ptr_eq(&before, &after_sync),
+        "typing sync should not reload catalogue before commit"
+    );
+
+    state.commit_build_catalogue();
+    state.receive();
+    let after_commit = state.game.catalogue.clone().expect("catalogue reloaded");
+    assert!(
+        !std::sync::Arc::ptr_eq(&before, &after_commit),
+        "committing a changed build should reload catalogue"
+    );
+}

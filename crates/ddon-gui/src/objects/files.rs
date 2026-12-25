@@ -447,16 +447,22 @@ fn event_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String
         st.to_string(),
         format!("Stage st{st:04}"),
     ));
-    if let Some(EventParam::V18(body)) = read_res(records, ddon_client::event_list::EVENT_LIST)
-        && let Some(r) = body
+    let found_event = match read_res::<EventParam>(records, ddon_client::event_list::EVENT_LIST) {
+        Some(EventParam::V18(body)) => body
             .records
             .iter()
             .find(|r| r.stage == event.stage && r.ev_no == event.number)
-    {
-        let q = r.quest_id;
+            .map(|r| (r.type_, r.flag, r.quest_id)),
+        Some(EventParam::V9(body)) => body
+            .records
+            .iter()
+            .find(|r| r.stage == event.stage && r.ev_no == event.number)
+            .map(|r| (r.type_, r.flag, r.quest_id)),
+        Some(EventParam::Unknown { .. }) | None => None,
+    };
+    if let Some((type_, flag, q)) = found_event {
         out.details.push(format!(
-            "type {}, flag 0x{:x}, stage st{st:04}, quest {q}",
-            r.type_, r.flag
+            "type {type_}, flag 0x{flag:x}, stage st{st:04}, quest {q}"
         ));
         if q != 0 {
             out.links.push(link(

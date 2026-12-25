@@ -85,14 +85,19 @@ fn append_enemy_params(
     ] {
         push_entry(files, tree, lbl, p, Some(cls));
     }
-    if let Some(CharParamEnemy::V10(cp)) = read_res(records, &format!("{name}/{cpe}.cpe")) {
-        details.push(format!(
+    match read_res::<CharParamEnemy>(records, &format!("{name}/{cpe}.cpe")) {
+        Some(CharParamEnemy::V10(cp)) => details.push(format!(
             "char_param_enemy: atk {}/{}, def {}, scale {}",
             cp.enemy.attack_base_phys.0,
             cp.enemy.attack_base_magic.0,
             cp.enemy.defence_base_phys.0,
             cp.scale_disp_gui.0
-        ));
+        )),
+        Some(CharParamEnemy::V3(cp)) => details.push(format!(
+            "char_param_enemy: atk {}/{}, def {}",
+            cp.enemy.attack_base_phys.0, cp.enemy.attack_base_magic.0, cp.enemy.defence_base_phys.0
+        )),
+        Some(CharParamEnemy::Unknown { .. }) | None => {}
     }
     if let Some(HumanEnemyParam::V10(h)) = read_res(records, &format!("{name}/{hme}.hmeparam")) {
         details.push(format!("human_enemy_param: {} records", h.records.len()));

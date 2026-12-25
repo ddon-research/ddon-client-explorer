@@ -33,9 +33,9 @@ description: "Task list for Spec 053 — Season 1 Feature Parity (Stage 3D, Equi
 
 ## Phase 4: User Story 3 — Effects, Enemies, Areas & GUI Build Sync (Wave 3)
 
-- [ ] T008 [US3] Support `EffectProvider::V16` alongside `V20` in `crates/ddon-client/src/deps/effect.rs`, `crates/ddon-gui/src/handlers/effects.rs`, and `crates/ddon-gui/src/handlers/effects_3d/asset.rs`, with synthetic unit tests.
-- [ ] T009 [US3] Support `CharParamEnemy::V3` in `ddon-gui` (`objects/files.rs` split module), `AreaInfo::V2S1` in `crates/ddon-gui/src/objects/domains/areas.rs`, and Season 1 `rEventParam` in `crates/ddon-client/src/stage_events.rs` (discovered during Wave 1 live `stage events 202`), with synthetic unit tests.
-- [ ] T010 [US3] Update `State::sync_build_from_name` in `crates/ddon-gui/src/state.rs` (extract helper if needed to stay under 800 lines) to invalidate/reload `self.game.catalogue` cleanly on committed build change (not per keystroke), add unit test, and run `WAVE3-REV-053`.
+- [x] T008 [US3] Support `EffectProvider::V16` alongside `V20` in `crates/ddon-client/src/deps/effect.rs`, `crates/ddon-gui/src/handlers/effects.rs`, and `crates/ddon-gui/src/handlers/effects_3d/asset.rs`, with synthetic unit tests.
+- [x] T009 [US3] Support `CharParamEnemy::V3` in `ddon-gui` (`objects/files.rs` split module), `AreaInfo::V2S1` in `crates/ddon-gui/src/objects/domains/areas.rs`, and Season 1 `rEventParam` in `crates/ddon-client/src/stage_events.rs` (discovered during Wave 1 live `stage events 202`), with synthetic unit tests.
+- [x] T010 [US3] Update `State::sync_build_from_name` in `crates/ddon-gui/src/state.rs` (extract helper if needed to stay under 800 lines) to invalidate/reload `self.game.catalogue` cleanly on committed build change (not per keystroke), add unit test, and run `WAVE3-REV-053`.
 
 ---
 
@@ -62,9 +62,9 @@ description: "Task list for Spec 053 — Season 1 Feature Parity (Stage 3D, Equi
 - [x] B3026 [high] S1-ITEM-WARP-IDA-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T005): read-only IDA audit of `ItemParamV47` equipment fields and `rWarpLocation` v304 `field_04`/`field_08`.
 - [x] B3027 [high] S1-ITEM-ACCESSORS-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T006): additive `ItemList::V47` equipment accessors and evidence-backed `CWarpLocationS1` decision.
 - [x] B3028 [high] S1-NPC-GUI-ITEM-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T007): split `ddon-gui/src/objects/files.rs`, wire `ItemList::V47` into NPC look assembly and GUI item/equipment panels.
-- [ ] B3029 [medium] S1-EFFECT-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T008): `EffectProvider::V16` deps, GUI inspector, and 3D effect preview.
-- [ ] B3030 [medium] S1-ENEMY-AREA-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T009): `CharParamEnemy::V3` and `AreaInfo::V2S1` GUI detail panels.
-- [ ] B3031 [medium] S1-GUI-BUILD-SYNC-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T010): committed build-change catalogue invalidation/reload in `ddon-gui`.
+- [x] B3029 [medium] S1-EFFECT-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T008): `EffectProvider::V16` deps, GUI inspector, and 3D effect preview.
+- [x] B3030 [medium] S1-ENEMY-AREA-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T009): `CharParamEnemy::V3` and `AreaInfo::V2S1` GUI detail panels.
+- [x] B3031 [medium] S1-GUI-BUILD-SYNC-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T010): committed build-change catalogue invalidation/reload in `ddon-gui`.
 - [ ] B3032 [medium] S1-ENRICH-053 (`specs/053-season1-feature-parity/tasks.md#phase-5`, T011): `CPawnAIActionS1` and Season 1 `rTbl2` enrichment rule audit.
 - [ ] B3033 [medium] S1-XTASK-CONF-053 (`specs/053-season1-feature-parity/tasks.md#phase-5`, T012): standalone `DDON_CLIENT_S1_DIR`/`DDON_CLIENT_02030010_DIR` conformance runs in `xtask` and expanded `client_01010004.rs`.
 - [ ] B3034 [medium] DOCS-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T013): sync docs and polish via `ddon-editor`.

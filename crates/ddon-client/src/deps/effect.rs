@@ -57,42 +57,30 @@ pub(super) fn effect_provider(
     layout: Layout,
 ) -> Result<Vec<Reference>, ReferenceError> {
     let mut references = Vec::new();
-    match EffectProvider::read(bytes, layout)? {
-        EffectProvider::V20(info) => {
-            for index in &info.effect_indices.0 {
-                for element in &index.elements.0 {
-                    for list in &element.effect_lists.0 {
-                        push_text_ref(&mut references, Edge::EffectList, EffectList::CLASS, list)?;
-                    }
-                    push_text_ref(
-                        &mut references,
-                        Edge::Effect2D,
-                        Effect2D::CLASS,
-                        &element.effect_2d,
-                    )?;
-                }
-            }
-        }
-        EffectProvider::V16(info) => {
-            for index in &info.effect_indices.0 {
-                for element in &index.elements.0 {
-                    for list in &element.effect_lists.0 {
-                        push_text_ref(&mut references, Edge::EffectList, EffectList::CLASS, list)?;
-                    }
-                    push_text_ref(
-                        &mut references,
-                        Edge::Effect2D,
-                        Effect2D::CLASS,
-                        &element.effect_2d,
-                    )?;
-                }
-            }
-        }
+    let provider = EffectProvider::read(bytes, layout)?;
+    let info = match &provider {
+        EffectProvider::V20(_) | EffectProvider::V16(_) => provider.to_info(),
         EffectProvider::Unknown { version, .. } => {
             return Err(ReferenceError::Version {
                 class: EffectProvider::CLASS,
-                version,
+                version: *version,
             });
+        }
+    };
+    let Some(info) = info else {
+        return Ok(references);
+    };
+    for index in &info.effect_indices.0 {
+        for element in &index.elements.0 {
+            for list in &element.effect_lists.0 {
+                push_text_ref(&mut references, Edge::EffectList, EffectList::CLASS, list)?;
+            }
+            push_text_ref(
+                &mut references,
+                Edge::Effect2D,
+                Effect2D::CLASS,
+                &element.effect_2d,
+            )?;
         }
     }
     Ok(references)

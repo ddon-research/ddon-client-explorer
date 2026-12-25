@@ -11,6 +11,7 @@
 
 use crate::Error;
 use crate::Text;
+use crate::tbl2::season1::CEventParamS1;
 use crate::tbl2::{CEventParam, EventParam};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -253,10 +254,11 @@ pub struct EventList {
 impl EventList {
     /// The events of a register; refused for a version with no layout here.
     pub fn new(param: &EventParam) -> Result<Self, Error> {
-        let EventParam::V18(body) = param else {
-            return Err(EVENT_LIST_VERSION);
+        let events = match param {
+            EventParam::V18(body) => body.records.iter().enumerate().map(event).collect(),
+            EventParam::V9(body) => body.records.iter().enumerate().map(event_s1).collect(),
+            EventParam::Unknown { .. } => return Err(EVENT_LIST_VERSION),
         };
-        let events = body.records.iter().enumerate().map(event).collect();
         Ok(Self { events })
     }
 
@@ -286,6 +288,20 @@ impl EventList {
 
 /// The event of record `id`.
 fn event((id, record): (usize, &CEventParam)) -> Event {
+    Event {
+        id,
+        name: EventName {
+            stage: record.stage,
+            number: record.ev_no,
+        },
+        kind: EventType::from_raw(record.type_),
+        flags: EventFlags(record.flag),
+        fname: record.fname.clone(),
+    }
+}
+
+/// The season 1 event of record `id`.
+fn event_s1((id, record): (usize, &CEventParamS1)) -> Event {
     Event {
         id,
         name: EventName {

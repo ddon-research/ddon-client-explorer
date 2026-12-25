@@ -227,6 +227,16 @@ impl State {
         }));
     }
 
+    /// Reloads the object catalogue when a committed build name edit changed [`Self::client_build`].
+    pub fn commit_build_catalogue(&mut self) {
+        self.sync_build_from_name();
+        if self.catalogue_build != Some(self.client_build) && self.records.is_some() {
+            self.catalogue_build = Some(self.client_build);
+            self.catalogue_load = super::CatalogueLoad::Running;
+            self.read_catalogue();
+        }
+    }
+
     /// Reads the client's game objects on a worker.
     pub(super) fn read_catalogue(&mut self) {
         let (Some(records), tree) = (self.records.clone(), Arc::clone(&self.tree)) else {

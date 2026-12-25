@@ -286,7 +286,7 @@ fn extract_string_targets(
 
 fn inspect_epv(bytes: &[u8]) -> Result<EffectInspect, String> {
     let epv = EffectProvider::read(bytes, Layout::Pc).map_err(|error| error.to_string())?;
-    let EffectProvider::V20(info) = epv else {
+    let Some(info) = epv.to_info() else {
         return Err("rEffectProvider version has no layout here".to_owned());
     };
     let mut all_links = Vec::new();

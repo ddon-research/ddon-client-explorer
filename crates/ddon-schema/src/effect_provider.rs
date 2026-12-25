@@ -16,6 +16,7 @@ use crate::core::model;
 use crate::core::{FieldTable, Ps4Route, Rest, resource};
 use crate::tbl2::types::{Array, Bool32, F32, List, Words};
 use binrw::binrw;
+use std::borrow::Cow;
 
 /// An effect provider file: the magic, then the version that selects its layout.
 #[resource(
@@ -40,6 +41,18 @@ pub enum EffectProvider {
     Unknown { version: u32, bytes: Rest },
 }
 
+impl EffectProvider {
+    /// Projects this provider into version 20's canonical [`Info`] representation; `None` for an
+    /// unknown version.
+    pub fn to_info(&self) -> Option<Cow<'_, Info>> {
+        match self {
+            Self::V20(info) => Some(Cow::Borrowed(info)),
+            Self::V16(info) => Some(Cow::Owned(info.to_v20())),
+            Self::Unknown { .. } => None,
+        }
+    }
+}
+
 /// Version 16's `mInfo`: the three lists.
 #[derive(FieldTable)]
 #[field_table(record = "rEffectProvider")]
@@ -56,6 +69,23 @@ pub struct InfoV16 {
     pub events: List<EffectEventParam>,
 }
 
+impl InfoV16 {
+    /// Projects version 16's `mInfo` into version 20's canonical [`Info`] representation.
+    pub fn to_v20(&self) -> Info {
+        Info {
+            effect_indices: List(
+                self.effect_indices
+                    .0
+                    .iter()
+                    .map(EffectIndexV16::to_v20)
+                    .collect(),
+            ),
+            mot_syncs: self.mot_syncs.clone(),
+            events: self.events.clone(),
+        }
+    }
+}
+
 /// `EffectIndex` in version 16: its elements.
 #[derive(FieldTable)]
 #[field_table(record = "rEffectProvider::EffectIndex")]
@@ -66,6 +96,21 @@ pub struct InfoV16 {
 pub struct EffectIndexV16 {
     #[field(name = "mpEffectElement:mEffectElementNum", elements)]
     pub elements: List<EffectElementV16>,
+}
+
+impl EffectIndexV16 {
+    /// Projects this version 16 index into version 20's [`EffectIndex`].
+    pub fn to_v20(&self) -> EffectIndex {
+        EffectIndex {
+            elements: List(
+                self.elements
+                    .0
+                    .iter()
+                    .map(EffectElementV16::to_v20)
+                    .collect(),
+            ),
+        }
+    }
 }
 
 /// `EffectElement` in version 16: adds `rDDOProjectionTexture` and trailing `u32[24]` words,
@@ -167,6 +212,59 @@ pub struct EffectElementV16 {
     pub create_cost: u32,
     #[field(name = "mEffectParam.mBitWords", kind = "u32[24]")]
     pub bit_words: Array<u32, 24>,
+}
+
+impl EffectElementV16 {
+    /// Projects this version 16 element into version 20's [`EffectElement`], defaulting
+    /// `mFinishFadeOutFrame` to `0.0` and omitting `projection_texture`, `bit4_enable`, and
+    /// `bit_words`.
+    pub fn to_v20(&self) -> EffectElement {
+        EffectElement {
+            effect_release_ver: self.effect_release_ver,
+            effect_lists: self.effect_lists.clone(),
+            effect_2d: self.effect_2d.clone(),
+            resource_type: self.resource_type,
+            effect_type: self.effect_type,
+            set_type: self.set_type,
+            end_type: self.end_type,
+            group_flag: self.group_flag,
+            material_flag: self.material_flag,
+            position: self.position,
+            cam_ofs: self.cam_ofs,
+            direction: self.direction,
+            direction_amp: self.direction_amp,
+            axis_type: self.axis_type,
+            order: self.order,
+            parent_no: self.parent_no,
+            joint_no: self.joint_no,
+            pos_type: self.pos_type,
+            rot_type: self.rot_type,
+            default_color: self.default_color,
+            default_color_rate: self.default_color_rate,
+            default_color_mode: self.default_color_mode,
+            alpha_scale: self.alpha_scale,
+            light_priority: self.light_priority,
+            scale: self.scale,
+            scale_amp: self.scale_amp,
+            delta_time_coef: self.delta_time_coef,
+            incidence_angle_enable: self.incidence_angle_enable,
+            land_set_enable: self.land_set_enable,
+            land_dir_enable: self.land_dir_enable,
+            om_material_enable: self.om_material_enable,
+            zone_correct_type: self.zone_correct_type,
+            loop_frame: self.loop_frame,
+            e2d_type: self.e2d_type,
+            land_length: self.land_length,
+            custom_flag: self.custom_flag,
+            parent_relation_flag: self.parent_relation_flag,
+            adhesion_divide_max: self.adhesion_divide_max,
+            weather_on_bit: self.weather_on_bit.clone(),
+            zone_on_bit: self.zone_on_bit,
+            quake_type: self.quake_type,
+            create_cost: self.create_cost,
+            finish_fade_out_frame: F32(0.0),
+        }
+    }
 }
 
 /// Version 20's `mInfo`: the three lists.

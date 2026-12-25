@@ -320,14 +320,21 @@ fn area_files(
         files.push(file(lbl, Some(idx)));
     }
     let mut details = Vec::new();
-    if let Some(ari) = ClientLookup(records, tree).read_res_or_ext::<AreaInfo>(AREA_LIST, "ari")
-        && let AreaInfo::V2(ari) = ari
-        && let Some(row) = ari.area_info.0.iter().find(|r| r.area_id == area_id)
-    {
-        details.push(format!(
-            "Area {area_id}: map pos ({}, {})",
-            row.pos_x, row.pos_y
-        ));
+    match ClientLookup(records, tree).read_res_or_ext::<AreaInfo>(AREA_LIST, "ari") {
+        Some(AreaInfo::V2(ari)) => {
+            if let Some(row) = ari.area_info.0.iter().find(|r| r.area_id == area_id) {
+                details.push(format!(
+                    "Area {area_id}: map pos ({}, {})",
+                    row.pos_x, row.pos_y
+                ));
+            }
+        }
+        Some(AreaInfo::V2S1(ari)) => {
+            if ari.area_info.0.iter().any(|r| r.area_id == area_id) {
+                details.push(format!("Area {area_id}"));
+            }
+        }
+        Some(AreaInfo::Unknown { .. }) | None => {}
     }
     let mut links = Vec::new();
     let (mut seen_st, mut seen_maps) = (BTreeSet::new(), BTreeSet::new());
