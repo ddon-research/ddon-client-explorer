@@ -558,10 +558,54 @@ pub struct Listing {
     pub milestone: Vec<String>,
 }
 
+/// Maps a client-folder environment variable to the conformance families that read it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClientEnvRoute {
+    /// Environment variable naming the client folder.
+    pub env_var: &'static str,
+    /// Conformance family module names served by `env_var`.
+    pub families: &'static [&'static str],
+}
+
+/// Alternate client-folder environment variables for non-default conformance families.
+pub const CLIENT_ENV_ROUTES: &[ClientEnvRoute] = &[
+    ClientEnvRoute {
+        env_var: "DDON_CLIENT_S1_DIR",
+        families: &["client_01010004", "season1"],
+    },
+    ClientEnvRoute {
+        env_var: "DDON_CLIENT_02030010_DIR",
+        families: &["client_02030010"],
+    },
+];
+
+/// Returns the client-folder environment variable required by `filters`, defaulting to
+/// [`CLIENT_DIR_VAR`] when unfiltered or when filters span multiple client folders.
+pub fn required_client_env_var(filters: &[String]) -> &'static str {
+    if filters.is_empty() {
+        return CLIENT_DIR_VAR;
+    }
+    for route in CLIENT_ENV_ROUTES {
+        let all_match = filters.iter().all(|filter| {
+            route.families.iter().any(|family| {
+                filter == family
+                    || filter
+                        .strip_prefix(family)
+                        .is_some_and(|rest| rest.starts_with("::"))
+            })
+        });
+        if all_match {
+            return route.env_var;
+        }
+    }
+    CLIENT_DIR_VAR
+}
+
 /// The conformance step for `folder`: the suites of `packages` listed in the `filters'`
-/// profile when the folder is available, or the `unavailable` line that names why not.
-pub fn conformance_step(
+/// profile when the folder is available, or the `unavailable` line that names `env_var`.
+pub fn conformance_step_for(
     folder: &ClientFolder,
+    env_var: &str,
     filters: &[String],
     packages: &[String],
 ) -> ConformanceStep {
@@ -574,11 +618,26 @@ pub fn conformance_step(
             milestone.push("--ignored".to_owned());
             ConformanceStep::List(Listing { every, milestone })
         }
-        ClientFolder::Unavailable(reason) => ConformanceStep::Unavailable(format!(
-            "conformance: unavailable ({reason}); the client suite did not run: set \
-             {CLIENT_DIR_VAR} to run it"
-        )),
+        ClientFolder::Unavailable(reason) => {
+            let shown = match reason {
+                ddon_client_fs::Unavailable::NotNamed => format!("{env_var} is not set"),
+                other => other.to_string(),
+            };
+            ConformanceStep::Unavailable(format!(
+                "conformance: unavailable ({shown}); the client suite did not run: set \
+                 {env_var} to run it"
+            ))
+        }
     }
+}
+
+/// The conformance step for `folder` using the default [`CLIENT_DIR_VAR`] variable.
+pub fn conformance_step(
+    folder: &ClientFolder,
+    filters: &[String],
+    packages: &[String],
+) -> ConformanceStep {
+    conformance_step_for(folder, CLIENT_DIR_VAR, filters, packages)
 }
 
 /// The conformance tests one run takes of the suite.

@@ -1347,6 +1347,7 @@ pub ddon_client::server_catalog::Table::records: ddon_client::server_catalog::Re
 pub const ddon_client::server_catalog::BUILD: u32
 pub const ddon_client::server_catalog::BUILDS: ddon_schema_api::build::BuildRange
 pub const ddon_client::server_catalog::SEASON1_BUILDS: ddon_schema_api::build::BuildRange
+pub const ddon_client::server_catalog::SUPPORTED_BUILDS: &[ddon_schema_api::build::BuildRange]
 pub static ddon_client::server_catalog::TABLES: &[ddon_client::server_catalog::Table]
 pub fn ddon_client::server_catalog::differences(&serde_json::value::Value, &serde_json::value::Value) -> alloc::vec::Vec<alloc::string::String>
 pub fn ddon_client::server_catalog::manifest(ddon_schema_api::build::ClientBuild, &[core::result::Result<ddon_client::server_catalog::Read, (&'static ddon_client::server_catalog::Table, ddon_client::server_catalog::CatalogError)>]) -> serde_json::value::Value

@@ -41,8 +41,8 @@ description: "Task list for Spec 053 — Season 1 Feature Parity (Stage 3D, Equi
 
 ## Phase 5: User Story 4 — Enrichment Parity, `xtask conformance` Ergonomics & Gated Conformance (Wave 4)
 
-- [ ] T011 [US4] Add `CPawnAIActionS1` and audit all remaining Season 1 `rTbl2` record structs for enrichment rule parity in `crates/ddon-client/src/enrich/class_rules.rs` with synthetic unit tests.
-- [ ] T012 [US4] Update `xtask/src/main.rs` (`conformance`) so `client_01010004`/`season1` run with only `DDON_CLIENT_S1_DIR` set and `client_02030010` runs with only `DDON_CLIENT_02030010_DIR` set, expand `crates/ddon-cli/tests/conformance/client_01010004.rs` with fast named rows (`stage export`, `stage events`, `.sti`/`.epv` deps, NPC/item lookups, zero `walked()`), verify unset/set behavior, and run `WAVE4-REV-053`.
+- [x] T011 [US4] Add `CPawnAIActionS1` and audit all remaining Season 1 `rTbl2` record structs for enrichment rule parity in `crates/ddon-client/src/enrich/class_rules.rs` with synthetic unit tests.
+- [x] T012 [US4] Update `xtask/src/main.rs` (`conformance`) so `client_01010004`/`season1` run with only `DDON_CLIENT_S1_DIR` set and `client_02030010` runs with only `DDON_CLIENT_02030010_DIR` set, expand `crates/ddon-cli/tests/conformance/client_01010004.rs` with fast named rows (`stage export`, `stage events`, `.sti`/`.epv` deps, NPC/item lookups, zero `walked()`), verify unset/set behavior, and run `WAVE4-REV-053`.
 
 ---
 
@@ -65,8 +65,8 @@ description: "Task list for Spec 053 — Season 1 Feature Parity (Stage 3D, Equi
 - [x] B3029 [medium] S1-EFFECT-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T008): `EffectProvider::V16` deps, GUI inspector, and 3D effect preview.
 - [x] B3030 [medium] S1-ENEMY-AREA-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T009): `CharParamEnemy::V3` and `AreaInfo::V2S1` GUI detail panels.
 - [x] B3031 [medium] S1-GUI-BUILD-SYNC-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T010): committed build-change catalogue invalidation/reload in `ddon-gui`.
-- [ ] B3032 [medium] S1-ENRICH-053 (`specs/053-season1-feature-parity/tasks.md#phase-5`, T011): `CPawnAIActionS1` and Season 1 `rTbl2` enrichment rule audit.
-- [ ] B3033 [medium] S1-XTASK-CONF-053 (`specs/053-season1-feature-parity/tasks.md#phase-5`, T012): standalone `DDON_CLIENT_S1_DIR`/`DDON_CLIENT_02030010_DIR` conformance runs in `xtask` and expanded `client_01010004.rs`.
+- [x] B3032 [medium] S1-ENRICH-053 (`specs/053-season1-feature-parity/tasks.md#phase-5`, T011): `CPawnAIActionS1` and Season 1 `rTbl2` enrichment rule audit.
+- [x] B3033 [medium] S1-XTASK-CONF-053 (`specs/053-season1-feature-parity/tasks.md#phase-5`, T012): standalone `DDON_CLIENT_S1_DIR`/`DDON_CLIENT_02030010_DIR` conformance runs in `xtask` and expanded `client_01010004.rs`.
 - [ ] B3034 [medium] DOCS-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T013): sync docs and polish via `ddon-editor`.
 - [ ] B3035 [medium] GATES-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T014): full spec-end gates, additive `0.2.0` API check, and temp/IDA cleanup.
 - [ ] B3036 [medium] RETRO-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T014): write `research/retrospective.md` covering all 5 pillars before closing Spec 053.

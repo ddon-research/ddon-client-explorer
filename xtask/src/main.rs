@@ -24,7 +24,7 @@ use std::process::{Command, ExitCode};
 use std::time::Instant;
 use xtask::check::{
     ConformanceStep, Gpu, Selection, Step, Suite, check_plan, conformance_packages_for,
-    conformance_step, conformance_steps, release_plan,
+    conformance_steps, release_plan,
 };
 use xtask::docs_check::DocsCheckArgs;
 use xtask::generated::Mode;
@@ -382,11 +382,9 @@ fn conformance(root: &Path, filters: &[String]) -> Result<()> {
         |path| std::fs::read_to_string(path).ok(),
         Path::is_file,
     );
-    let listing = match conformance_step(
-        &ddon_client_fs::ClientFolder::from_env(),
-        filters,
-        &packages,
-    ) {
+    let env_var = xtask::check::required_client_env_var(filters);
+    let folder = ddon_client_fs::ClientFolder::resolve(std::env::var_os(env_var), Path::is_dir);
+    let listing = match xtask::check::conformance_step_for(&folder, env_var, filters, &packages) {
         ConformanceStep::List(listing) => listing,
         ConformanceStep::Unavailable(line) => {
             eprintln!("xtask: {line}");
@@ -745,8 +743,9 @@ fn tool(root: &Path, program: &str, args: &[&str], client: ClientEnv) -> Result<
         ClientEnv::Inherit => "",
         ClientEnv::Remove => {
             command.env_remove(ddon_client_fs::CLIENT_DIR_VAR);
-            command.env_remove("DDON_CLIENT_02030010_DIR");
-            command.env_remove("DDON_CLIENT_S1_DIR");
+            for route in xtask::check::CLIENT_ENV_ROUTES {
+                command.env_remove(route.env_var);
+            }
             " (without the client folder)"
         }
     };

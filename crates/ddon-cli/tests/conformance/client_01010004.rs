@@ -4,12 +4,14 @@
 use crate::support::run_cli;
 use ddon_client::container::{Archive, Cipher};
 use ddon_client::core::{ReadContext, Resource, VersionStatus};
+use ddon_client::effect_provider::EffectProvider;
 use ddon_client::framed::AreaInfo;
 use ddon_client::item_list::ItemList;
 use ddon_client::layout_group::LayoutGroupParamList;
 use ddon_client::obj_collision::ObjCollision;
 use ddon_client::om_param::OmParamTable;
 use ddon_client::server_catalog::{self, File, Source, TABLES, read_table_in, sha256};
+use ddon_client::stage_info::StageInfo;
 use ddon_client::stage_layout::StageLayout;
 use ddon_client::stage_list::StageList;
 use ddon_client::tbl2::PawnAIAction;
@@ -197,6 +199,11 @@ fn server_catalog_reads_season1_tables_directly() {
         ("item_list", "base.arc", "etc/itemlist.ipa"),
         ("area_info", "game_common.arc", "scr/area_list.ari"),
         ("stage_list", "base.arc", "scr/stage_list.slt"),
+        (
+            "warp_location",
+            "ui/gui_cmn.arc",
+            "ui/03_warp/warpLocationList.wal",
+        ),
     ] {
         let table = TABLES
             .iter()
@@ -248,4 +255,91 @@ fn cli_client_and_names_export_on_01010004() {
     assert!(out.contains("unread\tlands:"), "{out}");
     let tsv = std::fs::read_to_string(temp.path().join("names.tsv")).expect("names.tsv reads");
     assert!(tsv.contains("\nitems\t"), "items space missing from names.tsv");
+}
+
+#[test]
+fn stage_export_and_events_on_01010004() {
+    let Some(dirs) = client_s1_dirs() else {
+        return;
+    };
+    let native = dirs.native.to_str().expect("utf8");
+    let (events_res, events_out) = run_cli(&["stage", "events", "202", "--client", native]);
+    assert!(events_res.is_ok(), "{events_res:?}\n{events_out}");
+    assert!(events_out.contains("stage\t202\t"), "{events_out}");
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let (export_res, export_out) = run_cli(&[
+        "stage",
+        "export",
+        "202",
+        "--client",
+        native,
+        "-o",
+        temp.path().to_str().expect("utf8"),
+    ]);
+    assert!(export_res.is_ok(), "{export_res:?}\n{export_out}");
+    assert!(export_out.contains("completeness\t"), "{export_out}");
+    assert!(
+        std::fs::read_dir(temp.path())
+            .expect("read export dir")
+            .any(|entry| entry.is_ok()),
+        "expected exported stage files in output directory"
+    );
+}
+
+#[test]
+fn npc_export_and_item_list_v47_on_01010004() {
+    let Some(dirs) = client_s1_dirs() else {
+        return;
+    };
+    let itemlist_bytes = extract_entry(&dirs, "base.arc", "etc/itemlist.ipa");
+    let list = ItemList::read(&itemlist_bytes, s1_ctx()).expect("rItemList v47 reads");
+    let items = list.to_items().expect("V47 projects to canonical items");
+    assert!(!items.is_empty(), "expected non-empty item catalogue");
+    assert!(
+        items.iter().any(|item| list.equipment(item.item_id).is_some()),
+        "expected at least one equipment item in Season 1 rItemList"
+    );
+
+    let temp = tempfile::tempdir().expect("tempdir");
+    let native = dirs.native.to_str().expect("utf8");
+    let (res, out) = run_cli(&[
+        "npc",
+        "export",
+        "5",
+        "--look",
+        "0",
+        "--client",
+        native,
+        "-o",
+        temp.path().to_str().expect("utf8"),
+    ]);
+    assert!(res.is_ok(), "{res:?}\n{out}");
+    assert!(out.contains("part\twepmain_"), "{out}");
+    assert!(out.contains("completeness\t"), "{out}");
+}
+
+#[test]
+fn effect_provider_v16_and_stage_info_v74_on_01010004() {
+    let Some(dirs) = client_s1_dirs() else {
+        return;
+    };
+    let sti_bytes = extract_entry(&dirs, "stage/st0202/st0202.arc", "scr/st0202/etc/st0202.sti");
+    assert_s1_round_trip::<StageInfo>(&sti_bytes, "rStageInfo v74");
+    let sti = StageInfo::read(&sti_bytes, s1_ctx()).expect("stage info reads");
+    let info = sti.to_info().expect("V74 projects to Info");
+    assert_eq!(info.stage_no, 202);
+
+    let epv_bytes = extract_entry(
+        &dirs,
+        "EM/EM010100.arc",
+        "effect/epv/em/em0101/p_em0101.epv",
+    );
+    assert_s1_round_trip::<EffectProvider>(&epv_bytes, "rEffectProvider v16");
+    let epv = EffectProvider::read(&epv_bytes, s1_ctx()).expect("effect provider reads");
+    let epv_info = epv.to_info().expect("V16 projects to Info");
+    assert!(
+        !epv_info.effect_indices.0.is_empty(),
+        "expected non-empty effect indices"
+    );
 }

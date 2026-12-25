@@ -415,3 +415,33 @@ fn coverage_commands_serialize_gpu_crates(
         .collect();
     assert_eq!(got, expected);
 }
+
+#[rstest]
+#[case::empty(&[], "DDON_CLIENT_DIR")]
+#[case::s1_cli(&["client_01010004"], "DDON_CLIENT_S1_DIR")]
+#[case::s1_schema(&["season1"], "DDON_CLIENT_S1_DIR")]
+#[case::s1_both(&["client_01010004", "season1"], "DDON_CLIENT_S1_DIR")]
+#[case::s1_nested_test(&["client_01010004::build_and_archives_round_trip_on_01010004"], "DDON_CLIENT_S1_DIR")]
+#[case::s2_02030010(&["client_02030010"], "DDON_CLIENT_02030010_DIR")]
+#[case::mixed_routes(&["client_01010004", "client_02030010"], "DDON_CLIENT_DIR")]
+#[case::s1_and_default(&["client_01010004", "model"], "DDON_CLIENT_DIR")]
+fn required_client_env_var_matches_routes(#[case] filters: &[&str], #[case] expected: &str) {
+    let owned: Vec<String> = filters.iter().map(|&f| f.to_owned()).collect();
+    assert_eq!(xtask::check::required_client_env_var(&owned), expected);
+}
+
+#[test]
+fn conformance_step_for_unavailable_names_selected_env_var() {
+    let folder = ddon_client_fs::ClientFolder::Unavailable(ddon_client_fs::Unavailable::NotNamed);
+    let step = xtask::check::conformance_step_for(
+        &folder,
+        "DDON_CLIENT_S1_DIR",
+        &["client_01010004".to_owned()],
+        &["ddon-cli".to_owned()],
+    );
+    assert!(matches!(
+        step,
+        ConformanceStep::Unavailable(ref line)
+            if line.contains("DDON_CLIENT_S1_DIR is not set") && !line.contains("DDON_CLIENT_DIR")
+    ));
+}

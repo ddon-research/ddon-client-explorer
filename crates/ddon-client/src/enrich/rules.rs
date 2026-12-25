@@ -177,7 +177,10 @@ pub(super) struct ClassRules {
 
 impl ClassRules {
     pub(super) fn get(&self, record: &str, field: &str) -> Option<&'static Rule> {
-        self.by_holder.get(&(record, field)).copied()
+        self.by_holder.get(&(record, field)).copied().or_else(|| {
+            let base = super::class_rules::strip_season_suffix(record)?;
+            self.by_holder.get(&(base, field)).copied()
+        })
     }
 }
 

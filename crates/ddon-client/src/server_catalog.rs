@@ -42,6 +42,9 @@ pub const SEASON1_BUILDS: BuildRange = SEASON1;
 /// The season 2 builds whose tables the catalogue reads: `02030004..=02030010`.
 pub const BUILDS: BuildRange = SEASON2;
 
+/// All build ranges supported by the catalogue.
+pub const SUPPORTED_BUILDS: &[BuildRange] = &[SEASON1_BUILDS, BUILDS];
+
 /// One table of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Table {
@@ -168,14 +171,14 @@ pub struct File {
     pub bytes: Vec<u8>,
 }
 
-/// The build `build`, refused where it is outside [`SEASON1_BUILDS`] and [`BUILDS`].
+/// The build `build`, refused where it is outside [`SUPPORTED_BUILDS`].
 ///
 /// # Errors
 ///
 /// [`CatalogError::Build`], naming the build found.
 pub fn require_build(build: ClientBuild) -> Result<(), CatalogError> {
     match build.number {
-        Some(number) if SEASON1_BUILDS.contains(number) || BUILDS.contains(number) => Ok(()),
+        Some(number) if SUPPORTED_BUILDS.iter().any(|range| range.contains(number)) => Ok(()),
         Some(number) => Err(CatalogError::Build {
             found: number.to_string(),
         }),

@@ -634,3 +634,81 @@ fn fsm_call_event_and_quest_list_xfs_rules_enrich() {
         ))
     );
 }
+
+#[test]
+fn season_suffixed_records_inherit_base_rules_and_empty_slots() {
+    let files = fsm_fixture();
+    let enricher = Enricher::new(|path: &str| files.get(path).cloned(), None);
+
+    let pawn_empty_job = Record {
+        shape: "CPawnAIActionS1",
+        field: "enable_job_flag",
+        value: 0,
+    };
+    let enriched_empty = enricher.enrich("rPawnAIAction", &pawn_empty_job, "data");
+    assert!(
+        enriched_empty.unnamed.is_empty(),
+        "empty-slot sentinel 0 should be skipped for CPawnAIActionS1: {:?}",
+        enriched_empty.unnamed
+    );
+
+    let pawn_just_range = Record {
+        shape: "CPawnAIActionS1",
+        field: "just_range_job",
+        value: -1,
+    };
+    let enriched_range = enricher.enrich("rPawnAIAction", &pawn_just_range, "data");
+    assert!(
+        enriched_range.unnamed.is_empty(),
+        "empty-slot sentinel -1 should be skipped for CPawnAIActionS1: {:?}",
+        enriched_range.unnamed
+    );
+
+    let pawn_just_range_255 = Record {
+        shape: "CPawnAIActionS1",
+        field: "just_range_job",
+        value: 255,
+    };
+    let enriched_range_255 = enricher.enrich("rPawnAIAction", &pawn_just_range_255, "data");
+    assert!(
+        enriched_range_255.unnamed.is_empty(),
+        "empty-slot sentinel 255 should be skipped for CPawnAIActionS1: {:?}",
+        enriched_range_255.unnamed
+    );
+
+    let pawn_non_sentinel = Record {
+        shape: "CPawnAIActionS1",
+        field: "just_range_job",
+        value: 999,
+    };
+    let enriched_non_sentinel = enricher.enrich("rPawnAIAction", &pawn_non_sentinel, "data");
+    assert!(
+        enriched_non_sentinel
+            .unnamed
+            .iter()
+            .any(|u| u.path == "data.just_range_job"),
+        "expected non-sentinel CPawnAIActionS1 just_range_job to hit inherited rule: {enriched_non_sentinel:?}",
+    );
+
+    let event_stage = Record {
+        shape: "CEventParamS1",
+        field: "stage",
+        value: 200,
+    };
+    let enriched_event = enricher.enrich("rEventParam", &event_stage, "data");
+    assert!(
+        enriched_event.named.contains_key("data.stage"),
+        "expected CEventParamS1 stage to inherit CEventParam rule: {enriched_event:?}",
+    );
+
+    let warp_stage = Record {
+        shape: "CWarpLocationS1",
+        field: "stage_no",
+        value: 200,
+    };
+    let enriched_warp = enricher.enrich("rWarpLocation", &warp_stage, "data");
+    assert!(
+        enriched_warp.named.contains_key("data.stage_no"),
+        "expected CWarpLocationS1 stage_no to inherit CWarpLocation rule: {enriched_warp:?}",
+    );
+}

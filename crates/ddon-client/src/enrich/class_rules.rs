@@ -17,6 +17,18 @@ const fn kind(
     }
 }
 
+/// Strips a trailing season suffix (`S1`, `S2`, `S3`, …) from a record struct name so
+/// season-specific `rTbl2` record structs inherit their base record's enrichment rules.
+pub(super) fn strip_season_suffix(record: &str) -> Option<&str> {
+    let digit_start = record.bytes().rposition(|b| !b.is_ascii_digit())? + 1;
+    if digit_start == record.len() {
+        return None;
+    }
+    record[..digit_start]
+        .strip_suffix('S')
+        .filter(|base| !base.is_empty())
+}
+
 /// Whether `value` is a sentinel or empty-slot value for `rule` that should be skipped rather
 /// than reported as unnamed.
 pub(super) fn is_empty_slot(rule: &Rule, value: i128) -> bool {
