@@ -47,8 +47,8 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 
 ## Phase 6: User Story 5 — Documentation Sync, Full Gates & 5-Pillar Closure (Wave 5)
 
-- [ ] T012 [US5] Update `docs/developers/architecture/{context.md,runtime-catalogue.md}` and affected `docs/manual/` pages for Season 1 support boundaries; polish via `ddon-editor` (`ddon-docs-sync`); verify `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml`.
-- [ ] T013 [US5] Refresh `cargo xtask schemas` / `xtask/public-api/` if changed, run full gates (`cargo xtask check`, `cargo xtask doc`, touched conformance families with `DDON_CLIENT_DIR` and `DDON_CLIENT_S1_DIR`), clean temporary build/IDA/export outputs, write `specs/052-season1-client-support/research/retrospective.md` revalidating **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)**, close `spec.md`, clear `.specify/active-specs.json` to `[]`, and sign-commit (`RETRO-052`).
+- [x] T012 [US5] Update `docs/developers/architecture/{context.md,runtime-catalogue.md}` and affected `docs/manual/` pages for Season 1 support boundaries; polish via `ddon-editor` (`ddon-docs-sync`); verify `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml`.
+- [x] T013 [US5] Refresh `cargo xtask schemas` / `xtask/public-api/` if changed, run full gates (`cargo xtask check`, `cargo xtask doc`, touched conformance families with `DDON_CLIENT_DIR` and `DDON_CLIENT_S1_DIR`), clean temporary build/IDA/export outputs, write `specs/052-season1-client-support/research/retrospective.md` revalidating **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)**, close `spec.md`, clear `.specify/active-specs.json` to `[]`, and sign-commit (`RETRO-052`).
 
 ---
 
@@ -64,5 +64,5 @@ description: "Task list for Spec 052 — Season 1 Client Support (01010004 / 010
 - [x] B3018 [medium] S1-ROUNDTRIP-052 (`specs/052-season1-client-support/tasks.md#phase-4`, T009): representative Season 1 `export` → `import` verification.
 - [x] B3019 [medium] S1-CATALOG-052 (`specs/052-season1-client-support/tasks.md#phase-5`, T010): multi-season `server_catalog` and `names export` compatibility.
 - [x] B3020 [medium] S1-CONF-052 (`specs/052-season1-client-support/tasks.md#phase-5`, T011): fast named `DDON_CLIENT_S1_DIR`-gated conformance rows.
-- [ ] B3021 [medium] DOCS-052 (`specs/052-season1-client-support/tasks.md#phase-6`, T012): sync `context.md`, `runtime-catalogue.md`, and manual docs, polish via `ddon-editor`.
-- [ ] B3022 [medium] RETRO-052 (`specs/052-season1-client-support/tasks.md#phase-6`, T013): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.
+- [x] B3021 [medium] DOCS-052 (`specs/052-season1-client-support/tasks.md#phase-6`, T012): sync `context.md`, `runtime-catalogue.md`, and manual docs, polish via `ddon-editor`.
+- [x] B3022 [medium] RETRO-052 (`specs/052-season1-client-support/tasks.md#phase-6`, T013): write `research/retrospective.md` and revalidate docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`) at spec end.

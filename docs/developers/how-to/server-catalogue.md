@@ -2,7 +2,7 @@
 
 A game server needs the client's static tables (items, enemies, stages, quests, jobs and the rest) and the names the game shows for their ids. This guide writes both from a client folder, checks a written copy against the client, and shows the library calls a server makes to read them in its own process.
 
-You need a season 2 PC client (`02030004` through `02030010`). The [catalogue](../../reference/glossary.md#catalogue) records the detected build in `manifest.json` and refuses builds outside that range.
+You need a season 1 (`01010004` through `01020003`) or season 2 (`02030004` through `02030010`) PC client. The [catalogue](../../reference/glossary.md#catalogue) records the detected build in `manifest.json` and refuses builds outside those ranges. On season 1 clients, season 2-only tables (`land_info`, `field_area_list`, `map_spot_data`) are absent and `warp_location` (version 304, which has no `mId` key field) is refused; `manifest.json` lists each under `refused`.
 
 ## Write the catalogue
 
@@ -23,7 +23,7 @@ It prints a `table` line per table with its records and files, a `refused` line 
 ddon-client-explorer names export D:\DDON_02030004\nativePC --out catalogue
 ```
 
-`names.tsv`, the [names table](../../reference/glossary.md#names-table), holds a row per stage, area, spot, land, job, item, enemy group, enemy, NPC and quest, with the message that names it. `names compare <expected> <found>` compares two such files: per kind of id, the rows both hold and those alike, and per column the first difference.
+`names.tsv`, the [names table](../../reference/glossary.md#names-table), holds a row per stage, area, spot, land, job, item, enemy group, enemy, NPC and quest, with the message that names it (season 1 omits `lands`, whose `land_list.lai` file is absent). `names compare <expected> <found>` compares two such files: per kind of id, the rows both hold and those alike, and per column the first difference.
 
 ## Check a copy against the client
 
@@ -38,9 +38,9 @@ With `--check`, each command reads the client again and compares it with the fol
 
 A server written in Rust can read the same tables with no command in between. The command is a thin layer over these calls (`crates/ddon-cli/src/catalog.rs`):
 
-1. `ddon_client_fs::ClientFolder::resolve` finds the client folder, and `dirs.build(...)` reads its [client build](../../reference/glossary.md#client-build); `ddon_client::server_catalog::require_build` refuses builds outside `server_catalog::BUILDS`.
+1. `ddon_client_fs::ClientFolder::resolve` finds the client folder, and `dirs.build(...)` reads its [client build](../../reference/glossary.md#client-build); `ddon_client::server_catalog::require_build` refuses builds outside `server_catalog::SEASON1_BUILDS` and `server_catalog::BUILDS`.
 2. `ddon_client_fs::FsSource::client(&dirs)` is the folder as a byte source, and `ddon_client::index::ArchiveIndex::build` reads every archive's table through it.
-3. `ddon_client::server_catalog::read_all(&index, &source, &cipher)` reads each table of `server_catalog::TABLES`, giving its records as JSON values with the files they came from; `server_catalog::manifest` builds the manifest.
+3. `ddon_client::server_catalog::read_all_in(&index, &source, &cipher, ddon_client::core::ReadContext::new(build))` reads each table of `server_catalog::TABLES` under the detected build (or `read_all` when assuming `ddon_schema::Layout::Pc`), giving its records as JSON values with the files they came from; `server_catalog::manifest` builds the manifest.
 4. `ddon_client::names` reads the names table the same way.
 
 How the records are built from each class is the subject of the [runtime view of the catalogue](../architecture/runtime-catalogue.md). What each table's fields mean in the game is on the client data site, for example its [item ids and the catalogue](https://ddon-research.github.io/ddon-data-s2/reference/items/ids/).

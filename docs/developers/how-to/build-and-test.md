@@ -30,7 +30,7 @@ cargo xtask check
 - `xtask-tests`: `xtask`'s own unit tests and the architecture tests (`xtask/tests/it/architecture.rs`);
 - `coverage`: every test and doc test, instrumented, with 80% line coverage for the workspace and for each crate.
 
-It reads no client folder, whatever `DDON_CLIENT_DIR` or `DDON_CLIENT_02030010_DIR` says, so it runs the same on any machine.
+It reads no client folder, whatever `DDON_CLIENT_DIR`, `DDON_CLIENT_02030010_DIR` or `DDON_CLIENT_S1_DIR` says, so it runs the same on any machine.
 
 ## The workspace-hack and stale build outputs
 
@@ -40,11 +40,12 @@ Cargo never deletes the folders of builds it no longer makes (`target/debug/buil
 
 ## Conformance
 
-The [conformance](../../reference/glossary.md#conformance) tests read a real client folder, named by `DDON_CLIENT_DIR`. The `client_02030010` family reads the season 2 build `02030010` client folder named by `DDON_CLIENT_02030010_DIR`. A change runs the families it touched:
+The [conformance](../../reference/glossary.md#conformance) tests read a real client folder, named by `DDON_CLIENT_DIR`. The `client_02030010` family reads the season 2 build `02030010` client folder named by `DDON_CLIENT_02030010_DIR`, and the `client_01010004` and `season1` families read the season 1 client folder named by `DDON_CLIENT_S1_DIR`. A change runs the families it touched:
 
 ```powershell
 $env:DDON_CLIENT_DIR = "D:\DDON_02030004\nativePC"
 $env:DDON_CLIENT_02030010_DIR = "D:\DDON_02030010\nativePC"
+$env:DDON_CLIENT_S1_DIR = "D:\DDON_01010004\nativePC"
 cargo xtask conformance <family>…
 ```
 

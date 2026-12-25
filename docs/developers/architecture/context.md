@@ -20,4 +20,4 @@ The figure shows the explorer in the middle and its neighbours around it. A soli
 
 ## Scope
 
-In scope: every file of the season 2 client, in both layouts; reading, writing back, exporting and importing them; the dependency trees between them (a model's materials and textures, a stage's layouts and objects, a screen's fonts and messages). Out of scope: running the game, the network protocol, and changing the client folder in place.
+In scope: every file of the season 1 (`01010004` through `01020003`, PC) and season 2 (`02030004` through `02030010`, PC and PS4) clients; reading, writing back, exporting and importing them; the dependency trees between them (a model's materials and textures, a stage's layouts and objects, a screen's fonts and messages). Out of scope: running the game, the network protocol, and changing the client folder in place.
