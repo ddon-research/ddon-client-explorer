@@ -12,12 +12,15 @@ use ddon_client::container::Cipher;
 use ddon_client::core::{RelOffset, Resource};
 use ddon_client::dti::{ResPathId, type_id_of_class};
 use ddon_client::enemy as enemy_schema;
-use ddon_client::item_list::{ITEM_CATEGORY_EQUIP, ItemList, ItemParam, Items, ProtectorParam};
+use ddon_client::item_list::{
+    ITEM_CATEGORY_EQUIP, ItemList, ItemParam, ItemParamV47, Items, ItemsV47, ProtectorParam,
+};
 use ddon_client::model::ModelFile;
 use ddon_client::model::vertex::Format;
 use ddon_client::npc_edit::{NpcEdit, NpcEditData};
 use ddon_client::npc_ledger_list::{Item, Ledger, NpcLedgerList};
 use ddon_client::parts_info::{EquipPartsInfo, PartList, PartsTable, PlPartsInfo};
+use ddon_client::tbl2::types::Bool;
 use ddon_client::tbl2::types::{Array, F32, List};
 use ddon_client::tbl2::{
     CCharacterEditModelPalette, CCharacterEditMuscle, CFacialEditJointPreset, CWeaponOffset,
@@ -655,5 +658,112 @@ fn enemy_backed_npc_resolves_exports_and_discovers_motions() {
             "obj\\np\\np400000\\motion\\np400000_sp\\np400000_sp",
             "obj\\pl\\pl000000\\motion\\m0000\\m0000_co\\m0000_co",
         ]
+    );
+}
+
+fn items_v47_bytes() -> Vec<u8> {
+    ItemList::V47(ItemsV47 {
+        items: List(vec![ItemParamV47 {
+            item_id: 1,
+            name_id: 1,
+            category2: u32::from(ITEM_CATEGORY_EQUIP),
+            price: 0,
+            sort_no: 0,
+            field_18: Bool(true),
+            field_19: Bool(false),
+            field_1a: [1, 1, 0, 0],
+            field_1e: 0,
+            field_20: [0; 2],
+            field_24: Array([0; 4]),
+            field_34: Bool(false),
+            field_38: 0,
+            field_47: [5, 0, 0, 0], // WearBody
+            field_4c: 0,
+            field_5a: Array([1, 0]),
+            field_5e: Bool(false),
+            field_5f: [2, 0, 3, 0], // color_no=2, model_parts=3
+            field_64: Array([999, 0, 0, 0, 0]),
+            field_78: Array([0; 15]),
+            field_96: 0,
+            field_98: Array([0; 15]),
+            bytes_after_u16_runs: [0; 5],
+            field_c0: Array([0; 4]),
+            field_c8: Array([0; 4]),
+            field_d8: Array([0; 2]),
+            field_dc: Array([0; 5]),
+            field_e6: [0; 24],
+            field_fe: 0,
+            field_104: List(Vec::new()),
+        }]),
+    })
+    .write(Layout::Pc)
+    .expect("items v47 writes")
+}
+
+#[test]
+fn npc_inspect_resolves_equipment_from_item_list_v47() {
+    let ned_with_wear = NpcEditData::V3(NpcEdit {
+        equip: List(vec![0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+        item: 0,
+    })
+    .write(Layout::Pc)
+    .expect("ned writes");
+    let source_mem = SyntheticClient::pc(None)
+        .archive(
+            "npc/npc_common.arc",
+            &[ArchiveEntry {
+                path: "etc\\npc\\npc",
+                class: "rNpcLedgerList",
+                bytes: ledger_bytes(),
+            }],
+        )
+        .archive(
+            "npc/n0005.arc",
+            &[
+                ArchiveEntry {
+                    path: EDIT_00,
+                    class: "rNpcEditData",
+                    bytes: ned_with_wear,
+                },
+                ArchiveEntry {
+                    path: EDIT_00,
+                    class: "rCharacterEdit",
+                    bytes: edit_file(),
+                },
+            ],
+        )
+        .archive(
+            "base.arc",
+            &[
+                ArchiveEntry {
+                    path: "etc\\itemlist",
+                    class: "rItemList",
+                    bytes: items_v47_bytes(),
+                },
+                ArchiveEntry {
+                    path: "etc\\wepResTable",
+                    class: "rWeaponResTable",
+                    bytes: weapon_table_bytes(),
+                },
+                ArchiveEntry {
+                    path: "obj\\pl\\pl000000\\edit\\palette\\np_one\\npc_one_hair",
+                    class: "rCharacterEditModelPalette",
+                    bytes: hair_palette_bytes(),
+                },
+            ],
+        )
+        .archive("Human.arc", &human_archive())
+        .archive("presets.arc", &preset_archive())
+        .source();
+    let cipher = Cipher::pc().expect("PC cipher");
+    let index = source_mem.index(&cipher);
+    let report = inspect(&index, &source_mem, &cipher, Layout::Pc, NPC, 0).expect("inspects");
+    assert!(
+        report
+            .notes
+            .iter()
+            .all(|n| !n.contains("has no weapon or armour record")),
+        "expected V47 item 1 to resolve via rWeaponResTable: {:?}",
+        report.notes
     );
 }

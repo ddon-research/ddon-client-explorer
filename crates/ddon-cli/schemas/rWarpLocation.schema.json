@@ -74,12 +74,8 @@
       "additionalProperties": false,
       "description": "`cWarpLocation`'s reads in `rWarpLocation::loadData` (version 304).",
       "properties": {
-        "field_04": {
-          "format": "uint32",
-          "minimum": 0,
-          "type": "integer"
-        },
-        "field_08": {
+        "id": {
+          "description": "`mId` (`+0x04`): warp location identifier.",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -101,14 +97,20 @@
           "minimum": 0,
           "type": "integer"
         },
+        "spot_id": {
+          "description": "`mSpotId` (`+0x08`): spot name key (`SPOT_NAME_%d`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
         "stage_no": {
           "format": "int32",
           "type": "integer"
         }
       },
       "required": [
-        "field_04",
-        "field_08",
+        "id",
+        "spot_id",
         "stage_no",
         "pos_no",
         "map_pos_x",

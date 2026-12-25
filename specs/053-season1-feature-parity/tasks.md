@@ -25,9 +25,9 @@ description: "Task list for Spec 053 — Season 1 Feature Parity (Stage 3D, Equi
 
 ## Phase 3: User Story 2 — `ItemList::V47` Equipment/Model Fields & NPC/Item 3D Parity (Wave 2)
 
-- [ ] T005 [US2] Run read-only IDA audit (`ddon-researcher-ida` on private copy of `PC_01010004` / `D:\ddon-data-s1`) into `specs/053-season1-feature-parity/research/s1-item-warp-audit.md` proving exact `ItemParamV47` equipment/model/color field semantics and `rWarpLocation` v304 `field_04`/`field_08` semantics; delete private IDA copy afterward.
-- [ ] T006 [US2] Expose strictly additive Season 1 equipment/item accessors on `ItemList` (citing `PC_01010004` functions/offsets), and update `CWarpLocationS1` / `server_catalog` only if T005 proves a valid key field exists in v304 (otherwise document refusal).
-- [ ] T007 [US2] Split `crates/ddon-gui/src/objects/files.rs` conceptually below 800 lines, wire `ItemList::V47` into `crates/ddon-export/src/npc/look.rs`, `crates/ddon-gui/src/objects.rs`, `objects/domains.rs`, `objects/domains/equipment.rs`, `objects/files.rs` (split module), `objects/item_npc_3d.rs`, and `objects_panel/item.rs`, add synthetic unit tests, and run `WAVE2-REV-053`.
+- [x] T005 [US2] Run read-only IDA audit (`ddon-researcher-ida` on private copy of `PC_01010004` / `D:\ddon-data-s1`) into `specs/053-season1-feature-parity/research/s1-item-warp-audit.md` proving exact `ItemParamV47` equipment/model/color field semantics and `rWarpLocation` v304 `field_04`/`field_08` semantics; delete private IDA copy afterward.
+- [x] T006 [US2] Expose strictly additive Season 1 equipment/item accessors on `ItemList` (citing `PC_01010004` functions/offsets), and update `CWarpLocationS1` / `server_catalog` only if T005 proves a valid key field exists in v304 (otherwise document refusal).
+- [x] T007 [US2] Split `crates/ddon-gui/src/objects/files.rs` conceptually below 800 lines, wire `ItemList::V47` into `crates/ddon-export/src/npc/look.rs`, `crates/ddon-gui/src/objects.rs`, `objects/domains.rs`, `objects/domains/equipment.rs`, `objects/files.rs` (split module), `objects/item_npc_3d.rs`, and `objects_panel/item.rs`, add synthetic unit tests, and run `WAVE2-REV-053`.
 
 ---
 
@@ -59,9 +59,9 @@ description: "Task list for Spec 053 — Season 1 Feature Parity (Stage 3D, Equi
 - [x] B3023 [high] S1-STAGE-3D-053 (`specs/053-season1-feature-parity/tasks.md#phase-2`, T002): `OmParamTable::V54` object table resolution and `StageLayout::V82` 3D export + GUI edit.
 - [x] B3024 [high] S1-STAGE-MAP-053 (`specs/053-season1-feature-parity/tasks.md#phase-2`, T003): `StageInfo::V74` and `FieldMapData::V9` across stage events/tree/deps, map CLI, and GUI overlays.
 - [x] B3025 [high] S1-STAGE-VERIFY-053 (`specs/053-season1-feature-parity/tasks.md#phase-2`, T004): live Season 1 stage/map verification and `WAVE1-REV-053`.
-- [ ] B3026 [high] S1-ITEM-WARP-IDA-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T005): read-only IDA audit of `ItemParamV47` equipment fields and `rWarpLocation` v304 `field_04`/`field_08`.
-- [ ] B3027 [high] S1-ITEM-ACCESSORS-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T006): additive `ItemList::V47` equipment accessors and evidence-backed `CWarpLocationS1` decision.
-- [ ] B3028 [high] S1-NPC-GUI-ITEM-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T007): split `ddon-gui/src/objects/files.rs`, wire `ItemList::V47` into NPC look assembly and GUI item/equipment panels.
+- [x] B3026 [high] S1-ITEM-WARP-IDA-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T005): read-only IDA audit of `ItemParamV47` equipment fields and `rWarpLocation` v304 `field_04`/`field_08`.
+- [x] B3027 [high] S1-ITEM-ACCESSORS-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T006): additive `ItemList::V47` equipment accessors and evidence-backed `CWarpLocationS1` decision.
+- [x] B3028 [high] S1-NPC-GUI-ITEM-053 (`specs/053-season1-feature-parity/tasks.md#phase-3`, T007): split `ddon-gui/src/objects/files.rs`, wire `ItemList::V47` into NPC look assembly and GUI item/equipment panels.
 - [ ] B3029 [medium] S1-EFFECT-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T008): `EffectProvider::V16` deps, GUI inspector, and 3D effect preview.
 - [ ] B3030 [medium] S1-ENEMY-AREA-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T009): `CharParamEnemy::V3` and `AreaInfo::V2S1` GUI detail panels.
 - [ ] B3031 [medium] S1-GUI-BUILD-SYNC-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T010): committed build-change catalogue invalidation/reload in `ddon-gui`.

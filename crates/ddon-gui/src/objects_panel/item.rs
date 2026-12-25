@@ -209,11 +209,11 @@ pub fn load_item_detail(
         .ok_or_else(|| format!("{ITEM_LIST} is absent"))?;
     let list = ItemList::read(&bytes, Layout::Pc).map_err(|e| e.to_string())?;
     let item = list
-        .item(item_id)
+        .to_item(item_id)
         .ok_or_else(|| format!("item {item_id} is not in rItemList"))?;
 
-    let name = resolve_item_name(records, tree, object, item);
-    let description = resolve_item_description(records, tree, item);
+    let name = resolve_item_name(records, tree, object, &item);
+    let description = resolve_item_description(records, tree, &item);
     let wrt = load_wrt(records, tree);
     let wep_ctgr = load_weapon_categories(records, tree);
     let weapon = item

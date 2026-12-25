@@ -8405,6 +8405,8 @@ impl ddon_schema::item_list::ItemList
 pub fn ddon_schema::item_list::ItemList::equipment(&self, u32) -> core::option::Option<ddon_schema::item_list::Equipment>
 pub fn ddon_schema::item_list::ItemList::item(&self, u32) -> core::option::Option<&ddon_schema::item_list::ItemParam>
 pub fn ddon_schema::item_list::ItemList::items(&self) -> core::option::Option<&[ddon_schema::item_list::ItemParam]>
+pub fn ddon_schema::item_list::ItemList::to_item(&self, u32) -> core::option::Option<alloc::borrow::Cow<'_, ddon_schema::item_list::ItemParam>>
+pub fn ddon_schema::item_list::ItemList::to_items(&self) -> core::option::Option<alloc::borrow::Cow<'_, [ddon_schema::item_list::ItemParam]>>
 impl binrw::meta::ReadEndian for ddon_schema::item_list::ItemList
 pub const ddon_schema::item_list::ItemList::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::ReadMagic for ddon_schema::item_list::ItemList
@@ -8500,6 +8502,12 @@ pub ddon_schema::item_list::ItemParamV47::item_id: u32
 pub ddon_schema::item_list::ItemParamV47::name_id: u32
 pub ddon_schema::item_list::ItemParamV47::price: u32
 pub ddon_schema::item_list::ItemParamV47::sort_no: u32
+impl ddon_schema::item_list::ItemParamV47
+pub const fn ddon_schema::item_list::ItemParamV47::equip_category(&self) -> u8
+pub fn ddon_schema::item_list::ItemParamV47::equipment(&self) -> core::option::Option<ddon_schema::item_list::Equipment>
+pub const fn ddon_schema::item_list::ItemParamV47::is_protector_element(&self) -> bool
+pub const fn ddon_schema::item_list::ItemParamV47::is_weapon_element(&self) -> bool
+pub fn ddon_schema::item_list::ItemParamV47::to_v58(&self) -> ddon_schema::item_list::ItemParam
 impl binrw::meta::ReadEndian for ddon_schema::item_list::ItemParamV47
 pub const ddon_schema::item_list::ItemParamV47::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::item_list::ItemParamV47
@@ -8526,6 +8534,8 @@ impl ddon_schema_api::core::fields::FieldTable for ddon_schema::item_list::Items
 pub fn ddon_schema::item_list::Items::field_table(ddon_schema_api::Layout) -> alloc::vec::Vec<ddon_schema_api::FieldRow>
 pub struct ddon_schema::item_list::ItemsV47
 pub ddon_schema::item_list::ItemsV47::items: ddon_schema::tbl2::types::List<ddon_schema::item_list::ItemParamV47>
+impl ddon_schema::item_list::ItemsV47
+pub fn ddon_schema::item_list::ItemsV47::to_v58(&self) -> ddon_schema::item_list::Items
 impl binrw::meta::ReadEndian for ddon_schema::item_list::ItemsV47
 pub const ddon_schema::item_list::ItemsV47::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::item_list::ItemsV47
@@ -16082,6 +16092,9 @@ pub ddon_schema::tbl2::season1::CWarpLocationS1::map_pos_x: u16
 pub ddon_schema::tbl2::season1::CWarpLocationS1::map_pos_y: u16
 pub ddon_schema::tbl2::season1::CWarpLocationS1::pos_no: u32
 pub ddon_schema::tbl2::season1::CWarpLocationS1::stage_no: i32
+impl ddon_schema::tbl2::season1::CWarpLocationS1
+pub const fn ddon_schema::tbl2::season1::CWarpLocationS1::id(&self) -> u32
+pub const fn ddon_schema::tbl2::season1::CWarpLocationS1::spot_id(&self) -> u32
 impl binrw::meta::ReadEndian for ddon_schema::tbl2::season1::CWarpLocationS1
 pub const ddon_schema::tbl2::season1::CWarpLocationS1::ENDIAN: binrw::meta::EndianKind
 impl binrw::meta::WriteEndian for ddon_schema::tbl2::season1::CWarpLocationS1

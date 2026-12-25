@@ -30,7 +30,7 @@ pub(super) fn append(
         ));
         return;
     };
-    let Some(items) = list.items() else {
+    let Some(items) = list.to_items() else {
         unread.push((
             Kind::Equipment,
             "rItemList version has no layout here".to_owned(),
@@ -39,7 +39,7 @@ pub(super) fn append(
     };
     let wrt_tags = wrt_arc_tags(records, tree);
     let wep_ctgr = weapon_categories(records, tree);
-    for item in items {
+    for item in items.iter() {
         if item.weapon.is_none() && item.protector.is_none() {
             continue;
         }
@@ -131,7 +131,7 @@ pub(super) fn files(records: &Records, tree: &Tree, id: &str) -> Result<Files, S
         .ok_or_else(|| format!("{ITEM_LIST} is absent"))?;
     let list = ItemList::read(&bytes, ddon_client::Layout::Pc).map_err(|e| e.to_string())?;
     let item = list
-        .item(item_id)
+        .to_item(item_id)
         .ok_or_else(|| format!("item {item_id} is not in rItemList"))?;
     let equip = list
         .equipment(item_id)
@@ -159,7 +159,7 @@ pub(super) fn files(records: &Records, tree: &Tree, id: &str) -> Result<Files, S
     {
         files.push(file(lbl, Some(idx)));
     }
-    item_icon_and_info(records, tree, item, &mut files, &mut details);
+    item_icon_and_info(records, tree, &item, &mut files, &mut details);
     details.push(format!(
         "Equipment: {}, model tag {}, parts {}, color {}",
         slot_label(equip.category),

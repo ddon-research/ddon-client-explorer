@@ -355,7 +355,7 @@
       "description": "`rItemList::rItemParam` in version 47, by `rItemParam::load`.",
       "properties": {
         "bytes_after_u16_runs": {
-          "description": "Five `u8`s read after the second run of fifteen `u16`s.",
+          "description": "Duplicate serialization of `mFallFireDef..mFallBlindDef` (`+0xf6..=+0xfa`, `s8[5]`)\nread by `rItemParam::load` immediately after `mStanSav` and overwritten by the trailing\n`mPoisonDef..mFallMagicDefenceDef` block (`+0xe6..=+0xfe`).",
           "items": {
             "maximum": 255,
             "minimum": 0,
@@ -366,20 +366,25 @@
           "type": "array"
         },
         "category2": {
+          "description": "`mCategory` (`+0x0c`, `ITEM_CATEGORY`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "field_104": {
-          "$ref": "#/$defs/List_ItemSubRecordV47"
+          "$ref": "#/$defs/List_ItemSubRecordV47",
+          "description": "`mParamNum` and `mItemParamList` (`+0x104`)."
         },
         "field_18": {
-          "$ref": "#/$defs/Bool"
+          "$ref": "#/$defs/Bool",
+          "description": "`mIsSell` (`+0x18`)."
         },
         "field_19": {
-          "$ref": "#/$defs/Bool"
+          "$ref": "#/$defs/Bool",
+          "description": "`mIsBazaar` (`+0x19`)."
         },
         "field_1a": {
+          "description": "`mStackMax`, `mRank`, `mGrade`, `mIconColNo` (`+0x1a..=+0x1d`).",
           "items": {
             "maximum": 255,
             "minimum": 0,
@@ -390,12 +395,14 @@
           "type": "array"
         },
         "field_1e": {
+          "description": "`mIconNo` (`+0x1e`).",
           "format": "uint16",
           "maximum": 65535,
           "minimum": 0,
           "type": "integer"
         },
         "field_20": {
+          "description": "`mArrowNum`, `mTShieldStorage` (`+0x20..=+0x21`).",
           "items": {
             "maximum": 255,
             "minimum": 0,
@@ -406,6 +413,7 @@
           "type": "array"
         },
         "field_24": {
+          "description": "`mSortNo`, `mNameSortNo`, `mUseType`, `mAttackStatus` (`+0x24..=+0x30`).",
           "items": {
             "format": "uint32",
             "minimum": 0,
@@ -416,14 +424,17 @@
           "type": "array"
         },
         "field_34": {
-          "$ref": "#/$defs/Bool"
+          "$ref": "#/$defs/Bool",
+          "description": "`mIsUnUseLobby` (`+0x34`)."
         },
         "field_38": {
+          "description": "`mWepCategory` (`+0x38`, `nWeapon::WEAPON_CATEGORY`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "field_47": {
+          "description": "`mEquip`, `mPhysicalType`, `mElementType`, `mEleSlot` (`+0x47..=+0x4a`).",
           "items": {
             "maximum": 255,
             "minimum": 0,
@@ -434,11 +445,13 @@
           "type": "array"
         },
         "field_4c": {
+          "description": "`mIsUseJob` (`+0x4c`, job bitmask with bits `1..=9`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "field_5a": {
+          "description": "`mIsUseLv`, `mWeight` (`+0x5a..=+0x5c`).",
           "items": {
             "format": "uint16",
             "maximum": 65535,
@@ -450,9 +463,11 @@
           "type": "array"
         },
         "field_5e": {
-          "$ref": "#/$defs/Bool"
+          "$ref": "#/$defs/Bool",
+          "description": "`mIsUseNpc` (`+0x5e`)."
         },
         "field_5f": {
+          "description": "`mColorNo`, `mSex`, `mModelParts`, `mShieldStamina` (`+0x5f..=+0x62`).",
           "items": {
             "maximum": 255,
             "minimum": 0,
@@ -463,6 +478,7 @@
           "type": "array"
         },
         "field_64": {
+          "description": "`mModelTagId`, `mAttack`, `mMagicAttack`, `mPowerRev`, `mShieldStagger` (`+0x64..=+0x74`).",
           "items": {
             "format": "uint32",
             "minimum": 0,
@@ -473,6 +489,7 @@
           "type": "array"
         },
         "field_78": {
+          "description": "`mVsEm00..mVsEm0e` (`+0x78..=+0x94`).",
           "items": {
             "format": "uint16",
             "maximum": 65535,
@@ -484,12 +501,14 @@
           "type": "array"
         },
         "field_96": {
+          "description": "`mSpirit` (`+0x96`).",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
         },
         "field_98": {
+          "description": "`mPoisonSav..mStanSav` (`+0x98..=+0xb4`).",
           "items": {
             "format": "uint16",
             "maximum": 65535,
@@ -501,6 +520,7 @@
           "type": "array"
         },
         "field_c0": {
+          "description": "`mFallAttackSav..mFallMagicDefSav` (`+0xc0..=+0xc6`).",
           "items": {
             "format": "uint16",
             "maximum": 65535,
@@ -512,6 +532,7 @@
           "type": "array"
         },
         "field_c8": {
+          "description": "`mChance`, `mDefense`, `mMagicDefense`, `mDurability` (`+0xc8..=+0xd4`).",
           "items": {
             "format": "uint32",
             "minimum": 0,
@@ -522,6 +543,7 @@
           "type": "array"
         },
         "field_d8": {
+          "description": "`mMaxHpRev`, `mMaxStRev` (`+0xd8..=+0xda`).",
           "items": {
             "format": "uint16",
             "maximum": 65535,
@@ -533,6 +555,7 @@
           "type": "array"
         },
         "field_dc": {
+          "description": "`mFireEleDef..mDarkEleDef` (`+0xdc..=+0xe4`).",
           "items": {
             "format": "int16",
             "maximum": 32767,
@@ -544,6 +567,7 @@
           "type": "array"
         },
         "field_e6": {
+          "description": "`mPoisonDef..mFallMagicAttackDef` (`+0xe6..=+0xfd`, stored as signed `s8` in memory).",
           "items": {
             "maximum": 255,
             "minimum": 0,
@@ -554,27 +578,32 @@
           "type": "array"
         },
         "field_fe": {
+          "description": "`mFallMagicDefenceDef` (`+0xfe`, stored as signed `s8` in memory).",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
         },
         "item_id": {
+          "description": "`mItemId` (`+0x04`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "name_id": {
+          "description": "`mNameId` (`+0x08`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "price": {
+          "description": "`mMaterialCategory` (`+0x10`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "sort_no": {
+          "description": "`mPrice` (`+0x14`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
@@ -616,20 +645,23 @@
     },
     "ItemSubRecordV47": {
       "additionalProperties": false,
-      "description": "One sub-record of an item in version 47: two `u32`s and a string.",
+      "description": "`rItemList::rParam` in version 47: `mKindType`, `mParam`, and `mInfo`.",
       "properties": {
         "field_04": {
+          "description": "`mKindType` (`+0x04`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "field_08": {
+          "description": "`mParam` (`+0x08`).",
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
         },
         "text": {
-          "$ref": "#/$defs/Text"
+          "$ref": "#/$defs/Text",
+          "description": "`mInfo` (`+0x0c`)."
         }
       },
       "required": [

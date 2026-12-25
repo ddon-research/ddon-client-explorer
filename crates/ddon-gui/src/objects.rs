@@ -378,9 +378,9 @@ pub fn catalogue(records: &Records, tree: &Tree) -> Catalogue {
     }
     if let Some(bytes) = records.file(ddon_client::enrich::ITEM_LIST)
         && let Ok(list) = ddon_client::item_list::ItemList::read(&bytes, Layout::Pc)
-        && let Some(items) = list.items()
+        && let Some(items) = list.to_items()
     {
-        for item in items {
+        for item in items.iter() {
             catalogue.item_icons.insert(item.item_id, item.icon_no);
         }
     }

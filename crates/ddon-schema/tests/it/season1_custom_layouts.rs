@@ -7,7 +7,9 @@
 
 use ddon_schema::core::{ReadContext, Resource, VersionStatus};
 use ddon_schema::dti::ResPathId;
-use ddon_schema::item_list::{ItemList, ItemParamV47, ItemSubRecordV47, ItemsV47};
+use ddon_schema::item_list::{
+    ITEM_CATEGORY_EQUIP, ItemList, ItemParamV47, ItemSubRecordV47, ItemsV47,
+};
 use ddon_schema::layout_group::{
     GroupListV51, GroupParam, GroupParamV51, GroupPointV51, LayoutGroupParamList, NEED_ALLOC_V51,
 };
@@ -17,6 +19,7 @@ use ddon_schema::stage_layout::{
     EnemyV82, InfoV82, NEED_NUMS, NpcV82, OmDoorV82, OmGatherV82, OmLadderV82, OmTreasureBoxV82,
     OmV82, SetInfoV82, SetInfosV82, StageLayout,
 };
+use ddon_schema::tbl2::season1::CWarpLocationS1;
 use ddon_schema::tbl2::types::{Array, Bool, Bool32, F32, List};
 use ddon_schema::{BuildNumber, ClientBuild, Platform, SEASON1, Text};
 use rstest::rstest;
@@ -534,4 +537,149 @@ fn season1_stage_info_and_field_map_converters_preserve_core_fields() {
     assert_eq!(v18.data.0.len(), 1);
     assert_eq!(v18.data.0[0].id, 7);
     assert_eq!(v18.data.0[0].quest_id, 0);
+}
+
+fn equip_item_v47(item_id: u32, category: u32, equip: u8, tag: u32, wep_cat: u32) -> ItemParamV47 {
+    let mut item = sample_item_v47(Vec::new());
+    item.item_id = item_id;
+    item.category2 = category;
+    item.field_38 = wep_cat;
+    item.field_47[0] = equip;
+    item.field_5f[0] = 3; // mColorNo
+    item.field_5f[2] = 5; // mModelParts
+    item.field_64.0[0] = tag;
+    item.field_5a.0[0] = 12; // mIsUseLv
+    item.field_1a = [99, 2, 1, 4]; // mStackMax, mRank, mGrade, mIconColNo
+    item.field_1e = 777; // mIconNo
+    item.sort_no = 1234; // mPrice
+    item.field_24.0[0] = 56; // mSortNo
+    item
+}
+
+#[test]
+fn item_list_v47_equipment_and_canonical_projections() {
+    let eq = u32::from(ITEM_CATEGORY_EQUIP);
+    let mut wep_item = equip_item_v47(10, eq, 1, 200, 7); // weapon (bow)
+    wep_item.field_18 = Bool(true); // FLAG_TYPE_SELL (bit 0)
+    wep_item.field_19 = Bool(false); // FLAG_TYPE_BAZAAR (bit 1)
+    wep_item.field_34 = Bool(true); // FLAG_TYPE_UNUSE_LOBBY (bit 2)
+    wep_item.field_5e = Bool(true); // FLAG_TYPE_USE_NPC (bit 3)
+    wep_item.field_78.0 = [0; 15];
+    wep_item.field_78.0[0] = 15; // mVsEm00 -> kind_type 1
+    wep_item.field_78.0[14] = 25; // mVsEm0e -> kind_type 15
+    wep_item.field_104 = List(vec![ItemSubRecordV47 {
+        field_04: 7,
+        field_08: 123,
+        text: Text::from("info"),
+    }]);
+
+    let list = ItemList::V47(ItemsV47 {
+        items: List(vec![
+            equip_item_v47(10, eq, 1, 100, 7), // overridden by duplicate id=10
+            wep_item,
+            equip_item_v47(20, eq, 4, 300, 0),  // protector
+            equip_item_v47(21, eq, 12, 301, 0), // remapped protector 12 -> 4
+            equip_item_v47(30, 1, 1, 400, 0),   // non-equipment category
+            equip_item_v47(31, eq, 0, 401, 0),  // mEquip == 0 (not equip in v47)
+            equip_item_v47(32, eq, 13, 402, 0), // mEquip == 13 (not equip)
+        ]),
+    });
+
+    let wep = list.equipment(10).expect("weapon equipment");
+    assert_eq!(wep.category, 1);
+    assert_eq!(wep.model_tag, 200);
+    assert_eq!(wep.model_parts, 5);
+    assert_eq!(wep.color_no, 3);
+    assert_eq!(wep.weapon_category, Some(7));
+
+    let arm = list.equipment(20).expect("protector equipment");
+    assert_eq!(arm.category, 4);
+    assert_eq!(arm.model_tag, 300);
+    assert_eq!(arm.weapon_category, None);
+
+    let remapped = list.equipment(21).expect("remapped protector");
+    assert_eq!(remapped.category, 4);
+    assert_eq!(remapped.model_tag, 301);
+
+    assert_eq!(list.equipment(30), None);
+    assert_eq!(list.equipment(31), None);
+    assert_eq!(list.equipment(32), None);
+
+    let all = list.to_items().expect("canonical items");
+    assert_eq!(all.len(), 7);
+    let projected_wep = list.to_item(10).expect("projected weapon");
+    assert_eq!(projected_wep.price, 1234);
+    assert_eq!(projected_wep.sort_no, 56);
+    assert_eq!(projected_wep.icon_no, 777);
+    assert_eq!(projected_wep.is_use_lv, 12);
+    assert_eq!(projected_wep.stack_max, 99);
+    assert_eq!(projected_wep.flag, 0b1101);
+    assert_eq!(
+        projected_wep
+            .vs_enemy
+            .0
+            .iter()
+            .map(|v| (v.kind_type, v.param))
+            .collect::<Vec<_>>(),
+        vec![(1, 15), (15, 25)]
+    );
+    assert_eq!(projected_wep.params.0.len(), 1);
+    assert_eq!(projected_wep.params.0[0].kind_type, 7);
+    assert_eq!(projected_wep.params.0[0].param1, 123);
+    assert_eq!(
+        projected_wep.weapon.as_ref().map(|w| w.model_tag_id),
+        Some(200)
+    );
+
+    let projected_remapped = list.to_item(21).expect("projected remapped protector");
+    assert_eq!(projected_remapped.category2, 4);
+    assert!(projected_remapped.weapon.is_none());
+    assert!(projected_remapped.protector.is_some());
+
+    let projected_zero = list.to_item(31).expect("projected mEquip==0");
+    assert_eq!(projected_zero.category2, 13);
+    assert!(projected_zero.weapon.is_none());
+    assert!(projected_zero.protector.is_none());
+
+    let unknown = ItemList::Unknown {
+        version: 999,
+        bytes: ddon_schema::core::Rest(Vec::new()),
+    };
+    assert!(unknown.to_items().is_none());
+    assert!(unknown.to_item(10).is_none());
+    assert!(unknown.equipment(10).is_none());
+}
+
+#[test]
+fn warp_location_s1_key_accessors_and_serde_aliases() {
+    let row = CWarpLocationS1 {
+        field_04: 17,
+        field_08: 405,
+        stage_no: 202,
+        pos_no: 3,
+        map_pos_x: 100,
+        map_pos_y: 200,
+    };
+    assert_eq!(row.id(), 17);
+    assert_eq!(row.spot_id(), 405);
+
+    let json = serde_json::to_value(&row).expect("serializes");
+    assert_eq!(json["id"], 17);
+    assert_eq!(json["spot_id"], 405);
+    assert!(json.get("field_04").is_none());
+    assert!(json.get("field_08").is_none());
+
+    let from_new: CWarpLocationS1 = serde_json::from_value(json).expect("deserializes new keys");
+    assert_eq!(from_new, row);
+
+    let old_json = serde_json::json!({
+        "field_04": 17,
+        "field_08": 405,
+        "stage_no": 202,
+        "pos_no": 3,
+        "map_pos_x": 100,
+        "map_pos_y": 200
+    });
+    let from_old: CWarpLocationS1 = serde_json::from_value(old_json).expect("deserializes aliases");
+    assert_eq!(from_old, row);
 }

@@ -21,6 +21,7 @@ use crate::core::{FieldTable, Ps4Route, Rest, count, resource};
 use crate::parts_display::Slot;
 use crate::tbl2::types::List;
 use binrw::{BinRead, BinResult, binrw};
+use std::borrow::Cow;
 
 mod season1;
 
@@ -504,11 +505,21 @@ pub struct Equipment {
 }
 
 impl ItemList {
-    /// The items, `None` for a version with no layout.
+    /// The items, `None` for a version without the version 58 layout.
     pub fn items(&self) -> Option<&[ItemParam]> {
         match self {
             Self::V58(items) => Some(&items.items),
             Self::V47(_) | Self::Unknown { .. } => None,
+        }
+    }
+
+    /// All items projected into version 58's canonical [`ItemParam`] representation; `None` for
+    /// an unknown version.
+    pub fn to_items(&self) -> Option<Cow<'_, [ItemParam]>> {
+        match self {
+            Self::V58(items) => Some(Cow::Borrowed(&items.items)),
+            Self::V47(items) => Some(Cow::Owned(items.to_v58().items)),
+            Self::Unknown { .. } => None,
         }
     }
 
@@ -521,27 +532,54 @@ impl ItemList {
         items.get(last % 0x1_0000)
     }
 
+    /// Item `id` projected into version 58's canonical [`ItemParam`] representation, following
+    /// `rItemList::createIndexTable`'s last-wins semantics (wrapping `u16` index for V58 and
+    /// keeping the full `u32` index for V47); `None` if absent or unknown version.
+    pub fn to_item(&self, id: u32) -> Option<Cow<'_, ItemParam>> {
+        match self {
+            Self::V58(_) => self.item(id).map(Cow::Borrowed),
+            Self::V47(items) => {
+                let last = items.items.0.iter().rposition(|item| item.item_id == id)?;
+                items
+                    .items
+                    .0
+                    .get(last)
+                    .map(|item| Cow::Owned(item.to_v58()))
+            }
+            Self::Unknown { .. } => None,
+        }
+    }
+
     /// The equipment item `id`'s model: its weapon or armour record's tag, parts and colour,
     /// `None` for an item with neither.
     pub fn equipment(&self, id: u32) -> Option<Equipment> {
-        let item = self.item(id)?;
-        let category = item.equip_category();
-        if let Some(weapon) = &item.weapon {
-            return Some(Equipment {
-                category,
-                model_tag: weapon.model_tag_id,
-                model_parts: weapon.model_parts,
-                color_no: weapon.color_no,
-                weapon_category: Some(weapon.wep_category),
-            });
+        match self {
+            Self::V58(_) => {
+                let item = self.item(id)?;
+                let category = item.equip_category();
+                if let Some(weapon) = &item.weapon {
+                    return Some(Equipment {
+                        category,
+                        model_tag: weapon.model_tag_id,
+                        model_parts: weapon.model_parts,
+                        color_no: weapon.color_no,
+                        weapon_category: Some(weapon.wep_category),
+                    });
+                }
+                item.protector.as_ref().map(|protector| Equipment {
+                    category,
+                    model_tag: protector.model_tag_id,
+                    model_parts: protector.model_parts,
+                    color_no: protector.color_no,
+                    weapon_category: None,
+                })
+            }
+            Self::V47(items) => {
+                let last = items.items.0.iter().rposition(|item| item.item_id == id)?;
+                items.items.0.get(last)?.equipment()
+            }
+            Self::Unknown { .. } => None,
         }
-        item.protector.as_ref().map(|protector| Equipment {
-            category,
-            model_tag: protector.model_tag_id,
-            model_parts: protector.model_parts,
-            color_no: protector.color_no,
-            weapon_category: None,
-        })
     }
 }
 

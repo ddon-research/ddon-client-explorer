@@ -1,29 +1,23 @@
 //! The files of a game object: stage, map, quest, item, NPC look, dialog, enemy, event, scene,
 //! and screen dependency resolution.
 
-use super::archived::{
-    ArchiveLists, same_archive, strip_prefix_ignore_ascii_case, strip_suffix_ignore_ascii_case,
-};
+mod enemies;
+mod quests;
+
+use super::archived::{same_archive, strip_suffix_ignore_ascii_case};
 use super::domains::equipment::{item_craft, item_icon_and_info};
-use super::{
-    CYCLE_QUEST_INFO, Kind, Object, QUEST_SEQUENCE, TALK_FOLDER, append_stage_extras,
-    summarize_gmd, warp_location_count,
-};
+use super::{Kind, Object, TALK_FOLDER, append_stage_extras, summarize_gmd, warp_location_count};
 use crate::{content::Records, field_map, tree::Tree};
-use ddon_client::core::{JAMCRC, Resource};
+use ddon_client::core::Resource;
 use ddon_client::deps::{Reading, ResourceKey, names_references};
 use ddon_client::dti::{ResPathId, type_id_of_class};
 use ddon_client::enrich::ITEM_LIST;
-use ddon_client::framed::{CycleQuestInfo, QuestMarkerInfo};
 use ddon_client::index::{StageLayouts, StageTree, stage_tree_with};
 use ddon_client::resolve::{Node, Origin};
-use ddon_client::tbl2::{
-    EmBaseInfoSv, EventParam, HumanEnemyParam, NamedParam, QuestSequenceList, WeaponResTable,
-};
+use ddon_client::tbl2::{EventParam, WeaponResTable};
 use ddon_client::{
-    Layout, archive_list::ArchiveListArray, char_param_enemy::CharParamEnemy, enemy,
-    event_list::EventName, gui::Gui, gui_message::GuiMessage, item_list::ItemList,
-    quest_text::QuestText, shader::Effect,
+    Layout, event_list::EventName, gui::Gui, gui_message::GuiMessage, item_list::ItemList,
+    shader::Effect,
 };
 use std::collections::BTreeSet;
 
@@ -76,11 +70,11 @@ pub fn files(records: &Records, tree: &Tree, object: &Object) -> Result<Files, S
     match object.kind {
         Kind::Stage => stage_files(records, tree, &object.id),
         Kind::Map => map_files(records, tree, &object.id),
-        Kind::Quest => Ok(quest_files(records, tree, &object.id)),
+        Kind::Quest => Ok(quests::quest_files(records, tree, &object.id)),
         Kind::Item => item_files(records, tree, &object.id),
         Kind::Npc => npc_files(records, tree, &object.id, None).map(|(_, _, f)| f),
         Kind::Dialog => dialog_files(records, tree, &object.id),
-        Kind::Enemy => enemy_files(records, tree, &object.id),
+        Kind::Enemy => enemies::enemy_files(records, tree, &object.id),
         Kind::Event => event_files(records, tree, &object.id),
         Kind::Scene | Kind::Gui => Ok(deps_files(records, tree, object)),
         Kind::Equipment
@@ -328,12 +322,8 @@ fn item_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String>
         .file(ITEM_LIST)
         .ok_or_else(|| format!("{ITEM_LIST} is absent"))?;
     let list = ItemList::read(&bytes, Layout::Pc).map_err(|e| e.to_string())?;
-    let items = list
-        .items()
-        .ok_or_else(|| "rItemList has no layout here".to_owned())?;
-    let item = items
-        .iter()
-        .find(|row| row.item_id == item_id)
+    let item = list
+        .to_item(item_id)
         .ok_or_else(|| format!("item {item_id} is not in rItemList"))?;
 
     let mut files = vec![file(
@@ -350,7 +340,7 @@ fn item_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String>
         item.stack_max,
         item.icon_no
     )];
-    item_icon_and_info(records, tree, item, &mut files, &mut details);
+    item_icon_and_info(records, tree, &item, &mut files, &mut details);
     item_equipment(records, tree, &list, item_id, &mut files, &mut details);
     item_craft(records, tree, item_id, &mut files, &mut details);
 
@@ -411,164 +401,6 @@ fn item_equipment(
     }
 }
 
-fn quest_files(records: &Records, tree: &Tree, id: &str) -> Files {
-    if let Some(rest) = id.strip_prefix("qci_") {
-        return cycle_quest_files(records, tree, rest);
-    }
-    let folder = format!("quest/q{id}");
-    let folder_slash = format!("{folder}/");
-    let raw = archives_files(tree, |a| {
-        same_archive(a, &folder)
-            || strip_prefix_ignore_ascii_case(&a.replace('\\', "/"), &folder_slash).is_some()
-    });
-    let (mut files, mut details) = (Vec::new(), Vec::new());
-    let (mut stages, mut npcs) = (BTreeSet::new(), BTreeSet::new());
-    if let Ok(qst_id) = id.parse::<u32>()
-        && let Some(QuestSequenceList::V256(qsq)) = read_res(records, QUEST_SEQUENCE)
-    {
-        let seqs: Vec<_> = qsq
-            .records
-            .iter()
-            .filter(|r| r.qst_id == qst_id)
-            .map(|r| r.seq_no)
-            .collect();
-        if !seqs.is_empty() {
-            details.push(format!("QuestSequence (qsq): {seqs:?}"));
-            let idx = find_entry(tree, "quest/QuestSequence", Some(QuestSequenceList::CLASS));
-            files.push(file(format!("QuestSequence: {QUEST_SEQUENCE}"), idx));
-        }
-    }
-    for f in raw.files {
-        files.push(quest_entry_file(
-            records,
-            tree,
-            f,
-            &mut details,
-            &mut stages,
-            &mut npcs,
-        ));
-    }
-    if let Some(bytes) = records.file(&format!(
-        "quest/q{id}/ui/00_message/quest_info/q{id}_00.gmd"
-    )) && let Some((count, sample)) = summarize_gmd(&bytes, 2)
-    {
-        details.push(format!(
-            "quest_info ({count} lines): {}",
-            sample.join(" | ")
-        ));
-    }
-    let mut out = summed(files);
-    out.details = details;
-    let st_links = stages
-        .into_iter()
-        .map(|s| link(Kind::Stage, s.to_string(), format!("Stage st{s:04}")));
-    let npc_links = npcs
-        .into_iter()
-        .map(|n| link(Kind::Npc, n.to_string(), format!("NPC n{n:04}")));
-    out.links.extend(st_links.chain(npc_links));
-    out
-}
-
-fn quest_entry_file(
-    records: &Records,
-    tree: &Tree,
-    raw_file: File,
-    details: &mut Vec<String>,
-    stages: &mut BTreeSet<u32>,
-    npcs: &mut BTreeSet<u32>,
-) -> File {
-    let Some(entry) = raw_file.entry.and_then(|at| tree.entries.get(at)) else {
-        return raw_file;
-    };
-    let path_for = |arc: usize| {
-        tree.archives.get(arc).map(|a| {
-            format!(
-                "{}/{}",
-                strip_suffix_ignore_ascii_case(a, ".arc"),
-                raw_file.label
-            )
-        })
-    };
-    let label = match entry.class {
-        "rQuestList" => {
-            if let Some((_, st)) = entry.path.rsplit_once("_st")
-                && let Ok(st_no) = st.parse::<u32>()
-            {
-                stages.insert(st_no);
-            }
-            format!("QuestList: {}", raw_file.label)
-        }
-        "rQuestMarkerInfo" => {
-            if let Some(p) = entry.archive.and_then(path_for)
-                && let Some(QuestMarkerInfo::V1(qmi)) = read_res(records, &p)
-            {
-                stages.insert(qmi.stage_no);
-                details.push(format!(
-                    "QuestMarkerInfo (st{:04}): {} markers",
-                    qmi.stage_no,
-                    qmi.info_list.0.len()
-                ));
-            }
-            format!("QuestMarkerInfo: {}", raw_file.label)
-        }
-        "rQuestTextData" => {
-            if let Some(p) = entry.archive.and_then(path_for)
-                && let Some(QuestText::V2(qtd)) = read_res(records, &p)
-            {
-                details.push(format!("QuestText (qtd): {} text entries", qtd.texts.len()));
-            }
-            format!("QuestText: {}", raw_file.label)
-        }
-        _ => {
-            if let Some(tail) = raw_file.label.split("/npc/n").nth(1)
-                && let Some(npc_id) = tail.get(..4).and_then(|s| s.parse::<u32>().ok())
-            {
-                npcs.insert(npc_id);
-            }
-            raw_file.label
-        }
-    };
-    file(label, raw_file.entry)
-}
-
-fn cycle_quest_files(records: &Records, tree: &Tree, rest: &str) -> Files {
-    let mut out = archives_files(tree, |a| same_archive(a, &format!("quest/qci_{rest}.arc")));
-    let cqi = "ui/00_param/cycle_quest/cycle_quest_info";
-    push_entry(
-        &mut out.files,
-        tree,
-        CYCLE_QUEST_INFO.to_owned(),
-        cqi,
-        Some(CycleQuestInfo::CLASS),
-    );
-    if let Some((c_s, s_s)) = rest.split_once('_')
-        && let (Ok(cno), Ok(sno)) = (c_s.parse::<u32>(), s_s.parse::<u32>())
-        && let Some(CycleQuestInfo::V2(info)) = read_res(records, CYCLE_QUEST_INFO)
-        && let Some(row) = info
-            .cycle_quest_info
-            .0
-            .iter()
-            .find(|r| r.cycle_no == cno && r.cycle_sub_no == sno)
-    {
-        out.details.push(format!(
-            "Cycle {cno}-{sno}: situations {}",
-            row.situation_info.0.len()
-        ));
-        if row.gather_stage_no != 0 {
-            let s = row.gather_stage_no;
-            out.links
-                .push(link(Kind::Stage, s.to_string(), format!("Stage st{s:04}")));
-        }
-        if row.gather_npc_id != 0 {
-            let n = row.gather_npc_id;
-            out.links
-                .push(link(Kind::Npc, n.to_string(), format!("NPC n{n:04}")));
-        }
-    }
-    out.recount();
-    out
-}
-
 fn dialog_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String> {
     if id.contains('/') {
         let gmd = find_entry(tree, id, Some(GuiMessage::CLASS))
@@ -603,108 +435,6 @@ fn dialog_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, Strin
     });
     push_gmd_holder(records, &path, 3, &mut out.details);
     Ok(out)
-}
-
-fn enemy_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String> {
-    let number = id
-        .strip_prefix("0x")
-        .and_then(|d| u32::from_str_radix(d, 16).ok())
-        .ok_or_else(|| format!("{id}: not an enemy's id"))?;
-    let name = enemy::archive_name(number);
-    let key = ResourceKey::of_class(ArchiveListArray::CLASS, &ArchiveLists::list_path(&name))
-        .ok_or_else(|| format!("{} has no DTI id", ArchiveListArray::CLASS))?;
-    let origin_entry = records
-        .resolver()
-        .lookup(&key)
-        .origin
-        .as_ref()
-        .and_then(|o| entry_of(tree, o));
-    let mut files = vec![file(format!("archive list {key}"), origin_entry)];
-    let tagged = ArchiveLists::new(records).archive(&name)?;
-    for res in tagged.nodes.iter().map(|node| {
-        let kind = enemy::RESOURCE_NAMES
-            .iter()
-            .position(|e| JAMCRC.checksum(e.as_bytes()) == node.search_id);
-        enemy::Resource { kind, node: *node }
-    }) {
-        let holders = records.index.holders_of_key(ResPathId(res.node.res_id));
-        let held = holders
-            .iter()
-            .find(|h| same_archive(records.index.archive_of(h), &tagged.arc_path));
-        let label = held.map_or_else(
-            || format!("{} 0x{:016x}", res.name(), res.node.res_id),
-            |h| format!("{} {}", res.name(), h.info.path_text()),
-        );
-        let entry = held.and_then(|h| tree.record(records.index.archive_of(h), h.record));
-        files.push(file(label, entry));
-    }
-    let mut details = Vec::new();
-    append_enemy_params(records, tree, number, &name, &mut files, &mut details);
-    let mut out = summed(files);
-    out.details = details;
-    Ok(out)
-}
-
-fn append_enemy_params(
-    records: &Records,
-    tree: &Tree,
-    number: u32,
-    name: &str,
-    files: &mut Vec<File>,
-    details: &mut Vec<String>,
-) {
-    let stem = format!("em{number:06x}");
-    let cpe = format!("obj/em/{stem}/params/{stem}");
-    let hme = format!("obj/hmem/{stem}/params/{stem}");
-    let ebi_path = "obj/em/emParams/emBaseInfo";
-    for (lbl, p, cls) in [
-        (
-            format!("char_param_enemy {cpe}.cpe"),
-            cpe.as_str(),
-            CharParamEnemy::CLASS,
-        ),
-        (
-            format!("human_enemy_param {hme}.hmeparam"),
-            hme.as_str(),
-            HumanEnemyParam::CLASS,
-        ),
-        (
-            "em_base_info_sv emBaseInfo.ebi_sv".to_owned(),
-            ebi_path,
-            EmBaseInfoSv::CLASS,
-        ),
-        (
-            "named_param named_param.ndp".to_owned(),
-            "param/named_param",
-            NamedParam::CLASS,
-        ),
-    ] {
-        push_entry(files, tree, lbl, p, Some(cls));
-    }
-    if let Some(CharParamEnemy::V10(cp)) = read_res(records, &format!("{name}/{cpe}.cpe")) {
-        details.push(format!(
-            "char_param_enemy: atk {}/{}, def {}, scale {}",
-            cp.enemy.attack_base_phys.0,
-            cp.enemy.attack_base_magic.0,
-            cp.enemy.defence_base_phys.0,
-            cp.scale_disp_gui.0
-        ));
-    }
-    if let Some(HumanEnemyParam::V10(h)) = read_res(records, &format!("{name}/{hme}.hmeparam")) {
-        details.push(format!("human_enemy_param: {} records", h.records.len()));
-    }
-    if let Some(EmBaseInfoSv::V8(ebi) | EmBaseInfoSv::V3(ebi)) =
-        read_res(records, &format!("em_common/{ebi_path}.ebi_sv"))
-        && let Some(r) = ebi.records.iter().find(|r| r.enemy_id == number)
-    {
-        details.push(format!("em_base_info_sv: category {}", r.em_category));
-    }
-    if let Some(NamedParam::V5(ndp)) = read_res(records, "game_common/param/named_param.ndp") {
-        let n = ndp.records.iter().filter(|r| r.id == number).count();
-        if n > 0 {
-            details.push(format!("named_param: {n} matching rows"));
-        }
-    }
 }
 
 fn event_files(records: &Records, tree: &Tree, id: &str) -> Result<Files, String> {

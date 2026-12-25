@@ -100,14 +100,18 @@ pub(crate) fn files(records: &Records, tree: &Tree, object: &Object) -> Result<F
 
 pub(crate) fn read_item_names(records: &Records, tree: &Tree) -> BTreeMap<u32, String> {
     let mut map = BTreeMap::new();
-    let Some(ddon_client::item_list::ItemList::V58(list)) =
-        super::files::read_res(records, ddon_client::enrich::ITEM_LIST)
-    else {
+    let Some(list) = super::files::read_res::<ddon_client::item_list::ItemList>(
+        records,
+        ddon_client::enrich::ITEM_LIST,
+    ) else {
+        return map;
+    };
+    let Some(items) = list.to_items() else {
         return map;
     };
     let msgs = super::ClientLookup(records, tree)
         .read_gmd_or_suffix(ddon_client::enrich::ITEM_NAMES, "/item_name.gmd");
-    for item in &list.items {
+    for item in items.iter() {
         if let Some(name) = usize::try_from(item.name_id)
             .ok()
             .and_then(|i| msgs.get(i))

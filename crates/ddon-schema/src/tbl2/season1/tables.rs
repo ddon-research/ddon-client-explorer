@@ -244,9 +244,13 @@ pub struct COcdPriorityParamS1 {
 #[model]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CWarpLocationS1 {
-    #[field(name = "field_04", member_offset = 0x04)]
+    /// `mId` (`+0x04`): warp location identifier.
+    #[field(name = "mId", member_offset = 0x04)]
+    #[serde(rename = "id", alias = "field_04")]
     pub field_04: u32,
-    #[field(name = "field_08", member_offset = 0x08)]
+    /// `mSpotId` (`+0x08`): spot name key (`SPOT_NAME_%d`).
+    #[field(name = "mSpotId", member_offset = 0x08)]
+    #[serde(rename = "spot_id", alias = "field_08")]
     pub field_08: u32,
     #[field(name = "mStageNo", member_offset = 0x0c)]
     pub stage_no: i32,
@@ -256,4 +260,16 @@ pub struct CWarpLocationS1 {
     pub map_pos_x: u16,
     #[field(name = "mMapPosY", member_offset = 0x16)]
     pub map_pos_y: u16,
+}
+
+impl CWarpLocationS1 {
+    /// `mId` (`+0x04`).
+    pub const fn id(&self) -> u32 {
+        self.field_04
+    }
+
+    /// `mSpotId` (`+0x08`).
+    pub const fn spot_id(&self) -> u32 {
+        self.field_08
+    }
 }
