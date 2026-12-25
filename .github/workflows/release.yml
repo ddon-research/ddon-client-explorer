@@ -1,0 +1,301 @@
+name: Release
+
+# A release on demand: the command line and the window for Windows, the command line for Linux,
+# each built and tried on its own system, then published as a GitHub release with one
+# SHA256SUMS. It is started by hand, as a dry run unless told otherwise, and makes the tag
+# `v<version>` itself, on the commit it was started for.
+#
+# Nothing here goes to crates.io: publish.yml does that, on a pushed `v*` tag. The tag this
+# workflow makes starts no other workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version, without the v (empty: the workspace's own)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Build and try everything, but make no tag and no release"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    # With its name given, bash runs with `-eo pipefail` on both systems.
+    shell: bash
+
+jobs:
+  # Refuses in seconds what would fail after the build.
+  plan:
+    name: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      commit: ${{ steps.plan.outputs.commit }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the version and its tag
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ASKED: ${{ inputs.version }}
+        run: |
+          refuse() { echo "::error::$1"; exit 1; }
+
+          workspace=$(yq -p toml -o yaml '.workspace.package.version' Cargo.toml)
+          version=${ASKED:-$workspace}
+
+          # The expression semver.org gives.
+          number='(0|[1-9][0-9]*)'
+          part='(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)'
+          build='[0-9a-zA-Z-]+'
+          semver="^$number\.$number\.$number(-$part(\.$part)*)?(\+$build(\.$build)*)?$"
+          [[ $version =~ $semver ]] || refuse "'$version' is no semantic version (0.2.0, 0.2.0-rc.1)"
+          [ "$version" = "$workspace" ] ||
+            refuse "$version is not the workspace's version, $workspace: set it in Cargo.toml first"
+
+          # An annotated tag lists its commit last, as `<tag>^{}`.
+          commit=$(git rev-parse HEAD)
+          tagged=$(git ls-remote origin "refs/tags/v$version" "refs/tags/v$version^{}" | tail -n 1 | cut -f 1)
+          [ -z "$tagged" ] || [ "$tagged" = "$commit" ] ||
+            refuse "the tag v$version stands on $tagged, not on $commit"
+          if url=$(gh release view "v$version" --json url --jq .url 2>/dev/null); then
+            refuse "v$version is released already: $url"
+          fi
+
+          prerelease=false
+          if [[ ${version%%+*} == *-* ]]; then prerelease=true; fi
+          {
+            echo "version=$version"
+            echo "commit=$commit"
+            echo "prerelease=$prerelease"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  # One system's failure does not stop the other, and one step's does not hide what the next
+  # ones find; any failure keeps the release from being made.
+  build:
+    name: build (${{ matrix.target }})
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            packages: ddon-cli ddon-gui
+          # The older of the two hosted images, so that the program asks for an older glibc.
+          - target: x86_64-unknown-linux-gnu
+            os: ubuntu-24.04
+            packages: ddon-cli
+    runs-on: ${{ matrix.os }}
+    # A guard, not a target: with a cold cache every dependency is built in one codegen unit,
+    # and each program is linked with fat LTO.
+    timeout-minutes: 60
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      PACKAGES: ${{ matrix.packages }}
+      TARGET: ${{ matrix.target }}
+      FOLDER: ddon-client-explorer-${{ needs.plan.outputs.version }}-${{ matrix.target }}
+      # The C runtime inside the programs: Windows itself does not bring vcruntime140.dll.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # rustup installs the channel and components rust-toolchain.toml names.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      # A tag's cache serves that tag alone, so only a branch's run saves one.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          cache-on-failure: true
+          save-if: ${{ github.ref_type == 'branch' }}
+
+      # The version and checksum are the ones the pinned action's manifest names.
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: cargo-about
+          fallback: none
+
+      # The licences accepted are deny.toml's, and the page is cargo-about's own template.
+      - name: Collect the dependencies' licences
+        run: |
+          mkdir "$FOLDER"
+          cargo about init --overwrite
+          {
+            sed -n '/^allow = \[/,/^\]/p' deny.toml | sed 's/^allow/accepted/'
+            echo 'ignore-build-dependencies = true'
+            echo 'ignore-dev-dependencies = true'
+          } > about.toml
+          sed -i 's/used in cargo-about/this program is built from/' about.hbs
+          for package in $PACKAGES; do
+            cargo about generate --locked --fail --target "$TARGET" -c about.toml \
+              -m "crates/$package/Cargo.toml" -o "$FOLDER/LICENSES-$package.html" about.hbs
+          done
+
+      - name: Build
+        id: build
+        if: ${{ !cancelled() }}
+        run: |
+          args=()
+          for package in $PACKAGES; do args+=(-p "$package"); done
+          cargo build --profile dist --locked "${args[@]}"
+
+      - name: Gather the release's files
+        id: gather
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          mkdir -p "$FOLDER"
+          cp README.md LICENSE "$FOLDER/"
+          for program in ddon-client-explorer ddon-client-explorer-gui; do
+            for file in "target/dist/$program" "target/dist/$program.exe"; do
+              if [ -f "$file" ]; then cp "$file" "$FOLDER/"; fi
+            done
+          done
+          ls -l "$FOLDER"
+
+      # The archive is written here, from a text of this step's own: no file of the game.
+      - name: Try the command line
+        if: ${{ !cancelled() && steps.gather.outcome == 'success' }}
+        run: |
+          program=$PWD/$FOLDER/ddon-client-explorer
+          "$program" --version
+          [ "$("$program" --version | tr -d '\r')" = "ddon-client-explorer $VERSION" ]
+          "$program" --help > /dev/null
+          cd "$(mktemp -d)"
+          mkdir -p files/ui
+          printf 'a text of the release workflow\n%.0s' {1..40} > files/ui/note.tex
+          echo '{"kind": "ARCC", "entries": [{"path": "ui\\note", "quality": 2}]}' > note.arc.json
+          "$program" pack files --manifest note.arc.json -o note.arc
+          "$program" extract note.arc unpacked
+          cmp files/ui/note.tex unpacked/note/ui/note.tex
+
+      # The window has no --version: it is opened and has to draw, which it says on its
+      # standard error. The runner has no GPU, so Windows' software adapter draws it.
+      - name: Try the window
+        if: ${{ !cancelled() && steps.gather.outcome == 'success' && runner.os == 'Windows' }}
+        run: |
+          "$FOLDER/ddon-client-explorer-gui.exe" 2> window.log &
+          window=$!
+          for _ in {1..60}; do
+            if grep -q '^first frame: ' window.log || ! kill -0 "$window" 2> /dev/null; then break; fi
+            sleep 1
+          done
+          cat window.log
+          kill -0 "$window"
+          kill "$window"
+          grep -q '^first frame: ' window.log
+
+      - name: Write the archive
+        id: archive
+        if: ${{ !cancelled() && steps.gather.outcome == 'success' }}
+        run: |
+          mkdir out
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a -tzip -mx=9 "out/$FOLDER.zip" "$FOLDER"
+          else
+            tar --sort=name --owner=0 --group=0 --numeric-owner -czf "out/$FOLDER.tar.gz" "$FOLDER"
+          fi
+          ls -l out
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' }}
+        with:
+          name: ${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      # No release holds the window for Linux. A dry run says whether its sources compile
+      # there, in a folder the cache leaves out; it proves neither the link nor a frame.
+      - name: Check the window's sources on Linux
+        if: ${{ !cancelled() && runner.os == 'Linux' && inputs.dry_run }}
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev
+          cargo check --locked -p ddon-gui --target-dir "$RUNNER_TEMP/window"
+
+  release:
+    name: release
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      COMMIT: ${{ needs.plan.outputs.commit }}
+      PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Write SHA256SUMS
+        working-directory: files
+        run: |
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
+          {
+            echo "### ddon-client-explorer $VERSION ($COMMIT)"
+            echo '```'
+            cat SHA256SUMS
+            stat --format '%s bytes  %n' -- *
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # The commits since the last release; GitHub adds its own notes, the comparison's link
+      # among them.
+      - name: Write the notes
+        run: |
+          touch notes.md
+          last=$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')
+          if [ -n "$last" ]; then
+            gh api "repos/$GH_REPO/compare/$last...$COMMIT" --jq \
+              '.commits | reverse | .[] | "- \(.commit.message | split("\n")[0]) (\(.sha[0:8]))"' > notes.md
+          fi
+          cat notes.md
+
+      - name: Keep a dry run's files
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dry-run-${{ needs.plan.outputs.version }}
+          path: files/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Make the release
+        if: ${{ !inputs.dry_run }}
+        run: |
+          options=(--target "$COMMIT" --title "ddon-client-explorer $VERSION"
+            --notes-file notes.md --generate-notes)
+          if [ "$PRERELEASE" = true ]; then options+=(--prerelease); fi
+          gh release create "v$VERSION" "${options[@]}" files/*
