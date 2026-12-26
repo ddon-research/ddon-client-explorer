@@ -4,6 +4,20 @@ A Rust library, command line (`ddon-client-explorer`) and desktop window (`ddon-
 
 The user manual and developer guide are published at <https://ddon-research.github.io/ddon-client-explorer/>.
 
+## Download
+
+The [latest release](https://github.com/ddon-research/ddon-client-explorer/releases/latest)
+holds the programs ready to run, one archive a system:
+
+- **Windows x64** (`…-x86_64-pc-windows-msvc.zip`): the window, `ddon-client-explorer-gui.exe`,
+  and the command line, `ddon-client-explorer.exe`. Unpack the archive and start either;
+  nothing is installed.
+- **Linux x64** (`…-x86_64-unknown-linux-gnu.tar.gz`): the command line.
+
+`sha256sum -c --ignore-missing SHA256SUMS` checks a download. The programs are not signed, so
+Windows may ask before the first start. No file of the game is included: you need your own
+client folder.
+
 ## Build
 
 Install Rust through [rustup](https://rustup.rs) with the MSVC toolchain (the Visual Studio
