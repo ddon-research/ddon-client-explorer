@@ -48,9 +48,9 @@ description: "Task list for Spec 053 — Season 1 Feature Parity (Stage 3D, Equi
 
 ## Phase 6: User Story 5 — Documentation Sync, Full Gates & 5-Pillar Retrospective (Wave 5)
 
-- [ ] T013 [US5] Sync affected `docs/` pages for newly supported Season 1 features, polish via `ddon-editor` (`ddon-docs-sync`), and verify `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml`.
-- [ ] T014 [US5] Refresh `cargo xtask schemas` / `xtask/public-api/` if changed (strictly additive `0.2.0`), run full gates (`cargo xtask check`, `cargo xtask doc`, conformance suites), clean temporary/IDA outputs, write `specs/053-season1-feature-parity/research/retrospective.md` revalidating **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)**, close `spec.md`, clear `.specify/active-specs.json` to `[]`, and sign-commit (`RETRO-053`).
-- [ ] T015 [US5] Run CPU (`cargo xtask profile cpu`) and heap (`cargo xtask profile heap`) profiling passes on representative Season 1/2 workloads after Wave 4, compare against prior baselines, record measurements in `specs/053-season1-feature-parity/research/retrospective.md`, and clean `target/profile/` before closing Spec 053.
+- [x] T013 [US5] Sync affected `docs/` pages for newly supported Season 1 features, polish via `ddon-editor` (`ddon-docs-sync`), and verify `cargo xtask site --data-docs D:\ddon-data-s2\docs` and `uv run --project tools/docs --locked --quiet zensical build --strict --clean -f zensical.toml`.
+- [x] T014 [US5] Refresh `cargo xtask schemas` / `xtask/public-api/` if changed (strictly additive `0.2.0`), run full gates (`cargo xtask check`, `cargo xtask doc`, conformance suites), clean temporary/IDA outputs, write `specs/053-season1-feature-parity/research/retrospective.md` revalidating **docs, tests, performance, tools (`xtask`), and harness/hooks (`.agents/`)**, close `spec.md`, clear `.specify/active-specs.json` to `[]`, and sign-commit (`RETRO-053`).
+- [x] T015 [US5] Run CPU (`cargo xtask profile cpu`) and heap (`cargo xtask profile heap`) profiling passes on representative Season 1/2 workloads after Wave 4, compare against prior baselines, record measurements in `specs/053-season1-feature-parity/research/retrospective.md`, and clean `target/profile/` before closing Spec 053.
 
 ---
 
@@ -67,7 +67,7 @@ description: "Task list for Spec 053 — Season 1 Feature Parity (Stage 3D, Equi
 - [x] B3031 [medium] S1-GUI-BUILD-SYNC-053 (`specs/053-season1-feature-parity/tasks.md#phase-4`, T010): committed build-change catalogue invalidation/reload in `ddon-gui`.
 - [x] B3032 [medium] S1-ENRICH-053 (`specs/053-season1-feature-parity/tasks.md#phase-5`, T011): `CPawnAIActionS1` and Season 1 `rTbl2` enrichment rule audit.
 - [x] B3033 [medium] S1-XTASK-CONF-053 (`specs/053-season1-feature-parity/tasks.md#phase-5`, T012): standalone `DDON_CLIENT_S1_DIR`/`DDON_CLIENT_02030010_DIR` conformance runs in `xtask` and expanded `client_01010004.rs`.
-- [ ] B3034 [medium] DOCS-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T013): sync docs and polish via `ddon-editor`.
-- [ ] B3035 [medium] GATES-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T014): full spec-end gates, additive `0.2.0` API check, and temp/IDA cleanup.
-- [ ] B3036 [medium] RETRO-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T014): write `research/retrospective.md` covering all 5 pillars before closing Spec 053.
-- [ ] B3037 [medium] PROFILE-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T015): post-spec CPU and heap profiling runs (`cargo xtask profile cpu|heap`) recorded in `retrospective.md` and cleaned from `target/profile/`.
+- [x] B3034 [medium] DOCS-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T013): sync docs and polish via `ddon-editor`.
+- [x] B3035 [medium] GATES-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T014): full spec-end gates, additive `0.2.0` API check, and temp/IDA cleanup.
+- [x] B3036 [medium] RETRO-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T014): write `research/retrospective.md` covering all 5 pillars before closing Spec 053.
+- [x] B3037 [medium] PROFILE-053 (`specs/053-season1-feature-parity/tasks.md#phase-6`, T015): post-spec CPU and heap profiling runs (`cargo xtask profile cpu|heap`) recorded in `retrospective.md` and cleaned from `target/profile/`.

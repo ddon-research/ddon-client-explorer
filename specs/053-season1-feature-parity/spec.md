@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-25
 
-**Status**: Active
+**Status**: Closed
 
 **Input**: User description: "Do we still have gaps in supporting all features we support in season 2 for season 1? If yes, create a dedicated spec for it."
 

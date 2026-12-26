@@ -25,7 +25,7 @@ use crate::index::{ArchiveIndex, Holder};
 use ddon_client_api::ByteSource;
 use ddon_schema::catalog::{Kind, by_extension};
 use ddon_schema::core::ReadContext;
-use ddon_schema::dti::extension_of;
+use ddon_schema::dti::class_of;
 use ddon_schema::{BuildRange, ClientBuild, Layout, SEASON1, SEASON2};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -237,7 +237,7 @@ pub fn read_table_in(
             path: path.clone(),
             why: error.to_string(),
         })?;
-        let keyed = keyed(table, &value).map_err(|error| match error {
+        let keyed = keyed(table, value).map_err(|error| match error {
             Keyed::Shape(why) => CatalogError::Shape {
                 path: path.clone(),
                 why,
@@ -273,35 +273,35 @@ enum Keyed {
 }
 
 /// The records of a model's value (`{class: {version: model}}`) by key.
-fn keyed(table: &Table, value: &Value) -> Result<Map<String, Value>, Keyed> {
-    let (version, model) = value
-        .as_object()
-        .and_then(|classes| classes.values().next())
-        .and_then(Value::as_object)
-        .and_then(|versions| versions.iter().next())
-        .ok_or(Keyed::Shape("the model holds no version"))?;
+fn keyed(table: &Table, value: Value) -> Result<Map<String, Value>, Keyed> {
+    let Value::Object(classes) = value else {
+        return Err(Keyed::Shape("the model holds no version"));
+    };
+    let Some(Value::Object(versions)) = classes.into_values().next() else {
+        return Err(Keyed::Shape("the model holds no version"));
+    };
+    let Some((version, mut model)) = versions.into_iter().next() else {
+        return Err(Keyed::Shape("the model holds no version"));
+    };
     if version == "unknown" {
         return Err(Keyed::Shape("the file is of a version with no layout"));
     }
-    let objects;
     let list = match table.records {
-        Records::One => std::slice::from_ref(model),
-        Records::Objects(class) => {
-            objects = graph_objects(model, class).ok_or(Keyed::Shape(
-                "the model holds no XFS graph whose database names the table's class",
-            ))?;
-            objects.as_slice()
-        }
-        Records::List(field) => model
-            .get(field)
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .ok_or(Keyed::Shape(
-                "the model holds no list where the table reads its records",
-            ))?,
+        Records::One => vec![model],
+        Records::Objects(class) => graph_objects(&model, class).ok_or(Keyed::Shape(
+            "the model holds no XFS graph whose database names the table's class",
+        ))?,
+        Records::List(field) => match model.as_object_mut().and_then(|map| map.remove(field)) {
+            Some(Value::Array(items)) => items,
+            _ => {
+                return Err(Keyed::Shape(
+                    "the model holds no list where the table reads its records",
+                ));
+            }
+        },
     };
     let mut keyed = Map::new();
-    for (place, record) in list.iter().enumerate() {
+    for (place, record) in list.into_iter().enumerate() {
         let key = match table.key {
             Key::Field(field) => text(record.get(field))?,
             Key::Pair(first, second) => {
@@ -309,9 +309,10 @@ fn keyed(table: &Table, value: &Value) -> Result<Map<String, Value>, Keyed> {
             }
             Key::Place => place.to_string(),
         };
-        if keyed.insert(key.clone(), record.clone()).is_some() {
+        if keyed.contains_key(&key) {
             return Err(Keyed::SharedKey(key));
         }
+        keyed.insert(key, record);
     }
     Ok(keyed)
 }
@@ -363,7 +364,7 @@ fn read_from(
 ) -> Result<Read, CatalogError> {
     let mut by_path: BTreeMap<String, Vec<&Holder>> = BTreeMap::new();
     for holder in index.entries() {
-        if extension_of(holder.info.type_id) != table.extension {
+        if class_of(holder.info.type_id).is_none_or(|class| class.extension != table.extension) {
             continue;
         }
         let path = holder.info.path_text();

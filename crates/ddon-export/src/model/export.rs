@@ -164,6 +164,28 @@ pub(super) fn export_with_options_and_cache(
     })
 }
 
+pub(super) fn export_shared_with_options_and_cache(
+    source: &Source<'_>,
+    options: &ExportOptions<'_, '_>,
+    container: Container,
+    name: &str,
+    cache: Option<TextureCache>,
+) -> Result<super::SharedExported, ExportError> {
+    let (written, images, named, sidecar) = build_export(
+        source,
+        options,
+        container,
+        name,
+        Images::new_cached(name, cache),
+    )?;
+    Ok(super::SharedExported {
+        document: written.document,
+        buffer: written.buffer,
+        images: images.into_shared_files(&named),
+        sidecar,
+    })
+}
+
 pub(super) fn export_viewer(
     source: &Source<'_>,
     applied: &Applied<'_, '_>,

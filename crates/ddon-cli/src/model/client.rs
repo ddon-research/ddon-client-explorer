@@ -8,7 +8,7 @@
 use super::edit_read::{self, PartArg};
 use super::lookup::{self, Client};
 use super::resolved::{self, Dependencies, Lookups};
-use super::{Applied, Colors, Container, Exported, PaletteVariants, path_of};
+use super::{Applied, Colors, Container, PaletteVariants, path_of};
 use crate::{Context, Failure};
 use ddon_client::Layout;
 use ddon_client::container::Cipher;
@@ -68,14 +68,14 @@ pub(crate) fn resolver<'a>(files: &ClientFiles<'a>, archive: Option<&'a str>) ->
     }
 }
 
-/// `part` as a glTF document named `name`, and its dependency tree marked with what the
-/// export found, optionally sharing decoded/PNG textures via `cache`.
-pub(crate) fn export(
+/// `part` as a glTF document named `name`, keeping PNG image buffers reference-counted until
+/// written to a sink and sharing decoded/PNG textures via `cache`.
+pub(crate) fn export_shared(
     files: &ClientFiles<'_>,
     part: &ClientModel<'_>,
     name: &str,
-    cache: Option<&ddon_export::model::TextureCache>,
-) -> Result<(Exported, Option<Node>), Failure> {
+    cache: &ddon_export::model::TextureCache,
+) -> Result<ddon_export::model::SharedExported, Failure> {
     let resolver = resolver(files, Some(part.archive));
     let lookups = Lookups {
         resolver: &resolver,
@@ -110,33 +110,21 @@ pub(crate) fn export(
         edit: edit.as_ref(),
         set: part.set,
     };
-    let exported = match cache {
-        Some(cache) => resolved::export_cached(
-            &lookups,
-            part.model,
-            &applied,
-            Container::Gltf,
-            name,
-            Dependencies::Tree,
-            cache,
-        ),
-        None => resolved::export(
-            &lookups,
-            part.model,
-            &applied,
-            Container::Gltf,
-            name,
-            Dependencies::Tree,
-        ),
-    };
-    let mut exported = exported.map_err(|error| Failure::Refused(format!("{name}: {error}")))?;
-    let mut tree = exported.sidecar.dependencies.take();
-    if let (Some(tree), Some(why)) = (&mut tree, edit_refused) {
+    let mut exported = resolved::export_cached_shared(
+        &lookups,
+        part.model,
+        &applied,
+        Container::Gltf,
+        name,
+        Dependencies::Tree,
+        cache,
+    )
+    .map_err(|error| Failure::Refused(format!("{name}: {error}")))?;
+    if let (Some(tree), Some(why)) = (&mut exported.sidecar_mut().dependencies, edit_refused) {
         tree.not_applied
             .push(format!("the character edit's colours: {why}"));
     }
-    exported.sidecar.dependencies.clone_from(&tree);
-    Ok((exported, tree))
+    Ok(exported)
 }
 
 /// A client folder opened for an export of several models: its folder and the index of its

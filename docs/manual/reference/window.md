@@ -21,6 +21,8 @@ You can also open a client folder, an `.arc` archive, or a translation CSV by dr
 
 At the bottom: the [client build](../../reference/glossary.md#client-build) the folder records (or an editable **Build name** field where none is recorded), the record and archive counts, the index cache state, *rescanning* while scanning for added archives, the loaded translation CSV, the selected record's path, archive and stored/decoded byte sizes, `GPU: <adapter>` (or `GPU: unavailable`), active background jobs with a **Cancel** button, and an optional collapsible **Activity log** panel above the bar recording background task events, I/O notices, and missing-part warnings.
 
+When the **Build name** field is shown, typing updates the build in place, while losing focus (including pressing `Enter`) reloads the game object catalogue rather than reloading on every keystroke.
+
 ## The tree
 
 The **Tree** pane lists every file whose extension names a [class](../../reference/glossary.md#class) the explorer reads, by its path, in folders you open and close; files of unrecognised extensions are counted above the list, and ticking **Other files** includes those loose files (such as `.dds`, `.txt`, `.tags`, `.wmv`, `.hlp`) for **Extract Raw…**. Modified records staged in the edit buffer carry a `* ` marker before their name. Four filters narrow the tree:

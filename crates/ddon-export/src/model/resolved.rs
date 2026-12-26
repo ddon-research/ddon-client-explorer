@@ -179,6 +179,49 @@ pub fn export_cached(
     )
 }
 
+/// As [`export_cached`], keeping PNG image buffers reference-counted until written to a sink.
+///
+/// # Errors
+///
+/// Why the model could not be exported at all.
+pub fn export_cached_shared(
+    lookups: &Lookups<'_>,
+    model: &Model,
+    applied: &Applied<'_, '_>,
+    container: Container,
+    name: &str,
+    dependencies: Dependencies,
+    cache: &TextureCache,
+) -> Result<super::SharedExported, ExportError> {
+    let options = super::ExportOptions {
+        colors: applied.colors,
+        edit: applied.edit,
+        set: applied.set,
+        status: super::MaterialStatus::MaterialOwn,
+    };
+    let references = lookups.references();
+    let materials = lookups.materials(&references);
+    let texture = |path: &str| lookups.texture(path);
+    let source = Source {
+        model,
+        layout: lookups.layout,
+        effect: lookups.effect,
+        materials: materials.as_ref(),
+        texture: &texture,
+    };
+    let mut exported = super::export::export_shared_with_options_and_cache(
+        &source,
+        &options,
+        container,
+        name,
+        Some(cache.clone()),
+    )?;
+    if dependencies == Dependencies::Tree {
+        exported.sidecar.dependencies = lookups.tree(&exported.sidecar);
+    }
+    Ok(exported)
+}
+
 /// As [`export`], with runtime [`super::ExportOptions`] (including `MaterialStatus`).
 pub fn export_with_options(
     lookups: &Lookups<'_>,

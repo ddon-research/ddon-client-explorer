@@ -309,10 +309,10 @@ opt-level = 3
 [profile.release]
 strip = true
 
-# Release-speed builds with full PDB symbols for sampling and heap profilers (`cargo xtask profile`).
+# Release-speed builds with line-table symbols for sampling and heap profilers (`cargo xtask profile`).
 [profile.profiling]
 inherits = "release"
-debug = true
+debug = "line-tables-only"
 strip = false
 
 # The published executables: fat LTO in one codegen unit (`cargo build --profile dist`).

@@ -605,14 +605,44 @@ pub(crate) fn write_files(
     exported
         .write_to(name, container, &mut beside)
         .map_err(Failure::Output)?;
+    report_sidecar(&exported.sidecar, out)
+}
+
+/// As [`write_files`], for a [`ddon_export::model::SharedExported`] whose PNG buffers stay
+/// reference-counted until written.
+pub(crate) fn write_shared_files(
+    out_path: &Path,
+    name: &str,
+    exported: &ddon_export::model::SharedExported,
+    out: &mut impl Write,
+) -> Result<(), Failure> {
+    let container = if inputs::has_extension(out_path, "glb") {
+        Container::Glb
+    } else {
+        Container::Gltf
+    };
+    let mut beside = Beside {
+        document: out_path,
+        folder: out_path.parent().unwrap_or_else(|| Path::new("")),
+        out,
+    };
+    exported
+        .write_to(name, container, &mut beside)
+        .map_err(Failure::Output)
+}
+
+fn report_sidecar(
+    sidecar: &ddon_export::model::Sidecar,
+    out: &mut impl Write,
+) -> Result<usize, Failure> {
     let mut refused = 0;
-    for (index, primitive) in exported.sidecar.primitives.iter().enumerate() {
+    for (index, primitive) in sidecar.primitives.iter().enumerate() {
         if let Some(why) = &primitive.refused {
             writeln!(out, "finding\tprimitive {index}\t{why}")?;
             refused += 1;
         }
     }
-    for material in &exported.sidecar.materials {
+    for material in &sidecar.materials {
         for texture in &material.textures {
             let (name, path) = (&material.name, &texture.path);
             match (&texture.origin, &texture.missing) {

@@ -1477,6 +1477,7 @@ pub fn ddon_export::model::resolved::Lookups<'_>::texture(&self, &str) -> ddon_c
 pub fn ddon_export::model::resolved::Lookups<'_>::tree(&self, &ddon_export::model::Sidecar) -> core::option::Option<ddon_client::resolve::node::Node>
 pub fn ddon_export::model::resolved::export(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::Applied<'_, '_>, ddon_export::model::Container, &str, ddon_export::model::resolved::Dependencies) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
 pub fn ddon_export::model::resolved::export_cached(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::Applied<'_, '_>, ddon_export::model::Container, &str, ddon_export::model::resolved::Dependencies, &ddon_export::model::TextureCache) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
+pub fn ddon_export::model::resolved::export_cached_shared(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::Applied<'_, '_>, ddon_export::model::Container, &str, ddon_export::model::resolved::Dependencies, &ddon_export::model::TextureCache) -> core::result::Result<ddon_export::model::SharedExported, ddon_export::model::ExportError>
 pub fn ddon_export::model::resolved::export_viewer(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::Applied<'_, '_>, ddon_export::model::Container, &str, core::option::Option<u32>) -> core::result::Result<ddon_export::model::ViewerExported, ddon_export::model::ExportError>
 pub fn ddon_export::model::resolved::export_with_options(&ddon_export::model::resolved::Lookups<'_>, &ddon_schema::model::Model, &ddon_export::model::ExportOptions<'_, '_>, ddon_export::model::Container, &str, ddon_export::model::resolved::Dependencies) -> core::result::Result<ddon_export::model::Exported, ddon_export::model::ExportError>
 pub fn ddon_export::model::resolved::texture(&ddon_client::resolve::Resolver<'_>, &str) -> ddon_client::resolve::Lookup
@@ -1827,6 +1828,11 @@ pub fn ddon_export::model::ReadEdit::textures<'a>(&'a self, &'a dyn core::ops::f
 pub struct ddon_export::model::Replaced
 pub ddon_export::model::Replaced::bits: alloc::vec::Vec<u32>
 pub ddon_export::model::Replaced::vertex: usize
+pub struct ddon_export::model::SharedExported
+impl ddon_export::model::SharedExported
+pub fn ddon_export::model::SharedExported::into_parts(self) -> (alloc::vec::Vec<u8>, core::option::Option<alloc::vec::Vec<u8>>, ddon_export::model::Sidecar)
+pub fn ddon_export::model::SharedExported::sidecar_mut(&mut self) -> &mut ddon_export::model::Sidecar
+pub fn ddon_export::model::SharedExported::write_to(&self, &str, ddon_export::model::Container, &mut impl ddon_export::sink::Sink + ?core::marker::Sized) -> core::io::error::Result<()>
 pub struct ddon_export::model::Sidecar
 pub ddon_export::model::Sidecar::color: core::option::Option<ddon_export::model::ColorMap>
 pub ddon_export::model::Sidecar::dependencies: core::option::Option<ddon_client::resolve::node::Node>
@@ -1856,6 +1862,7 @@ pub ddon_export::model::StoredBytes::vertices: alloc::vec::Vec<u8>
 pub struct ddon_export::model::TextureCache
 impl ddon_export::model::TextureCache
 pub fn ddon_export::model::TextureCache::new() -> Self
+pub fn ddon_export::model::TextureCache::with_max_bytes(usize) -> Self
 pub struct ddon_export::model::TextureMap
 pub ddon_export::model::TextureMap::file: core::option::Option<alloc::string::String>
 pub ddon_export::model::TextureMap::missing: core::option::Option<alloc::string::String>

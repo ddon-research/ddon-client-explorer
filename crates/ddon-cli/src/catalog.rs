@@ -79,7 +79,8 @@ pub(crate) fn run(
         build,
     )?;
     let reads = server_catalog::read_all_in(&index, &source, &cipher, ReadContext::new(build));
-    let mut files = vec![(MANIFEST.to_owned(), server_catalog::manifest(build, &reads))];
+    drop(index);
+    let manifest = server_catalog::manifest(build, &reads);
     for read in &reads {
         match read {
             Ok(read) => {
@@ -90,7 +91,6 @@ pub(crate) fn run(
                     read.records,
                     read.sources.len()
                 )?;
-                files.push((file_name(read.table), read.value.clone()));
             }
             Err((table, error)) => writeln!(out, "refused\t{}\t{error}", table.name)?,
         }
@@ -98,15 +98,29 @@ pub(crate) fn run(
     let exported = reads.iter().filter(|read| read.is_ok()).count();
     writeln!(out, "tables\t{exported} of {}", reads.len())?;
     if args.check {
+        let mut files = vec![(MANIFEST.to_owned(), manifest)];
+        for read in reads.into_iter().flatten() {
+            files.push((file_name(read.table), read.value));
+        }
         return check(&args.out, &files, out);
     }
     std::fs::create_dir_all(&args.out)?;
-    for (name, value) in &files {
-        let mut text = serde_json::to_vec_pretty(value)
-            .map_err(|error| Failure::Refused(error.to_string()))?;
-        text.push(b'\n');
-        std::fs::write(args.out.join(name), text)?;
+    write_json(&args.out.join(MANIFEST), &manifest)?;
+    drop(manifest);
+    for read in reads.into_iter().flatten() {
+        write_json(&args.out.join(file_name(read.table)), &read.value)?;
     }
+    Ok(())
+}
+
+/// Streams `value` as pretty-printed JSON with a trailing newline to `path`.
+fn write_json(path: &Path, value: &Value) -> Result<(), Failure> {
+    let file = std::fs::File::create(path)?;
+    let mut writer = std::io::BufWriter::new(file);
+    serde_json::to_writer_pretty(&mut writer, value)
+        .map_err(|error| Failure::Refused(error.to_string()))?;
+    writer.write_all(b"\n")?;
+    writer.flush()?;
     Ok(())
 }
 

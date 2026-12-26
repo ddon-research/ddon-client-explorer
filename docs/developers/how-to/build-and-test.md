@@ -40,7 +40,7 @@ Cargo never deletes the folders of builds it no longer makes (`target/debug/buil
 
 ## Conformance
 
-The [conformance](../../reference/glossary.md#conformance) tests read a real client folder, named by `DDON_CLIENT_DIR`. The `client_02030010` family reads the season 2 build `02030010` client folder named by `DDON_CLIENT_02030010_DIR`, and the `client_01010004` and `season1` families read the season 1 client folder named by `DDON_CLIENT_S1_DIR`. A change runs the families it touched:
+The [conformance](../../reference/glossary.md#conformance) tests read a real client folder, named by `DDON_CLIENT_DIR`. Running `client_02030010` alone needs only `DDON_CLIENT_02030010_DIR` (season 2 build `02030010`), and running `client_01010004`, `season1`, or both needs only `DDON_CLIENT_S1_DIR` (season 1 client). Combining filters that span multiple client folders falls back to `DDON_CLIENT_DIR`. A change runs the families it touched:
 
 ```powershell
 $env:DDON_CLIENT_DIR = "D:\DDON_02030004\nativePC"

@@ -31,7 +31,7 @@ use crate::collision::{self as collision_export, ExportSource, Kind};
 use crate::modding::sha256;
 use crate::model::client::{self, ClientFiles, ClientModel, Found, fetch, read_model};
 use crate::model::lookup::{self, StrictArgs};
-use crate::model::{Container, write_files};
+use crate::model::{Container, write_shared_files};
 use crate::scene::{Frame, Instance, Part, Placement};
 use crate::{Context, Failure, inputs};
 use clap::Args;
@@ -172,13 +172,16 @@ pub(super) fn export(
 }
 
 /// Exports every planned file using a bounded worker pool and shared bounded texture cache.
+/// Maximum encoded PNG bytes retained by stage export's shared texture cache (64 MiB).
+const STAGE_TEXTURE_CACHE_BYTES: usize = 64 * 1024 * 1024;
+
 fn export_drawn(
     args: &ExportArgs,
     files: &ClientFiles<'_>,
     resolver: &Resolver<'_>,
     drawn: stage_plan::Plan,
 ) -> Vec<((Layer, ResourceKey), Result<Written, String>)> {
-    let texture_cache = ddon_export::model::TextureCache::new();
+    let texture_cache = ddon_export::model::TextureCache::with_max_bytes(STAGE_TEXTURE_CACHE_BYTES);
     let threads = std::thread::available_parallelism()
         .map_or(1, std::num::NonZeroUsize::get)
         .min(MAX_EXPORT_THREADS);
@@ -313,16 +316,12 @@ fn export_model(
         edit: None,
         set: &[],
     };
-    let (exported, tree) = client::export(files, &part, name, Some(texture_cache))
+    let exported = client::export_shared(files, &part, name, texture_cache)
         .map_err(|error| error.to_string())?;
-    write_files(path, name, &exported, &mut std::io::sink()).map_err(|error| error.to_string())?;
-    Ok((
-        Document {
-            document: exported.document,
-            buffer: exported.buffer,
-        },
-        tree,
-    ))
+    write_shared_files(path, name, &exported, &mut std::io::sink())
+        .map_err(|error| error.to_string())?;
+    let (document, buffer, sidecar) = exported.into_parts();
+    Ok((Document { document, buffer }, sidecar.dependencies))
 }
 
 /// The collision file of `found` exported and written at `path` with its buffer: its

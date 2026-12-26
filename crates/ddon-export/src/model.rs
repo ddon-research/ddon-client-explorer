@@ -113,6 +113,99 @@ pub struct ViewerExported {
     pub sidecar: Sidecar,
 }
 
+/// An exported model whose PNG image buffers remain reference-counted until written to a
+/// [`Sink`], avoiding per-file copies during multi-model exports such as stage export.
+#[derive(Debug)]
+pub struct SharedExported {
+    pub(crate) document: Vec<u8>,
+    pub(crate) buffer: Option<Vec<u8>>,
+    pub(crate) images: Vec<(String, bytes::Bytes)>,
+    pub(crate) sidecar: Sidecar,
+}
+
+impl SharedExported {
+    /// Writes the exported files named after `name` to `sink` without copying image buffers.
+    ///
+    /// # Errors
+    ///
+    /// The sidecar's serialisation error, before any file is put; then the first file `sink`
+    /// refuses.
+    pub fn write_to(
+        &self,
+        name: &str,
+        container: Container,
+        sink: &mut (impl Sink + ?Sized),
+    ) -> std::io::Result<()> {
+        write_exported_to(
+            name,
+            container,
+            &self.document,
+            self.buffer.as_deref(),
+            self.images
+                .iter()
+                .map(|(file, bytes)| (file.as_str(), bytes.as_ref())),
+            &self.sidecar,
+            sink,
+        )
+    }
+
+    /// Consumes this export and returns its document, optional buffer, and sidecar without
+    /// cloning.
+    #[must_use]
+    pub fn into_parts(self) -> (Vec<u8>, Option<Vec<u8>>, Sidecar) {
+        (self.document, self.buffer, self.sidecar)
+    }
+
+    /// Mutable reference to the export's sidecar.
+    #[must_use]
+    pub fn sidecar_mut(&mut self) -> &mut Sidecar {
+        &mut self.sidecar
+    }
+}
+
+fn write_exported_to<'a>(
+    name: &str,
+    container: Container,
+    document_bytes: &'a [u8],
+    buffer_bytes: Option<&'a [u8]>,
+    images: impl Iterator<Item = (&'a str, &'a [u8])>,
+    sidecar: &Sidecar,
+    sink: &mut (impl Sink + ?Sized),
+) -> std::io::Result<()> {
+    let sidecar_bytes = serde_json::to_vec_pretty(sidecar)
+        .map_err(|error| std::io::Error::other(format!("the sidecar does not write: {error}")))?;
+    let extension = match container {
+        Container::Gltf => "gltf",
+        Container::Glb => "glb",
+    };
+    let document = format!("{name}.{extension}");
+    let buffer = format!("{name}.bin");
+    let sidecar_name = format!("{name}.ddon.json");
+    let mut files = vec![File {
+        part: Part::Document,
+        name: &document,
+        bytes: document_bytes,
+    }];
+    if let Some(bytes) = buffer_bytes {
+        files.push(File {
+            part: Part::Buffer,
+            name: &buffer,
+            bytes,
+        });
+    }
+    files.extend(images.map(|(file, bytes)| File {
+        part: Part::Image,
+        name: file,
+        bytes,
+    }));
+    files.push(File {
+        part: Part::Sidecar,
+        name: &sidecar_name,
+        bytes: &sidecar_bytes,
+    });
+    files.iter().try_for_each(|file| sink.put(file))
+}
+
 impl Exported {
     /// The files of the export, named after `name`, put in `sink` in order: the document
     /// (`<name>.gltf` or `<name>.glb` as `container` says), the `.gltf` document's buffer
@@ -128,39 +221,17 @@ impl Exported {
         container: Container,
         sink: &mut (impl Sink + ?Sized),
     ) -> std::io::Result<()> {
-        let sidecar = serde_json::to_vec_pretty(&self.sidecar).map_err(|error| {
-            std::io::Error::other(format!("the sidecar does not write: {error}"))
-        })?;
-        let extension = match container {
-            Container::Gltf => "gltf",
-            Container::Glb => "glb",
-        };
-        let document = format!("{name}.{extension}");
-        let buffer = format!("{name}.bin");
-        let sidecar_name = format!("{name}.ddon.json");
-        let mut files = vec![File {
-            part: Part::Document,
-            name: &document,
-            bytes: &self.document,
-        }];
-        if let Some(bytes) = &self.buffer {
-            files.push(File {
-                part: Part::Buffer,
-                name: &buffer,
-                bytes,
-            });
-        }
-        files.extend(self.images.iter().map(|(file, bytes)| File {
-            part: Part::Image,
-            name: file,
-            bytes,
-        }));
-        files.push(File {
-            part: Part::Sidecar,
-            name: &sidecar_name,
-            bytes: &sidecar,
-        });
-        files.iter().try_for_each(|file| sink.put(file))
+        write_exported_to(
+            name,
+            container,
+            &self.document,
+            self.buffer.as_deref(),
+            self.images
+                .iter()
+                .map(|(file, bytes)| (file.as_str(), bytes.as_slice())),
+            &self.sidecar,
+            sink,
+        )
     }
 }
 

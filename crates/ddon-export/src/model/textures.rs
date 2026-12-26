@@ -92,10 +92,22 @@ pub struct TextureCache {
 }
 
 impl TextureCache {
-    /// An empty shared texture cache.
+    /// An empty shared texture cache with the default 128 MiB limit.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty shared texture cache retaining at most `max_bytes` of encoded PNG bytes.
+    #[must_use]
+    pub fn with_max_bytes(max_bytes: usize) -> Self {
+        Self {
+            state: Arc::new(Mutex::new(CacheState {
+                entries: LinkedHashMap::new(),
+                total_bytes: 0,
+                max_bytes,
+            })),
+        }
     }
 
     fn get_or_encode_png(
@@ -348,6 +360,14 @@ impl Images {
             .into_iter()
             .filter(|(file, _)| named.contains(file))
             .map(|(file, bytes)| (file, Vec::from(bytes)))
+            .collect()
+    }
+
+    /// The files `named` holds, by name, keeping shared byte buffers without copying.
+    pub(super) fn into_shared_files(self, named: &BTreeSet<String>) -> Vec<(String, Bytes)> {
+        self.files
+            .into_iter()
+            .filter(|(file, _)| named.contains(file))
             .collect()
     }
 
